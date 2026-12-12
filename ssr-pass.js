@@ -32,6 +32,13 @@ uniform sampler2D uPbrIceOrm;
 uniform sampler2D uSceneDepth;
 uniform vec2 uReflectorSize;
 uniform float uTime;
+uniform float uNear;
+uniform float uFar;
+
+float linearizeDepth(float d) {
+  float z = d * 2.0 - 1.0;
+  return (2.0 * uNear * uFar) / max(uFar + uNear - z * (uFar - uNear), 1e-4);
+}
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -66,8 +73,10 @@ vec2 octEncode(vec3 n) {
 void main() {
   vec2 suv = clamp(gl_FragCoord.xy / max(uReflectorSize, vec2(1.0)), vec2(0.001), vec2(0.999));
   float sceneD = texture2D(uSceneDepth, suv).r;
-  // 像素级精确遮挡剔除：被木桥、桥墩、雪岸遮挡的水面像素直接丢弃，无需重绘遮挡物
-  if (gl_FragCoord.z > sceneD + 0.00055) discard;
+  // 真实线性米制深度遮挡剔除：彻底杜绝中远景埋在雪岸下方数米深的水面网格穿透 NDC 容差，根治雪地泛起水波反光
+  float fragLinZ = linearizeDepth(gl_FragCoord.z);
+  float sceneLinZ = linearizeDepth(sceneD);
+  if (fragLinZ > sceneLinZ + 0.08) discard;
 
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);
@@ -410,11 +419,11 @@ void main() {
         else if (j == 7) off = vec2(rad * 0.72, -rad * 0.95);
         else if (j == 8) off = vec2(-rad * 0.72, -rad * 0.95);
         vec2 suv = clamp(fScr.xy + off * px, vec2(0.002), vec2(0.998));
-        vec3 sc = sanitizeHdr(texture2D(tColor, suv).rgb, 10.0);
+        vec3 sc = sanitizeHdr(texture2D(tColor, suv).rgb, 5.5);
         float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
         float sat = max(sc.r, max(sc.g, sc.b)) - min(sc.r, min(sc.g, sc.b));
-        // 过滤灰白雪坡，只提取自发光彩灯、金色圣诞树与高饱和烟花
-        float emW = smoothstep(0.20, 0.65, sl + sat * 1.25) * smoothstep(0.05, 0.20, sat + max(0.0, sl - 0.55));
+        // 严格过滤无色白点与灰白雪坡，只提取高饱和彩灯、金色圣诞树、极光与烟花
+        float emW = smoothstep(0.26, 0.72, sl + sat * 1.45) * smoothstep(0.08, 0.24, sat);
         if (emW > 0.02) {
           peak = max(peak, sc * emW);
           avgBright += sc * emW;
@@ -551,6 +560,8 @@ uniform sampler2D tSSR;
 uniform sampler2D tReflector;
 uniform sampler2D tDepth;
 uniform mat4 uInvProjection;
+uniform mat4 uCamWorldMat;
+uniform float uWaterY;
 uniform float uIndoor;
 uniform float uIntensity;
 uniform float uIndirectBounce;
@@ -603,6 +614,16 @@ void main() {
   ssr.rgb = sanitizeHdr(ssr.rgb, 10.0);
   ssr.a = (ssr.a >= 0.0 && ssr.a <= 1.0) ? ssr.a : 0.0;
   vec3 viewPos = viewPosFromDepth(vUv, rawDepth);
+  if (uIndoor < 0.5) {
+    // 世界高度岸线硬锁：利用全分辨率深度重建真实世界高度，100% 杜绝半分辨率 reflectorRT 双线性采样向雪岸、木桥、雪坡渗色
+    vec3 worldPos = (uCamWorldMat * vec4(viewPos, 1.0)).xyz;
+    float waterBand = smoothstep(0.22, 0.04, abs(worldPos.y - uWaterY));
+    mask *= waterBand;
+    if (mask < 0.01) {
+      gl_FragColor = vec4(base.rgb, 1.0);
+      return;
+    }
+  }
   vec3 viewN = octDecode(refl.rg);
   float rough = clamp(refl.b, 0.04, 0.95);
 
@@ -625,10 +646,10 @@ void main() {
     vec3 ssrEnergy = ssr.rgb * 1.12;
     // 光滑黑冰区呈现清晰实时的彩色倒影，霜斑区（mask 低、rough 高）保留哑光冰霜反差
     col = mix(base.rgb, max(ssrEnergy, base.rgb * 0.24), ssrWeight);
-    // 保留高光发光体（圣诞树星尘、烟花、极光）在光滑黑冰上的线性 HDR 镜面星芒，自然接入后续 Bloom
-    float hiLum = max(0.0, dot(ssr.rgb, vec3(0.2126, 0.7152, 0.0722)) - 0.22);
+    // 保留高光发光体（圣诞树星尘、烟花、极光）在流动河水上的线性 HDR 镜面彩光，抑制无色白噪点
+    float hiLum = max(0.0, dot(ssr.rgb, vec3(0.2126, 0.7152, 0.0722)) - 0.30);
     float hiSat = max(ssr.r, max(ssr.g, ssr.b)) - min(ssr.r, min(ssr.g, ssr.b));
-    col += ssr.rgb * clamp((hiLum * 0.28 + hiSat * 0.24), 0.0, 0.55) * glossSq * mask * ssr.a * uIntensity;
+    col += ssr.rgb * clamp((hiLum * 0.14 * smoothstep(0.05, 0.22, hiSat) + hiSat * 0.22), 0.0, 0.42) * glossSq * mask * ssr.a * uIntensity;
     if (uIndirectBounce > 0.001) {
       col += ssr.rgb * (uIndirectBounce * 0.18 * mask * ssr.a * (1.0 - rough * 0.55));
     }
@@ -695,6 +716,8 @@ export class SSRPass extends Pass {
         uSceneDepth: { value: null },
         uReflectorSize: { value: new THREE.Vector2(w, h) },
         uTime: { value: 0.0 },
+        uNear: { value: camera.near || 0.1 },
+        uFar: { value: camera.far || 5000 },
       },
       depthTest: true,
       depthWrite: true,
@@ -766,6 +789,8 @@ export class SSRPass extends Pass {
         tReflector: { value: this.reflectorRT.texture },
         tDepth: { value: null },
         uInvProjection: { value: new THREE.Matrix4() },
+        uCamWorldMat: { value: new THREE.Matrix4() },
+        uWaterY: { value: 0.0 },
         uIndoor: { value: 0.0 },
         uIntensity: { value: 1.0 },
         uIndirectBounce: { value: 0.0 },
@@ -928,6 +953,8 @@ export class SSRPass extends Pass {
       return;
     }
 
+    this.iceReflectorMat.uniforms.uNear.value = this.camera.near || 0.1;
+    this.iceReflectorMat.uniforms.uFar.value = this.camera.far || 5000;
     renderer.autoClear = false;
     renderer.setRenderTarget(this.reflectorRT);
     renderer.setClearColor(this._clearCol, 0.0);
@@ -984,6 +1011,7 @@ export class SSRPass extends Pass {
     this.compositeMat.uniforms.tScene.value = inputBuffer.texture;
     this.compositeMat.uniforms.tSSR.value = ssrFinalTex;
     this.compositeMat.uniforms.uInvProjection.value.copy(invProj);
+    this.compositeMat.uniforms.uCamWorldMat.value.copy(this.camera.matrixWorld);
     this.compositeMat.uniforms.uIndoor.value = this.isIndoor ? 1.0 : 0.0;
     this.compositeMat.uniforms.uIntensity.value = 1.0;
 

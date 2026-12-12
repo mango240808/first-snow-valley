@@ -1137,9 +1137,9 @@ export function createTable(materials, textures, opts = {}) {
   tableGrp.add(carousel.root);
   snapToLocalY(carousel.root, TABLE_TOP_Y, tableGrp);
 
-  // 中后：发条惊喜弹跳盒（深红绘金木盒 + 旋转发条 + 弹跳弹簧白兔）
+  // 中后：发条惊喜弹跳盒（防穿模微调至 x=-0.04，与碎纸照片树手办留足 6cm 净空）
   const jackBox = createJackInTheBox(materials);
-  jackBox.root.position.set(0.02, TABLE_TOP_Y, -0.21);
+  jackBox.root.position.set(-0.04, TABLE_TOP_Y, -0.22);
   jackBox.root.rotation.y = 0.06;
   tableGrp.add(jackBox.root);
   snapToLocalY(jackBox.root, TABLE_TOP_Y, tableGrp);
@@ -1172,7 +1172,8 @@ export function createTable(materials, textures, opts = {}) {
   snapToLocalY(cookiesMilk, TABLE_TOP_Y, tableGrp);
 
   const { mug, liquidGroup, steamMats } = createCocoaMug(materials);
-  mug.position.set(-0.24, TABLE_TOP_Y, 0.01);
+  // 防穿模校准：精确置于左中空位，与旋转木马(6.2cm)、发条盒(3.5cm)、手记(2.4cm)、曲奇盘(5cm)均留足净空
+  mug.position.set(-0.22, TABLE_TOP_Y, -0.05);
   tableGrp.add(mug);
   snapToLocalY(mug, TABLE_TOP_Y, tableGrp);
 

@@ -67,6 +67,7 @@ export function calibrateHeroGLB(sceneRoot, {
   castShadow = true,
   receiveShadow = true,
   groundOffsetY = 0.0,
+  preserveLayout = false,
 } = {}) {
   let triangles = 0;
   let meshCount = 0;
@@ -160,6 +161,21 @@ export function calibrateHeroGLB(sceneRoot, {
           envMapIntensity: 0.56,
         });
         src.dispose?.();
+      } else if (preset === 'snow_hero') {
+        outMat = upgradeToPhysicalWithSheen(src, {
+          sheen: 0.38,
+          sheenRoughness: 0.78,
+          sheenColor: 0xdcecff,
+          minRoughness: 0.72,
+          maxMetalness: 0.04,
+          envMap: null,
+          envMapIntensity: 0.46,
+        });
+        src.dispose?.();
+      } else if (preset === 'timber_stone_iron') {
+        outMat.roughness = Math.max(0.34, Math.min(0.92, outMat.roughness ?? 0.72));
+        outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
+        outMat.envMapIntensity = 0.58;
       } else if (preset === 'sleigh_hero') {
         // High-altitude night sky sleigh: disable fog + warm moon/lantern self-illumination so it reads clearly in telescope
         outMat.fog = false;
@@ -188,10 +204,10 @@ export function calibrateHeroGLB(sceneRoot, {
     obj.material = Array.isArray(obj.material) ? nextMats : nextMats[0];
   });
 
-  // Strict grounding check: align Box3 min.y strictly to groundOffsetY (<= 1mm tolerance)
+  // Strict grounding check: align Box3 min.y strictly to groundOffsetY (skip for modular keepParts kits with custom local origins)
   sceneRoot.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(sceneRoot);
-  if (!box.isEmpty()) {
+  if (!preserveLayout && !box.isEmpty()) {
     const center = box.getCenter(new THREE.Vector3());
     sceneRoot.position.x -= center.x;
     sceneRoot.position.z -= center.z;
@@ -282,6 +298,7 @@ export async function createHeroAssetSystem({
           castShadow,
           receiveShadow,
           groundOffsetY: cfg.groundOffsetY || 0.0,
+          preserveLayout: !!cfg.keepParts,
         });
 
         slotData[slotId] = {
@@ -306,10 +323,10 @@ export async function createHeroAssetSystem({
     }),
   );
 
-  function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange } = {}) {
+  function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, attachRoot = true } = {}) {
     const rec = slotData[slotId];
     const hasGlb = !!(rec && rec.loaded && rec.root && glbGroup);
-    if (hasGlb && !glbGroup.children.includes(rec.root)) {
+    if (attachRoot && hasGlb && !glbGroup.children.includes(rec.root)) {
       glbGroup.add(rec.root);
     }
     const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange };
@@ -321,6 +338,18 @@ export async function createHeroAssetSystem({
       meta: rec?.meta || null,
       stats: rec?.stats || null,
     };
+  }
+
+  function clonePart(slotId, partName) {
+    const rec = slotData[slotId];
+    if (!rec || !rec.loaded || !rec.root) return null;
+    const found = rec.root.getObjectByName(partName);
+    if (!found) return null;
+    const cloned = found.clone(true);
+    cloned.position.set(0, 0, 0);
+    cloned.rotation.set(0, 0, 0);
+    cloned.scale.set(1, 1, 1);
+    return cloned;
   }
 
   function applySlotMode(entry) {
@@ -396,6 +425,7 @@ export async function createHeroAssetSystem({
 
   return {
     bindSlot,
+    clonePart,
     setMode,
     getMode: () => currentMode,
     getSlot: (id) => slotData[id] || null,

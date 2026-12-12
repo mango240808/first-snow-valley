@@ -38,7 +38,9 @@ function createGiftBox(materials, w, h, d, bodyMat, ribbonMat) {
 
 export function createTree(materials, textures) {
   const tree = group("christmas-tree");
-  tree.position.set(-2.12, 0, -1.30);
+  // 精准安放于木屋左后角（防穿模审计校准：与壁炉劈柴篮及左墙留声机各留 >= 8cm 洁净通道，树底严格贴地 y >= 0）
+  tree.position.set(-2.22, 0.032, -1.52);
+  tree.scale.set(0.80, 0.94, 0.80);
 
   // 1. 织物树裙（真实 2.4 cm 厚度，精确贴地 y = 0）
   const skirt = cylinder(0.66, 0.74, 0.024, materials.crimsonFabric, 0, 0.012, 0, 32, { cast: false });

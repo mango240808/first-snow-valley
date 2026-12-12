@@ -231,11 +231,11 @@ function createOpeningArch(w, h) {
 function createSleepingCat(materials, textures, heroAssets = null) {
   const catRoot = group("fireplace-sleeping-cat");
 
-  // 1) 圆形暖米色编织猫窝垫（精确贴地 y = 0）
-  const cushion = cylinder(0.25, 0.27, 0.045, materials.creamWool, 0, 0.0225, 0, 28);
+  // 1) 圆形暖米色编织猫窝垫（加宽适配 Phase 4 v2 Voxel 精雕橘猫，精确贴地 y = 0，零边缘穿插）
+  const cushion = cylinder(0.285, 0.305, 0.045, materials.creamWool, 0, 0.0225, 0, 28);
   cushion.receiveShadow = true;
   catRoot.add(cushion);
-  const rim = torus(0.245, 0.042, materials.plaid, 0, 0.046, 0, 10, 28);
+  const rim = torus(0.282, 0.044, materials.plaid, 0, 0.046, 0, 10, 28);
   rim.rotation.x = Math.PI / 2;
   catRoot.add(rim);
 
@@ -553,7 +553,7 @@ function createVintageClock(materials, heroAssets = null) {
 
   const pendulum = group("clock-pendulum");
   pendulum.userData.dynamic = true;
-  pendulum.position.set(0, 0.145, 0.054);
+  pendulum.position.set(0, 0.145, 0.060);
   pendulum.add(cylinder(0.0022, 0.0022, 0.062, materials.brass, 0, -0.031, 0, 8, { cast: false }));
   const bob = cylinder(0.014, 0.014, 0.007, materials.gold, 0, -0.065, 0, 16, { cast: false });
   bob.rotation.x = Math.PI / 2;
@@ -1001,13 +1001,15 @@ export function createFireplace(materials, textures, heroAssets = null) {
   snapToLocalY(bellows, hearthH, fp);
 
   const basket = createFirewoodBasket(materials);
-  basket.position.set(-1.14, 0, 0.48);
+  // 防穿模校准：移至壁炉石台左前方洁净区（距左后圣诞树 > 10cm、距石台前缘 > 5cm，零穿模）
+  basket.scale.setScalar(0.88);
+  basket.position.set(-0.98, 0, 0.96);
   fp.add(basket);
   snapToLocalY(basket, 0, fp);
 
   // 壁炉底座、劈柴篮与工具架接地接触暗影（Contact AO，0 悬浮感）
   fp.add(contactShadowDecal(2.12, 0.96, materials.contactShadow, 0, 0.42, 0.0018, 0.78));
-  fp.add(contactShadowDecal(0.64, 0.64, materials.contactShadow, -1.14, 0.48, 0.0018, 0.76));
+  fp.add(contactShadowDecal(0.56, 0.56, materials.contactShadow, -0.98, 0.96, 0.0018, 0.76));
   fp.add(contactShadowDecal(0.38, 0.38, materials.contactShadow, 1.06, 0.48, 0.0018, 0.68));
 
   // 交互动画状态

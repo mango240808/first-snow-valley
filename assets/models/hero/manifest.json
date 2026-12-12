@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 10,
-  "totalRawMB": 43.81,
-  "totalBytes": 2826200,
-  "totalKB": 2760.0,
-  "totalMB": 2.7,
+  "slotCount": 12,
+  "totalRawMB": 53.17,
+  "totalBytes": 4672764,
+  "totalKB": 4563.2,
+  "totalMB": 4.46,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -17,6 +17,8 @@
       "source": "ai_raw",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 668512,
       "triangles": 18000,
       "rawBytes": 35084484,
@@ -55,55 +57,57 @@
           ]
         }
       ],
-      "seconds": 20.31
+      "seconds": 34.87
     },
     "fireplace_cat": {
       "slot": "fireplace_cat",
       "file": "fireplace_cat.glb",
       "enabled": true,
       "preset": "fur",
-      "source": "blender_sculpt",
+      "source": "blender_sculpt_v2",
       "compression": "meshopt+webp",
-      "texMaxRes": 512,
-      "rawTris": 15388,
-      "triangles": 9999,
-      "rawBytes": 1056296,
-      "bytes": 200828,
-      "sizeKB": 196.1,
-      "compressionRatio": 0.8099,
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 29924,
+      "triangles": 13999,
+      "rawBytes": 2971756,
+      "bytes": 431388,
+      "sizeKB": 421.3,
+      "compressionRatio": 0.8548,
       "targetHeight": 0.21,
       "dimensionsXYZ": [
-        0.4547,
+        0.4381,
         0.21,
-        0.3955
+        0.3893
       ],
       "minY": 0.0,
       "yawOffset": 0.0,
       "groundOffsetY": 0.0,
       "textures": [
         {
-          "name": "FireplaceCat_albedo",
+          "name": "FireplaceCatV2_albedo",
           "size": [
-            512,
-            512
+            1024,
+            1024
           ]
         },
         {
-          "name": "FireplaceCat_normal",
+          "name": "FireplaceCatV2_normal",
           "size": [
-            512,
-            512
+            1024,
+            1024
           ]
         },
         {
-          "name": "FireplaceCat_rough",
+          "name": "FireplaceCatV2_rough",
           "size": [
-            512,
-            512
+            1024,
+            1024
           ]
         }
       ],
-      "seconds": 0.78
+      "seconds": 2.75
     },
     "nordic_armchair": {
       "slot": "nordic_armchair",
@@ -113,6 +117,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 10172,
       "triangles": 10172,
       "rawBytes": 2006808,
@@ -151,7 +157,7 @@
           ]
         }
       ],
-      "seconds": 1.44
+      "seconds": 2.22
     },
     "nutcracker": {
       "slot": "nutcracker",
@@ -161,6 +167,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 6564,
       "triangles": 6564,
       "rawBytes": 663312,
@@ -199,55 +207,57 @@
           ]
         }
       ],
-      "seconds": 0.61
+      "seconds": 1.02
     },
     "santa_sleigh": {
       "slot": "santa_sleigh",
       "file": "santa_sleigh.glb",
       "enabled": true,
       "preset": "sleigh_hero",
-      "source": "blender_sculpt",
+      "source": "blender_sculpt_v2",
       "compression": "meshopt+webp",
-      "texMaxRes": 512,
-      "rawTris": 27132,
-      "triangles": 12000,
-      "rawBytes": 1341112,
-      "bytes": 288380,
-      "sizeKB": 281.6,
-      "compressionRatio": 0.785,
-      "targetHeight": 3.0392,
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 86620,
+      "triangles": 18000,
+      "rawBytes": 4505872,
+      "bytes": 885980,
+      "sizeKB": 865.2,
+      "compressionRatio": 0.8034,
+      "targetHeight": 3.904,
       "dimensionsXYZ": [
         14.2,
-        3.0392,
-        2.7812
+        3.904,
+        2.9321
       ],
       "minY": 0.0,
       "yawOffset": 0.0,
       "groundOffsetY": 0.0,
       "textures": [
         {
-          "name": "SantaSleighHero_albedo",
+          "name": "SantaSleighV2_albedo",
           "size": [
-            512,
-            512
+            1024,
+            1024
           ]
         },
         {
-          "name": "SantaSleighHero_normal",
+          "name": "SantaSleighV2_normal",
           "size": [
-            512,
-            512
+            1024,
+            1024
           ]
         },
         {
-          "name": "SantaSleighHero_rough",
+          "name": "SantaSleighV2_rough",
           "size": [
-            512,
-            512
+            1024,
+            1024
           ]
         }
       ],
-      "seconds": 1.08
+      "seconds": 5.29
     },
     "nordic_sofa": {
       "slot": "nordic_sofa",
@@ -257,6 +267,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 15408,
       "triangles": 14000,
       "rawBytes": 2247444,
@@ -295,7 +307,7 @@
           ]
         }
       ],
-      "seconds": 1.59
+      "seconds": 2.53
     },
     "vintage_gramophone": {
       "slot": "vintage_gramophone",
@@ -305,6 +317,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 4860,
       "triangles": 4860,
       "rawBytes": 1510572,
@@ -343,7 +357,7 @@
           ]
         }
       ],
-      "seconds": 1.25
+      "seconds": 1.99
     },
     "mantel_clock": {
       "slot": "mantel_clock",
@@ -353,6 +367,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 2976,
       "triangles": 2976,
       "rawBytes": 543572,
@@ -391,7 +407,7 @@
           ]
         }
       ],
-      "seconds": 0.49
+      "seconds": 0.82
     },
     "hearth_kettle": {
       "slot": "hearth_kettle",
@@ -401,6 +417,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 3296,
       "triangles": 3296,
       "rawBytes": 522408,
@@ -439,7 +457,7 @@
           ]
         }
       ],
-      "seconds": 0.43
+      "seconds": 0.79
     },
     "cabin_wreath": {
       "slot": "cabin_wreath",
@@ -449,6 +467,8 @@
       "source": "blender_sculpt",
       "compression": "meshopt+webp",
       "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
       "rawTris": 10880,
       "triangles": 9000,
       "rawBytes": 959960,
@@ -487,7 +507,121 @@
           ]
         }
       ],
-      "seconds": 0.76
+      "seconds": 1.23
+    },
+    "island_snowman": {
+      "slot": "island_snowman",
+      "file": "island_snowman.glb",
+      "enabled": true,
+      "preset": "snow_hero",
+      "source": "blender_sculpt_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Snowman_ArmL",
+        "Snowman_ArmR",
+        "Snowman_Base",
+        "Snowman_Hat",
+        "Snowman_Head",
+        "Snowman_Nose",
+        "Snowman_Scarf",
+        "Snowman_Torso"
+      ],
+      "rawTris": 17124,
+      "triangles": 15994,
+      "rawBytes": 2348108,
+      "bytes": 507568,
+      "sizeKB": 495.7,
+      "compressionRatio": 0.7838,
+      "targetHeight": 1.995,
+      "dimensionsXYZ": [
+        1.8573,
+        1.995,
+        0.9091
+      ],
+      "minY": 0.01385,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "IslandSnowman_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "IslandSnowman_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "IslandSnowman_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 2.57
+    },
+    "bridge_module_kit": {
+      "slot": "bridge_module_kit",
+      "file": "bridge_module_kit.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Bridge_KingPost_Iron",
+        "Bridge_Lantern_Gooseneck",
+        "Bridge_Pier_Icebreaker",
+        "Bridge_Truss_Panel"
+      ],
+      "rawTris": 12556,
+      "triangles": 12556,
+      "rawBytes": 2392184,
+      "bytes": 510836,
+      "sizeKB": 498.9,
+      "compressionRatio": 0.7865,
+      "targetHeight": 2.1815,
+      "dimensionsXYZ": [
+        2.42,
+        2.1815,
+        4.479
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "BridgeModuleKit_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "BridgeModuleKit_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "BridgeModuleKit_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 2.15
     }
   }
 }

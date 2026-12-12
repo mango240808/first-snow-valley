@@ -300,14 +300,8 @@ function createGramophoneCabinet(materials, textures, heroAssets = null) {
   glbBody.userData.noLightmap = true;
   glbBody.visible = false;
   cab.add(glbBody);
-  if (heroAssets && typeof heroAssets.bindSlot === "function") {
-    heroAssets.bindSlot("vintage_gramophone", {
-      proceduralGroup: procStatic,
-      glbGroup: glbBody,
-    });
-  }
 
-  // 动态机构层（旋转黑胶盘 + 可摆动唱臂 + 音符粒子：在程序化与 GLB 模式下始终保留运行）
+  // 动态机构层（旋转黑胶盘 + 可摆动唱臂 + 音符粒子：根据程序化 / GLB 顶面标高自动贴合，杜绝悬浮穿模）
   const gramo = group("vintage-gramophone");
   gramo.position.set(0.02, 0.76, 0);
   const platter = group("vinyl-platter");
@@ -328,6 +322,18 @@ function createGramophoneCabinet(materials, textures, heroAssets = null) {
   toneArm.add(tube([[0, 0.04, 0], [-0.03, 0.045, 0.08], [-0.075, 0.025, 0.15]], 0.0045, materials.brass, 14, 6));
   toneArm.add(bevelBox(0.022, 0.016, 0.032, 0.003, materials.gold, -0.075, 0.018, 0.155));
   gramo.add(toneArm);
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("vintage_gramophone", {
+      proceduralGroup: procStatic,
+      glbGroup: glbBody,
+      onModeChange: (mode) => {
+        const isGlb = mode === "glb";
+        platter.position.set(0, isGlb ? 0.026 : 0.128, 0.01);
+        toneArm.position.set(0.12, isGlb ? 0.038 : 0.142, -0.10);
+      },
+    });
+  }
 
   // 播放时飘出的微光音符粒子
   const noteCount = 16;
@@ -689,19 +695,19 @@ export function createRoom(materials, textures, heroAssets = null) {
   sconceR.rotation.y = Math.PI / 2;
   room.add(sconceR);
 
-  // 7. 左墙嵌入式实木书架 + 复古黑胶留声机边柜 + 窗边黄铜观星望远镜
+  // 7. 左墙嵌入式实木书架 + 复古黑胶留声机边柜（防穿模审计校准：与左后圣诞树及书架均保持 >= 9cm 净距）
   const bookcase = createBuiltInBookcase(materials, textures);
-  bookcase.position.set(-hw + 0.04, 0, 0.86);
+  bookcase.position.set(-hw + 0.04, 0, 0.98);
   bookcase.rotation.y = Math.PI / 2;
   room.add(bookcase);
   snapToLocalY(bookcase, 0, room);
-  room.add(contactShadowDecal(0.56, 1.82, materials.contactShadow, -hw + 0.22, 0.86, 0.0018, 0.72));
+  room.add(contactShadowDecal(0.56, 1.82, materials.contactShadow, -hw + 0.22, 0.98, 0.0018, 0.72));
 
   const gramophone = createGramophoneCabinet(materials, textures, heroAssets);
-  gramophone.group.position.set(-hw + 0.34, 0, -0.32);
+  gramophone.group.position.set(-hw + 0.34, 0, -0.50);
   gramophone.group.rotation.y = Math.PI / 2;
   room.add(gramophone.group);
-  room.add(contactShadowDecal(0.62, 0.84, materials.contactShadow, -hw + 0.34, -0.32, 0.0018, 0.74));
+  room.add(contactShadowDecal(0.62, 0.84, materials.contactShadow, -hw + 0.34, -0.50, 0.0018, 0.74));
 
   const telescope = createBrassTelescope(materials);
   telescope.position.set(1.62, 0, -1.42);

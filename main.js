@@ -8,6 +8,8 @@ import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js';
+import { createInteractiveSnowman } from './snowman-physics.js';
+import { buildBridgeToCabinPath } from './cabin-path.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -18,6 +20,7 @@ import {
   getSavedQualityTierRaw,
 } from './quality.js';
 import { SSRPass } from './ssr-pass.js';
+import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js';
 import { CSM } from './vendor/addons/csm/CSM.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -1476,7 +1479,7 @@ async function init(){
       }
     }
 
-    // 合批几何容器
+    // 合批几何容器（木桥桥墩/护栏/桥灯单独分组，支持 Phase 4 `bridge_module_kit.glb` 无损双容器热切换）
     const stoneGeos = [];
     const snowGeos = [];
     const ironGeos = [];
@@ -1487,6 +1490,34 @@ async function init(){
     const whiteGeos = [];
     const orangeGeos = [];
     const coneGeos = [];
+    const brProcStoneGeos = [];
+    const brProcSnowGeos = [];
+    const brProcIronGeos = [];
+    const brProcOakGeos = [];
+    const bridgeDecorSlot = new THREE.Group();
+    bridgeDecorSlot.name = 'bridge-decor-slot';
+    const bridgeProcDecorGroup = new THREE.Group();
+    bridgeProcDecorGroup.name = 'bridge-procedural-decor';
+    const bridgeGlbDecorGroup = new THREE.Group();
+    bridgeGlbDecorGroup.name = 'bridge-glb-module-kit';
+    bridgeDecorSlot.add(bridgeProcDecorGroup, bridgeGlbDecorGroup);
+    scene.add(bridgeDecorSlot);
+    const hasBridgeKit = !!(heroAssets?.getSlot?.('bridge_module_kit')?.loaded);
+    // 4 组木桥 GLB 模块矩阵收集表 → 统一合批为 4 个 InstancedMesh（砍掉 ~260 额外 Draw Call，室外稳跑高帧率）
+    const brKitMats = {
+      Bridge_Pier_Icebreaker: [],
+      Bridge_KingPost_Iron: [],
+      Bridge_Truss_Panel: [],
+      Bridge_Lantern_Gooseneck: [],
+    };
+    const pushKitMatrix = (partName, px, py, pz, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, order = 'XYZ') => {
+      if (!hasBridgeKit || !brKitMats[partName]) return;
+      const e = new THREE.Euler(rx, ry, rz, order);
+      const q = new THREE.Quaternion().setFromEuler(e);
+      const m = new THREE.Matrix4().compose(new V(px, py, pz), q, new V(sx, sy, sz));
+      brKitMats[partName].push(m);
+    };
+
     const m4Tmp = new THREE.Matrix4();
     const qTmp = new THREE.Quaternion();
     const pushG = (arr, geo, px, py, pz, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1) => {
@@ -1499,8 +1530,24 @@ async function init(){
       g.applyMatrix4(m4Tmp);
       arr.push(g);
     };
+    const pushBeamG = (arr, a, b, rad) => {
+      const d = new V().subVectors(b, a);
+      const len = d.length();
+      if (len < 1e-4) return;
+      const g = new THREE.CylinderGeometry(rad, rad, len, 7);
+      const q = new THREE.Quaternion().setFromUnitVectors(new V(0, 1, 0), d.clone().divideScalar(len));
+      const mid = new V().addVectors(a, b).multiplyScalar(0.5);
+      const gg = g.toNonIndexed();
+      g.dispose();
+      if (!gg.attributes.normal) gg.computeVertexNormals();
+      if (!gg.attributes.uv) gg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count*2), 2));
+      for (const k of Object.keys(gg.attributes)) if (k!=='position'&&k!=='normal'&&k!=='uv') gg.deleteAttribute(k);
+      m4Tmp.compose(mid, q, new V(1, 1, 1));
+      gg.applyMatrix4(m4Tmp);
+      arr.push(gg);
+    };
 
-    // 2) 河道中 3 组实木排架桥墩 + X 形斜撑 + 冰封石基防撞围堰
+    // 2) 河道中 3 组实木排架桥墩 + 破冰分水石墩（GLB `Bridge_Pier_Icebreaker` <-> 程序化双容器）
     for (const bu of [0.25, 0.50, 0.75]) {
       const s = Math.min(NSEG, Math.round(bu * NSEG));
       const c = deckAt(bu);
@@ -1508,29 +1555,36 @@ async function init(){
       const right = new V().crossVectors(new V(0, 1, 0), fwd).normalize();
       const capY = c.y - 0.28;
       const bedC = Math.min(fine.sample(c.x, c.z), WATER_Y - 1.2);
-      addBeam(
+      pushBeamG(brProcOakGeos,
         new V(c.x - right.x*(HALFW+0.32), capY, c.z - right.z*(HALFW+0.32)),
         new V(c.x + right.x*(HALFW+0.32), capY, c.z + right.z*(HALFW+0.32)),
-        0.13, brng()*9.0, 1,
+        0.13,
       );
       for (const po of [-HALFW*0.92, 0, HALFW*0.92]) {
         const px = c.x + right.x*po, pz = c.z + right.z*po;
         const bot = Math.min(fine.sample(px, pz) - 0.85, WATER_Y - 1.5);
-        addBeam(new V(px, bot, pz), new V(px, capY + 0.05, pz), 0.13, brng()*9.0, 1);
+        pushBeamG(brProcOakGeos, new V(px, bot, pz), new V(px, capY + 0.05, pz), 0.13);
       }
       const pLTop = new V(c.x - right.x*HALFW*0.9, capY - 0.08, c.z - right.z*HALFW*0.9);
       const pRTop = new V(c.x + right.x*HALFW*0.9, capY - 0.08, c.z + right.z*HALFW*0.9);
       const pLBot = new V(c.x - right.x*HALFW*0.9, Math.max(bedC + 0.3, WATER_Y + 0.08), c.z - right.z*HALFW*0.9);
       const pRBot = new V(c.x + right.x*HALFW*0.9, Math.max(bedC + 0.3, WATER_Y + 0.08), c.z + right.z*HALFW*0.9);
-      addBeam(pLTop, pRBot, 0.065, brng()*9.0, 1);
-      addBeam(pRTop, pLBot, 0.065, brng()*9.0, 1);
+      pushBeamG(brProcOakGeos, pLTop, pRBot, 0.065);
+      pushBeamG(brProcOakGeos, pRTop, pLBot, 0.065);
       const yawB = Math.atan2(right.x, right.z);
-      // 3A 石砌桥墩 + 迎水面三角形破冰分水石尖 + 桥帽锻铁抱箍
-      pushG(stoneGeos, new THREE.BoxGeometry(HALFW*2.42, 0.72, 0.84), c.x, WATER_Y + 0.02, c.z, 0, yawB, 0);
-      pushG(stoneGeos, new THREE.CylinderGeometry(0.42, 0.52, 0.74, 3), c.x + right.x*(HALFW*1.32), WATER_Y + 0.02, c.z + right.z*(HALFW*1.32), 0, yawB + Math.PI/2, 0);
-      pushG(stoneGeos, new THREE.CylinderGeometry(0.36, 0.44, 0.66, 3), c.x - right.x*(HALFW*1.28), WATER_Y + 0.0, c.z - right.z*(HALFW*1.28), 0, yawB - Math.PI/2, 0);
-      pushG(snowGeos, new THREE.BoxGeometry(HALFW*2.22, 0.12, 0.68), c.x, WATER_Y + 0.40, c.z, 0, yawB, 0);
-      pushG(ironGeos, new THREE.BoxGeometry(HALFW*2.54, 0.06, 0.30), c.x, capY, c.z, 0, yawB, 0);
+      pushG(brProcStoneGeos, new THREE.BoxGeometry(HALFW*2.42, 0.72, 0.84), c.x, WATER_Y + 0.02, c.z, 0, yawB, 0);
+      pushG(brProcStoneGeos, new THREE.CylinderGeometry(0.42, 0.52, 0.74, 3), c.x + right.x*(HALFW*1.32), WATER_Y + 0.02, c.z + right.z*(HALFW*1.32), 0, yawB + Math.PI/2, 0);
+      pushG(brProcStoneGeos, new THREE.CylinderGeometry(0.36, 0.44, 0.66, 3), c.x - right.x*(HALFW*1.28), WATER_Y + 0.0, c.z - right.z*(HALFW*1.28), 0, yawB - Math.PI/2, 0);
+      pushG(brProcSnowGeos, new THREE.BoxGeometry(HALFW*2.22, 0.12, 0.68), c.x, WATER_Y + 0.40, c.z, 0, yawB, 0);
+      pushG(brProcIronGeos, new THREE.BoxGeometry(HALFW*2.54, 0.06, 0.30), c.x, capY, c.z, 0, yawB, 0);
+
+      // Phase 4 Blender 5.3.0 石砌破冰分水桥墩模块（合批 InstancedMesh）
+      if (hasBridgeKit) {
+        const pierTopY = capY - 0.04;
+        const pierBotY = Math.min(bedC - 0.35, WATER_Y - 1.15);
+        const pierH = Math.max(2.15, pierTopY - pierBotY);
+        pushKitMatrix('Bridge_Pier_Icebreaker', c.x, pierBotY, c.z, 0, Math.atan2(-fwd.z, fwd.x), 0, 1.0, pierH / 2.08, 1.0);
+      }
     }
 
     // 3) 重型防滑错落铺装木板（微幅 ±3mm 真实手工起伏 + 两侧压边木梁与锻铁螺栓头）+ 桥面两侧积雪堆边
@@ -1569,36 +1623,59 @@ async function init(){
       }
     }
 
-    // 4) 粗壮原木护栏 + X 形斜撑 + 柱头雪帽 + 锻铁箍 + 桥头桥尾 2 盏暖光防风马灯
-    const POSTS = Math.max(7, Math.round(span / 2.6));
+    // 4) 粗壮原木护栏 + X 形斜撑 + 柱头雪帽 + 锻铁箍 + 4 盏天鹅颈锻铁暖光桥灯（GLB 模块套件 <-> 程序化双容器）
+    const POSTS = Math.max(7, Math.round(span / 2.45));
     const postTops = { '-1': [], '1': [] };
     const postMids = { '-1': [], '1': [] };
     const postBots = { '-1': [], '1': [] };
+    const postBases = { '-1': [], '1': [] };
+    const postMeta = { '-1': [], '1': [] };
     for (let pI=0; pI<=POSTS; pI++){
       const u = pI/POSTS;
       const s = Math.min(NSEG, Math.round(u*NSEG));
       const c = deckAt(u);
       const fwd = tangentAt(s);
       const right = new V().crossVectors(new V(0,1,0), fwd).normalize();
+      const postYaw = Math.atan2(-fwd.z, fwd.x);
       for (const side of [-1, 1]){
-        const ex = c.x + right.x*side*(HALFW + 0.04), ez = c.z + right.z*side*(HALFW + 0.04);
-        const top = c.y + 1.06;
+        const ex = c.x + right.x*side*(HALFW + 0.06), ez = c.z + right.z*side*(HALFW + 0.06);
+        const top = c.y + 1.12;
         const bot = c.y - 0.28;
-        addBeam(new V(ex, bot, ez), new V(ex, top, ez), 0.075, brng()*9.0, 1);
-        pushG(ironGeos, new THREE.BoxGeometry(0.19, 0.09, 0.19), ex, c.y - 0.04, ez);
-        pushG(oakGeos, new THREE.ConeGeometry(0.10, 0.11, 4), ex, top + 0.045, ez, 0, Math.PI / 4, 0);
-        pushG(snowGeos, new THREE.SphereGeometry(0.10, 7, 5), ex, top + 0.09, ez, 0, 0, 0, 1.12, 0.45, 1.12);
+        pushBeamG(brProcOakGeos, new V(ex, bot, ez), new V(ex, top, ez), 0.075);
+        pushG(brProcIronGeos, new THREE.BoxGeometry(0.19, 0.09, 0.19), ex, c.y - 0.04, ez);
+        pushG(brProcOakGeos, new THREE.ConeGeometry(0.10, 0.11, 4), ex, top + 0.045, ez, 0, Math.PI / 4, 0);
+        pushG(brProcSnowGeos, new THREE.SphereGeometry(0.10, 7, 5), ex, top + 0.09, ez, 0, 0, 0, 1.12, 0.45, 1.12);
         postTops[side].push(new V(ex, top - 0.08, ez));
         postMids[side].push(new V(ex, c.y + 0.52, ez));
         postBots[side].push(new V(ex, c.y + 0.12, ez));
+        postBases[side].push(new V(ex, c.y - 0.10, ez));
+        postMeta[side].push({ ex, ey: c.y, ez, postYaw, right: right.clone() });
+
+        if (hasBridgeKit) {
+          pushKitMatrix('Bridge_KingPost_Iron', ex, c.y - 0.10, ez, 0, postYaw, 0, 1, 1, 1);
+        }
       }
     }
     for (const side of [-1, 1]){
       for (let i=0;i<postTops[side].length-1;i++){
-        addBeam(postTops[side][i], postTops[side][i+1], 0.055, brng()*9.0, 1);
-        addBeam(postMids[side][i], postMids[side][i+1], 0.038, brng()*9.0, 1);
-        addBeam(postTops[side][i], postBots[side][i+1], 0.030, brng()*9.0, 1);
-        addBeam(postBots[side][i], postTops[side][i+1], 0.030, brng()*9.0, 1);
+        pushBeamG(brProcOakGeos, postTops[side][i], postTops[side][i+1], 0.055);
+        pushBeamG(brProcOakGeos, postMids[side][i], postMids[side][i+1], 0.038);
+        pushBeamG(brProcOakGeos, postTops[side][i], postBots[side][i+1], 0.030);
+        pushBeamG(brProcOakGeos, postBots[side][i], postTops[side][i+1], 0.030);
+
+        if (hasBridgeKit) {
+          const p0 = postBases[side][i];
+          const p1 = postBases[side][i + 1];
+          const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
+          const horiz = Math.hypot(dx, dz) || 1;
+          const segLen = Math.hypot(horiz, dy);
+          pushKitMatrix(
+            'Bridge_Truss_Panel',
+            (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5 + 0.08, (p0.z + p1.z) * 0.5,
+            0, Math.atan2(-dz, dx), Math.atan2(dy, horiz),
+            segLen / 2.40, 0.96, 1.0, 'YXZ',
+          );
+        }
       }
     }
 
@@ -1606,18 +1683,18 @@ async function init(){
       color: 0xffe4aa, emissive: 0xff9a38, emissiveIntensity: 2.3, roughness: 0.24,
     });
     const outdoorLanternPositions = [];
-    const addWarmLantern = (px, py, pz, lightInt = 5.5) => {
+    const addWarmLantern = (px, py, pz, lightInt = 5.5, targetProcArr = ironGeos, parentObj = scene) => {
       // 3A 锻铁四柱保护笼 + 锥形防雪铜顶盖 + 底座
-      pushG(ironGeos, new THREE.ConeGeometry(0.15, 0.12, 6), px, py + 0.18, pz);
-      pushG(ironGeos, new THREE.CylinderGeometry(0.11, 0.09, 0.05, 6), px, py + 0.12, pz);
-      pushG(ironGeos, new THREE.CylinderGeometry(0.085, 0.11, 0.06, 6), px, py - 0.14, pz);
+      pushG(targetProcArr, new THREE.ConeGeometry(0.15, 0.12, 6), px, py + 0.18, pz);
+      pushG(targetProcArr, new THREE.CylinderGeometry(0.11, 0.09, 0.05, 6), px, py + 0.12, pz);
+      pushG(targetProcArr, new THREE.CylinderGeometry(0.085, 0.11, 0.06, 6), px, py - 0.14, pz);
       for (let b = 0; b < 4; b++) {
         const ba = (b / 4) * Math.PI * 2 + Math.PI / 4;
-        pushG(ironGeos, new THREE.CylinderGeometry(0.008, 0.008, 0.24, 5), px + Math.cos(ba) * 0.082, py, pz + Math.sin(ba) * 0.082);
+        pushG(targetProcArr, new THREE.CylinderGeometry(0.008, 0.008, 0.24, 5), px + Math.cos(ba) * 0.082, py, pz + Math.sin(ba) * 0.082);
       }
       const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.20, 8), lanternGlassMat);
       lm.position.set(px, py, pz);
-      scene.add(lm);
+      parentObj.add(lm);
       outdoorLanternPositions.push(new THREE.Vector3(px, py, pz));
       if (lightInt > 0) {
         const pl = new THREE.PointLight(0xffac52, lightInt, 18, 1.45);
@@ -1625,9 +1702,76 @@ async function init(){
         scene.add(pl);
       }
     };
-    addWarmLantern(postTops[1][0].x, postTops[1][0].y + 0.22, postTops[1][0].z, 4.5);
-    addWarmLantern(postTops[-1][postTops[-1].length - 1].x, postTops[-1][postTops[-1].length - 1].y + 0.22, postTops[-1][postTops[-1].length - 1].z, 4.5);
+    // 桥头桥尾 4 盏天鹅颈锻铁暖光灯（GLB 模式下挂载 Blender 天鹅颈铜顶马灯，程序化模式下使用锻铁护笼灯）
+    const bridgeLanternPosts = [
+      { side: 1, idx: 0, light: 4.8 },
+      { side: -1, idx: 0, light: 0 },
+      { side: -1, idx: POSTS, light: 4.8 },
+      { side: 1, idx: POSTS, light: 0 },
+    ];
+    for (const bp of bridgeLanternPosts) {
+      const m = postMeta[bp.side][bp.idx];
+      if (!m) continue;
+      // 程序化灯（仅 procedural 模式可见）
+      addWarmLantern(m.ex, m.ey + 1.26, m.ez, bp.light, brProcIronGeos, bridgeProcDecorGroup);
+      // GLB 天鹅颈铜顶桥灯（向桥面内侧优雅悬挑，合批 InstancedMesh）
+      if (hasBridgeKit) {
+        const inwardX = -bp.side * m.right.x;
+        const inwardZ = -bp.side * m.right.z;
+        pushKitMatrix('Bridge_Lantern_Gooseneck', m.ex, m.ey + 1.18, m.ez, 0, Math.atan2(-inwardX, -inwardZ), 0, 1, 1, 1);
+      }
+    }
     scene.userData.outdoorLanternPositions = outdoorLanternPositions;
+
+    // 将 4 类木桥 GLB 模块构建为 4 个 InstancedMesh（45 Draw Calls -> 4 Draw Calls！）
+    if (hasBridgeKit) {
+      const kitRoot = heroAssets.getSlot('bridge_module_kit')?.root;
+      if (kitRoot) {
+        for (const [partName, mats] of Object.entries(brKitMats)) {
+          if (!mats.length) continue;
+          const srcNode = kitRoot.getObjectByName(partName);
+          let srcMesh = null;
+          if (srcNode?.isMesh) srcMesh = srcNode;
+          else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
+          if (!srcMesh || !srcMesh.geometry || !srcMesh.material) continue;
+          const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
+          inst.name = `${partName}_instanced`;
+          inst.castShadow = true;
+          inst.receiveShadow = true;
+          for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+          inst.instanceMatrix.needsUpdate = true;
+          inst.computeBoundingSphere();
+          bridgeGlbDecorGroup.add(inst);
+        }
+      }
+    }
+
+    // 合并程序化木桥装饰并绑定 Phase 4 `bridge_module_kit` 双容器
+    const addBridgeProcMerged = (geos, mat, cast = true) => {
+      if (!geos.length) return;
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) return;
+      if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) csm.setupMaterial(mat);
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      bridgeProcDecorGroup.add(mesh);
+    };
+    addBridgeProcMerged(brProcStoneGeos, new THREE.MeshStandardMaterial({ color: 0x525864, roughness: 0.92, metalness: 0.04 }), true);
+    addBridgeProcMerged(brProcSnowGeos, new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 }), false);
+    addBridgeProcMerged(brProcIronGeos, new THREE.MeshStandardMaterial({ color: 0x202226, roughness: 0.45, metalness: 0.82 }), true);
+    addBridgeProcMerged(brProcOakGeos, new THREE.MeshStandardMaterial({ color: 0x543a24, roughness: 0.88 }), true);
+    if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+      heroAssets.bindSlot('bridge_module_kit', {
+        proceduralGroup: bridgeProcDecorGroup,
+        glbGroup: bridgeGlbDecorGroup,
+        attachRoot: false,
+      });
+    } else {
+      bridgeGlbDecorGroup.visible = false;
+      bridgeProcDecorGroup.visible = true;
+    }
 
     const bgeo = new THREE.BufferGeometry();
     bgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bpos), 3));
@@ -1946,28 +2090,11 @@ async function init(){
     planterAccentLight.position.set(iX - 1.6, DECK_Y + 1.35, iZ + 1.6);
     scene.add(planterAccentLight);
 
-    // 2.7 围绕中央树池精确贴合木甲板 (y = DECK_Y, 误差 = 0mm) 的圣诞陈设（雪人外移至距树心 5.7m 开阔位，彻底消除树叶粒子穿入雪人）
+    // 2.7 围绕中央树池精确贴合木甲板 (y = DECK_Y, 误差 = 0mm) 的圣诞陈设
+    // （旧静态雪人已升级为 Phase 4 独立 8 部件 cannon-es 真实物理可推倒雪人，坐标锚定于 islandDeckInfo.snowmanAnchor）
     const smX = iX + 4.35, smZ = iZ + 3.65;
     const smYaw = Math.atan2(CAM.x - smX, CAM.z - smZ);
-    const smC = Math.cos(smYaw), smS = Math.sin(smYaw);
-    const addSm = (arr, geo, ox, oy, oz, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-      pushG(arr, geo, smX + ox * smC + oz * smS, DECK_Y + oy, smZ - ox * smS + oz * smC, rx, smYaw + ry, rz, sx, sy, sz);
-    };
-    addSm(snowGeos, new THREE.CylinderGeometry(0.68, 0.84, 0.09, 14), 0, 0.045, 0);
-    addSm(snowGeos, new THREE.SphereGeometry(0.56, 12, 10), 0, 0.50, 0);
-    addSm(snowGeos, new THREE.SphereGeometry(0.42, 12, 10), 0, 1.26, 0);
-    addSm(snowGeos, new THREE.SphereGeometry(0.30, 12, 10), 0, 1.86, 0);
-    addSm(redGeos, new THREE.TorusGeometry(0.31, 0.075, 8, 16), 0, 1.60, 0, Math.PI / 2, 0, 0);
-    addSm(redGeos, new THREE.BoxGeometry(0.14, 0.46, 0.06), 0.16, 1.36, 0.28, 0.15, 0, -0.15);
-    addSm(ironGeos, new THREE.CylinderGeometry(0.42, 0.42, 0.05, 14), 0, 2.12, 0);
-    addSm(ironGeos, new THREE.CylinderGeometry(0.24, 0.26, 0.36, 14), 0, 2.32, 0);
-    addSm(redGeos, new THREE.CylinderGeometry(0.265, 0.265, 0.07, 14), 0, 2.18, 0);
-    addSm(orangeGeos, new THREE.ConeGeometry(0.055, 0.28, 8), 0, 1.86, 0.36, Math.PI / 2, 0, 0);
-    addSm(ironGeos, new THREE.SphereGeometry(0.036, 6, 5), -0.10, 1.94, 0.27);
-    addSm(ironGeos, new THREE.SphereGeometry(0.036, 6, 5), 0.10, 1.94, 0.27);
-    for (let k = 0; k < 3; k++) addSm(ironGeos, new THREE.SphereGeometry(0.042, 6, 5), 0, 1.06 + k * 0.18, 0.40);
-    addSm(oakGeos, new THREE.CylinderGeometry(0.022, 0.028, 0.72, 6), -0.56, 1.36, 0, 0, 0, 1.05);
-    addSm(oakGeos, new THREE.CylinderGeometry(0.022, 0.028, 0.72, 6), 0.56, 1.36, 0, 0, 0, -1.05);
+    islandDeckInfo.snowmanAnchor = { x: smX, z: smZ, yaw: smYaw };
 
     const slX = iX - 3.0, slZ = iZ + 3.4;
     const slYaw = 0.85;
@@ -2144,10 +2271,12 @@ async function init(){
   aoPass.setDepthTexture?.(null);
   composer.addPass(aoPass);
 
-  // Phase 5：严格位于 Linear HDR 空间、Bloom 与 AgX 之前的 SSR 与深度感知体积光 Pass
-  // 与 N8AOPostPass 共同复用 EffectComposer 的单采样 stableDepthTexture，零冗余深度 Pass
+  // Phase 5：严格位于 Linear HDR 空间、Bloom 与 AgX 之前的 SSR -> 独立后置降雪 -> 深度感知体积光 Pass
+  // 将飘雪放在 SSRPass 之后叠绘，彻底消除河面反光中的刺眼雪花噪点，同时享受全分辨率深度遮挡与 AgX/Bloom 光感
   const ssrPass = new SSRPass(scene, camera, { pbrSuite });
   composer.addPass(ssrPass);
+  const snowOverlayPass = new SnowOverlayPass(camera);
+  composer.addPass(snowOverlayPass);
   const volumetricPass = new VolumetricPass(scene, camera);
   composer.addPass(volumetricPass);
 
@@ -2535,6 +2664,11 @@ async function init(){
     }
   }
 
+  const bridgeMidPos = new THREE.Vector3(
+    (bridgeStartWorld.x + bridgeEndWorld.x) * 0.5,
+    islandDeckInfo.deckY,
+    (bridgeStartWorld.z + bridgeEndWorld.z) * 0.5,
+  );
   snowValley = setupSnowValley({
     THREE, scene, camera, renderer, U, terrainMat,
     fine: { cx: fine.cx, cz: fine.cz, half: fine.half },
@@ -2543,8 +2677,12 @@ async function init(){
     CAM,
     rig, cabin, keys,
     site: CABIN_SITE,
+    islandPos: ISL,
+    islandDeckY: islandDeckInfo.deckY,
+    bridgeMidPos,
     heroAssets,
   });
+  snowOverlayPass.bindSnow(snowValley.snowScene, snowValley.setSnowDepthInfo);
 
   // ── 室内外严格互斥裁剪列表（进屋后彻底隐藏大地形、森林、河水等，三角形立降 99.8%）──
   const outdoorNodes = [];
@@ -3039,6 +3177,38 @@ async function init(){
   });
   window.__teddyNpc = teddyNpc;
 
+  // ── Phase 4：河心岛 8 部件 cannon-es 真实物理可推倒雪人（撞击碎雪摊一地 + 一键复原）──
+  const smAnchor = islandDeckInfo.snowmanAnchor || { x: ISL.x + 4.35, z: ISL.z + 3.65, yaw: 0 };
+  const islandSnowman = createInteractiveSnowman({
+    scene,
+    position: { x: smAnchor.x, z: smAnchor.z },
+    yaw: smAnchor.yaw,
+    deckY: islandDeckInfo.deckY,
+    islandCenter: ISL,
+    deckR: islandDeckInfo.deckR,
+    planterR: islandDeckInfo.planterR,
+    entryAngle: islandDeckInfo.entryAngle,
+    heroAssets,
+    csm,
+    onToast: notifyTree,
+  });
+  outdoorNodes.push(islandSnowman.root);
+  window.__snowman = islandSnowman;
+
+  // ── Phase 4：木桥岸头 → 木屋门廊林间蜿蜒雪径小路（粗凿青石踏步石 + 指路牌风铃 + 4 盏暖光柱灯）──
+  const cabinTrail = buildBridgeToCabinPath({
+    scene,
+    bridgeStart: bridgeStartWorld,
+    cabinRootPos: cabin.root.position,
+    cabinDoorWorld: cabin.doorWorld(),
+    sampleGround: (x, z) => fine.sample(x, z),
+    pbrSuite,
+    csm,
+    volumetricPass,
+  });
+  outdoorNodes.push(cabinTrail.root);
+  window.__cabinTrail = cabinTrail;
+
   // ── 本地导入照片挂上圣诞树 + 拍立得高清预览 + 室外左键点击相框/3D泰迪射线交互 ──
   const photoBarEl = document.getElementById('tree-photo-bar');
   const photoPrevBtn = document.getElementById('tree-photo-prev-btn');
@@ -3351,6 +3521,15 @@ async function init(){
     const tHits = outdoorClickRay.intersectObject(teddyNpc.hitMesh, false);
     if (tHits.length > 0 && tHits[0].distance < 4.8) {
       teddyNpc.openDialog();
+      return;
+    }
+    // 3) 检测河心岛 8 部件真实物理雪人（距离 < 6.5m 左键点击推倒或重新堆起）
+    if (islandSnowman && islandSnowman.hitTargets.length > 0) {
+      const sHits = outdoorClickRay.intersectObjects(islandSnowman.hitTargets, true);
+      if (sHits.length > 0 && sHits[0].distance < 6.5) {
+        islandSnowman.toggleInteract(player);
+        return;
+      }
     }
   });
   orbitEl.addEventListener('wheel', (e) => {
@@ -3385,6 +3564,9 @@ async function init(){
       ridgeActive: ridgeOrbit.active,
       dayFactor: dayF,
     });
+    // 更新 Phase 4 河心岛 8 部件真实物理雪人 + 木桥至木屋林间雪径风铃
+    islandSnowman.update(dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
+    cabinTrail.update(t, snowValley.weather?.wind ?? 1.0);
 
     // 靠近圣诞树 (< 10.5m) + 准星瞄准检测与 HUD 提示（靠近泰迪或正在交谈时让位给小熊气泡）
     if (isIn || ridgeOrbit.active || teddyNpc.isDialogOpen()) {
@@ -3432,11 +3614,17 @@ async function init(){
     syncPhotoUI();
     syncNebulaMorphUI();
 
+    const snowmanNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && islandSnowman.isNear();
     const showPrompt = treeNear && treeAimed;
     if (treePromptEl) {
-      treePromptEl.classList.toggle('is-visible', showPrompt || !!hoveredPhotoObj);
+      treePromptEl.classList.toggle('is-visible', snowmanNear || showPrompt || !!hoveredPhotoObj);
       if (hoveredPhotoObj) {
         treePromptEl.textContent = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
+      } else if (snowmanNear) {
+        const smSt = islandSnowman.getState().state;
+        treePromptEl.textContent = smSt === 'collapsed'
+          ? '按 E / 左键 · 重新堆好雪人 ⛄'
+          : '按 E / 左键 · 推倒雪人（或 Shift 冲刺撞倒！）⛄';
       } else if (showPrompt) {
         treePromptEl.textContent = gestureActive
           ? '按 E 关闭手势互动 · 握拳聚树 / 张掌散开 / P 挂照片 / 1-2-3指切换特效'
@@ -3444,7 +3632,7 @@ async function init(){
       }
     }
     if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
-      crosshairEl.classList.toggle('is-hover', showPrompt || !!hoveredPhotoObj);
+      crosshairEl.classList.toggle('is-hover', snowmanNear || showPrompt || !!hoveredPhotoObj);
     }
   }
 
@@ -3482,6 +3670,7 @@ async function init(){
     }),
     tryHandleKeyE: () => {
       if (teddyNpc.tryHandleKeyE()) return true;
+      if (islandSnowman.isNear() && islandSnowman.toggleInteract(player)) return true;
       if (treeNear && (treeAimed || gestureActive)) {
         toggleGestureMode();
         return true;
@@ -3537,6 +3726,7 @@ async function init(){
     ssrPass.setIndoor(isIn);
     ssrPass.setTime?.(tSec);
     ssrPass.setFallbackSky(U.uSkyZenith.value, U.uHorizonCold.value);
+    snowOverlayPass.setIndoor(isIn);
     volumetricPass.setIndoor(isIn);
     const st = window.__merged?.getState?.() || {};
     const phaseKey = st.phase || 'night';
@@ -3567,6 +3757,7 @@ async function init(){
     }
     syncCsmUniforms(isIn);
     ssrPass.setIndoor(isIn);
+    snowOverlayPass.setIndoor(isIn);
     volumetricPass.setIndoor(isIn);
     try {
       aoPass.configuration.aoRadius = isIn ? 1.15 : 1.45;
@@ -3766,9 +3957,17 @@ async function init(){
     window.__merged.setCabinLightmapEnabled = (on) => window.__christmas?.setLightmapEnabled?.(on);
     window.__merged.getCabinLightmapTelemetry = () => window.__christmas?.getLightmapTelemetry?.() || null;
 
-    // Phase 3：高精英雄 GLB 资产热插拔 A/B 切换与遥测 API
+    // Phase 3 & 4：高精英雄 GLB 资产热插拔 + 物理雪人 + 木桥至木屋林间雪径公开 API
     window.__merged.setHeroAssetMode = (mode) => heroAssets.setMode(mode);
     window.__merged.getHeroAssetTelemetry = () => heroAssets.getTelemetry();
+    window.__merged.knockOverSnowman = (power = 1.1) => islandSnowman.knockOver(null, power);
+    window.__merged.rebuildSnowman = () => islandSnowman.rebuild();
+    window.__merged.getSnowmanState = () => islandSnowman.getState();
+    window.__merged.getCabinTrailInfo = () => ({
+      totalLen: cabinTrail.totalLen,
+      stoneCount: cabinTrail.stoneCount,
+      lanternCount: cabinTrail.lanternCount,
+    });
 
     window.__merged.setQuality = (tier, opts = {}) => {
       const preset = qualityManager.setQuality(tier, { persist: opts.persist !== false, silent: !!opts.silent });
