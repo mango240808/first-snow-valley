@@ -14,6 +14,8 @@ import { createSnowballGame } from './snowball-game.js';
 import { createWishingLanternSystem } from './wishing-lanterns.js';
 import { createChristmasPostbox } from './christmas-postbox.js';
 import { createFireworkStation } from './firework-station.js';
+import { createSnowCampfire } from './campfire-marshmallow.js';
+import { createPolaroidCamera } from './polaroid-camera.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -2259,7 +2261,8 @@ async function init(){
       `, { uniforms: new Map([['uExposure', new THREE.Uniform(0.9)], ['uT', new THREE.Uniform(0)]]) });
     }
   }
-  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 4 });
+  const initMsaa = initialResolvedTier === 'cinematic' ? 4 : (initialResolvedTier === 'high' ? 2 : 0);
+  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: initMsaa });
   const mainRenderPass = new RenderPass(scene, camera);
   composer.addPass(mainRenderPass);
   const aoPass = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
@@ -2308,7 +2311,7 @@ async function init(){
   const dragLook = { active: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: 0 };
 
   function canLockPointer() {
-    if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen) return false;
+    if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen) return false;
     const sh = window.__christmas?.getSharedState?.();
     if (sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive)) return false;
     return true;
@@ -3080,6 +3083,15 @@ async function init(){
       case 'ONE': treeActions.nextTheme(); break;
       case 'TWO': treeActions.toggleSnow(); break;
       case 'THREE': treeActions.toggleFireworks(); break;
+      case 'RAISE_BOTH':
+        triggerMeteorShower(5);
+        auroraPulseBoost = Math.max(auroraPulseBoost, 1.35);
+        notifyTree('🙌 双手托举感应！极光潮汐骤亮，5 颗许愿流星划过初雪夜空 ✨');
+        break;
+      case 'WAVE':
+        teddyNpc.triggerWaveGreeting?.();
+        notifyTree('👋 河心岛的泰迪熊看到了你的挥手，正开心举起铜提灯向你致意！');
+        break;
       default: break;
     }
   }
@@ -3288,6 +3300,136 @@ async function init(){
   });
   outdoorNodes.push(fireworkStation.root);
   window.__fireworkStation = fireworkStation;
+
+  // ── 室外雪地露营篝火与烤棉花糖（位于林间雪径中段空地，自动贴地）──
+  const cfPt = cabinTrail.curve.getPointAt(0.42);
+  const cfTan = cabinTrail.curve.getTangentAt(0.42).setY(0).normalize();
+  const cfRight = new THREE.Vector3(-cfTan.z, 0, cfTan.x);
+  const cfX = cfPt.x + cfRight.x * 2.45;
+  const cfZ = cfPt.z + cfRight.z * 2.45;
+  const cfY = fine.sample(cfX, cfZ);
+  const snowCampfire = createSnowCampfire({
+    scene,
+    csm,
+    volumetricPass,
+    position: { x: cfX, y: cfY, z: cfZ },
+    onToast: notifyTree,
+  });
+  outdoorNodes.push(snowCampfire.root);
+  window.__campfire = snowCampfire;
+
+  // ── 室内外通用：胶片拍立得自由构图相机模式（按 K 开启，一键挂上圣诞树或钉在木屋墙面）──
+  const polaroidCamera = createPolaroidCamera({
+    renderer,
+    composer,
+    onHangToTree: async (dataUrl, name) => {
+      await islandTree.addPhotoFromDataUrl(dataUrl, name, true);
+      syncPhotoUI();
+    },
+    onPinToCabinWall: (dataUrl) => {
+      window.__christmas?.pinWallPolaroid?.(dataUrl);
+    },
+    onToast: notifyTree,
+  });
+  window.__polaroidCamera = polaroidCamera;
+
+  // ── 跨场景彩蛋：5 颗高空流星雨 + 冰川空谷回声喊话（V 键）+ 午夜 00:00 初雪钟声 ──
+  let auroraPulseBoost = 0;
+  let echoCount = 0;
+  let meteorTriggerCount = 0;
+  let midnightChimeCount = 0;
+  let lastClockT = snowValley.clockT;
+  let lastMidnightAt = -999;
+
+  const METEOR_MAX = 8;
+  const meteorGroup = new THREE.Group();
+  meteorGroup.name = 'aurora-meteor-shower';
+  scene.add(meteorGroup);
+  outdoorNodes.push(meteorGroup);
+  const meteorMat = new THREE.MeshBasicMaterial({
+    color: 0xd8f6ff,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const meteors = Array.from({ length: METEOR_MAX }, () => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 1.4, 28, 6), meteorMat.clone());
+    mesh.visible = false;
+    meteorGroup.add(mesh);
+    return { active: false, mesh, pos: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0, maxLife: 1.4 };
+  });
+  const _mUp = new THREE.Vector3(0, 1, 0);
+  const _mDir = new THREE.Vector3();
+
+  function triggerMeteorShower(count = 5) {
+    meteorTriggerCount += 1;
+    let spawned = 0;
+    for (let i = 0; i < METEOR_MAX && spawned < count; i++) {
+      const m = meteors[i];
+      m.active = true;
+      m.life = -spawned * 0.24;
+      m.maxLife = 1.35 + Math.random() * 0.45;
+      m.pos.set(
+        ISL.x + (Math.random() - 0.5) * 260,
+        145 + Math.random() * 65,
+        ISL.z - 180 - Math.random() * 140,
+      );
+      m.vel.set(78 + Math.random() * 42, -48 - Math.random() * 18, 22 + Math.random() * 18);
+      _mDir.copy(m.vel).normalize();
+      m.mesh.quaternion.setFromUnitVectors(_mUp, _mDir);
+      m.mesh.visible = false;
+      spawned++;
+    }
+    return spawned;
+  }
+
+  function triggerEchoShout() {
+    echoCount += 1;
+    auroraPulseBoost = Math.max(auroraPulseBoost, 1.15);
+    // WebAudio 冰川空谷延迟衰减回声合成
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!window.__echoAudioCtx) window.__echoAudioCtx = new AC();
+        const ctx = window.__echoAudioCtx;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        if (ctx.state === 'running') {
+          const now = ctx.currentTime;
+          const echoes = [0, 0.42, 0.90, 1.45];
+          echoes.forEach((delay, idx) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const amp = 0.085 * Math.pow(0.56, idx);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, now + delay);
+            osc.frequency.exponentialRampToValueAtTime(392.0, now + delay + 0.34);
+            g.gain.setValueAtTime(0.0005, now + delay);
+            g.gain.linearRampToValueAtTime(amp, now + delay + 0.04);
+            g.gain.exponentialRampToValueAtTime(0.0005, now + delay + 0.40);
+            osc.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now + delay);
+            osc.stop(now + delay + 0.42);
+          });
+        }
+      }
+    } catch (_) {}
+    notifyTree(ridgeOrbit.active
+      ? '📣 山脊呼喊在冰川雪谷间层层回荡，极光为你泛起一阵翠金波纹 ✨'
+      : '📣 你的声音沿着冰川长河传向远方，极光微微亮起回应！');
+    return echoCount;
+  }
+
+  function triggerMidnightEasterEgg() {
+    midnightChimeCount += 1;
+    auroraPulseBoost = Math.max(auroraPulseBoost, 1.45);
+    window.__christmas?.triggerMidnightChime?.();
+    islandFireworks?.launch?.(5, 'willow');
+    triggerMeteorShower(5);
+    notifyTree('🔔 午夜 00:00 初雪钟声敲响！全谷暖灯齐亮，河心圣诞树绽放金色礼花与流星雨 ✨');
+    return midnightChimeCount;
+  }
 
   // ── 本地导入照片挂上圣诞树 + 拍立得高清预览 + 室外左键点击相框/3D泰迪射线交互 ──
   const photoBarEl = document.getElementById('tree-photo-bar');
@@ -3516,9 +3658,21 @@ async function init(){
       return;
     }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (snowValley.indoor || window.__teddyDialogOpen || window.__wishDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || photoPreviewOpen) return;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+    if (e.code === 'KeyK' && !window.__wishDialogOpen && !window.__postboxDialogOpen && !window.__fireworkDialogOpen && !window.__teddyDialogOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      polaroidCamera.toggle();
+      return;
+    }
+    if (snowValley.indoor || window.__teddyDialogOpen || window.__wishDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen || photoPreviewOpen) return;
+    if (e.code === 'KeyV') {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerEchoShout();
+      return;
+    }
     const nearIsland = treeNear || Math.hypot(player.x - ISL.x, player.z - ISL.z) < 22;
     if (nearIsland && islandTree.form < 0.40 && islandTree.getPhotos().length > 0) {
       if (e.code === 'BracketLeft' || e.code === 'ArrowLeft') {
@@ -3655,6 +3809,14 @@ async function init(){
         return;
       }
     }
+    // 8) 检测雪地露营篝火（左键点击打开添柴/烤棉花糖浮层）
+    if (snowCampfire && snowCampfire.hitMesh) {
+      const cfHits = outdoorClickRay.intersectObject(snowCampfire.hitMesh, false);
+      if (cfHits.length > 0 && cfHits[0].distance < 5.2) {
+        snowCampfire.openPanel();
+        return;
+      }
+    }
   });
   orbitEl.addEventListener('wheel', (e) => {
     if (ridgeOrbit.active || snowValley.indoor || !treeNear) return;
@@ -3688,13 +3850,30 @@ async function init(){
       ridgeActive: ridgeOrbit.active,
       dayFactor: dayF,
     });
-    // 更新 Phase 4 物理雪人 + 雪径风铃 + 雪球 + 圣诞许愿河灯 + 圣诞邮筒 + 圣诞烟花发射站
+    // 更新 Phase 4 物理雪人 + 雪径风铃 + 雪球 + 圣诞许愿河灯 + 圣诞邮筒 + 圣诞烟花发射站 + 雪地篝火
     islandSnowman.update(dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
-    cabinTrail.update(t, snowValley.weather?.wind ?? 1.0);
+    cabinTrail.update(t, snowValley.weather?.wind ?? 1.0, player, isIn);
     snowballGame.update(dt, t, { playerPos: player, indoor: isIn, windStrength: snowValley.weather?.wind ?? 0.5 });
     wishingLanterns.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
     christmasPostbox.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
     fireworkStation.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+    snowCampfire.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+
+    // 更新 5 颗高空许愿流星雨轨迹
+    for (const m of meteors) {
+      if (!m.active) continue;
+      m.life += dt;
+      if (m.life < 0) continue;
+      if (m.life >= m.maxLife) {
+        m.active = false;
+        m.mesh.visible = false;
+        continue;
+      }
+      m.mesh.visible = !isIn;
+      m.pos.addScaledVector(m.vel, dt);
+      m.mesh.position.copy(m.pos);
+      m.mesh.material.opacity = Math.sin((m.life / m.maxLife) * Math.PI) * 0.95;
+    }
 
     // 靠近圣诞树 (< 10.5m) + 准星瞄准检测与 HUD 提示（靠近泰迪或正在交谈时让位给小熊气泡）
     if (isIn || ridgeOrbit.active || teddyNpc.isDialogOpen()) {
@@ -3747,16 +3926,17 @@ async function init(){
     const postboxNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && christmasPostbox.isNear();
     const fireworkNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && fireworkStation.isNear();
     const wishStandNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !snowmanNear && !postboxNear && !fireworkNear && wishingLanterns.isNearStand();
-    const stationNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && !fireworkNear && !wishStandNear && !!snowballGame.getNearStation();
+    const campfireNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && !fireworkNear && !wishStandNear && snowCampfire.isNear();
+    const stationNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && !fireworkNear && !wishStandNear && !campfireNear && !!snowballGame.getNearStation();
     const showPrompt = treeNear && treeAimed && !anyOutdoorModal;
     if (treePromptEl) {
-      treePromptEl.classList.toggle('is-visible', snowmanNear || postboxNear || fireworkNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      treePromptEl.classList.toggle('is-visible', snowmanNear || postboxNear || fireworkNear || wishStandNear || campfireNear || stationNear || showPrompt || !!hoveredPhotoObj);
       if (hoveredPhotoObj) {
         treePromptEl.textContent = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
       } else if (snowmanNear) {
         const smSt = islandSnowman.getState().state;
         treePromptEl.textContent = smSt === 'collapsed'
-          ? '按 E / 左键 · 重新堆好雪人 ⛄'
+          ? '按 E / 左键 · 重新堆好雪人并 DIY 换装 ⛄'
           : '按 E / 左键 · 推倒雪人（或按住 F 扔雪球砸它！）⛄';
       } else if (postboxNear) {
         treePromptEl.textContent = '📮 圣诞许愿邮筒 · 按 E / 左键抓拍雪谷风景制作圣诞明信片';
@@ -3764,16 +3944,18 @@ async function init(){
         treePromptEl.textContent = '🎆 圣诞烟花发射站 · 按 E / 左键装填礼花弹并点燃引信！🔥';
       } else if (wishStandNear) {
         treePromptEl.textContent = '🎄 圣诞河岸许愿灯台 · 按 E / 左键挑选 4 款圣诞河灯放流许愿 🔔';
+      } else if (campfireNear) {
+        treePromptEl.textContent = '🔥 雪地露营篝火 · 按 E / 左键添柴旺火并烤焦糖棉花糖 🍢';
       } else if (stationNear) {
         treePromptEl.textContent = '❄️ 雪球补给站 · 按住 F 蓄力搓雪球抛掷（可砸雪人、河面、圣诞树或木屋）';
       } else if (showPrompt) {
         treePromptEl.textContent = gestureActive
-          ? '按 E 关闭手势互动 · 握拳聚树 / 张掌散开 / P 挂照片 / 1-2-3指切换特效'
-          : '按 E 开启手势互动 · 按 G 聚散星云 · 按 T 换配色 · 按 P 挂照片 · 按 Y 放烟花 · 按住 F 抛雪球';
+          ? '按 E 关闭手势互动 · 握拳聚树 / 张掌散开 / 双手托举流星雨 / 挥手泰迪回应'
+          : '按 E 手势 · G 聚散 · T 配色 · P 挂照 · K 拍立得 · V 喊话回声 · F 抛雪球';
       }
     }
     if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
-      crosshairEl.classList.toggle('is-hover', snowmanNear || postboxNear || fireworkNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      crosshairEl.classList.toggle('is-hover', snowmanNear || postboxNear || fireworkNear || wishStandNear || campfireNear || stationNear || showPrompt || !!hoveredPhotoObj);
     }
   }
 
@@ -3813,6 +3995,7 @@ async function init(){
       if (christmasPostbox.tryHandleKeyE()) return true;
       if (fireworkStation.tryHandleKeyE()) return true;
       if (wishingLanterns.tryHandleKeyE()) return true;
+      if (snowCampfire.tryHandleKeyE()) return true;
       if (teddyNpc.tryHandleKeyE()) return true;
       if (islandSnowman.isNear() && islandSnowman.toggleInteract(player)) return true;
       if (treeNear && (treeAimed || gestureActive)) {
@@ -4129,6 +4312,14 @@ async function init(){
     window.__merged.openFireworkDialog = () => fireworkStation.openDialog();
     window.__merged.igniteFirework = (pattern) => fireworkStation.ignitePattern(pattern);
     window.__merged.getFireworkStationState = () => fireworkStation.getState();
+    window.__merged.getCampfireState = () => snowCampfire.getState();
+    window.__merged.togglePolaroidCamera = () => polaroidCamera.toggle();
+    window.__merged.getPolaroidState = () => polaroidCamera.getState();
+    window.__merged.triggerEchoShout = triggerEchoShout;
+    window.__merged.triggerMeteorShower = triggerMeteorShower;
+    window.__merged.triggerMidnightEasterEgg = triggerMidnightEasterEgg;
+    window.__merged.whenAllHeroAssetsLoaded = () => heroAssets.whenAllLoaded?.() || Promise.resolve();
+    window.__merged.getEasterEggCounts = () => ({ echoCount, meteorTriggerCount, midnightChimeCount });
 
     window.__merged.setQuality = (tier, opts = {}) => {
       const preset = qualityManager.setQuality(tier, { persist: opts.persist !== false, silent: !!opts.silent });
@@ -4408,6 +4599,16 @@ async function init(){
     seasonClock = snowValley.clockT * CYCLE;
     updateDayNight(seasonClock);
     snowValley.update(dt, t, now);
+    // 午夜 00:00 顺时针跨零点「初雪钟声」自动彩蛋
+    if (lastClockT > 0.92 && snowValley.clockT < 0.08 && (t - lastMidnightAt) > 15.0) {
+      lastMidnightAt = t;
+      triggerMidnightEasterEgg();
+    }
+    lastClockT = snowValley.clockT;
+    if (auroraPulseBoost > 0) {
+      auroraPulseBoost = Math.max(0, auroraPulseBoost - dt * 0.36);
+      U.uAurora.value = Math.min(2.6, U.uAurora.value + auroraPulseBoost);
+    }
 
     // 同步 Minecraft 风格反色十字准星与未锁定引导提示（仅第一人称锁定态显示）
     const shUI = window.__christmas?.getSharedState?.();
@@ -4521,10 +4722,14 @@ async function init(){
     if (!noRender && !window.__papercraftBookOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
-        const prevShadowAuto = renderer.shadowMap.autoUpdate;
-        renderer.shadowMap.autoUpdate = false;
-        renderRefractionPass();
-        renderer.shadowMap.autoUpdate = prevShadowAuto;
+        // 按画质档位隔帧刷新水面折射（high 每 2 帧 / performance 每 3 帧），消除一半全场景重绘开销
+        const refrSkip = qualityManager.getPreset().refractionSkip || 1;
+        if (shotFrames % refrSkip === 0 || shotFrames <= 2) {
+          const prevShadowAuto = renderer.shadowMap.autoUpdate;
+          renderer.shadowMap.autoUpdate = false;
+          renderRefractionPass();
+          renderer.shadowMap.autoUpdate = prevShadowAuto;
+        }
         syncCsmUniforms(false);
       }
 
@@ -4550,11 +4755,11 @@ async function init(){
           if (sinceEnter >= 1.0 && sinceEnter <= 5.5) {
             watchdog.samples += 1;
             watchdog.dtSum += dt;
-            if (watchdog.samples >= 32 && sinceEnter >= 3.2) {
+            if (watchdog.samples >= 24 && sinceEnter >= 2.2) {
               const avgFps = watchdog.samples / Math.max(0.1, watchdog.dtSum);
               watchdog.measuredFps = +avgFps.toFixed(1);
               const curTier = qualityManager.getTier();
-              if (avgFps < 24 && (curTier === 'cinematic' || curTier === 'high')) {
+              if (avgFps < 28 && (curTier === 'cinematic' || curTier === 'high')) {
                 const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
                 watchdog.triggered = true;
                 watchdog.action = `downgrade:${curTier}->${nextTier}`;
@@ -4589,6 +4794,9 @@ async function init(){
       }
     }
   });
+
+  // 预热主场景与着色器，消除首帧转身时的现场编译卡顿
+  try { renderer.compile(scene, camera); } catch (_) {}
 
   if (window.FirstSnowLoader && typeof window.FirstSnowLoader.complete === 'function') {
     window.FirstSnowLoader.complete();

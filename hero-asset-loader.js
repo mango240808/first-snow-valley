@@ -264,64 +264,105 @@ export async function createHeroAssetSystem({
   let switchCount = 0;
 
   const slotEntries = Object.entries(manifest?.slots || {}).filter(([, cfg]) => cfg && cfg.enabled !== false);
+  const INDOOR_SLOT_IDS = new Set([
+    'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
+    'vintage_gramophone', 'mantel_clock', 'hearth_kettle', 'vinyl_record_crate',
+  ]);
+  // 仅将标准 bindSlot(attachRoot=true) 的 7 个纯室内槽位放入后台错峰懒加载（vinyl_record_crate 需同步拆分子件保留在首屏）
+  const DEFERRED_INDOOR_SLOTS = new Set([
+    'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
+    'vintage_gramophone', 'mantel_clock', 'hearth_kettle',
+  ]);
 
-  await Promise.all(
-    slotEntries.map(async ([slotId, cfg]) => {
-      const t0 = performance.now();
-      try {
-        let gltf = null;
-        if (inlineFiles && inlineFiles[slotId]) {
-          const buf = base64ToArrayBuffer(inlineFiles[slotId]);
-          gltf = await loader.parseAsync(buf, '');
-        } else {
-          gltf = await loader.loadAsync(`${basePath}/${cfg.file}`);
-        }
-        const root = gltf.scene || gltf.scenes?.[0];
-        if (!root) throw new Error('Empty GLTF scene');
-
-        const isIndoor = slotId === 'fireplace_cat'
-          || slotId === 'nordic_armchair'
-          || slotId === 'nutcracker'
-          || slotId === 'nordic_sofa'
-          || slotId === 'vintage_gramophone'
-          || slotId === 'mantel_clock'
-          || slotId === 'hearth_kettle';
-        const castShadow = slotId !== 'santa_sleigh';
-        const receiveShadow = slotId !== 'santa_sleigh';
-
-        const stats = calibrateHeroGLB(root, {
-          preset: cfg.preset || 'painted_wood',
-          isIndoor,
-          maxAniso,
-          csm,
-          indoorEnvMap,
-          castShadow,
-          receiveShadow,
-          groundOffsetY: cfg.groundOffsetY || 0.0,
-          preserveLayout: !!cfg.keepParts,
-        });
-
-        slotData[slotId] = {
-          loaded: true,
-          root,
-          meta: cfg,
-          stats,
-          loadMs: +(performance.now() - t0).toFixed(1),
-          error: null,
-        };
-      } catch (err) {
-        console.warn(`[hero-asset-loader] Failed loading slot '${slotId}', will use procedural fallback:`, err);
-        slotData[slotId] = {
-          loaded: false,
-          root: null,
-          meta: cfg,
-          stats: null,
-          loadMs: +(performance.now() - t0).toFixed(1),
-          error: String(err?.message || err),
-        };
+  async function loadSingleSlot(slotId, cfg) {
+    if (slotData[slotId]?.loaded) return;
+    const t0 = performance.now();
+    try {
+      let gltf = null;
+      if (inlineFiles && inlineFiles[slotId]) {
+        const buf = base64ToArrayBuffer(inlineFiles[slotId]);
+        gltf = await loader.parseAsync(buf, '');
+      } else {
+        gltf = await loader.loadAsync(`${basePath}/${cfg.file}`);
       }
-    }),
-  );
+      const root = gltf.scene || gltf.scenes?.[0];
+      if (!root) throw new Error('Empty GLTF scene');
+
+      const isIndoor = INDOOR_SLOT_IDS.has(slotId);
+      const castShadow = slotId !== 'santa_sleigh';
+      const receiveShadow = slotId !== 'santa_sleigh';
+
+      const stats = calibrateHeroGLB(root, {
+        preset: cfg.preset || 'painted_wood',
+        isIndoor,
+        maxAniso,
+        csm,
+        indoorEnvMap,
+        castShadow,
+        receiveShadow,
+        groundOffsetY: cfg.groundOffsetY || 0.0,
+        preserveLayout: !!cfg.keepParts,
+      });
+
+      slotData[slotId] = {
+        loaded: true,
+        root,
+        meta: cfg,
+        stats,
+        loadMs: +(performance.now() - t0).toFixed(1),
+        error: null,
+      };
+      // 若该槽位已被前端提前 bindSlot（后台懒加载完成），立刻热挂载切换为 GLB 形态
+      const reg = registeredSlots.get(slotId);
+      if (reg && !reg.hasGlb && reg.glbGroup) {
+        if (reg.attachRoot !== false && !reg.glbGroup.children.includes(root)) {
+          reg.glbGroup.add(root);
+        }
+        reg.hasGlb = true;
+        applySlotMode(reg);
+      }
+    } catch (err) {
+      console.warn(`[hero-asset-loader] Failed loading slot '${slotId}', will use procedural fallback:`, err);
+      slotData[slotId] = {
+        loaded: false,
+        root: null,
+        meta: cfg,
+        stats: null,
+        loadMs: +(performance.now() - t0).toFixed(1),
+        error: String(err?.message || err),
+      };
+    }
+  }
+
+  // 分批限流并发加载（每批最多 4 个并让出主线程帧，杜绝网址首屏并发解析卡死）
+  async function loadBatchList(entries, concurrency = 4) {
+    for (let i = 0; i < entries.length; i += concurrency) {
+      const slice = entries.slice(i, i + concurrency);
+      await Promise.all(slice.map(([id, cfg]) => loadSingleSlot(id, cfg)));
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  // HTTP 网址模式优先加载室外核心槽位，7 个纯室内槽位放入后台错峰加载（大幅缩短首屏等待）
+  const outdoorEntries = loadSource === 'http_meshopt_webp'
+    ? slotEntries.filter(([id]) => !DEFERRED_INDOOR_SLOTS.has(id))
+    : slotEntries;
+  const deferredEntries = loadSource === 'http_meshopt_webp'
+    ? slotEntries.filter(([id]) => DEFERRED_INDOOR_SLOTS.has(id))
+    : [];
+
+  await loadBatchList(outdoorEntries, 4);
+
+  const allLoadedPromise = deferredEntries.length > 0
+    ? new Promise((resolve) => {
+        const startBg = () => loadBatchList(deferredEntries, 3).then(resolve);
+        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(startBg, { timeout: 1200 });
+        } else {
+          setTimeout(startBg, 260);
+        }
+      })
+    : Promise.resolve();
 
   function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, attachRoot = true } = {}) {
     const rec = slotData[slotId];
@@ -329,7 +370,7 @@ export async function createHeroAssetSystem({
     if (attachRoot && hasGlb && !glbGroup.children.includes(rec.root)) {
       glbGroup.add(rec.root);
     }
-    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange };
+    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange, attachRoot };
     registeredSlots.set(slotId, entry);
     applySlotMode(entry);
     return {
@@ -429,6 +470,7 @@ export async function createHeroAssetSystem({
     setMode,
     getMode: () => currentMode,
     getSlot: (id) => slotData[id] || null,
+    whenAllLoaded: () => allLoadedPromise,
     getTelemetry,
   };
 }

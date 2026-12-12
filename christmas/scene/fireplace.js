@@ -211,7 +211,7 @@ function createHearthKettle(materials, heroAssets = null) {
     kt.add(sp);
   }
   grp.add(kt);
-  setInteractive(grp, "add-firewood");
+  setInteractive(grp, "pour-kettle");
   return { group: grp, steamMat };
 }
 
@@ -988,6 +988,59 @@ export function createFireplace(materials, textures, heroAssets = null) {
   snapToLocalY(sleepingCat.group, 0, fp);
   fp.add(contactShadowDecal(0.62, 0.62, materials.contactShadow, 0.38, 1.00, 0.0018, 0.68));
 
+  // ── 新增室内互动 1：炉边烤栗子铸铁烤盘（左前石台面，点击微光烘烤+轻响）──
+  const chestnutGrp = group("hearth-chestnut-skillet");
+  chestnutGrp.userData.noBatch = true;
+  chestnutGrp.position.set(-0.56, hearthH, 0.66);
+  const pan = cylinder(0.115, 0.098, 0.026, materials.castIron, 0, 0.013, 0, 18);
+  const panHandle = box(0.022, 0.012, 0.14, materials.wroughtIron, -0.02, 0.022, 0.14);
+  chestnutGrp.add(pan, panHandle);
+  const chestnutMat = new THREE.MeshStandardMaterial({
+    color: 0x5c2b14,
+    emissive: 0xff6218,
+    emissiveIntensity: 0.0,
+    roughness: 0.34,
+  });
+  const chestnuts = [];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const r = i === 0 ? 0 : 0.052;
+    const nut = sphere(0.022, chestnutMat, Math.cos(a) * r, 0.028, Math.sin(a) * r, { ws: 10, hs: 8 });
+    nut.scale.set(1.12, 0.85, 0.96);
+    chestnutGrp.add(nut);
+    chestnuts.push({ mesh: nut, baseY: 0.028, phase: i * 1.1 });
+  }
+  setInteractive(chestnutGrp, "roast-chestnuts");
+  fp.add(chestnutGrp);
+
+  // ── 新增室内互动 2：橘猫身旁毛线球（点击滚出弹回，橘猫抬头目送甩尾）+ 小鱼干碟子 ──
+  const yarnMat = new THREE.MeshPhysicalMaterial({ color: 0xb82430, roughness: 0.92, sheen: 0.8, sheenColor: new THREE.Color(0xf2a090) });
+  const yarnBall = sphere(0.052, yarnMat, 0.72, 0.052, 1.12, { ws: 14, hs: 12 });
+  yarnBall.userData.dynamic = true;
+  yarnBall.userData.noBatch = true;
+  setInteractive(yarnBall, "play-yarn");
+  fp.add(yarnBall);
+
+  const fishDish = group("cat-fish-dish");
+  fishDish.userData.noBatch = true;
+  fishDish.position.set(0.02, 0, 1.16);
+  fishDish.add(cylinder(0.082, 0.068, 0.018, materials.creamWool, 0, 0.009, 0, 16));
+  const fishMat = new THREE.MeshStandardMaterial({ color: 0xc29058, roughness: 0.62 });
+  for (const fx of [-0.026, 0.0, 0.026]) {
+    const f = sphere(0.016, fishMat, fx, 0.022, 0, { ws: 8, hs: 6 });
+    f.scale.set(0.55, 0.35, 1.85);
+    fishDish.add(f);
+  }
+  setInteractive(fishDish, "feed-cat");
+  fp.add(fishDish);
+
+  // ── 新增室内互动 3：壁炉右侧墙面拍立得相片钉板（接收拍立得相机模式钉墙合影）──
+  const wallPolaroidGroup = group("wall-polaroid-board");
+  wallPolaroidGroup.userData.noBatch = true;
+  wallPolaroidGroup.position.set(1.18, 1.56, 0.22);
+  fp.add(wallPolaroidGroup);
+  const pinnedWallPhotos = [];
+
   // 6. 炉旁地面：右侧锻铁工具架 + 鼓风皮囊 + 左侧编织劈柴筐（精确贴地 y = 0）
   const tools = createToolStand(materials);
   tools.position.set(1.06, 0, 0.48);
@@ -1020,6 +1073,10 @@ export function createFireplace(materials, textures, heroAssets = null) {
   let chimeBoost = 0;
   let stockingBurstTime = 99;
   let catPurrTimer = 0;
+  let catWatchTimer = 0;
+  let yarnRollT = 1.0;
+  let chestnutRoastTimer = 0;
+  let kettlePourTimer = 0;
   let syncedClockT = null; // 与室外四时段同步的 0..1 昼夜时钟
   const fMat = new THREE.Matrix4();
   const fPos = new THREE.Vector3();
@@ -1087,10 +1144,54 @@ export function createFireplace(materials, textures, heroAssets = null) {
     petCat() {
       catPurrTimer = 2.8;
     },
+    playYarn() {
+      yarnRollT = 0.0;
+      catWatchTimer = 3.2;
+      catPurrTimer = Math.max(catPurrTimer, 2.2);
+    },
+    feedCat() {
+      catPurrTimer = 3.6;
+      catWatchTimer = 2.4;
+    },
+    roastChestnuts() {
+      chestnutRoastTimer = 4.5;
+      flareBoost = Math.max(flareBoost, 0.75);
+    },
+    pourKettle() {
+      kettlePourTimer = 2.6;
+    },
+    pinPolaroidPhoto(dataUrl) {
+      if (!dataUrl) return pinnedWallPhotos.length;
+      const img = new Image();
+      img.onload = () => {
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        const idx = pinnedWallPhotos.length;
+        const card = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.22, 0.26),
+          new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }),
+        );
+        const col = idx % 2;
+        const row = Math.floor(idx / 2) % 3;
+        card.position.set(col * 0.25, -row * 0.29, 0.012 + idx * 0.001);
+        card.rotation.z = (idx % 2 === 0 ? -1 : 1) * (0.06 + (idx % 3) * 0.03);
+        const pin = sphere(0.009, materials.brass, 0, 0.115, 0.008, { cast: false });
+        card.add(pin);
+        wallPolaroidGroup.add(card);
+        pinnedWallPhotos.push(card);
+      };
+      img.src = dataUrl;
+      return pinnedWallPhotos.length + 1;
+    },
     getExtraState() {
       return {
         stockingActive: stockingBurstTime < 2.2,
         catPurring: catPurrTimer > 0,
+        catWatchingYarn: catWatchTimer > 0,
+        chestnutsRoasting: chestnutRoastTimer > 0,
+        kettlePouring: kettlePourTimer > 0,
+        wallPolaroidCount: pinnedWallPhotos.length,
       };
     },
     update(dt, elapsed) {
@@ -1111,10 +1212,35 @@ export function createFireplace(materials, textures, heroAssets = null) {
       fireGlow.material.opacity = (0.34 + Math.sin(elapsed * 8.2) * 0.05 + Math.sin(elapsed * 15.1) * 0.025) * fireIntensity;
       fireGlow.scale.setScalar(0.50 + fireIntensity * 0.18);
 
-      // 炉边铸铁水壶壶嘴蒸汽随炉火旺度变化
+      // 炉边铸铁水壶壶嘴蒸汽随炉火旺度变化 + 续杯沸腾特效
+      if (kettlePourTimer > 0) kettlePourTimer = Math.max(0, kettlePourTimer - dt);
       hearthKettle.steamMat.uniforms.uTime.value = elapsed;
-      const targetKettleSteam = fireLevel === 3 ? 1.15 : fireLevel === 2 ? 0.58 : 0.08;
-      hearthKettle.steamMat.uniforms.uStrength.value += (targetKettleSteam - hearthKettle.steamMat.uniforms.uStrength.value) * Math.min(1, dt * 2.2);
+      const targetKettleSteam = (fireLevel === 3 ? 1.15 : fireLevel === 2 ? 0.58 : 0.08) + (kettlePourTimer > 0 ? 0.95 : 0);
+      hearthKettle.steamMat.uniforms.uStrength.value += (targetKettleSteam - hearthKettle.steamMat.uniforms.uStrength.value) * Math.min(1, dt * 2.6);
+
+      // 烤栗子微光与轻跳动画
+      if (chestnutRoastTimer > 0) {
+        chestnutRoastTimer = Math.max(0, chestnutRoastTimer - dt);
+        const cr = Math.min(1, chestnutRoastTimer / 1.2);
+        chestnutMat.emissiveIntensity = cr * (0.95 + Math.sin(elapsed * 12) * 0.25);
+        for (const c of chestnuts) {
+          c.mesh.position.y = c.baseY + Math.max(0, Math.sin(elapsed * 16 + c.phase)) * 0.008 * cr;
+        }
+      } else {
+        chestnutMat.emissiveIntensity = 0;
+      }
+
+      // 毛线球滚出弹回动画
+      if (yarnRollT < 1.0) {
+        yarnRollT = Math.min(1.0, yarnRollT + dt * 0.55);
+        const arc = Math.sin(yarnRollT * Math.PI);
+        yarnBall.position.set(0.72 + arc * 0.36, 0.052 + Math.abs(Math.sin(yarnRollT * Math.PI * 3)) * 0.025, 1.12 + arc * 0.42);
+        yarnBall.rotation.x += dt * 11.0;
+        yarnBall.rotation.z -= dt * 7.5;
+      } else {
+        yarnBall.position.set(0.72, 0.052, 1.12);
+      }
+      if (catWatchTimer > 0) catWatchTimer = Math.max(0, catWatchTimer - dt);
 
       // 壁炉横梁微型串灯轻柔呼吸闪烁
       for (let i = 0; i < mantleBulbs.length; i++) {
@@ -1227,10 +1353,11 @@ export function createFireplace(materials, textures, heroAssets = null) {
         sleepingCat.catGlbGrp.rotation.y = purrBoost * Math.sin(elapsed * 9.0) * 0.045;
       }
       const tailFlick = Math.pow(Math.max(0, Math.sin(elapsed * 0.58)), 6) * Math.sin(elapsed * 6.2) * 0.28
-        + purrBoost * Math.sin(elapsed * 8.5) * 0.24;
+        + (purrBoost + (catWatchTimer > 0 ? 0.8 : 0)) * Math.sin(elapsed * 9.5) * 0.24;
       sleepingCat.tailPivot.rotation.y = tailFlick;
-      sleepingCat.headGrp.rotation.x = 0.12 - purrBoost * 0.14 + Math.sin(elapsed * 1.8) * 0.02;
-      sleepingCat.purrGlow.material.opacity = purrBoost * (0.45 + 0.18 * Math.sin(elapsed * 9.0));
+      sleepingCat.headGrp.rotation.x = 0.12 - (purrBoost * 0.14 + (catWatchTimer > 0 ? 0.28 : 0)) + Math.sin(elapsed * 1.8) * 0.02;
+      sleepingCat.headGrp.rotation.y = 0.55 + (catWatchTimer > 0 ? Math.sin(elapsed * 4.2) * 0.28 : 0);
+      sleepingCat.purrGlow.material.opacity = Math.max(purrBoost, catWatchTimer > 0 ? 0.45 : 0) * (0.45 + 0.18 * Math.sin(elapsed * 9.0));
 
       if (flurry.active) {
         flurry.time += dt;

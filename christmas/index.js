@@ -34,6 +34,10 @@ const INTERACTION_PROMPTS = {
   "carousel": "左键 / E · 启停迷你旋转木马音乐盒",
   "jack-in-box": "左键 / E · 摇动发条惊喜弹跳盒",
   "pet-cat": "左键 / E · 轻抚壁炉前酣睡的小橘猫",
+  "play-yarn": "左键 / E · 滚动毛线球逗小橘猫玩耍 🧶",
+  "feed-cat": "左键 / E · 给小橘猫喂一块香脆小鱼干 🐟",
+  "pour-kettle": "左键 / E · 用沸腾的铸铁水壶给热可可续杯 ☕",
+  "roast-chestnuts": "左键 / E · 翻烤壁炉边滋滋作响的糖炒板栗 🌰",
   "stocking-surprise": "左键 / E · 摇动圣诞袜喷出惊喜糖果星火",
   "musicbox-object": "左键 / E · 启停旋转木马音乐盒",
   "telescope": "左键 / E · 透过黄铜望远镜眺望极光",
@@ -872,6 +876,27 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         audio.unlock().then((r) => r && audio.playCatPurr());
         showToast("🐱 壁炉前的小橘猫发出满足温柔的呼噜声……");
         break;
+      case "play-yarn":
+        invoke(fireplace, "playYarn");
+        audio.unlock().then((r) => r && audio.playCatPurr());
+        showToast("🧶 毛线球滚出又弹回，小橘猫立刻抬头目送并欢快甩尾撒娇！");
+        break;
+      case "feed-cat":
+        invoke(fireplace, "feedCat");
+        audio.unlock().then((r) => r && audio.playCatPurr());
+        showToast("🐟 小橘猫闻到小鱼干香气，满足地蹭了蹭暖垫呼噜大作！");
+        break;
+      case "pour-kettle":
+        invoke(fireplace, "pourKettle");
+        invoke(table, "refillCocoa");
+        audio.unlock().then((r) => r && audio.playSip());
+        showToast("☕ 滚烫的铸铁水壶冒出浓郁白气，已为茶几上的热可可满满续杯！");
+        break;
+      case "roast-chestnuts":
+        invoke(fireplace, "roastChestnuts");
+        audio.unlock().then((r) => r && audio.playFirewoodCrackle());
+        showToast("🌰 炉边烤盘里的板栗泛起暖红微光，发出清脆“啪嗒”爆壳甜香！");
+        break;
       case "stocking-surprise":
         invoke(fireplace, "triggerStockings");
         audio.unlock().then((r) => r && audio.playStockingBurst());
@@ -1443,6 +1468,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     pick,
     setVisible,
     setPixelRatio,
+    pinWallPolaroid: (dataUrl) => invoke(fireplace, "pinPolaroidPhoto", dataUrl),
+    triggerMidnightChime: () => {
+      invoke(fireplace, "chimeClock");
+      audio.unlock().then((r) => r && audio.playClockChime());
+    },
+    getCozyExtrasState: () => invoke(fireplace, "getExtraState") || {},
     updateOutdoorAudio,
     update,
     audio,

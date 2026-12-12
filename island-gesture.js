@@ -9,12 +9,14 @@ export const GESTURES = {
   ONE: { icon: '☝️', name: '一指 · 切换配色' },
   TWO: { icon: '✌️', name: '两指 · 开关大雪' },
   THREE: { icon: '🤟', name: '三指 · 烟花表演' },
+  RAISE_BOTH: { icon: '🙌', name: '双手托举 · 极光流星雨' },
+  WAVE: { icon: '👋', name: '挥手 · 泰迪提灯回应' },
   GRAB: { icon: '↔️', name: '左右 · 控制旋转' },
   UNKNOWN: { icon: '✋', name: '识别中…' },
   NONE: { icon: '✨', name: '等待手势' },
 };
 
-const HOLD_MS = { FIST: 110, OPEN: 110, ONE: 260, TWO: 260, THREE: 260, UNKNOWN: 160, NONE: 220 };
+const HOLD_MS = { FIST: 110, OPEN: 110, ONE: 260, TWO: 260, THREE: 260, RAISE_BOTH: 320, WAVE: 240, UNKNOWN: 160, NONE: 220 };
 const HEART_CHARGE_SEC = 0.22;   // 漏桶蓄力满格时长（~220ms 丝滑触发）
 const HEART_DECAY_SEC  = 0.45;   // 偶发单帧丢失缓慢衰减时长（450ms 归零，杜绝丢一帧清零）
 const HEART_COOLDOWN_MS = 1600;
@@ -289,7 +291,33 @@ export class GestureController {
     this.lastFrameTs = ts;
 
     const heartHit = detectHeartGesture(result);
-    const label = heartHit ? 'HEART' : classify(result);
+    // 扩展双跨场景手势：双手向上托举（RAISE_BOTH）与张掌高位左右摆动（WAVE）
+    let specialLabel = null;
+    if (!heartHit && result?.landmarks?.length >= 2) {
+      const a = result.landmarks[0], b = result.landmarks[1];
+      if (a?.[0] && b?.[0] && a[0].y < 0.44 && b[0].y < 0.44 && a[12].y < a[0].y && b[12].y < b[0].y) {
+        specialLabel = 'RAISE_BOTH';
+      }
+    } else if (!heartHit && result?.landmarks?.length === 1) {
+      const lm0 = result.landmarks[0];
+      if (lm0?.[0] && lm0[12] && lm0[12].y < lm0[0].y - 0.14) {
+        const wx = lm0[0].x;
+        if (this._prevWaveX !== undefined) {
+          const dx = wx - this._prevWaveX;
+          if (Math.abs(dx) > 0.025 && this._prevWaveDir && Math.sign(dx) !== this._prevWaveDir) {
+            this._waveFlips = (this._waveFlips || 0) + 1;
+            this._waveTs = ts;
+          }
+          if (Math.abs(dx) > 0.015) this._prevWaveDir = Math.sign(dx);
+        }
+        this._prevWaveX = wx;
+        if ((this._waveFlips || 0) >= 2 && ts - (this._waveTs || 0) < 900) {
+          specialLabel = 'WAVE';
+          this._waveFlips = 0;
+        }
+      }
+    }
+    const label = heartHit ? 'HEART' : (specialLabel || classify(result));
 
     // 1) 比心漏桶蓄力状态机（Leaky Integrator：命中 +dt/0.22，偶发丢帧缓慢衰减 -dt/0.45）
     let justTriggeredHeart = false;

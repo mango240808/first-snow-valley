@@ -1055,6 +1055,11 @@ export function createTeddyNPC({
     tryHandleKeyE,
     openDialog: () => setDialogOpen(true),
     closeDialog: () => setDialogOpen(false),
+    triggerWaveGreeting: () => {
+      currentMood = 'excited';
+      moodTimer = 2.6;
+      waveBlend = 1.0;
+    },
     selectOption,
     isNear: () => isNear,
     isDialogOpen: () => dialogOpen,

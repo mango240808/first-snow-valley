@@ -1298,6 +1298,13 @@ export function createTable(materials, textures, opts = {}) {
       }
       return { sips: state.cocoaSips, refilled, targetY: state.cocoaTargetY };
     },
+    refillCocoa() {
+      state.cocoaSips = 0;
+      state.cocoaTargetY = COCOA_LEVELS[0];
+      state.cocoaRefillTimer = 0;
+      state.cocoaBoost = 4.2;
+      return { sips: 0, refilled: true, targetY: state.cocoaTargetY };
+    },
     getCocoaState() {
       return {
         sips: state.cocoaSips,

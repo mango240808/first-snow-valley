@@ -520,6 +520,52 @@ export function createInteractiveSnowman({
   let lastImpactSoundAt = 0;
   let nearSnowman = false;
 
+  // ── 堆雪人 DIY 换装方案（每次重堆轮换：复古礼帽 / 圣诞红帽 / 泰迪同款围巾+举手 / 极光冰蓝欢呼）──
+  const OUTFITS = [
+    { id: 'classic', label: '🎩 复古绅士礼帽 + 绯红围巾', hatTint: 0xffffff, scarfTint: 0xffffff, armLift: 0.0 },
+    { id: 'santa',   label: '🎅 圣诞红绒帽 + 泰迪同款格纹围巾', hatTint: 0xe63838, scarfTint: 0xd99b44, armLift: 0.22 },
+    { id: 'teddy',   label: '🧣 泰迪琥珀围巾 + 树枝举手欢迎姿势', hatTint: 0x8c5c32, scarfTint: 0xe8b24c, armLift: 0.72 },
+    { id: 'aurora',  label: '❄️ 极光冰蓝绒帽 + 银白围巾双臂欢呼', hatTint: 0x6cb8ff, scarfTint: 0xd8f0ff, armLift: 0.92 },
+  ];
+  let outfitIndex = 0;
+
+  function applySnowmanOutfit(idx) {
+    outfitIndex = ((idx % OUTFITS.length) + OUTFITS.length) % OUTFITS.length;
+    const outfit = OUTFITS[outfitIndex];
+    const tintGroup = (grp, hex) => {
+      if (!grp) return;
+      grp.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach((m) => {
+          if (m && m.color) {
+            if (!m.userData.__origHex) m.userData.__origHex = m.color.getHex();
+            if (hex === 0xffffff) m.color.setHex(m.userData.__origHex);
+            else m.color.setHex(hex).lerp(new THREE.Color(m.userData.__origHex), 0.22);
+          }
+        });
+      });
+    };
+    const liftQuatL = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -outfit.armLift));
+    const liftQuatR = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, outfit.armLift));
+    for (const p of parts) {
+      if (p.name === 'Snowman_Hat') {
+        tintGroup(p.wrapperGlb, outfit.hatTint);
+        tintGroup(p.wrapperProc, outfit.hatTint);
+      } else if (p.name === 'Snowman_Scarf') {
+        tintGroup(p.wrapperGlb, outfit.scarfTint);
+        tintGroup(p.wrapperProc, outfit.scarfTint);
+      } else if (p.name === 'Snowman_ArmL') {
+        if (!p._baseRestQuat) p._baseRestQuat = p.restWorldQuat.clone();
+        p.restWorldQuat.copy(p._baseRestQuat).multiply(liftQuatL);
+      } else if (p.name === 'Snowman_ArmR') {
+        if (!p._baseRestQuat) p._baseRestQuat = p.restWorldQuat.clone();
+        p.restWorldQuat.copy(p._baseRestQuat).multiply(liftQuatR);
+      }
+    }
+    return outfit;
+  }
+
   function triggerPartSplat(pObj, impactVel = 2.6) {
     if (pObj.splatted) return;
     pObj.splatted = true;
@@ -597,6 +643,7 @@ export function createInteractiveSnowman({
     if (state !== 'collapsed') return false;
     state = 'rebuilding';
     rebuildT = 0;
+    const outfit = applySnowmanOutfit(outfitIndex + 1);
     for (const p of parts) {
       p.body.sleep();
       p.rebuildStartPos.copy(p.wrapperGlb.position);
@@ -604,7 +651,7 @@ export function createInteractiveSnowman({
     }
     playSnowmanAudio('rebuild', 1.0);
     if (typeof onToast === 'function') {
-      onToast('✨ 雪花聚拢，雪人又重新堆好啦！');
+      onToast(`✨ 雪人重新堆好并 DIY 换装：${outfit.label}！`);
     }
     return true;
   }
@@ -810,6 +857,9 @@ export function createInteractiveSnowman({
       splatCount,
       activeSplats: splatPool.filter((s) => s.active).length,
       nearSnowman,
+      outfitIndex,
+      outfitId: OUTFITS[outfitIndex].id,
+      outfitLabel: OUTFITS[outfitIndex].label,
     }),
   };
 }

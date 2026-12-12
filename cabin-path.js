@@ -405,16 +405,63 @@ export function buildBridgeToCabinPath({
   addMerged(snowGeos, new THREE.MeshStandardMaterial({ color: 0xe8f1fa, roughness: 0.88 }), false);
   addMerged(ropeGeos, new THREE.MeshStandardMaterial({ color: 0x8f7450, roughness: 0.94 }), false);
 
+  let lastChimeAt = 0;
+  let chimeCount = 0;
+  function playWindChimeAudio(strength = 1.0) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!window.__chimeAudioCtx) window.__chimeAudioCtx = new AC();
+      const ctx = window.__chimeAudioCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const freqs = [1174.66, 1396.91, 1760.0, 2093.0];
+      const count = strength > 1.2 ? 3 : 2;
+      for (let i = 0; i < count; i++) {
+        const f = freqs[(chimeCount + i) % freqs.length] * (0.99 + Math.random() * 0.02);
+        const t0 = now + i * 0.11;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.0006, t0);
+        g.gain.linearRampToValueAtTime(Math.min(0.055, 0.032 * strength), t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0005, t0 + 1.15);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 1.2);
+      }
+      chimeCount += 1;
+    } catch (_) {}
+  }
+
   return {
     root,
     curve,
+    signPos: new THREE.Vector3(signX, signY, signZ),
     totalLen: +totalLen.toFixed(1),
     stoneCount,
     lanternCount: trailLanternPositions.length,
-    update(elapsed, windStrength = 1.0) {
-      const sway = Math.sin(elapsed * 2.6) * 0.10 * Math.min(2.2, 0.55 + windStrength * 0.45);
+    ringWindChime: (strength = 1.0) => {
+      playWindChimeAudio(strength);
+      return chimeCount;
+    },
+    getChimeCount: () => chimeCount,
+    update(elapsed, windStrength = 1.0, playerPos = null, indoor = false) {
+      const nearSign = !!(playerPos && !indoor && Math.hypot(playerPos.x - signX, playerPos.z - signZ) < 4.8);
+      const boost = nearSign ? 1.45 : 1.0;
+      const sway = Math.sin(elapsed * 2.6) * 0.10 * Math.min(2.4, (0.55 + windStrength * 0.45) * boost);
       chimePivot.rotation.z = sway;
-      chimePivot.rotation.x = Math.cos(elapsed * 2.1) * 0.05;
+      chimePivot.rotation.x = Math.cos(elapsed * 2.1) * 0.05 * boost;
+      if (!indoor && (nearSign || windStrength > 1.35)) {
+        const minGap = nearSign ? 3.2 : 7.5;
+        if (elapsed - lastChimeAt > minGap) {
+          lastChimeAt = elapsed;
+          playWindChimeAudio(nearSign ? 1.15 : windStrength * 0.75);
+        }
+      }
     },
   };
 }
