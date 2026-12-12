@@ -419,15 +419,16 @@ async function init(){
   const csmDummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
   csmDummyTex.needsUpdate = true;
   const csm = new CSM({
-    maxFar: 360,
+    maxFar: 780,
     cascades: 3,
     mode: 'practical',
-    practicalModeLambda: 0.74,
+    practicalModeLambda: 0.62,
     shadowMapSize: 2048,
     lightDirection: new THREE.Vector3(-SUN_DIR.x, -Math.max(SUN_DIR.y, 0.22), -SUN_DIR.z).normalize(),
     lightIntensity: 1.5,
     shadowBias: -0.00022,
-    lightMargin: 90,
+    lightMargin: 180,
+    lightFar: 3200,
     camera,
     parent: scene,
   });
@@ -1386,13 +1387,28 @@ async function init(){
     const entryAngle = Math.atan2(-head.y, -head.x);
     islandDeckInfo = { deckY: DECK_Y, deckR: DECK_R, planterR: PLANTER_R, entryAngle };
 
-    const dShore = crossD - 4.2;
+    let dShore = crossD - 4.2;
     const dEnd   = crossD + 33 - (DECK_APOTHEM - 0.14);
-    const span   = Math.max(dEnd - dShore, 14);
     const HALFW  = 1.32;
     const ptAt = (d, lat) => ({ x: CAM.x + head.x*d + perp.x*lat, z: CAM.z + head.y*d + perp.y*lat });
+    // 向干雪高岸外延桥头起点，彻底封堵岸水交界处渗水（确保桥头中心及两侧边缘均明显高于河水面）
+    for (let back = 0; back <= 12.0; back += 0.5) {
+      const candD = (crossD - 4.2) - back;
+      const pc = ptAt(candD, 0);
+      const pl = ptAt(candD, -HALFW);
+      const pr = ptAt(candD, HALFW);
+      const hc = fine.sample(pc.x, pc.z);
+      const hl = fine.sample(pl.x, pl.z);
+      const hr = fine.sample(pr.x, pr.z);
+      if (hc >= WATER_Y + 0.44 && hl >= WATER_Y + 0.30 && hr >= WATER_Y + 0.30) {
+        dShore = candD;
+        break;
+      }
+      dShore = candD;
+    }
+    const span   = Math.max(dEnd - dShore, 14);
     const shoreP = ptAt(dShore, 0);
-    const shoreY = fine.sample(shoreP.x, shoreP.z);
+    const shoreY = Math.max(fine.sample(shoreP.x, shoreP.z), WATER_Y + 0.46);
     const endP = ptAt(dEnd, 0);
     bridgeStartWorld.x = shoreP.x;
     bridgeStartWorld.z = shoreP.z;
@@ -1406,9 +1422,10 @@ async function init(){
       const lat = 0.14*Math.sin(uc*Math.PI);
       const p = ptAt(d, lat);
       const ground = fine.sample(p.x, p.z);
-      const rampIn = sstep(0.0, 0.14, uc);
-      const arch = lerp(shoreY + 0.03, deckEndCenterY, sstep(0.0, 1.0, uc)) + 0.28 * Math.sin(Math.PI * uc) * rampIn;
-      const y = lerp(ground + 0.03, Math.max(arch, WATER_Y + 1.12 * rampIn), rampIn);
+      const rampIn = sstep(0.0, 0.16, uc);
+      const arch = lerp(shoreY + 0.08, deckEndCenterY, sstep(0.0, 1.0, uc)) + 0.30 * Math.sin(Math.PI * uc) * rampIn;
+      const minDryY = WATER_Y + lerp(0.50, 1.18, rampIn);
+      const y = Math.max(lerp(Math.max(ground + 0.06, WATER_Y + 0.48), arch, rampIn), minDryY);
       const endLock = sstep(0.86, 1.0, uc);
       return { x: p.x, y: lerp(y, deckEndCenterY, endLock), z: p.z, lat };
     };
@@ -1590,6 +1607,32 @@ async function init(){
         const pierBotY = Math.min(bedC - 0.35, WATER_Y - 1.15);
         const pierH = Math.max(2.15, pierTopY - pierBotY);
         pushKitMatrix('Bridge_Pier_Icebreaker', c.x, pierBotY, c.z, 0, Math.atan2(-fwd.z, fwd.x), 0, 1.0, pierH / 2.08, 1.0);
+      }
+    }
+
+    // 1.5) 桥头河岸石砌护岸桥台 & 覆雪木质引桥缓坡（彻底封堵岸水交界缝隙，0 河水渗出）
+    {
+      const c0 = deckAt(0.0);
+      const fwd0 = tangentAt(0);
+      const right0 = new V().crossVectors(new V(0, 1, 0), fwd0).normalize();
+      const yaw0 = Math.atan2(fwd0.x, fwd0.z);
+      const abutH = Math.max(1.85, (c0.y - (WATER_Y - 1.35)));
+      const abutCenterY = c0.y - abutH * 0.5 - 0.04;
+      pushG(stoneGeos, new THREE.BoxGeometry(HALFW * 2.75, abutH, 3.6),
+        c0.x + fwd0.x * 0.85, abutCenterY, c0.z + fwd0.z * 0.85, 0, yaw0, 0);
+      for (const side of [-1, 1]) {
+        pushG(stoneGeos, new THREE.BoxGeometry(0.68, abutH + 0.35, 2.8),
+          c0.x + right0.x * side * (HALFW + 0.42) + fwd0.x * 0.4, abutCenterY + 0.16, c0.z + right0.z * side * (HALFW + 0.42) + fwd0.z * 0.4, 0, yaw0, 0);
+        pushG(snowGeos, new THREE.BoxGeometry(0.76, 0.16, 2.72),
+          c0.x + right0.x * side * (HALFW + 0.42) + fwd0.x * 0.4, c0.y + 0.24, c0.z + right0.z * side * (HALFW + 0.42) + fwd0.z * 0.4, 0, yaw0, 0);
+      }
+      for (let st = 1; st <= 4; st++) {
+        const backDist = st * 0.46;
+        const rx = c0.x - fwd0.x * backDist;
+        const rz = c0.z - fwd0.z * backDist;
+        const gH = fine.sample(rx, rz);
+        const ry = Math.max(gH + 0.02, c0.y - st * 0.045);
+        pushG(oakGeos, new THREE.BoxGeometry(HALFW * 2.18, 0.11, 0.44), rx, ry, rz, 0, yaw0, 0);
       }
     }
 
@@ -1879,7 +1922,21 @@ async function init(){
         iX + Math.cos(entryAngle) * off, DECK_Y - 0.56, iZ + Math.sin(entryAngle) * off, 0, -entryAngle, 0);
     }
 
-    // 2.3 环岛八角木护栏（第 0 条正对木桥的边完全敞开，其余 7 边设双层扶手+松枝花环+绕岛串灯+6 盏转角柱灯）
+    // 2.3 环岛八角木护栏（第 0 条正对木桥的边完全敞开，其余 7 边升级为 3A 雕花橡木铁艺雪花护栏 `platform_railing_kit.glb` 双容器 InstancedMesh！）
+    const railSlotRoot = new THREE.Group();
+    railSlotRoot.name = 'platform-railing-slot';
+    const railProcGroup = new THREE.Group();
+    railProcGroup.name = 'platform-railing-procedural';
+    const railGlbGroup = new THREE.Group();
+    railGlbGroup.name = 'platform-railing-glb';
+    railSlotRoot.add(railProcGroup, railGlbGroup);
+    scene.add(railSlotRoot);
+
+    const hasPlatformRailingKit = !!(heroAssets?.getSlot?.('platform_railing_kit')?.loaded);
+    const railPanelMats = [];
+    const railPostMats = [];
+    const railProcOak = [], railProcIron = [], railProcSnow = [], railProcPine = [], railProcRed = [], railProcGold = [];
+
     for (let k = 0; k < 8; k++) {
       const v0 = octVerts[k];
       const v1 = octVerts[(k + 1) % 8];
@@ -1889,39 +1946,107 @@ async function init(){
       const eYaw = Math.atan2(ex, ez);
       pushG(oakGeos, new THREE.BoxGeometry(0.20, 0.30, eLen + 0.18), mx, DECK_Y - 0.14, mz, 0, eYaw, 0);
       if (k === 0) continue;
+
+      if (hasPlatformRailingKit) {
+        const panelYaw = eYaw + Math.PI * 0.5;
+        const panelScaleX = (eLen * 0.5) / 3.20;
+        for (const tMid of [0.25, 0.75]) {
+          const px = lerp(v0.x, v1.x, tMid) - (mx - iX) * 0.024;
+          const pz = lerp(v0.z, v1.z, tMid) - (mz - iZ) * 0.024;
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, panelYaw, 0));
+          railPanelMats.push(new THREE.Matrix4().compose(new V(px, DECK_Y, pz), q, new V(panelScaleX, 1.0, 1.0)));
+        }
+        for (const tPost of [0.0, 0.5, 1.0]) {
+          if (tPost === 1.0 && k < 7) continue;
+          const px = lerp(v0.x, v1.x, tPost) - (mx - iX) * 0.024;
+          const pz = lerp(v0.z, v1.z, tPost) - (mz - iZ) * 0.024;
+          const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, panelYaw, 0));
+          railPostMats.push(new THREE.Matrix4().compose(new V(px, DECK_Y, pz), q, new V(1, 1, 1)));
+        }
+      }
+
       for (const t of [0.0, 0.5, 1.0]) {
         const px = lerp(v0.x, v1.x, t) - (mx - iX) * 0.025;
         const pz = lerp(v0.z, v1.z, t) - (mz - iZ) * 0.025;
-        pushG(oakGeos, new THREE.BoxGeometry(0.15, 1.08, 0.15), px, DECK_Y + 0.54, pz, 0, eYaw, 0);
-        pushG(ironGeos, new THREE.BoxGeometry(0.19, 0.08, 0.19), px, DECK_Y + 0.04, pz, 0, eYaw, 0);
-        if (t === 0.5) pushG(snowGeos, new THREE.SphereGeometry(0.11, 7, 5), px, DECK_Y + 1.11, pz, 0, 0, 0, 1.2, 0.48, 1.2);
+        pushG(railProcOak, new THREE.BoxGeometry(0.15, 1.08, 0.15), px, DECK_Y + 0.54, pz, 0, eYaw, 0);
+        pushG(railProcIron, new THREE.BoxGeometry(0.19, 0.08, 0.19), px, DECK_Y + 0.04, pz, 0, eYaw, 0);
+        if (t === 0.5) pushG(railProcSnow, new THREE.SphereGeometry(0.11, 7, 5), px, DECK_Y + 1.11, pz, 0, 0, 0, 1.2, 0.48, 1.2);
       }
-      pushG(oakGeos, new THREE.BoxGeometry(0.13, 0.10, eLen), mx, DECK_Y + 1.02, mz, 0, eYaw, 0);
-      pushG(snowGeos, new THREE.BoxGeometry(0.14, 0.06, eLen * 0.94), mx, DECK_Y + 1.10, mz, 0, eYaw, 0);
-      pushG(oakGeos, new THREE.BoxGeometry(0.08, 0.08, eLen), mx, DECK_Y + 0.52, mz, 0, eYaw, 0);
-      pushG(oakGeos, new THREE.BoxGeometry(0.08, 0.08, eLen), mx, DECK_Y + 0.18, mz, 0, eYaw, 0);
-      // 多层次松针簇花环（替代单圆球）+ 红丝绒蝴蝶结 + 暖金挂铃
+      pushG(railProcOak, new THREE.BoxGeometry(0.13, 0.10, eLen), mx, DECK_Y + 1.02, mz, 0, eYaw, 0);
+      pushG(railProcSnow, new THREE.BoxGeometry(0.14, 0.06, eLen * 0.94), mx, DECK_Y + 1.10, mz, 0, eYaw, 0);
+      pushG(railProcOak, new THREE.BoxGeometry(0.08, 0.08, eLen), mx, DECK_Y + 0.52, mz, 0, eYaw, 0);
+      pushG(railProcOak, new THREE.BoxGeometry(0.08, 0.08, eLen), mx, DECK_Y + 0.18, mz, 0, eYaw, 0);
       for (let g = 0; g <= 10; g++) {
         const u = g / 10;
         const droop = Math.sin(u * Math.PI * 2) * 0.08;
         const gx = lerp(v0.x, v1.x, u), gz = lerp(v0.z, v1.z, u);
         const gy = DECK_Y + 0.88 - Math.abs(droop);
-        pushG(pineGeos, new THREE.ConeGeometry(0.10, 0.22, 6), gx, gy, gz, 0.45, eYaw + g * 1.1, 0.5);
-        pushG(pineGeos, new THREE.ConeGeometry(0.09, 0.20, 6), gx, gy - 0.03, gz, -0.42, eYaw - g * 0.9, -0.45);
+        pushG(railProcPine, new THREE.ConeGeometry(0.10, 0.22, 6), gx, gy, gz, 0.45, eYaw + g * 1.1, 0.5);
+        pushG(railProcPine, new THREE.ConeGeometry(0.09, 0.20, 6), gx, gy - 0.03, gz, -0.42, eYaw - g * 0.9, -0.45);
         if (g === 5) {
-          pushG(redGeos, new THREE.TorusGeometry(0.065, 0.022, 6, 12), gx, gy - 0.02, gz, 0, eYaw, 0.4);
-          pushG(goldGeos, new THREE.SphereGeometry(0.035, 7, 5), gx, gy - 0.10, gz);
+          pushG(railProcRed, new THREE.TorusGeometry(0.065, 0.022, 6, 12), gx, gy - 0.02, gz, 0, eYaw, 0.4);
+          pushG(railProcGold, new THREE.SphereGeometry(0.035, 7, 5), gx, gy - 0.10, gz);
         }
         if (g % 2 === 1) {
           islBulbPos.push(gx, gy - 0.07, gz);
           islBulbCol.push(xmasCols[(k * 5 + g) % xmasCols.length]);
         }
       }
-      // 八角平台转角锻铁加固包角板
       pushG(ironGeos, new THREE.BoxGeometry(0.24, 0.26, 0.24), v0.x, DECK_Y - 0.14, v0.z, 0, eYaw, 0);
       const cornerSnowX = v0.x + (iX - v0.x) * 0.12;
       const cornerSnowZ = v0.z + (iZ - v0.z) * 0.12;
       pushG(snowGeos, new THREE.SphereGeometry(0.68, 8, 6), cornerSnowX, DECK_Y + 0.05, cornerSnowZ, 0, k * 1.1, 0, 1.35, 0.24, 0.95);
+    }
+
+    if (hasPlatformRailingKit) {
+      const rKitRoot = heroAssets.getSlot('platform_railing_kit')?.root;
+      if (rKitRoot) {
+        const mountKitInst = (partName, mats) => {
+          if (!mats.length) return;
+          const srcNode = rKitRoot.getObjectByName(partName);
+          let srcMesh = null;
+          if (srcNode?.isMesh) srcMesh = srcNode;
+          else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
+          if (!srcMesh || !srcMesh.geometry || !srcMesh.material) return;
+          const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
+          inst.name = `${partName}_instanced`;
+          inst.castShadow = true;
+          inst.receiveShadow = true;
+          for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+          inst.instanceMatrix.needsUpdate = true;
+          inst.computeBoundingSphere();
+          railGlbGroup.add(inst);
+        };
+        mountKitInst('Platform_Railing_Panel', railPanelMats);
+        mountKitInst('Platform_Corner_Post', railPostMats);
+      }
+    }
+    const addRailProc = (geos, mat, cast = true) => {
+      if (!geos.length) return;
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) return;
+      if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) csm.setupMaterial(mat);
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      railProcGroup.add(m);
+    };
+    addRailProc(railProcOak, new THREE.MeshStandardMaterial({ color: 0x6b4429, roughness: 0.80 }), true);
+    addRailProc(railProcIron, new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.42, metalness: 0.85 }), true);
+    addRailProc(railProcSnow, new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 }), false);
+    addRailProc(railProcPine, new THREE.MeshStandardMaterial({ color: 0x1a4d2a, roughness: 0.86 }), true);
+    addRailProc(railProcRed, new THREE.MeshStandardMaterial({ color: 0xc42020, roughness: 0.50 }), true);
+    addRailProc(railProcGold, new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.88 }), true);
+    if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+      heroAssets.bindSlot('platform_railing_kit', {
+        proceduralGroup: railProcGroup,
+        glbGroup: railGlbGroup,
+        attachRoot: false,
+      });
+    } else {
+      railGlbGroup.visible = false;
+      railProcGroup.visible = true;
     }
     for (let k = 2; k <= 7; k++) {
       const v = octVerts[k];
@@ -3310,6 +3435,7 @@ async function init(){
   const cfY = fine.sample(cfX, cfZ);
   const snowCampfire = createSnowCampfire({
     scene,
+    heroAssets,
     csm,
     volumetricPass,
     position: { x: cfX, y: cfY, z: cfZ },
@@ -3673,6 +3799,12 @@ async function init(){
       triggerEchoShout();
       return;
     }
+    if (e.code === 'KeyC' && islandSnowman.isNear()) {
+      e.preventDefault();
+      e.stopPropagation();
+      islandSnowman.cycleOutfit();
+      return;
+    }
     const nearIsland = treeNear || Math.hypot(player.x - ISL.x, player.z - ISL.z) < 22;
     if (nearIsland && islandTree.form < 0.40 && islandTree.getPhotos().length > 0) {
       if (e.code === 'BracketLeft' || e.code === 'ArrowLeft') {
@@ -3937,7 +4069,7 @@ async function init(){
         const smSt = islandSnowman.getState().state;
         treePromptEl.textContent = smSt === 'collapsed'
           ? '按 E / 左键 · 重新堆好雪人并 DIY 换装 ⛄'
-          : '按 E / 左键 · 推倒雪人（或按住 F 扔雪球砸它！）⛄';
+          : '按 E / 左键 · 推倒打散雪人 · 按 C 切换 4 套 DIY 造型 ⛄';
       } else if (postboxNear) {
         treePromptEl.textContent = '📮 圣诞许愿邮筒 · 按 E / 左键抓拍雪谷风景制作圣诞明信片';
       } else if (fireworkNear) {
@@ -4169,6 +4301,7 @@ async function init(){
       }
     }
     csm.updateFrustums();
+    csm._updateUniforms?.();
     syncCsmUniforms(!!lastIndoorFlag);
   }
 

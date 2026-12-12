@@ -280,14 +280,95 @@ export class Spring {
   }
 }
 
-/* ==================== 4. 统一奶油白模切双面手绘水彩立片 ==================== */
+/* ==================== 4. 统一奶油白模切双面手绘水彩立片（含自动重试与离线绘本兜底，杜绝透明未加载） ==================== */
 const textureCache = new Map();
+const textureStatus = new Map();
+
+function buildCutoutFallbackCanvas(url) {
+  const c = document.createElement('canvas');
+  const isSleigh = url.includes('santa-sleigh');
+  const isTeddy = url.includes('teddy-bear');
+  c.width = isSleigh ? 512 : 320;
+  c.height = isSleigh ? 220 : 420;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  if (isTeddy) {
+    // 奶油模切外轮廓 + 暖棕毛绒泰迪熊与暖光铜提灯手绘水彩兜底
+    ctx.fillStyle = '#faf5ea';
+    ctx.beginPath(); ctx.ellipse(160, 225, 118, 175, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#8b5a34';
+    ctx.beginPath(); ctx.arc(105, 88, 34, 0, Math.PI * 2); ctx.arc(215, 88, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(160, 138, 72, 64, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(160, 274, 82, 96, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c4262b';
+    ctx.fillRect(96, 188, 128, 30);
+    ctx.fillStyle = '#f2c568';
+    ctx.beginPath(); ctx.arc(236, 232, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#241610';
+    ctx.beginPath(); ctx.arc(136, 130, 8, 0, Math.PI * 2); ctx.arc(184, 130, 8, 0, Math.PI * 2); ctx.fill();
+  } else if (isSleigh) {
+    // 奶油纸边 + 红金圣诞雪橇与驯鹿剪影兜底
+    ctx.fillStyle = '#faf5ea';
+    ctx.beginPath(); ctx.roundRect(14, 24, 484, 170, 56); ctx.fill();
+    ctx.fillStyle = '#b82428';
+    ctx.beginPath(); ctx.roundRect(56, 78, 155, 76, 18); ctx.fill();
+    ctx.strokeStyle = '#e5b84b'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(42, 166); ctx.lineTo(222, 166); ctx.stroke();
+    ctx.fillStyle = '#8c562c';
+    for (const rx of [295, 395]) {
+      ctx.beginPath(); ctx.ellipse(rx, 116, 42, 26, -0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(rx + 36, 82, 18, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#e63030';
+    ctx.beginPath(); ctx.arc(446, 84, 7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#f8f2e6';
+    ctx.beginPath(); ctx.roundRect(24, 24, c.width - 48, c.height - 48, 28); ctx.fill();
+  }
+  return c;
+}
+
+export function getCutoutLoadStatus() {
+  const out = {};
+  for (const [k, v] of textureStatus.entries()) out[k] = v;
+  return out;
+}
+
 export function loadCutoutTex(url) {
   if (textureCache.has(url)) return textureCache.get(url);
-  const tex = texLoader.load(url);
+  textureStatus.set(url, 'loading');
+  // 先用透明占位画布创建 Texture，加载成功立刻替换为高清手绘水彩 PNG；若网络失败自动重试 2 次并优雅降级至手绘纸艺兜底
+  const placeholder = document.createElement('canvas');
+  placeholder.width = 4; placeholder.height = 4;
+  const tex = new THREE.Texture(placeholder);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   textureCache.set(url, tex);
+
+  let attempts = 0;
+  const tryLoad = () => {
+    attempts += 1;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      tex.image = img;
+      tex.needsUpdate = true;
+      textureStatus.set(url, 'loaded');
+    };
+    img.onerror = () => {
+      if (attempts < 3) {
+        setTimeout(tryLoad, attempts * 320);
+      } else {
+        tex.image = buildCutoutFallbackCanvas(url);
+        tex.needsUpdate = true;
+        textureStatus.set(url, 'fallback');
+      }
+    };
+    const sep = url.includes('?') ? '&' : '?';
+    img.src = attempts === 1 ? url : `${url}${sep}retry=${attempts}`;
+  };
+  tryLoad();
   return tex;
 }
 

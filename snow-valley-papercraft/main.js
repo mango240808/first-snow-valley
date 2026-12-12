@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   TiltShiftPipeline,
   PaperFoley,
+  getCutoutLoadStatus,
 } from './paper-world-core.js';
 import {
   WORLD_Z_START,
@@ -103,8 +104,43 @@ const traveler = createPaperTraveler();
 scene.add(traveler);
 
 const stageMgr = new PopUpStageManager(scene, foley);
-const { teddy, skyFX, cabin } = populateFullWorld(scene, stageMgr);
+const { teddy, skyFX, cabin, exteriorProps } = populateFullWorld(scene, stageMgr);
 cabin.ctrl.warmUpTextures(renderer);
+
+// 立体书外景新增可交互机关控制（营火/花环路灯/森林小动物/圣诞树礼盒/圣诞雪橇）
+let exteriorInteractCount = 0;
+function triggerExteriorProp(kind) {
+  exteriorInteractCount += 1;
+  if (kind === 'campfire') {
+    exteriorProps?.campfire?.trigger?.();
+    foley.playPopUp(1.1);
+    showCabinNote('🔥 雪谷路边营火', '添上一根松木柴，橘红纸艺火舌蹿高，木标上的知更鸟欢快鸣叫起来！');
+  } else if (kind === 'lantern-cart') {
+    exteriorProps?.lanternCart?.trigger?.();
+    foley.playChime(true);
+    showCabinNote('🏮 复古花环礼品推车', '暖金纸艺灯笼随风轻晃，车厢里藏着寄往初雪山谷的冬日祝福贺卡！');
+  } else if (kind === 'forest-animals') {
+    exteriorProps?.forestAnimals?.trigger?.();
+    foley.playChime(false);
+    showCabinNote('🦌 林间小动物聚会', '铃铛驯鹿、小松鼠和雪兔齐齐弹簧雀跃，挂在鹿角上的金铃叮当作响！');
+  } else if (kind === 'christmas-tree') {
+    teddy.sparkleTree?.();
+    teddy.bounceGifts?.();
+    skyFX.launchFireworks();
+    foley.playChime(true);
+    showCabinNote('🎄 河心星愿圣诞树', '树顶金星耀眼旋转，树下礼盒齐声弹跳，夜空绽放绚丽纸艺彩星烟花！');
+  } else if (kind === 'santa-sleigh') {
+    skyFX.triggerSleighFlyby?.();
+    teddy.celebrate?.();
+    foley.playChime(true);
+    showCabinNote('🛷 圣诞老人驯鹿雪橇', '叮叮当！圣诞老人驾着驯鹿雪橇凌空绕飞，洒下满天极光星屑与礼花！');
+  } else if (kind === 'snow-burst') {
+    snowBoostTimer = 6.0;
+    foley.playPopUp(1.3);
+    showCabinNote('❄️ 漫天初雪飘飞', '山谷扬起一阵蓬松的纸艺大雪，雪花伴着极光温柔落下！');
+  }
+  return exteriorInteractCount;
+}
 
 const snowCount = 220;
 const snowPos = new Float32Array(snowCount * 3);
@@ -733,11 +769,38 @@ canvas.addEventListener('click', (e) => {
   }
   if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
 
-  // 外部漫游点击：1) 守林小熊泰迪 2) 可剖面开启的圣诞木屋 3) 雪地点击行走
+  // 外部漫游点击：1) 守林小熊泰迪 2) 圣诞老人雪橇 3) 河心圣诞树与礼盒 4) 营火/礼品车/森林小动物 5) 圣诞木屋 6) 雪地行走
   const teddyHits = raycaster.intersectObject(teddy.card, true);
-  if (teddyHits.length > 0 && teddy.entry.spring.x > 0.5) {
+  if (teddyHits.length > 0 && teddy.entry.spring.x > 0.35) {
     setTeddyDialog(!teddyDialogOpen);
     return;
+  }
+
+  if (skyFX.sleighObj && skyFX.sleighEntry?.spring?.x > 0.25) {
+    const sleighHits = raycaster.intersectObject(skyFX.sleighObj, true);
+    if (sleighHits.length > 0) {
+      triggerExteriorProp('santa-sleigh');
+      return;
+    }
+  }
+
+  if (teddy.xmasTree) {
+    const treeHits = raycaster.intersectObjects([teddy.xmasTree, ...(teddy.giftBoxes || [])], true);
+    if (treeHits.length > 0) {
+      triggerExteriorProp('christmas-tree');
+      return;
+    }
+  }
+
+  if (exteriorProps) {
+    for (const [key, prop] of Object.entries(exteriorProps)) {
+      if (!prop?.obj || prop.entry?.spring?.x <= 0.25) continue;
+      if (raycaster.intersectObject(prop.obj, true).length > 0) {
+        const mapKey = key === 'lanternCart' ? 'lantern-cart' : (key === 'forestAnimals' ? 'forest-animals' : 'campfire');
+        triggerExteriorProp(mapKey);
+        return;
+      }
+    }
   }
 
   const cabinHits = raycaster.intersectObjects([cabin.ctrl.exteriorHitBox, cabin.ctrl.root], true);
@@ -771,18 +834,19 @@ let lastZoneIdx = -1;
 function syncCameraAndLight(instant = false, dt = 0.016) {
   const k = instant ? 1 : 1 - Math.exp(-dt * 5.0);
   const inIslandView = player.z < -68;
+  const inSleighView = player.z < -83;
   const targetLookX = inIslandView ? ISLAND_X + 0.5 : player.x * 0.72;
-  const targetLookZ = inIslandView ? ISLAND_Z - 2.6 : player.z - 5.2;
-  const targetCamOffX = inIslandView ? 6.8 : 9.0;
-  const targetCamOffY = inIslandView ? 21.8 : 22.6;
-  const targetCamOffZ = inIslandView ? 46.5 : 32.5;
+  const targetLookZ = inSleighView ? ISLAND_Z - 6.8 : (inIslandView ? ISLAND_Z - 3.6 : player.z - 5.2);
+  const targetCamOffX = inIslandView ? 6.4 : 9.0;
+  const targetCamOffY = inSleighView ? 18.2 : (inIslandView ? 20.6 : 22.6);
+  const targetCamOffZ = inSleighView ? 51.0 : (inIslandView ? 47.5 : 32.5);
 
   camCurX = THREE.MathUtils.lerp(camCurX, targetLookX, k);
   camCurY = THREE.MathUtils.lerp(camCurY, player.y, k);
   camCurZ = THREE.MathUtils.lerp(camCurZ, targetLookZ, k);
 
   camera.position.set(camCurX + targetCamOffX, camCurY + targetCamOffY, camCurZ + targetCamOffZ);
-  camera.lookAt(camCurX, camCurY + (inIslandView ? 4.85 : 1.4), camCurZ - 1.5);
+  camera.lookAt(camCurX, camCurY + (inSleighView ? 6.2 : (inIslandView ? 5.2 : 1.4)), camCurZ - 1.5);
 
   keyLight.position.set(camCurX + 18, 28, camCurZ + 14);
   keyLight.target.position.set(camCurX, 0, camCurZ - 2);
@@ -960,6 +1024,10 @@ function animate() {
 
   if (inExterior) {
     syncCameraAndLight(false, dt);
+    if (cabinFSM.noteTimer > 0) {
+      cabinFSM.noteTimer -= dt;
+      if (cabinFSM.noteTimer <= 0) hideCabinNote();
+    }
   }
   updateTeddyBubblePos();
   tiltShift.render(scene, camera);
@@ -1027,6 +1095,20 @@ window.__papercraft = {
   cabin: window.__papercraftCabin,
 };
 
+// 底部 3 个外景快捷互动按钮（召唤雪橇 / 放纸艺烟花 / 漫天飘雪）
+document.getElementById('btn-paper-sleigh')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  triggerExteriorProp('santa-sleigh');
+});
+document.getElementById('btn-paper-fw')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  triggerExteriorProp('christmas-tree');
+});
+document.getElementById('btn-paper-snow')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  triggerExteriorProp('snow-burst');
+});
+
 window.__paperWorld = {
   setZ: (z, { instant = false, lat = null } = {}) => {
     player.z = THREE.MathUtils.clamp(z, WORLD_Z_END, WORLD_Z_START + 2);
@@ -1042,6 +1124,7 @@ window.__paperWorld = {
   openTeddyDialog: () => setTeddyDialog(true),
   closeTeddyDialog: () => setTeddyDialog(false),
   selectTeddyChoice,
+  triggerExteriorProp,
   getState: () => ({
     z: +player.z.toFixed(2),
     x: +player.x.toFixed(2),
@@ -1050,6 +1133,10 @@ window.__paperWorld = {
     totalItems: stageMgr.items.length,
     poppedItems: stageMgr.items.filter((i) => i.spring.x > 0.65).length,
     poppedTags: [...new Set(stageMgr.items.filter((i) => i.spring.x > 0.65).map((i) => i.tag))],
+    teddySpring: +(teddy.entry?.spring?.x || 0).toFixed(2),
+    sleighSpring: +(skyFX.sleighEntry?.spring?.x || 0).toFixed(2),
+    cutoutStatus: getCutoutLoadStatus(),
+    exteriorInteractCount,
     teddyNear,
     teddyDialogOpen,
     visitedChoices: [...visitedChoices],

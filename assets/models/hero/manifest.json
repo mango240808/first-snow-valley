@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 21,
-  "totalRawMB": 78.05,
-  "totalBytes": 11779128,
-  "totalKB": 11503.1,
-  "totalMB": 11.23,
+  "slotCount": 23,
+  "totalRawMB": 83.24,
+  "totalBytes": 13249956,
+  "totalKB": 12939.4,
+  "totalMB": 12.64,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -69,45 +69,45 @@
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 29924,
-      "triangles": 13999,
-      "rawBytes": 2971756,
-      "bytes": 431388,
-      "sizeKB": 421.3,
-      "compressionRatio": 0.8548,
+      "rawTris": 14704,
+      "triangles": 14000,
+      "rawBytes": 2606808,
+      "bytes": 524980,
+      "sizeKB": 512.7,
+      "compressionRatio": 0.7986,
       "targetHeight": 0.21,
       "dimensionsXYZ": [
-        0.4381,
+        0.4086,
         0.21,
-        0.3893
+        0.3816
       ],
       "minY": 0.0,
       "yawOffset": 0.0,
       "groundOffsetY": 0.0,
       "textures": [
         {
-          "name": "FireplaceCatV2_albedo",
+          "name": "FireplaceCatV3_albedo",
           "size": [
             1024,
             1024
           ]
         },
         {
-          "name": "FireplaceCatV2_normal",
+          "name": "FireplaceCatV3_normal",
           "size": [
             1024,
             1024
           ]
         },
         {
-          "name": "FireplaceCatV2_rough",
+          "name": "FireplaceCatV3_rough",
           "size": [
             1024,
             1024
           ]
         }
       ],
-      "seconds": 1.74
+      "seconds": 1.89
     },
     "nordic_armchair": {
       "slot": "nordic_armchair",
@@ -1078,6 +1078,156 @@
         }
       ],
       "seconds": 1.72
+    },
+    "snow_campfire": {
+      "slot": "snow_campfire",
+      "file": "snow_campfire.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_v3",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Campfire_Base",
+        "Campfire_EmbersGlow",
+        "Campfire_Marshmallows",
+        "Campfire_Skewer"
+      ],
+      "rawTris": 21056,
+      "triangles": 17997,
+      "rawBytes": 2659248,
+      "bytes": 586040,
+      "sizeKB": 572.3,
+      "compressionRatio": 0.7796,
+      "targetHeight": 1.3299,
+      "dimensionsXYZ": [
+        2.568,
+        1.3299,
+        2.7355
+      ],
+      "minY": -0.03965,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "Campfire_Base_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "Campfire_Base_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "Campfire_Base_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "Campfire_Skewer_albedo",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "Campfire_Skewer_normal",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "Campfire_Skewer_rough",
+          "size": [
+            512,
+            512
+          ]
+        }
+      ],
+      "seconds": 1.78
+    },
+    "platform_railing_kit": {
+      "slot": "platform_railing_kit",
+      "file": "platform_railing_kit.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_v3",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Platform_Corner_Post",
+        "Platform_Railing_Panel"
+      ],
+      "rawTris": 8672,
+      "triangles": 8672,
+      "rawBytes": 3147088,
+      "bytes": 791196,
+      "sizeKB": 772.7,
+      "compressionRatio": 0.7486,
+      "targetHeight": 1.271,
+      "dimensionsXYZ": [
+        3.26,
+        1.271,
+        0.362
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "Platform_Corner_Post_albedo",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "Platform_Corner_Post_normal",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "Platform_Corner_Post_rough",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "Platform_Railing_Panel_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "Platform_Railing_Panel_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "Platform_Railing_Panel_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.8
     }
   }
 }

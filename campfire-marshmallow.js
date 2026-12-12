@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
 /**
- * 室外雪地篝火与烤棉花糖互动系统 (`campfire-marshmallow.js`)
- * - 位于通往木屋雪径旁林间空地：石圈堆砌、炭化松木柴垛、跳动火光与火星粒子、原木长凳
- * - 靠近按 E 或左键点击可打开/切换烤棉花糖模式：
- *   1. 点击「🔥 添一把干柴」让火焰腾起并响起木柴噼啪声
- *   2. 点击「🍢 伸向炉火烤棉花糖」：3D 长柄烤叉伸向火舌，棉花糖随炙烤时间从雪白 → 焦糖金黄 → 微焦冒烟彩蛋
+ * 3A 室外雪地篝火与烤棉花糖互动系统 (`campfire-marshmallow.js` + `snow_campfire.glb`)
+ * - 接入 Blender 5.3.0 精雕 3A 资产 `snow_campfire.glb`（石圈火塘 + 焦黑炭木柴垛 + HDR 炽热炭床 + 覆雪原木凳 + 棉花糖补给树桩红铁罐 + 双叉烤棉花糖长签）
+ * - 完整支持 `glb <-> procedural` 双容器热切换
+ * - 靠近按 E 或左键点击打开烤棉花糖浮层：
+ *   1. 「🪵 添柴旺火」：火焰腾起 + 木柴噼啪音效 + 加快炙烤速度
+ *   2. 「🍢 烤棉花糖」：3D 精雕双叉烤签伸向篝火，棉花糖实时由雪白 → 焦糖金黄 → 烤焦冒小烟彩蛋
  */
 
 function playCampfireAudio(kind = 'crackle') {
@@ -75,8 +76,61 @@ function playCampfireAudio(kind = 'crackle') {
   } catch (_) {}
 }
 
+function buildProceduralCampfireBase(csm) {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4b515c, roughness: 0.92, metalness: 0.04 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 });
+  const logMat = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.88 });
+  const charMat = new THREE.MeshStandardMaterial({
+    color: 0x26140c,
+    emissive: 0xff4c10,
+    emissiveIntensity: 1.85,
+    roughness: 0.78,
+  });
+  if (csm) {
+    for (const m of [stoneMat, snowMat, logMat]) {
+      try { csm.setupMaterial(m); } catch (_) {}
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const r = 0.64 + (i % 2) * 0.04;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15 + (i % 3) * 0.025, 0), stoneMat);
+    st.position.set(Math.cos(a) * r, 0.08, Math.sin(a) * r);
+    st.scale.set(1.15, 0.72, 1.05);
+    st.castShadow = true;
+    st.receiveShadow = true;
+    g.add(st);
+  }
+  const ashBed = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.58, 0.06, 14), charMat);
+  ashBed.position.y = 0.03;
+  g.add(ashBed);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.2;
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.74, 8), logMat);
+    log.position.set(Math.cos(a) * 0.14, 0.24, Math.sin(a) * 0.14);
+    log.rotation.z = Math.cos(a) * 0.56;
+    log.rotation.x = -Math.sin(a) * 0.56;
+    log.castShadow = true;
+    g.add(log);
+  }
+  const bench = new THREE.Group();
+  bench.position.set(0, 0, -1.55);
+  const benchLog = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.55, 10), logMat);
+  benchLog.rotation.z = Math.PI / 2;
+  benchLog.position.y = 0.34;
+  benchLog.castShadow = true;
+  benchLog.receiveShadow = true;
+  const benchSnow = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.04, 0.22), snowMat);
+  benchSnow.position.set(0, 0.51, 0);
+  bench.add(benchLog, benchSnow);
+  g.add(bench);
+  return g;
+}
+
 export function createSnowCampfire({
   scene,
+  heroAssets = null,
   csm = null,
   volumetricPass = null,
   position,
@@ -87,84 +141,101 @@ export function createSnowCampfire({
   root.position.set(position.x, position.y, position.z);
   scene.add(root);
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4b515c, roughness: 0.92, metalness: 0.04 });
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 });
-  const logMat = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.88 });
-  const charMat = new THREE.MeshStandardMaterial({
-    color: 0x26140c,
-    emissive: 0xff4c10,
-    emissiveIntensity: 1.85,
-    roughness: 0.78,
-  });
-  const stickMat = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.82 });
-  if (csm) {
-    for (const m of [stoneMat, snowMat, logMat, stickMat]) {
-      try { csm.setupMaterial(m); } catch (_) {}
+  // ── 1. 3A 精雕篝火套件双容器 (`snow_campfire.glb` <-> 程序化兜底) ──
+  const glbBaseGroup = new THREE.Group();
+  glbBaseGroup.name = 'campfire-glb-base';
+  const procBaseGroup = new THREE.Group();
+  procBaseGroup.name = 'campfire-proc-base';
+  root.add(glbBaseGroup, procBaseGroup);
+
+  const slotRec = heroAssets?.getSlot?.('snow_campfire') || null;
+  const hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
+
+  const marshMat = new THREE.MeshStandardMaterial({ color: 0xfff8ef, roughness: 0.72 });
+
+  // 3D 烤棉花糖长签容器（优先挂载 Blender 精雕双叉烤签 + 枕形双颗棉花糖）
+  const skewerPivot = new THREE.Group();
+  skewerPivot.position.set(0.28, 0.52, -0.96);
+  skewerPivot.visible = false;
+  root.add(skewerPivot);
+
+  const skewerGlbWrap = new THREE.Group();
+  const skewerProcWrap = new THREE.Group();
+  skewerPivot.add(skewerGlbWrap, skewerProcWrap);
+
+  if (hasGlb) {
+    const basePart = heroAssets.clonePart('snow_campfire', 'Campfire_Base');
+    const emberPart = heroAssets.clonePart('snow_campfire', 'Campfire_EmbersGlow');
+    if (basePart) glbBaseGroup.add(basePart);
+    if (emberPart) glbBaseGroup.add(emberPart);
+
+    const skPart = heroAssets.clonePart('snow_campfire', 'Campfire_Skewer');
+    const msPart = heroAssets.clonePart('snow_campfire', 'Campfire_Marshmallows');
+    if (skPart) {
+      // Blender -Y 导出到 glTF +Z，直接朝向原点火塘中心 (0, 0.52, 0)！
+      skewerGlbWrap.add(skPart);
+    }
+    if (msPart) {
+      msPart.traverse((o) => {
+        if (o.isMesh) {
+          o.material = marshMat;
+          o.castShadow = true;
+        }
+      });
+      skewerGlbWrap.add(msPart);
     }
   }
 
-  // 1. 12 块环状露营石圈 + 积雪外沿
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    const r = 0.64 + (i % 2) * 0.04;
-    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15 + (i % 3) * 0.025, 0), stoneMat);
-    st.position.set(Math.cos(a) * r, 0.08, Math.sin(a) * r);
-    st.scale.set(1.15, 0.72, 1.05);
-    st.rotation.set(i * 0.4, a, i * 0.25);
-    st.castShadow = true;
-    st.receiveShadow = true;
-    root.add(st);
-  }
-  const ashBed = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.58, 0.06, 14), charMat);
-  ashBed.position.y = 0.03;
-  root.add(ashBed);
-
-  // 2. 交叉架起的 5 根篝火松木柴
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.2;
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.74, 8), logMat);
-    log.position.set(Math.cos(a) * 0.14, 0.24, Math.sin(a) * 0.14);
-    log.rotation.z = Math.cos(a) * 0.56;
-    log.rotation.x = -Math.sin(a) * 0.56;
-    log.castShadow = true;
-    root.add(log);
+  procBaseGroup.add(buildProceduralCampfireBase(csm));
+  {
+    const stickMat = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.82 });
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.96, 7), stickMat);
+    stick.rotation.x = Math.PI / 2;
+    stick.position.z = 0.46;
+    const m1 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.064, 12), marshMat);
+    m1.rotation.x = Math.PI / 2;
+    m1.position.z = 0.84;
+    const m2 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.062, 12), marshMat);
+    m2.rotation.x = Math.PI / 2;
+    m2.position.z = 0.92;
+    skewerProcWrap.add(stick, m1, m2);
   }
 
-  // 3. 旁侧原木长凳（带薄雪）
-  const bench = new THREE.Group();
-  bench.position.set(0, 0, 1.55);
-  const benchLog = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.55, 10), logMat);
-  benchLog.rotation.z = Math.PI / 2;
-  benchLog.position.y = 0.34;
-  benchLog.castShadow = true;
-  benchLog.receiveShadow = true;
-  const benchSnow = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.04, 0.22), snowMat);
-  benchSnow.position.set(0, 0.51, 0);
-  bench.add(benchLog, benchSnow);
-  for (const sx of [-0.56, 0.56]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.28, 7), logMat);
-    leg.position.set(sx, 0.14, 0);
-    bench.add(leg);
+  if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+    heroAssets.bindSlot('snow_campfire', {
+      proceduralGroup: procBaseGroup,
+      glbGroup: glbBaseGroup,
+      attachRoot: false,
+      onModeChange: (mode) => {
+        const useG = mode === 'glb' && hasGlb;
+        skewerGlbWrap.visible = useG;
+        skewerProcWrap.visible = !useG;
+      },
+    });
+  } else {
+    glbBaseGroup.visible = hasGlb;
+    procBaseGroup.visible = !hasGlb;
+    skewerGlbWrap.visible = hasGlb;
+    skewerProcWrap.visible = !hasGlb;
   }
-  root.add(bench);
 
-  // 4. 三层交错篝火火焰锥 + 炽热火光
+  // ── 2. 柔美三层火焰锥 + 暖红摇曳火光 + 体积光锥 ──
   const flameOuterMat = new THREE.MeshBasicMaterial({
     color: 0xff6b1a,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.82,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const flameCoreMat = new THREE.MeshBasicMaterial({
     color: 0xffe07a,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.90,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const flameGroup = new THREE.Group();
-  flameGroup.position.y = 0.16;
+  flameGroup.position.y = 0.14;
   const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 9), flameOuterMat);
   flameOuter.position.y = 0.34;
   const flameMid = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.56, 8), flameOuterMat);
@@ -191,24 +262,7 @@ export function createSnowCampfire({
     });
   }
 
-  // 5. 3D 烤棉花糖长木叉（平时斜靠原木凳，烤制时伸入篝火上方并实时变焦糖色！）
-  const skewerPivot = new THREE.Group();
-  skewerPivot.position.set(0.32, 0.44, 0.92);
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.011, 0.92, 7), stickMat);
-  stick.rotation.x = Math.PI / 2;
-  stick.position.z = -0.42;
-  const marshMat = new THREE.MeshStandardMaterial({ color: 0xfff8ef, roughness: 0.72 });
-  const marsh1 = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.064, 12), marshMat);
-  marsh1.rotation.x = Math.PI / 2;
-  marsh1.position.z = -0.82;
-  const marsh2 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.062, 12), marshMat);
-  marsh2.rotation.x = Math.PI / 2;
-  marsh2.position.z = -0.74;
-  skewerPivot.add(stick, marsh1, marsh2);
-  skewerPivot.visible = false;
-  root.add(skewerPivot);
-
-  // 6. 上升火星粒子池（28 颗 InstancedMesh）
+  // ── 3. 上升火星粒子池 + 烤焦小烟粒子 ──
   const SPARK_N = 28;
   const spGeo = new THREE.OctahedronGeometry(0.022, 0);
   const spMat = new THREE.MeshBasicMaterial({
@@ -228,19 +282,34 @@ export function createSnowCampfire({
   }));
   const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
+  // 棉花糖烤焦时飘出的小灰烟雾团
+  const smokeMat = new THREE.MeshBasicMaterial({
+    color: 0xb8bcc4,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+  });
+  const smokePuffs = Array.from({ length: 4 }, (_, i) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), smokeMat);
+    m.visible = false;
+    m.position.set(0.24, 0.58 + i * 0.14, -0.08);
+    root.add(m);
+    return m;
+  });
+
   const hitMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.88, 0.92, 1.15, 10),
+    new THREE.CylinderGeometry(1.15, 1.20, 1.25, 10),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
-  hitMesh.position.y = 0.55;
+  hitMesh.position.y = 0.58;
   hitMesh.name = 'snow-campfire-hit';
   root.add(hitMesh);
 
-  // ── 互动状态与简洁磨砂控制浮层 ──
+  // ── 4. 互动状态与磨砂控制浮层 ──
   let nearCampfire = false;
-  let fireLevel = 1.0; // 1.0..1.85
+  let fireLevel = 1.0;
   let roasting = false;
-  let roastProgress = 0.0; // 0 = 雪白, 0.55..0.88 = 完美焦糖金黄, >0.95 = 微微烤焦彩蛋
+  let roastProgress = 0.0;
   let roastedCount = 0;
   let stokedCount = 0;
   let toastStageNotified = 0;
@@ -249,14 +318,14 @@ export function createSnowCampfire({
   panelEl.id = 'campfire-roast-panel';
   panelEl.style.cssText = [
     'position:fixed', 'left:50%', 'bottom:86px', 'transform:translateX(-50%)', 'z-index:38',
-    'display:none', 'flex-direction:column', 'gap:8px', 'min-width:296px', 'padding:14px 16px',
-    'border-radius:16px', 'background:rgba(24,14,10,0.88)', 'backdrop-filter:blur(10px)',
-    'border:1px solid rgba(255,186,98,0.45)', 'box-shadow:0 14px 36px rgba(0,0,0,0.48)',
+    'display:none', 'flex-direction:column', 'gap:8px', 'min-width:308px', 'padding:14px 16px',
+    'border-radius:16px', 'background:rgba(24,14,10,0.90)', 'backdrop-filter:blur(10px)',
+    'border:1px solid rgba(255,186,98,0.48)', 'box-shadow:0 14px 36px rgba(0,0,0,0.48)',
     'color:#ffeed6', 'font-family:inherit',
   ].join(';');
   panelEl.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-      <span style="font-size:14px;font-weight:700;">🔥 雪地露营篝火 · 烤棉花糖</span>
+      <span style="font-size:14px;font-weight:700;">🔥 3A 雪地露营篝火 · 烤棉花糖</span>
       <button type="button" id="cf-close-btn" style="background:none;border:none;color:rgba(255,236,204,0.75);font-size:16px;cursor:pointer;">✕</button>
     </div>
     <div style="height:8px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;">
@@ -292,7 +361,7 @@ export function createSnowCampfire({
         statusEl.textContent = `已烤好 ${roastedCount} 串 · 添柴可加快炙烤速度`;
       } else if (roastProgress < 0.55) {
         statusEl.textContent = '🔥 正在慢火烘烤中，棉花糖渐渐蓬松变软…';
-      } else if (roastProgress < 0.92) {
+      } else if (roastProgress < 0.90) {
         statusEl.textContent = '✨ 完美焦糖金黄！现在点击「趁热品尝」口感最佳！';
       } else {
         statusEl.textContent = '💨 哎呀有点烤焦冒小烟啦！快收回来尝尝焦香彩蛋！';
@@ -305,6 +374,7 @@ export function createSnowCampfire({
     if (!panelOpen) {
       roasting = false;
       skewerPivot.visible = false;
+      smokePuffs.forEach((m) => { m.visible = false; });
     } else if (document.pointerLockElement) {
       try { document.exitPointerLock?.(); } catch (_) {}
     }
@@ -330,15 +400,16 @@ export function createSnowCampfire({
       marshMat.color.copy(_cWhite);
       playCampfireAudio('crackle');
       if (typeof onToast === 'function') {
-        onToast('🍢 把白胖胖的棉花糖伸向雪地篝火，慢慢烤成焦糖金黄吧…');
+        onToast('🍢 把精雕双叉棉花糖伸向篝火，慢慢烤成焦糖金黄吧…');
       }
     } else {
       roasting = false;
       skewerPivot.visible = false;
+      smokePuffs.forEach((m) => { m.visible = false; });
       roastedCount += 1;
       playCampfireAudio('done');
       if (typeof onToast === 'function') {
-        if (roastProgress >= 0.92) {
+        if (roastProgress >= 0.90) {
           onToast('💨 咔嚓！微微烤焦冒小烟的棉花糖别有一番露营风味！');
         } else if (roastProgress >= 0.52) {
           onToast('✨ 外酥里嫩的焦糖金黄烤棉花糖入口即化，全身都暖了起来！');
@@ -373,25 +444,35 @@ export function createSnowCampfire({
       return;
     }
 
-    nearCampfire = !!(playerPos && !ridgeActive && Math.hypot(playerPos.x - position.x, playerPos.z - position.z) < 3.1);
-    if (panelOpen && playerPos && Math.hypot(playerPos.x - position.x, playerPos.z - position.z) > 6.5) {
+    nearCampfire = !!(playerPos && !ridgeActive && Math.hypot(playerPos.x - position.x, playerPos.z - position.z) < 3.2);
+    if (panelOpen && playerPos && Math.hypot(playerPos.x - position.x, playerPos.z - position.z) > 6.8) {
       setPanelOpen(false);
     }
 
     if (roasting) {
       roastProgress = Math.min(1.0, roastProgress + dtC * (0.14 * fireLevel));
-      skewerPivot.rotation.z = Math.sin(elapsed * 2.2) * 0.08;
-      skewerPivot.rotation.x = -0.14 + Math.sin(elapsed * 1.6) * 0.04;
+      skewerPivot.rotation.y = -0.26 + Math.sin(elapsed * 1.7) * 0.06;
+      skewerPivot.rotation.z = Math.sin(elapsed * 2.2) * 0.12;
+      skewerPivot.rotation.x = 0.12 + Math.sin(elapsed * 1.6) * 0.04;
       if (roastProgress <= 0.72) {
         marshMat.color.lerpColors(_cWhite, _cGold, roastProgress / 0.72);
       } else {
         marshMat.color.lerpColors(_cGold, _cChar, (roastProgress - 0.72) / 0.28);
       }
+      if (roastProgress >= 0.86) {
+        smokeMat.opacity = Math.min(0.45, (roastProgress - 0.86) * 3.2);
+        smokePuffs.forEach((m, i) => {
+          m.visible = true;
+          const cyc = (elapsed * 0.9 + i * 0.25) % 1.0;
+          m.position.set(0.06 + Math.sin(elapsed * 3 + i) * 0.05, 0.56 + cyc * 0.55, -0.10 + Math.cos(elapsed * 2.5 + i) * 0.04);
+          m.scale.setScalar(0.6 + cyc * 1.4);
+        });
+      }
       if (roastProgress >= 0.56 && toastStageNotified < 1) {
         toastStageNotified = 1;
         playCampfireAudio('crackle');
       }
-      if (roastProgress >= 0.92 && toastStageNotified < 2) {
+      if (roastProgress >= 0.90 && toastStageNotified < 2) {
         toastStageNotified = 2;
         playCampfireAudio('crackle');
       }
@@ -445,6 +526,7 @@ export function createSnowCampfire({
     update,
     getState: () => ({
       pos: [+position.x.toFixed(2), +position.y.toFixed(2), +position.z.toFixed(2)],
+      hasGlb,
       nearCampfire,
       panelOpen,
       roasting,

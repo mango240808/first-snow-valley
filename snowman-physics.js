@@ -255,9 +255,9 @@ export function createInteractiveSnowman({
   baseApron.receiveShadow = true;
   root.add(baseApron);
 
-  // 撞击生成的“雪摊一地”雪滩池（最多 5 处主雪滩 + 外围散落小雪堆）
+  // 撞击生成的“雪摊一地”雪滩池（最多 10 处主/次级碎雪滩，模拟雪球炸碎满地散雪）
   const splatPool = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     const m = new THREE.Mesh(createSnowSplatGeometry(2.3 + i * 1.9), snowSplatMat);
     m.visible = false;
     m.receiveShadow = true;
@@ -275,15 +275,71 @@ export function createInteractiveSnowman({
     });
   }
 
-  // ── 2. 120 颗带重力的碎雪块/雪尘爆发系统（InstancedMesh 零 Draw Call 压力）──
-  const CHUNK_COUNT = 110;
-  const chunkGeo = new THREE.DodecahedronGeometry(0.055, 0);
+  // ── 2. 180 颗带重力碎雪块 + 72 团柔和粉雪烟雾爆散系统（推倒与落地瞬间呈现真实打散飞雪感）──
+  const CHUNK_COUNT = 180;
+  const chunkGeo = new THREE.DodecahedronGeometry(0.056, 0);
   const chunkInst = new THREE.InstancedMesh(chunkGeo, snowSplatMat, CHUNK_COUNT);
   chunkInst.castShadow = true;
   chunkInst.receiveShadow = true;
   chunkInst.visible = false;
   chunkInst.frustumCulled = false;
   root.add(chunkInst);
+
+  // 柔和粉雪烟雾气团贴图 & 粒子系统
+  const puffCanvas = document.createElement('canvas');
+  puffCanvas.width = puffCanvas.height = 64;
+  const pctx = puffCanvas.getContext('2d');
+  const pg = pctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  pg.addColorStop(0.0, 'rgba(248, 252, 255, 0.92)');
+  pg.addColorStop(0.45, 'rgba(225, 238, 252, 0.52)');
+  pg.addColorStop(1.0, 'rgba(210, 228, 248, 0.0)');
+  pctx.fillStyle = pg;
+  pctx.fillRect(0, 0, 64, 64);
+  const puffTex = new THREE.CanvasTexture(puffCanvas);
+  puffTex.colorSpace = THREE.SRGBColorSpace;
+
+  const PUFF_COUNT = 72;
+  const puffPositions = new Float32Array(PUFF_COUNT * 3);
+  const puffGeo = new THREE.BufferGeometry();
+  puffGeo.setAttribute('position', new THREE.BufferAttribute(puffPositions, 3));
+  const puffMat = new THREE.PointsMaterial({
+    map: puffTex,
+    color: 0xf4f9ff,
+    size: 0.72,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const puffPoints = new THREE.Points(puffGeo, puffMat);
+  puffPoints.visible = false;
+  puffPoints.frustumCulled = false;
+  root.add(puffPoints);
+  const puffs = Array.from({ length: PUFF_COUNT }, () => ({
+    active: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1.5,
+  }));
+  let puffCursor = 0;
+
+  function spawnSnowPuffs(wx, wy, wz, count = 24, dirVec = null, speed = 2.6) {
+    for (let k = 0; k < count; k++) {
+      const pf = puffs[puffCursor];
+      puffCursor = (puffCursor + 1) % PUFF_COUNT;
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.08 + Math.random() * 0.34;
+      pf.active = true;
+      pf.life = 0;
+      pf.maxLife = 0.95 + Math.random() * 0.95;
+      pf.x = wx + Math.cos(a) * r;
+      pf.y = Math.max(deckY + 0.14, wy + (Math.random() - 0.35) * 0.45);
+      pf.z = wz + Math.sin(a) * r;
+      const biasX = dirVec ? dirVec.x * speed * 0.65 : 0;
+      const biasZ = dirVec ? dirVec.z * speed * 0.65 : 0;
+      pf.vx = Math.cos(a) * (0.45 + Math.random() * speed) + biasX;
+      pf.vy = 0.55 + Math.random() * 2.1;
+      pf.vz = Math.sin(a) * (0.45 + Math.random() * speed) + biasZ;
+    }
+    puffPoints.visible = true;
+  }
 
   const chunks = [];
   for (let i = 0; i < CHUNK_COUNT; i++) {
@@ -520,48 +576,206 @@ export function createInteractiveSnowman({
   let lastImpactSoundAt = 0;
   let nearSnowman = false;
 
-  // ── 堆雪人 DIY 换装方案（每次重堆轮换：复古礼帽 / 圣诞红帽 / 泰迪同款围巾+举手 / 极光冰蓝欢呼）──
+  // ── 堆雪人 4 套实体 3D DIY 换装造型（同时兼容 GLB 与程序化模式，物理撞飞时配饰同步飞散！）──
   const OUTFITS = [
-    { id: 'classic', label: '🎩 复古绅士礼帽 + 绯红围巾', hatTint: 0xffffff, scarfTint: 0xffffff, armLift: 0.0 },
-    { id: 'santa',   label: '🎅 圣诞红绒帽 + 泰迪同款格纹围巾', hatTint: 0xe63838, scarfTint: 0xd99b44, armLift: 0.22 },
-    { id: 'teddy',   label: '🧣 泰迪琥珀围巾 + 树枝举手欢迎姿势', hatTint: 0x8c5c32, scarfTint: 0xe8b24c, armLift: 0.72 },
-    { id: 'aurora',  label: '❄️ 极光冰蓝绒帽 + 银白围巾双臂欢呼', hatTint: 0x6cb8ff, scarfTint: 0xd8f0ff, armLift: 0.92 },
+    { id: 'classic', label: '🎩 复古绅士礼帽 + 绯红针织围巾', armLift: 0.0 },
+    { id: 'santa',   label: '🎅 圣诞红绒垂尾帽 + 圣诞格纹围巾', armLift: 0.24 },
+    { id: 'teddy',   label: '🧸 泰迪同款暖棕贝雷帽 + 琥珀格纹围巾 + 提灯举手', armLift: 0.72 },
+    { id: 'aurora',  label: '❄️ 极光冰晶雪花皇冠 + 冰蓝微光围巾 + 双臂欢呼', armLift: 0.96 },
   ];
   let outfitIndex = 0;
+
+  // 为雪人帽子 / 围巾 / 手臂挂载实体 3D 换装部件（每套均有完全不同的 3D 廓形与颜色，清晰可见！）
+  const diyHatMats = {
+    santaRed: new THREE.MeshStandardMaterial({ color: 0xcc1824, roughness: 0.72 }),
+    santaFur: new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.92 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xe6b442, roughness: 0.24, metalness: 0.90 }),
+    green: new THREE.MeshStandardMaterial({ color: 0x1b6634, roughness: 0.76 }),
+    teddyBrown: new THREE.MeshStandardMaterial({ color: 0x7c4824, roughness: 0.84 }),
+    teddyAmber: new THREE.MeshStandardMaterial({ color: 0xdfa23c, roughness: 0.78 }),
+    iceCrown: new THREE.MeshStandardMaterial({ color: 0x8ad8ff, emissive: 0x3ba8ff, emissiveIntensity: 1.6, roughness: 0.18, metalness: 0.35 }),
+    iceScarf: new THREE.MeshStandardMaterial({ color: 0x5ab8f5, emissive: 0x1c68b8, emissiveIntensity: 0.45, roughness: 0.74 }),
+    lanternGlow: new THREE.MeshStandardMaterial({ color: 0xffe8a4, emissive: 0xffa634, emissiveIntensity: 2.8, roughness: 0.25 }),
+  };
+  if (csm) {
+    for (const m of [diyHatMats.santaRed, diyHatMats.santaFur, diyHatMats.gold, diyHatMats.green, diyHatMats.teddyBrown, diyHatMats.teddyAmber]) {
+      try { csm.setupMaterial(m); } catch (_) {}
+    }
+  }
+
+  function buildDiyHatVariants() {
+    const out = {};
+    // 1) 圣诞老人垂尾红绒帽 + 雪白绒球帽沿
+    const santa = new THREE.Group();
+    santa.name = 'diy-hat-santa';
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.056, 10, 20), diyHatMats.santaFur);
+    brim.rotation.x = Math.PI / 2;
+    brim.position.y = -0.11;
+    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.34, 16), diyHatMats.santaRed);
+    cone1.position.set(0.02, 0.04, -0.01);
+    cone1.rotation.z = -0.22;
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.24, 12), diyHatMats.santaRed);
+    tail.position.set(0.16, 0.13, -0.02);
+    tail.rotation.z = -1.22;
+    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), diyHatMats.santaFur);
+    pom.position.set(0.26, 0.08, -0.02);
+    santa.add(brim, cone1, tail, pom);
+    santa.visible = false;
+    out.santa = santa;
+
+    // 2) 泰迪熊同款复古暖棕贝雷帽 + 金色小绒球 + 小熊圆耳徽章
+    const teddy = new THREE.Group();
+    teddy.name = 'diy-hat-teddy';
+    const beretBand = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.06, 18), diyHatMats.teddyAmber);
+    beretBand.position.y = -0.10;
+    const beretTop = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), diyHatMats.teddyBrown);
+    beretTop.scale.set(1.12, 0.56, 1.08);
+    beretTop.position.set(-0.02, -0.01, 0);
+    beretTop.rotation.z = 0.16;
+    const earL = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), diyHatMats.teddyBrown);
+    earL.position.set(-0.18, 0.11, 0.02);
+    const earR = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), diyHatMats.teddyBrown);
+    earR.position.set(0.16, 0.13, 0.02);
+    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), diyHatMats.gold);
+    pin.position.set(0, 0.13, 0);
+    teddy.add(beretBand, beretTop, earL, earR, pin);
+    teddy.visible = false;
+    out.teddy = teddy;
+
+    // 3) 极光冰雪王子六芒冰晶皇冠
+    const aurora = new THREE.Group();
+    aurora.name = 'diy-hat-aurora';
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.026, 8, 20), diyHatMats.gold);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = -0.10;
+    aurora.add(band);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.038, i % 2 === 0 ? 0.24 : 0.16, 5), diyHatMats.iceCrown);
+      spike.position.set(Math.cos(a) * 0.19, -0.01 + (i % 2 === 0 ? 0.04 : 0), Math.sin(a) * 0.19);
+      aurora.add(spike);
+    }
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.056, 0), diyHatMats.iceCrown);
+    gem.position.set(0, 0.09, 0.20);
+    aurora.add(gem);
+    aurora.visible = false;
+    out.aurora = aurora;
+
+    Object.values(out).forEach((g) => g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }));
+    return out;
+  }
+
+  function buildDiyScarfVariants() {
+    const out = {};
+    const mkScarf = (matMain, matTrim, withBow = false) => {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.068, 10, 20), matMain);
+      ring.rotation.x = Math.PI / 2;
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.258, 0.032, 8, 20), matTrim);
+      stripe.rotation.x = Math.PI / 2;
+      stripe.position.y = -0.025;
+      const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.44, 0.055), matMain);
+      tail1.position.set(-0.15, -0.22, 0.24);
+      tail1.rotation.z = -0.14;
+      const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.050), matTrim);
+      tail2.position.set(0.12, -0.18, 0.23);
+      tail2.rotation.z = 0.18;
+      g.add(ring, stripe, tail1, tail2);
+      if (withBow) {
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), diyHatMats.gold);
+        knot.position.set(0, -0.02, 0.29);
+        g.add(knot);
+      }
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.visible = false;
+      return g;
+    };
+    out.santa = mkScarf(diyHatMats.green, diyHatMats.santaRed, true);
+    out.teddy = mkScarf(diyHatMats.teddyAmber, diyHatMats.teddyBrown, true);
+    out.aurora = mkScarf(diyHatMats.iceScarf, diyHatMats.santaFur, false);
+    return out;
+  }
+
+  function buildMiniLanternProp() {
+    const g = new THREE.Group();
+    g.name = 'diy-arm-lantern';
+    const top = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.055, 6), diyHatMats.gold);
+    top.position.set(0.22, -0.08, 0);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.11, 6), diyHatMats.lanternGlow);
+    core.position.set(0.22, -0.15, 0);
+    g.add(top, core);
+    g.visible = false;
+    return g;
+  }
+
+  // 在 8 个物理部件上挂接实体 3D 换装部件并记住原始 GLB/Proc 子节点引用
+  for (const p of parts) {
+    p.origGlbChildren = [...p.wrapperGlb.children];
+    p.origProcChildren = [...p.wrapperProc.children];
+    if (p.spec.name === 'Snowman_Hat') {
+      p.diyGlb = buildDiyHatVariants();
+      p.diyProc = buildDiyHatVariants();
+      Object.values(p.diyGlb).forEach((v) => p.wrapperGlb.add(v));
+      Object.values(p.diyProc).forEach((v) => p.wrapperProc.add(v));
+    } else if (p.spec.name === 'Snowman_Scarf') {
+      p.diyGlb = buildDiyScarfVariants();
+      p.diyProc = buildDiyScarfVariants();
+      Object.values(p.diyGlb).forEach((v) => p.wrapperGlb.add(v));
+      Object.values(p.diyProc).forEach((v) => p.wrapperProc.add(v));
+    } else if (p.spec.name === 'Snowman_ArmR') {
+      p.lanternGlb = buildMiniLanternProp();
+      p.lanternProc = buildMiniLanternProp();
+      p.wrapperGlb.add(p.lanternGlb);
+      p.wrapperProc.add(p.lanternProc);
+    }
+  }
 
   function applySnowmanOutfit(idx) {
     outfitIndex = ((idx % OUTFITS.length) + OUTFITS.length) % OUTFITS.length;
     const outfit = OUTFITS[outfitIndex];
-    const tintGroup = (grp, hex) => {
-      if (!grp) return;
-      grp.traverse((o) => {
-        if (!o.isMesh || !o.material) return;
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => {
-          if (m && m.color) {
-            if (!m.userData.__origHex) m.userData.__origHex = m.color.getHex();
-            if (hex === 0xffffff) m.color.setHex(m.userData.__origHex);
-            else m.color.setHex(hex).lerp(new THREE.Color(m.userData.__origHex), 0.22);
-          }
-        });
-      });
-    };
+    const oid = outfit.id;
     const liftQuatL = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -outfit.armLift));
     const liftQuatR = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, outfit.armLift));
+
     for (const p of parts) {
-      if (p.name === 'Snowman_Hat') {
-        tintGroup(p.wrapperGlb, outfit.hatTint);
-        tintGroup(p.wrapperProc, outfit.hatTint);
-      } else if (p.name === 'Snowman_Scarf') {
-        tintGroup(p.wrapperGlb, outfit.scarfTint);
-        tintGroup(p.wrapperProc, outfit.scarfTint);
-      } else if (p.name === 'Snowman_ArmL') {
+      const pname = p.spec.name;
+      if (pname === 'Snowman_Hat' || pname === 'Snowman_Scarf') {
+        const showOrig = oid === 'classic';
+        p.origGlbChildren.forEach((c) => { c.visible = showOrig; });
+        p.origProcChildren.forEach((c) => { c.visible = showOrig; });
+        for (const k of ['santa', 'teddy', 'aurora']) {
+          if (p.diyGlb?.[k]) p.diyGlb[k].visible = (oid === k);
+          if (p.diyProc?.[k]) p.diyProc[k].visible = (oid === k);
+        }
+      } else if (pname === 'Snowman_ArmL') {
         if (!p._baseRestQuat) p._baseRestQuat = p.restWorldQuat.clone();
         p.restWorldQuat.copy(p._baseRestQuat).multiply(liftQuatL);
-      } else if (p.name === 'Snowman_ArmR') {
+        if (state === 'standing') {
+          p.wrapperGlb.quaternion.copy(p.restWorldQuat);
+          p.wrapperProc.quaternion.copy(p.restWorldQuat);
+          p.body.quaternion.set(p.restWorldQuat.x, p.restWorldQuat.y, p.restWorldQuat.z, p.restWorldQuat.w);
+        }
+      } else if (pname === 'Snowman_ArmR') {
         if (!p._baseRestQuat) p._baseRestQuat = p.restWorldQuat.clone();
         p.restWorldQuat.copy(p._baseRestQuat).multiply(liftQuatR);
+        if (p.lanternGlb) p.lanternGlb.visible = (oid === 'teddy');
+        if (p.lanternProc) p.lanternProc.visible = (oid === 'teddy');
+        if (state === 'standing') {
+          p.wrapperGlb.quaternion.copy(p.restWorldQuat);
+          p.wrapperProc.quaternion.copy(p.restWorldQuat);
+          p.body.quaternion.set(p.restWorldQuat.x, p.restWorldQuat.y, p.restWorldQuat.z, p.restWorldQuat.w);
+        }
       }
+    }
+    return outfit;
+  }
+
+  function cycleOutfit() {
+    const outfit = applySnowmanOutfit(outfitIndex + 1);
+    spawnSnowPuffs(position.x, deckY + 1.35, position.z, 16, null, 1.4);
+    playSnowmanAudio('rebuild', 0.9);
+    if (typeof onToast === 'function') {
+      onToast(`✨ 雪人 DIY 换装：${outfit.label}！`);
     }
     return outfit;
   }
@@ -569,26 +783,29 @@ export function createInteractiveSnowman({
   function triggerPartSplat(pObj, impactVel = 2.6) {
     if (pObj.splatted) return;
     pObj.splatted = true;
+    pObj.squash = 0.52; // 落地瞬间立刻崩裂坍塌（真实碎雪感而非整球弹滚）
     splatCount++;
     const bx = pObj.body.position.x;
     const bz = pObj.body.position.z;
-    spawnSplat(bx, bz, pObj.spec.splatR, pObj.spec.splatH);
-    // 额外在旁边飞溅一摊次级碎雪
-    const offA = Math.random() * Math.PI * 2;
-    spawnSplat(
-      bx + Math.cos(offA) * (pObj.spec.splatR * 0.55),
-      bz + Math.sin(offA) * (pObj.spec.splatR * 0.55),
-      pObj.spec.splatR * 0.56,
-      pObj.spec.splatH * 0.65,
-    );
-    spawnSnowChunks(bx, deckY + 0.25, bz, 30, Math.min(4.6, 2.0 + impactVel * 0.55));
-    // 减速阻尼让压扁雪球温柔融入雪滩
-    pObj.body.velocity.scale(0.32, pObj.body.velocity);
-    pObj.body.angularVelocity.scale(0.32, pObj.body.angularVelocity);
+    spawnSplat(bx, bz, pObj.spec.splatR * 1.12, pObj.spec.splatH * 1.05);
+    // 额外向周围炸开 2 摊次级碎雪与大量飞溅碎雪块 + 粉雪烟雾
+    for (let s = 0; s < 2; s++) {
+      const offA = Math.random() * Math.PI * 2;
+      spawnSplat(
+        bx + Math.cos(offA) * (pObj.spec.splatR * (0.48 + s * 0.25)),
+        bz + Math.sin(offA) * (pObj.spec.splatR * (0.48 + s * 0.25)),
+        pObj.spec.splatR * (0.62 - s * 0.14),
+        pObj.spec.splatH * 0.68,
+      );
+    }
+    spawnSnowChunks(bx, deckY + 0.26, bz, 44, Math.min(5.2, 2.4 + impactVel * 0.65));
+    spawnSnowPuffs(bx, deckY + 0.32, bz, 22, null, 2.6);
+    pObj.body.velocity.scale(0.24, pObj.body.velocity);
+    pObj.body.angularVelocity.scale(0.24, pObj.body.angularVelocity);
     const now = performance.now();
-    if (now - lastImpactSoundAt > 90) {
+    if (now - lastImpactSoundAt > 80) {
       lastImpactSoundAt = now;
-      playSnowmanAudio('splat', Math.min(1.4, 0.7 + impactVel * 0.16));
+      playSnowmanAudio('splat', Math.min(1.5, 0.8 + impactVel * 0.18));
     }
   }
 
@@ -611,30 +828,32 @@ export function createInteractiveSnowman({
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
       p.splatted = false;
-      p.squash = 0;
+      p.squash = p.spec.isSnowball ? 0.14 : 0; // 受击瞬间微崩裂
       p.wrapperGlb.scale.set(1, 1, 1);
       p.wrapperProc.scale.set(1, 1, 1);
       p.body.wakeUp();
-      const spread = (i - 3.5) * 0.28 + (Math.random() - 0.5) * 0.45;
-      const spd = (3.4 + Math.random() * 1.6) * p.spec.pushMul * power;
-      const upVel = (p.spec.isSnowball ? 1.55 : 2.95) * (0.75 + Math.random() * 0.45) * power;
+      const spread = (i - 3.5) * 0.34 + (Math.random() - 0.5) * 0.52;
+      const spd = (3.6 + Math.random() * 1.9) * p.spec.pushMul * power;
+      const upVel = (p.spec.isSnowball ? 1.75 : 3.25) * (0.75 + Math.random() * 0.45) * power;
       p.body.velocity.set(
-        dir.x * spd + side.x * spread * 1.4,
+        dir.x * spd + side.x * spread * 1.5,
         upVel,
-        dir.z * spd + side.z * spread * 1.4,
+        dir.z * spd + side.z * spread * 1.5,
       );
       p.body.angularVelocity.set(
+        (Math.random() - 0.5) * 8.5,
         (Math.random() - 0.5) * 7.5,
-        (Math.random() - 0.5) * 6.5,
-        (Math.random() - 0.5) * 7.5,
+        (Math.random() - 0.5) * 8.5,
       );
     }
 
-    // 推倒瞬间立刻爆发一团雪尘 + 底座碎雪滩
-    spawnSnowChunks(position.x, deckY + 1.05, position.z, 34, 3.6);
-    playSnowmanAudio('thud', 1.15);
+    // 推倒瞬间立刻爆发高密度碎雪块 + 粉雪气团烟雾 + 原地炸开底座碎雪滩！
+    spawnSplat(position.x + dir.x * 0.35, position.z + dir.z * 0.35, 1.05, 0.14);
+    spawnSnowChunks(position.x, deckY + 1.08, position.z, 64, 4.4);
+    spawnSnowPuffs(position.x, deckY + 1.15, position.z, 34, dir, 3.2);
+    playSnowmanAudio('thud', 1.3);
     if (typeof onToast === 'function') {
-      onToast('⛄ 雪人被推倒散落一地！靠近按 E / 点击可重新堆好雪人');
+      onToast('⛄ 雪人“噗嗤”炸散成满地碎雪！靠近按 E / 点击重堆并自动换装');
     }
     return true;
   }
@@ -838,6 +1057,41 @@ export function createInteractiveSnowman({
         chunkInst.instanceMatrix.needsUpdate = true;
       }
     }
+
+    // 更新粉雪爆散烟雾云团（随微风飘散柔和淡出）
+    if (puffPoints.visible) {
+      let alivePuffs = 0;
+      let maxAlpha = 0;
+      for (let i = 0; i < PUFF_COUNT; i++) {
+        const pf = puffs[i];
+        if (!pf.active) {
+          puffPositions[i * 3 + 1] = -999;
+          continue;
+        }
+        pf.life += dtC;
+        if (pf.life >= pf.maxLife) {
+          pf.active = false;
+          puffPositions[i * 3 + 1] = -999;
+          continue;
+        }
+        alivePuffs++;
+        const damp = Math.exp(-dtC * 1.85);
+        pf.vx *= damp;
+        pf.vz *= damp;
+        pf.vy = pf.vy * Math.exp(-dtC * 1.4) - 0.55 * dtC;
+        pf.x += pf.vx * dtC;
+        pf.y = Math.max(deckY + 0.08, pf.y + pf.vy * dtC);
+        pf.z += pf.vz * dtC;
+        puffPositions[i * 3] = pf.x;
+        puffPositions[i * 3 + 1] = pf.y;
+        puffPositions[i * 3 + 2] = pf.z;
+        const a = Math.sin((pf.life / pf.maxLife) * Math.PI);
+        if (a > maxAlpha) maxAlpha = a;
+      }
+      puffGeo.attributes.position.needsUpdate = true;
+      puffMat.opacity = maxAlpha * 0.68;
+      if (alivePuffs === 0) puffPoints.visible = false;
+    }
   }
 
   return {
@@ -846,6 +1100,8 @@ export function createInteractiveSnowman({
     position: new THREE.Vector3(position.x, deckY, position.z),
     knockOver,
     rebuild,
+    cycleOutfit,
+    applyOutfit: applySnowmanOutfit,
     toggleInteract,
     update,
     isNear: () => nearSnowman,

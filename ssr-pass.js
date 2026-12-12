@@ -80,17 +80,17 @@ void main() {
 
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);
-  float distFade = smoothstep(260.0, 10.0, dist);
+  float distFade = smoothstep(760.0, 14.0, dist);
   float eps = 0.08;
   float h0 = waterWaveH(p, uTime);
   float hx = waterWaveH(p + vec2(eps, 0.0), uTime);
   float hz = waterWaveH(p + vec2(0.0, eps), uTime);
-  // 轻柔流动水波法线：保持清晰荡漾的雪山/极光/圣诞树/烟花倒影，零静态冰霜斑块
+  // 轻柔流动水波法线：保持清晰荡漾的雪山/极光/圣诞树/烟花倒影，远景延续至 950m 无断层
   vec3 worldN = normalize(vec3(-(hx - h0) / eps * 0.22 * distFade, 1.0, -(hz - h0) / eps * 0.22 * distFade));
   vec3 viewN = normalize(mat3(viewMatrix) * worldN);
 
-  float rough = mix(0.055, 0.11, clamp(dist / 220.0, 0.0, 1.0));
-  float mask = clamp(smoothstep(320.0, 18.0, dist), 0.0, 1.0);
+  float rough = mix(0.055, 0.11, clamp(dist / 640.0, 0.0, 1.0));
+  float mask = clamp(smoothstep(960.0, 22.0, dist), 0.0, 1.0);
   gl_FragColor = vec4(octEncode(viewN), rough, mask);
 }
 `;
@@ -968,8 +968,8 @@ export class SSRPass extends Pass {
     this.traceMat.uniforms.uProjection.value.copy(proj);
     this.traceMat.uniforms.uInvProjection.value.copy(invProj);
     this.traceMat.uniforms.uIndoor.value = this.isIndoor ? 1.0 : 0.0;
-    this.traceMat.uniforms.uMaxDist.value = this.isIndoor ? 7.8 : 185.0;
-    this.traceMat.uniforms.uThickness.value = this.isIndoor ? 0.24 : 0.78;
+    this.traceMat.uniforms.uMaxDist.value = this.isIndoor ? 7.8 : 560.0;
+    this.traceMat.uniforms.uThickness.value = this.isIndoor ? 0.24 : 1.15;
     this.traceMat.uniforms.uFrameJitter.value = this.frameIndex;
 
     if (this.isIndoor) {

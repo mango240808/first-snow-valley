@@ -19,7 +19,7 @@ import { createInteractiveCutawayCabin } from './cabin-interior.js';
  */
 
 export const WORLD_Z_START = 4;
-export const WORLD_Z_END = -88;
+export const WORLD_Z_END = -92;
 
 export const BRIDGE_Z_START = -47;
 export const BRIDGE_Z_END = -69.5;
@@ -557,7 +557,8 @@ function buildChristmasIsland(scene, manager) {
     tag: 'christmas-tree',
   });
 
-  // 树下彩色丝带礼盒 + 手绘柴火/松果小景
+  // 树下彩色丝带礼盒（支持点击弹跳开盒喷星尘！）
+  const giftBoxes = [];
   const giftDefs = [
     [-2.9, 1.8, 0xcc3c38, 0xf6d884, 0.92],
     [-3.4, -0.8, 0x2e6498, 0xf6d884, 0.85],
@@ -575,38 +576,58 @@ function buildChristmasIsland(scene, manager) {
     const r2 = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.22, sz + 0.04, sz + 0.04), createPaperMat({ color: rib }));
     r2.position.y = sz * 0.5;
     gBox.add(box, r1, r2);
+    gBox.userData = { bounceT: 0, idx: i };
     manager.add(gBox, {
       x: ix + gx, y: deckY, z: iz + gz, rotY: i * 0.55,
-      triggerAhead: 20 - i * 0.4, foldBehind: 28, hz: 2.6 + i * 0.1, zeta: 0.44, keepOpen: true, tag: 'gift-box',
+      triggerAhead: 32 - i * 0.4, foldBehind: 32, hz: 2.6 + i * 0.1, zeta: 0.44, keepOpen: true,
+      onUpdate: (t, v) => {
+        if (gBox.userData.bounceT > 0) {
+          gBox.userData.bounceT = Math.max(0, gBox.userData.bounceT - 0.016);
+          const p = gBox.userData.bounceT / 1.2;
+          gBox.position.y = Math.abs(Math.sin(t * 14)) * 0.42 * p;
+          gBox.rotation.y = i * 0.55 + Math.sin(t * 12) * 0.35 * p;
+        } else {
+          gBox.position.y = 0;
+        }
+      },
+      tag: 'gift-box',
     });
+    giftBoxes.push(gBox);
   });
 
-  // 守林小熊 NPC「泰迪 (Teddy)」站在平台右侧迎宾位（微弱提灯光晕，0 刺眼点光）
-  const teddyPos = new THREE.Vector3(ix + 3.65, deckY, iz + 2.85);
-  const teddyCard = makeCutoutStandee('./assets/cutouts/npc-teddy-bear.png', 2.42, 0.7026, {
-    emissive: 0x2e2822,
-    emissiveIntensity: 0.26,
+  // 守林小熊 NPC「泰迪 (Teddy)」站在平台右侧迎宾位（提前 46m 从折痕弹起，更大更醒目且永不缺失！）
+  const teddyPos = new THREE.Vector3(ix + 3.45, deckY, iz + 2.85);
+  const teddyCard = makeCutoutStandee('./assets/cutouts/npc-teddy-bear.png', 2.95, 0.7026, {
+    emissive: 0x382e24,
+    emissiveIntensity: 0.34,
   });
-  const teddyHalo = makeSoftGlowHalo(1.5, 0xffd27a, 0.56);
-  teddyHalo.position.set(0.62, 1.55, 0.15);
-  const teddyFootGlow = makeGroundWarmDecal(2.2, 0xffc66c, 0.22);
+  const teddyHalo = makeSoftGlowHalo(1.85, 0xffd47e, 0.64);
+  teddyHalo.position.set(0.72, 1.85, 0.18);
+  const teddyFootGlow = makeGroundWarmDecal(2.6, 0xffc66c, 0.26);
   teddyCard.add(teddyHalo, teddyFootGlow);
 
   let teddyMoodTimer = 0;
+  let treeStarBoost = 0;
   const teddyEntry = manager.add(teddyCard, {
-    x: teddyPos.x, y: teddyPos.y, z: teddyPos.z, rotY: -0.35,
-    triggerAhead: 20, foldBehind: 30, hz: 2.3, zeta: 0.44, pitchScale: 1.15, keepOpen: true,
+    x: teddyPos.x, y: teddyPos.y, z: teddyPos.z, rotY: -0.22,
+    triggerAhead: 46, foldBehind: 36, hz: 2.3, zeta: 0.44, pitchScale: 1.15, keepOpen: true,
     onUpdate: (t, v) => {
       const o = Math.max(0, v);
-      teddyHalo.material.opacity = (0.48 + Math.sin(t * 4.5) * 0.1) * o;
-      teddyFootGlow.material.opacity = 0.22 * o;
+      teddyHalo.material.opacity = (0.52 + Math.sin(t * 4.5) * 0.12) * o;
+      teddyFootGlow.material.opacity = 0.26 * o;
+      if (treeStarBoost > 0) {
+        treeStarBoost = Math.max(0, treeStarBoost - 0.016);
+        topStar.scale.setScalar(1.0 + Math.sin(t * 14) * 0.18 * (treeStarBoost / 2.2));
+      } else {
+        topStar.scale.setScalar(1.0);
+      }
       if (teddyMoodTimer > 0) {
         teddyMoodTimer = Math.max(0, teddyMoodTimer - 0.016);
         const p = teddyMoodTimer / 1.8;
         teddyCard.rotation.z = Math.sin(t * 10.5) * 0.14 * p;
-        teddyCard.position.y = Math.abs(Math.sin(t * 11.5)) * 0.34 * p;
+        teddyCard.position.y = Math.abs(Math.sin(t * 11.5)) * 0.36 * p;
       } else {
-        teddyCard.rotation.z = Math.sin(t * 2.1) * 0.03 * o;
+        teddyCard.rotation.z = Math.sin(t * 2.1) * 0.035 * o;
         teddyCard.position.y = 0;
       }
     },
@@ -617,7 +638,11 @@ function buildChristmasIsland(scene, manager) {
     pos: teddyPos,
     card: teddyCard,
     entry: teddyEntry,
+    xmasTree,
+    giftBoxes,
     celebrate: () => { teddyMoodTimer = 1.8; },
+    sparkleTree: () => { treeStarBoost = 2.2; },
+    bounceGifts: () => { giftBoxes.forEach((g) => { g.userData.bounceT = 1.2; }); },
   };
 }
 
@@ -650,27 +675,46 @@ function buildAuroraAndSleigh(scene, manager) {
     });
   });
 
-  // 3) 高空悬垂圣诞老人驯鹿雪橇吊饰
+  // 3) 高空悬垂圣诞老人驯鹿雪橇吊饰（调优高度与提前量：走上木桥即平稳降落入画，支持点击凌空绕飞撒星！）
   const sleighWrap = new THREE.Group();
-  const sleigh = makeCutoutStandee('./assets/cutouts/pop-santa-sleigh.png', 13.5, 2.8687, {
+  const sleigh = makeCutoutStandee('./assets/cutouts/pop-santa-sleigh.png', 13.8, 2.8687, {
     anchorBottom: false,
     castShadow: false,
-    emissive: 0x353028,
-    emissiveIntensity: 0.36,
+    emissive: 0x42382c,
+    emissiveIntensity: 0.45,
   });
-  sleighWrap.add(sleigh);
+  const sleighHalo = makeSoftGlowHalo(4.2, 0xffe296, 0.46);
+  sleighHalo.position.set(0, 0.2, 0.2);
+  sleighWrap.add(sleigh, sleighHalo);
 
   const wireMat = createPaperMat({ color: 0xf7f2e8, transparent: true, opacity: 0.34, side: THREE.DoubleSide });
   for (const wx of [-3.2, 3.0]) {
-    const wire = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 12), wireMat);
-    wire.position.set(wx, 6.2, -0.05);
+    const wire = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 14), wireMat);
+    wire.position.set(wx, 7.2, -0.05);
     sleighWrap.add(wire);
   }
 
-  manager.add(sleighWrap, {
-    x: ISLAND_X + 0.4, y: 10.6, z: -94,
-    mode: 'hang', triggerAhead: 27, foldBehind: 40, hz: 1.5, zeta: 0.52,
-    swayAmp: 0.04, swaySpeed: 1.25, keepOpen: true, tag: 'santa-sleigh',
+  let sleighFlybyT = 0;
+  const sleighEntry = manager.add(sleighWrap, {
+    x: ISLAND_X + 0.3, y: 7.4, z: -89.5,
+    mode: 'hang', triggerAhead: 56, foldBehind: 44, hz: 1.55, zeta: 0.50,
+    swayAmp: 0.04, swaySpeed: 1.25, keepOpen: true,
+    onUpdate: (t, v) => {
+      const o = Math.max(0, v);
+      let glideX = Math.sin(t * 0.55) * 2.1 * o;
+      let glideY = Math.sin(t * 1.1) * 0.35 * o;
+      if (sleighFlybyT > 0) {
+        sleighFlybyT = Math.max(0, sleighFlybyT - 0.016);
+        const p = 1 - sleighFlybyT / 2.6;
+        glideX += Math.sin(p * Math.PI * 2) * 5.8;
+        glideY += Math.sin(p * Math.PI) * 1.6;
+        sleighHalo.material.opacity = 0.85 * o;
+      } else {
+        sleighHalo.material.opacity = (0.38 + Math.sin(t * 3.0) * 0.1) * o;
+      }
+      sleighWrap.position.set(glideX, glideY, 0);
+    },
+    tag: 'santa-sleigh',
   });
 
   // 4) 泰迪对话庆祝 3D 纸艺彩星烟花爆发粒子（柔和星芒光点，璀璨可辨）
@@ -739,7 +783,16 @@ function buildAuroraAndSleigh(scene, manager) {
     fwMat.opacity = Math.max(0, 1 - fwAge / 3.0);
   }
 
-  return { launchFireworks, updateFireworks };
+  return {
+    launchFireworks,
+    updateFireworks,
+    sleighObj: sleighWrap,
+    sleighEntry,
+    triggerSleighFlyby: () => {
+      sleighFlybyT = 2.6;
+      launchFireworks();
+    },
+  };
 }
 
 /* ==================== 装配三层高密度微缩童话世界 ==================== */
@@ -899,7 +952,7 @@ export function populateFullWorld(scene, manager) {
   }
 
   // 核心手绘水彩叙事地标（统一改为柔光晕贴花，0 刺眼点光源！）
-  // 1) 雪谷营火与知更鸟指路木标
+  // 1) 雪谷营火与知更鸟指路木标（支持点击添火！）
   const camp = makeCutoutStandee('./assets/cutouts/pop-campfire-signpost.png', 4.7, 1.2957, {
     emissive: 0x2e2620, emissiveIntensity: 0.28,
   });
@@ -907,19 +960,23 @@ export function populateFullWorld(scene, manager) {
   campHalo.position.set(0.08, 1.05, 0.16);
   const campGround = makeGroundWarmDecal(4.4, 0xffae52, 0.24);
   camp.add(campHalo, campGround);
-  manager.add(camp, {
+  let campBoostT = 0;
+  const campEntry = manager.add(camp, {
     x: campX, z: campZ, rotY: -0.22,
-    triggerAhead: 17, foldBehind: 17, hz: 2.45, zeta: 0.45, pitchScale: 1.05,
+    triggerAhead: 22, foldBehind: 18, hz: 2.45, zeta: 0.45, pitchScale: 1.05,
     onUpdate: (t, v) => {
       const o = Math.max(0, v);
-      const fl = 0.9 + Math.sin(t * 7.0) * 0.1;
-      campHalo.material.opacity = 0.56 * fl * o;
-      campGround.material.opacity = 0.24 * fl * o;
+      if (campBoostT > 0) campBoostT = Math.max(0, campBoostT - 0.016);
+      const boost = 1.0 + (campBoostT / 2.0) * 0.85;
+      const fl = (0.9 + Math.sin(t * 7.0) * 0.1) * boost;
+      campHalo.material.opacity = Math.min(0.95, 0.56 * fl * o);
+      campHalo.scale.setScalar(2.3 * (0.95 + boost * 0.14));
+      campGround.material.opacity = Math.min(0.55, 0.24 * fl * o);
     },
     tag: 'campfire',
   });
 
-  // 2) 复古花环路灯与冬日礼品推车
+  // 2) 复古花环路灯与冬日礼品推车（支持点击摇晃亮灯！）
   const cart = makeCutoutStandee('./assets/cutouts/pop-lantern-cart.png', 3.85, 0.9689, {
     emissive: 0x2c2722, emissiveIntensity: 0.28,
   });
@@ -927,13 +984,21 @@ export function populateFullWorld(scene, manager) {
   cartHalo.position.set(-0.74, 3.15, 0.16);
   const cartGround = makeGroundWarmDecal(3.4, 0xffc86e, 0.2);
   cart.add(cartHalo, cartGround);
-  manager.add(cart, {
+  let cartRingT = 0;
+  const cartEntry = manager.add(cart, {
     x: cartX, z: cartZ, rotY: 0.2,
-    triggerAhead: 17, foldBehind: 17, hz: 2.3, zeta: 0.46, pitchScale: 0.95,
+    triggerAhead: 22, foldBehind: 18, hz: 2.3, zeta: 0.46, pitchScale: 0.95,
     onUpdate: (t, v) => {
       const o = Math.max(0, v);
-      cartHalo.material.opacity = (0.48 + Math.sin(t * 3.4) * 0.08) * o;
-      cartGround.material.opacity = 0.2 * o;
+      if (cartRingT > 0) {
+        cartRingT = Math.max(0, cartRingT - 0.016);
+        cart.rotation.z = Math.sin(t * 14) * 0.09 * (cartRingT / 1.6);
+      } else {
+        cart.rotation.z = 0;
+      }
+      const boost = cartRingT > 0 ? 1.55 : 1.0;
+      cartHalo.material.opacity = Math.min(0.95, (0.48 + Math.sin(t * 3.4) * 0.08) * boost * o);
+      cartGround.material.opacity = Math.min(0.45, 0.2 * boost * o);
     },
     tag: 'lantern-cart',
   });
@@ -942,18 +1007,28 @@ export function populateFullWorld(scene, manager) {
   const cabinCtrl = createInteractiveCutawayCabin(1.12);
   const cabinEntry = manager.add(cabinCtrl.root, {
     x: cabinX, z: cabinZ, rotY: 0.42,
-    triggerAhead: 19, foldBehind: 18, hz: 1.95, zeta: 0.48, pitchScale: 0.78,
+    triggerAhead: 22, foldBehind: 18, hz: 1.95, zeta: 0.48, pitchScale: 0.78,
     tag: 'box-cabin',
   });
 
-  // 4) 树洞旁的铃铛驯鹿、雪兔与松鼠
+  // 4) 树洞旁的铃铛驯鹿、雪兔与松鼠（支持点击弹簧雀跃！）
   const animals = makeCutoutStandee('./assets/cutouts/pop-forest-animals.png', 4.45, 1.2357, {
     emissive: 0x2c2a2e, emissiveIntensity: 0.28,
   });
-  manager.add(animals, {
+  let animalsHopT = 0;
+  const animalsEntry = manager.add(animals, {
     x: animX, z: animZ, rotY: -0.24,
-    triggerAhead: 17.5, foldBehind: 17, hz: 2.5, zeta: 0.45, pitchScale: 1.12,
+    triggerAhead: 22, foldBehind: 18, hz: 2.5, zeta: 0.45, pitchScale: 1.12,
     swayAmp: 0.012, swaySpeed: 1.7,
+    onUpdate: (t) => {
+      if (animalsHopT > 0) {
+        animalsHopT = Math.max(0, animalsHopT - 0.016);
+        const p = animalsHopT / 1.6;
+        animals.position.y = Math.abs(Math.sin(t * 13)) * 0.45 * p;
+      } else {
+        animals.position.y = 0;
+      }
+    },
     tag: 'forest-animals',
   });
 
@@ -969,6 +1044,11 @@ export function populateFullWorld(scene, manager) {
   return {
     teddy,
     skyFX,
+    exteriorProps: {
+      campfire: { obj: camp, entry: campEntry, trigger: () => { campBoostT = 2.0; } },
+      lanternCart: { obj: cart, entry: cartEntry, trigger: () => { cartRingT = 1.6; } },
+      forestAnimals: { obj: animals, entry: animalsEntry, trigger: () => { animalsHopT = 1.6; } },
+    },
     cabin: {
       ctrl: cabinCtrl,
       entry: cabinEntry,

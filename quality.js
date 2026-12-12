@@ -32,8 +32,8 @@ export const QUALITY_PRESETS = {
     csm: {
       cascades: 2,
       shadowMapSize: 1024,
-      maxFar: 180,
-      fade: false,
+      maxFar: 320,
+      fade: true,
     },
     n8ao: {
       enabled: true,
@@ -69,7 +69,7 @@ export const QUALITY_PRESETS = {
     csm: {
       cascades: 3,
       shadowMapSize: 1536,
-      maxFar: 340,
+      maxFar: 780,
       fade: true,
     },
     n8ao: {
@@ -106,7 +106,7 @@ export const QUALITY_PRESETS = {
     csm: {
       cascades: 3,
       shadowMapSize: 2048,
-      maxFar: 420,
+      maxFar: 1280,
       fade: true,
     },
     n8ao: {
