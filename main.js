@@ -4306,6 +4306,8 @@ async function init(){
   const _savedSc = new THREE.Vector4();
 
   // 统一同步 renderer / composer / refrRT / waterMat 分辨率（composer.setSize 传 CSS 像素，绝不再重复乘 pr）
+  let activeRefrScale = initialResolvedTier === 'performance' ? 0.45 : (initialResolvedTier === 'high' ? 0.65 : 0.75);
+  let activeCsmSkip = initialResolvedTier === 'performance' ? 2 : 1;
   function syncRenderTargets() {
     const pr = baseDpr * resScale;
     renderer.setPixelRatio(pr);
@@ -4314,7 +4316,7 @@ async function init(){
     renderer.getDrawingBufferSize(_dbSize);
     const dbW = Math.max(1, _dbSize.x);
     const dbH = Math.max(1, _dbSize.y);
-    refrRT.setSize(Math.max(1, (dbW * 0.75) | 0), Math.max(1, (dbH * 0.75) | 0));
+    refrRT.setSize(Math.max(1, (dbW * activeRefrScale) | 0), Math.max(1, (dbH * activeRefrScale) | 0));
     waterMat.uniforms.uResolution.value.set(dbW, dbH);
     waterMat.uniforms.uInvResolution.value.set(1 / dbW, 1 / dbH);
     updateTreePxScale();
@@ -4364,8 +4366,10 @@ async function init(){
     controlsRoot: document.getElementById('quality-controls'),
     onToast: (msg) => window.__merged?.toast?.(msg),
     onApply: (preset) => {
-      // 1. 动态调整 DPR 上限与渲染尺寸（原地 resize RT，0 重建）
+      // 1. 动态调整 DPR 上限、折射 RT 比例与渲染尺寸（原地 resize RT，0 重建）
       baseDpr = Math.min(window.devicePixelRatio || 1, preset.dprCap);
+      activeRefrScale = preset.refrScale || 0.75;
+      activeCsmSkip = preset.csm?.updateSkip || 1;
       resScale = 1.0;
       syncRenderTargets();
 
@@ -4387,8 +4391,9 @@ async function init(){
         cfg.denoiseSamples = preset.n8ao.denoiseSamples;
       } catch (_) {}
 
-      // 6. 飘雪密度倍率与室内空气微尘倍率
+      // 6. 飘雪密度倍率、5.2 万粒子圣诞树抽稀密度与室内空气微尘倍率
       snowValley.setPerfScale?.(preset.snowScale);
+      islandTree.setParticleDensity?.(preset.treeDensity ?? 1.0);
       window.__christmas?.setDustScale?.(preset.volumetrics.dustScale);
 
       // 同步加载页画质预选胶囊状态
@@ -4521,6 +4526,10 @@ async function init(){
         switchCount: qualityManager.getSwitchCount(),
         dpr: +renderer.getPixelRatio().toFixed(2),
         dprCap: preset.dprCap,
+        resScale: +resScale.toFixed(2),
+        refrScale: activeRefrScale,
+        treeDensity: preset.treeDensity ?? 1.0,
+        csmUpdateSkip: activeCsmSkip,
         indoor: !!snowValley.indoor,
         passOrder: composer.passes.map((p) => ({ name: p.name, enabled: p.enabled })),
         ssrBeforeBloomAndAgx: (() => {
@@ -4566,15 +4575,37 @@ async function init(){
   let exposure = 1.1;
   const t0 = performance.now();
   let hidden = [];
+  let _noRefrCache = [];
+  let _noRefrSceneChildCount = -1;
+  let _hidTreeForRefr = false;
   function setRefrPass(on){
     if (on){
-      hidden = [];
-      scene.traverse(o => {
-        if (o.userData && o.userData.noRefr && o.visible){ o.visible = false; hidden.push(o); }
-      });
+      if (scene.children.length !== _noRefrSceneChildCount) {
+        _noRefrSceneChildCount = scene.children.length;
+        _noRefrCache = [];
+        scene.traverse(o => {
+          if (o.userData && o.userData.noRefr) _noRefrCache.push(o);
+        });
+      }
+      hidden.length = 0;
+      for (let i = 0; i < _noRefrCache.length; i++) {
+        const o = _noRefrCache[i];
+        if (o.visible) { o.visible = false; hidden.push(o); }
+      }
+      // 流畅档折射 RT 跳过 5.2 万粒子树重绘（水面底部无需绘制空中粒子，省去 ~40% 折射 Pass 填充）
+      _hidTreeForRefr = false;
+      if (qualityManager.getTier() === 'performance' && islandTree.root?.visible) {
+        islandTree.root.visible = false;
+        _hidTreeForRefr = true;
+      }
       water.visible = false;
     } else {
-      for (const o of hidden) o.visible = true;
+      for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+      hidden.length = 0;
+      if (_hidTreeForRefr && islandTree.root) {
+        islandTree.root.visible = true;
+        _hidTreeForRefr = false;
+      }
       water.visible = true;
     }
   }
@@ -4753,6 +4784,9 @@ async function init(){
   }
   window.__dbg.stepPlayerPhysics = stepPlayerPhysics;
 
+  const _lastShadowCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
+  let _lastShadowYaw = 999;
+  const drsState = { samples: 0, dtSum: 0, cooldown: 0 };
   const uiLayerEl = document.querySelector('.ui-layer');
   const _scopeEyeW = new THREE.Vector3();
   const _scopeTargetW = new THREE.Vector3();
@@ -4929,7 +4963,19 @@ async function init(){
 
       // pass 2: composer (RenderPass + CSM -> N8AO -> SSR -> Volumetric -> Bloom -> AgX) to screen
       syncPhase5Passes(useIndoorRender, t);
+      let restoreShadowAuto = null;
+      if (!useIndoorRender && activeCsmSkip > 1 && shotFrames > 4) {
+        const camMoved = camera.position.distanceToSquared(_lastShadowCamPos) > 0.12 || Math.abs(yaw - _lastShadowYaw) > 0.04;
+        if (!camMoved && (shotFrames % activeCsmSkip !== 0)) {
+          restoreShadowAuto = renderer.shadowMap.autoUpdate;
+          renderer.shadowMap.autoUpdate = false;
+        } else {
+          _lastShadowCamPos.copy(camera.position);
+          _lastShadowYaw = yaw;
+        }
+      }
       renderComposerWithStats();
+      if (restoreShadowAuto !== null) renderer.shadowMap.autoUpdate = restoreShadowAuto;
       if (!useIndoorRender) {
         // 确保第 1 帧分配完 shadow.map 后立刻把真实贴图句柄同步给自定义 ShaderMaterial
         if (csm.lights[0]?.shadow?.map?.texture) U.uCsmMap0.value = csm.lights[0].shadow.map.texture;
@@ -4971,6 +5017,30 @@ async function init(){
             }
           } else if (sinceEnter > 5.5) {
             watchdog.active = false;
+          }
+        } else if (!watchdog.active && !document.hidden && qualityManager.getTier() === 'performance' && !qs.has('noautoquality')) {
+          // 连续动态分辨率缩放（Continuous DRS）：低配设备全时段自动稳帧（HUD 保持 100% 锐利）
+          if (drsState.cooldown > 0) {
+            drsState.cooldown = Math.max(0, drsState.cooldown - dt);
+          } else {
+            drsState.samples += 1;
+            drsState.dtSum += dt;
+            if (drsState.dtSum >= 1.8 && drsState.samples >= 18) {
+              const avgFps = drsState.samples / Math.max(0.1, drsState.dtSum);
+              drsState.samples = 0;
+              drsState.dtSum = 0;
+              const steps = [0.72, 0.85, 1.0];
+              let curIdx = resScale < 0.78 ? 0 : (resScale < 0.92 ? 1 : 2);
+              if (avgFps < 24 && curIdx > 0) {
+                resScale = steps[curIdx - 1];
+                syncRenderTargets();
+                drsState.cooldown = 3.0;
+              } else if (avgFps > 48 && curIdx < 2) {
+                resScale = steps[curIdx + 1];
+                syncRenderTargets();
+                drsState.cooldown = 4.0;
+              }
+            }
           }
         }
       }

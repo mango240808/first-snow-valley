@@ -50,13 +50,31 @@ const btnHangingLantern = document.getElementById('btn-hanging-lantern');
 
 const foley = new PaperFoley();
 
-/* ==================== 1. 渲染器与通透暖调绘本布光（0 刺眼点光） ==================== */
+/* ==================== 1. 低配硬件自适应 + 渲染器与通透暖调绘本布光 ==================== */
+function detectPapercraftLowSpec() {
+  try {
+    const q = new URLSearchParams(window.location.search).get('quality');
+    if (q === 'performance') return true;
+    if (q === 'high' || q === 'cinematic') return false;
+    const saved = window.localStorage?.getItem('fsv_quality_tier');
+    if (saved === 'performance') return true;
+    if (saved === 'high' || saved === 'cinematic') return false;
+  } catch (_) {}
+  const ua = navigator.userAgent || '';
+  const cores = navigator.hardwareConcurrency || 4;
+  const memGB = navigator.deviceMemory || 8;
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua) || Math.min(window.innerWidth, window.innerHeight) < 640;
+  return isMobile || cores <= 4 || memGB <= 4;
+}
+const isLowSpec = detectPapercraftLowSpec();
+
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
+  antialias: !isLowSpec,
+  powerPreference: isLowSpec ? 'default' : 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+let pcDprCap = isLowSpec ? 1.0 : 1.5;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pcDprCap));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -64,7 +82,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-const tiltShift = new TiltShiftPipeline(renderer);
+const tiltShift = new TiltShiftPipeline(renderer, { mode: isLowSpec ? 'lite' : 'high' });
 
 const scene = new THREE.Scene();
 // 柔和通透的冬日暮蓝星空背景（不再沉闷发黑）
@@ -79,7 +97,8 @@ scene.add(hemi);
 
 const keyLight = new THREE.DirectionalLight(0xfff4e2, 1.46);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+const keyShadowSize = isLowSpec ? 1024 : 2048;
+keyLight.shadow.mapSize.set(keyShadowSize, keyShadowSize);
 keyLight.shadow.camera.near = 2;
 keyLight.shadow.camera.far = 96;
 const shSize = 28;
@@ -104,8 +123,8 @@ const traveler = createPaperTraveler();
 scene.add(traveler);
 
 const stageMgr = new PopUpStageManager(scene, foley);
-const { teddy, skyFX, cabin, exteriorProps, route1, route2, route3, route4, route5 } = populateFullWorld(scene, stageMgr);
-cabin.ctrl.warmUpTextures(renderer);
+const { teddy, skyFX, cabin, exteriorProps, route1, route2, route3, route4, route5 } = populateFullWorld(scene, stageMgr, { lowSpec: isLowSpec });
+if (!isLowSpec) cabin.ctrl.warmUpTextures(renderer);
 
 // 路线 1 · 北岭星穹缆车与观星台状态机（INACTIVE / BOARDING / EXPLORE / RETURNING）
 const ridgeBarEl = document.getElementById('ridge-bar');
@@ -821,7 +840,7 @@ function triggerExteriorProp(kind) {
   return exteriorInteractCount;
 }
 
-const snowCount = 220;
+const snowCount = isLowSpec ? 120 : 220;
 const snowPos = new Float32Array(snowCount * 3);
 const snowSpeed = new Float32Array(snowCount);
 for (let i = 0; i < snowCount; i++) {
@@ -1742,9 +1761,9 @@ function syncStageVisibility() {
     if (route2.flapWrap) route2.flapWrap.visible = showMainValley;
     if (route2.caveGroup) route2.caveGroup.visible = route2FSM.state === 'EXPLORE';
   }
-  if (route3) route3.root.visible = route3FSM.state === 'EXPLORE';
+  if (route3?.built) route3.root.visible = route3FSM.state === 'EXPLORE';
   if (route4) route4.root.visible = showMainValley;
-  if (route5) route5.root.visible = route5FSM.state === 'EXPLORE';
+  if (route5?.built) route5.root.visible = route5FSM.state === 'EXPLORE';
 }
 syncStageVisibility();
 
@@ -1775,10 +1794,15 @@ document.addEventListener('visibilitychange', () => {
   setBookRenderPaused(document.hidden);
 });
 
+let pcFrameCounter = 0;
+const _pcLastShadowCam = new THREE.Vector3(1e9, 1e9, 1e9);
+const _pcDrs = { samples: 0, dtSum: 0, cooldown: 0 };
+
 function animate() {
   rafHandle = 0;
   if (bookRenderPaused) return;
   rafHandle = requestAnimationFrame(animate);
+  pcFrameCounter += 1;
   syncStageVisibility();
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
@@ -2023,7 +2047,46 @@ function animate() {
     }
     updateTeddyBubblePos();
   }
+  // 低配模式隔帧刷新阴影贴图（镜头静止或微移时跳过一半 Shadow Pass）
+  let restoreShadow = null;
+  if (isLowSpec && pcFrameCounter > 4 && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) {
+    const camMoved = camera.position.distanceToSquared(_pcLastShadowCam) > 0.16;
+    if (!camMoved && (pcFrameCounter & 1) === 1) {
+      restoreShadow = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+    } else {
+      _pcLastShadowCam.copy(camera.position);
+    }
+  }
   tiltShift.render(scene, camera);
+  if (restoreShadow !== null) renderer.shadowMap.autoUpdate = restoreShadow;
+
+  // 立体书运行时低帧自保：若持续 < 24 fps 自动逐级降载 TiltShift（high -> lite -> bypass）并微调 DPR
+  if (_pcDrs.cooldown > 0) {
+    _pcDrs.cooldown = Math.max(0, _pcDrs.cooldown - dt);
+  } else {
+    _pcDrs.samples += 1;
+    _pcDrs.dtSum += dt;
+    if (_pcDrs.dtSum >= 2.0 && _pcDrs.samples >= 20) {
+      const avgFps = _pcDrs.samples / Math.max(0.1, _pcDrs.dtSum);
+      _pcDrs.samples = 0;
+      _pcDrs.dtSum = 0;
+      if (avgFps < 24) {
+        if (tiltShift.mode === 'high') {
+          tiltShift.setMode('lite');
+          _pcDrs.cooldown = 3.0;
+        } else if (tiltShift.mode === 'lite') {
+          tiltShift.setMode('bypass');
+          _pcDrs.cooldown = 3.0;
+        } else if (pcDprCap > 0.86) {
+          pcDprCap = 0.85;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pcDprCap));
+          tiltShift.resize(window.innerWidth, window.innerHeight);
+          _pcDrs.cooldown = 4.0;
+        }
+      }
+    }
+  }
 }
 
 animate();
@@ -2086,6 +2149,24 @@ window.__papercraftCabin = {
 window.__papercraft = {
   ready: true,
   cabin: window.__papercraftCabin,
+};
+
+window.__papercraftPerf = {
+  getState: () => ({
+    isLowSpec,
+    tiltShiftMode: tiltShift.mode,
+    keyShadowSize,
+    pixelRatio: +renderer.getPixelRatio().toFixed(2),
+    snowCount,
+    route3Built: !!route3?.built,
+    route5Built: !!route5?.built,
+    render: tiltShift.lastSceneRender || { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
+    memory: {
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    },
+  }),
+  setTiltShiftMode: (m) => { tiltShift.setMode(m); return tiltShift.mode; },
 };
 
 // 底部 3 个外景快捷互动按钮（召唤雪橇 / 放纸艺烟花 / 漫天飘雪）

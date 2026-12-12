@@ -828,8 +828,9 @@ export function makeBoxFoldedCabin(scale = 1.0) {
 
 /* ==================== 8. 长焦俯拍移轴景深后处理 ==================== */
 export class TiltShiftPipeline {
-  constructor(renderer) {
+  constructor(renderer, { mode = 'high' } = {}) {
     this.renderer = renderer;
+    this.mode = mode; // 'high' (12-tap) | 'lite' (6-tap) | 'bypass' (direct render, 0 RT pass)
     const size = new THREE.Vector2();
     renderer.getSize(size);
     const pr = renderer.getPixelRatio();
@@ -849,6 +850,7 @@ export class TiltShiftPipeline {
       uFocusWidth: { value: 0.17 },
       uBlurMax: { value: 4.5 },
       uVignette: { value: 0.2 },
+      uSampleCount: { value: mode === 'lite' ? 6 : 12 },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -864,6 +866,7 @@ export class TiltShiftPipeline {
         uniform float uFocusWidth;
         uniform float uBlurMax;
         uniform float uVignette;
+        uniform float uSampleCount;
         varying vec2 vUv;
 
         void main() {
@@ -877,6 +880,7 @@ export class TiltShiftPipeline {
             vec3 acc = col * 1.4;
             float wSum = 1.4;
             for (int i = 0; i < 12; i++) {
+              if (float(i) >= uSampleCount) break;
               float a = float(i) * 2.3999632;
               float r = (i < 5 ? 0.52 : 1.0) * rad;
               vec2 off = vec2(cos(a), sin(a)) * r * texel;
@@ -901,6 +905,11 @@ export class TiltShiftPipeline {
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
   }
 
+  setMode(mode) {
+    this.mode = (mode === 'bypass' || mode === 'lite') ? mode : 'high';
+    this.uniforms.uSampleCount.value = this.mode === 'lite' ? 6 : 12;
+  }
+
   resize(w, h) {
     const pr = this.renderer.getPixelRatio();
     const rw = Math.max(1, Math.floor(w * pr));
@@ -910,6 +919,15 @@ export class TiltShiftPipeline {
   }
 
   render(scene, camera) {
+    if (this.mode === 'bypass') {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(scene, camera);
+      this.lastSceneRender = {
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+      };
+      return;
+    }
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
     this.lastSceneRender = {

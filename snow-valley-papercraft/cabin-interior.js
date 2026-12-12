@@ -1436,7 +1436,7 @@ function smoothWindow(t, start, end) {
   return Math.max(0, Math.min(1, (t - start) / Math.max(0.001, end - start)));
 }
 
-export function createInteractiveCutawayCabin(scale = 1.12) {
+export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } = {}) {
   checkInteriorAssetOverrides();
   const root = new THREE.Group();
   root.name = 'interactive-cutaway-cabin';
@@ -2123,8 +2123,9 @@ export function createInteractiveCutawayCabin(scale = 1.12) {
   // ── E. 室内微缩纸剧场光影（壁炉暖琥珀投影点光 + 提灯右翼暖补光 + 窗洞柔化冷青光 + 暖金微尘）──
   const hearthLight = new THREE.PointLight(0xff963c, 0.0, 12.8, 1.42);
   hearthLight.position.set(-1.12, 0.78, -0.96);
-  hearthLight.castShadow = true;
-  hearthLight.shadow.mapSize.set(1024, 1024);
+  hearthLight.castShadow = false;
+  const hearthMapSz = lowSpec ? 512 : 1024;
+  hearthLight.shadow.mapSize.set(hearthMapSz, hearthMapSz);
   hearthLight.shadow.camera.near = 0.2;
   hearthLight.shadow.camera.far = 8.5;
   hearthLight.shadow.bias = -0.0022;
@@ -2363,6 +2364,7 @@ export function createInteractiveCutawayCabin(scale = 1.12) {
     // Patch A + Patch C：室内水彩均衡曝光（壁炉暖光 + 垂挂提灯右翼暖光 + 柔化冷青窗光 + 炉火夜读模式）
     const fireNoise = 0.92 + Math.sin(elapsed * 7.5) * 0.05 + Math.cos(elapsed * 13.2) * 0.03;
     const lightFade = smoothWindow(openT, 0.15, 0.85);
+    hearthLight.castShadow = lightFade > 0.05;
     const fillNightScale = 0.65 + 0.35 * lanternBlend; // 关闭提灯压暗 35%，呈现静谧炉火夜读剧场
     hearthLight.intensity = lightFade * (lanternOn ? 9.2 : 10.6) * fireBoost * fireNoise;
     interiorWarmFill.intensity = lightFade * (3.25 + pullTabAnim * 0.75) * fillNightScale;

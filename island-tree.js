@@ -376,6 +376,7 @@ function createFoliage(rand, branches, pxScale, scale) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uForm: { value: 1 }, uTime: { value: 0 }, uPx: pxScale,
+      uDensity: { value: 1.0 },
       uDaylight: { value: 0 },
       uDust: { value: new THREE.Color('#ffd28a') },
       uKeyDir: { value: new THREE.Vector3(0.55, 0.45, 0.7).normalize() },
@@ -384,11 +385,17 @@ function createFoliage(rand, branches, pxScale, scale) {
     vertexShader: /* glsl */ `
       ${MORPH_GLSL}
       attribute vec3 aColor; attribute float aSize; attribute float aGlow; attribute vec3 aNormal;
-      uniform float uPx; uniform float uDaylight; uniform vec3 uDust; uniform vec3 uKeyDir; uniform vec3 uMoonDir;
+      uniform float uPx; uniform float uDensity; uniform float uDaylight; uniform vec3 uDust; uniform vec3 uKeyDir; uniform vec3 uMoonDir;
       varying vec3 vColor;
       varying float vStar;
       varying float vForm;
       void main() {
+        if (uDensity < 0.999 && fract(aDelay * 47.31) > uDensity) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          gl_PointSize = 0.0;
+          vForm = 0.0;
+          return;
+        }
         vec3 p = morph(position, aScatter, aDelay);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
@@ -413,7 +420,8 @@ function createFoliage(rand, branches, pxScale, scale) {
         float zDist = max(-mv.z, 0.8);
         // 不透明深度松针仅用于成型树态；散开星云态平滑收缩至 0 退场，彻底由纯 Additive 星云与星尘层接管（杜绝一切黑点/N8AO 黑斑）
         float treeVis = smoothstep(0.18, 0.62, vE);
-        gl_PointSize = clamp(sz * uPx / zDist, 1.0, 22.0) * treeVis;
+        float densBoost = mix(1.0, 1.24, 1.0 - uDensity);
+        gl_PointSize = clamp(sz * densBoost * uPx / zDist, 1.0, 22.0) * treeVis;
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vColor;
@@ -443,6 +451,7 @@ function createFoliage(rand, branches, pxScale, scale) {
       uForm:        { value: 1 },
       uTime:        { value: 0 },
       uPx:          pxScale,
+      uDensity:     { value: 1.0 },
       uDaylight:    { value: 0 },
       uScale:       { value: scale },
       uMorphT:      { value: 1 },
@@ -466,6 +475,7 @@ function createFoliage(rand, branches, pxScale, scale) {
       uniform float uForm;
       uniform float uTime;
       uniform float uPx;
+      uniform float uDensity;
       uniform float uDaylight;
       uniform float uScale;
       uniform float uMorphT;
@@ -528,7 +538,7 @@ function createFoliage(rand, branches, pxScale, scale) {
       void main() {
         float formE = uForm * uForm * (3.0 - 2.0 * uForm);
         float nebulaVis = 1.0 - smoothstep(0.14, 0.72, formE);
-        if (nebulaVis < 0.004) {
+        if (nebulaVis < 0.004 || (uDensity < 0.999 && fract(aDelay * 47.31) > uDensity)) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           gl_PointSize = 0.0;
           vAlpha = 0.0;
@@ -653,7 +663,8 @@ function createFoliage(rand, branches, pxScale, scale) {
         float rawPx = szBase * uScale * uPx / zDist;
         float minPx = mix(1.8, 2.5, uSwarmWeight);
         float maxPx = mix(7.6 * mix(1.0, 1.65, isHeroStar), 42.0, uSwarmWeight);
-        gl_PointSize = clamp(rawPx, minPx, maxPx) * smoothstep(0.7, 2.2, zDist);
+        float densBoost = mix(1.0, 1.20, 1.0 - uDensity);
+        gl_PointSize = clamp(rawPx * densBoost, minPx, maxPx) * smoothstep(0.7, 2.2, zDist);
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uStarTex;
@@ -2528,6 +2539,12 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
           foliage.geometry.attributes.aMorphSeed
         ),
       };
+    },
+    setParticleDensity(d) {
+      const clamped = Math.max(0.35, Math.min(1.0, Number(d) || 1.0));
+      if (foliage.material?.uniforms?.uDensity) foliage.material.uniforms.uDensity.value = clamped;
+      if (foliagePack.morphMat?.uniforms?.uDensity) foliagePack.morphMat.uniforms.uDensity.value = clamped;
+      return clamped;
     },
     update,
   };

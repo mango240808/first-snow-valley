@@ -808,7 +808,7 @@ function buildAuroraAndSleigh(scene, manager) {
 }
 
 /* ==================== 装配三层高密度微缩童话世界 ==================== */
-export function populateFullWorld(scene, manager) {
+export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
   const rng = (i) => {
     const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
     return s - Math.floor(s);
@@ -1016,7 +1016,7 @@ export function populateFullWorld(scene, manager) {
   });
 
   // 3) 真实盒式折叠覆雪圣诞木屋（升级为可剖面掀开的 5 层纸艺微缩娃娃屋）
-  const cabinCtrl = createInteractiveCutawayCabin(1.12);
+  const cabinCtrl = createInteractiveCutawayCabin(1.12, { lowSpec });
   const cabinEntry = manager.add(cabinCtrl.root, {
     x: cabinX, z: cabinZ, rotY: 0.42,
     triggerAhead: 22, foldBehind: 18, hz: 1.95, zeta: 0.48, pitchScale: 0.78,
@@ -1059,14 +1059,57 @@ export function populateFullWorld(scene, manager) {
   // 9) 路线 2 支线：冰窟隧道书与水晶八音盒秘境（桥头冰面活页）
   const route2 = buildRoute2IceCave(scene, manager, pathCenterX);
 
-  // 10) 路线 3 支线：糖果拱桥与圣诞精灵工坊小镇（河心岛北侧延展）
-  const route3 = buildRoute3ElfVillage(scene, manager, pathCenterX);
+  // 10) 路线 3 支线：按需懒构建（首次进入时才生成纹理与网格，省去启动耗时与常驻显存）
+  let _r3Inst = null;
+  const ensureRoute3 = () => {
+    if (!_r3Inst) _r3Inst = buildRoute3ElfVillage(scene, manager, pathCenterX);
+    return _r3Inst;
+  };
+  const route3 = {
+    get built() { return !!_r3Inst; },
+    get root() { return ensureRoute3().root; },
+    get villageOrigin() { return ensureRoute3().villageOrigin; },
+    get interactiveMeshes() { return _r3Inst ? _r3Inst.interactiveMeshes : []; },
+    pullConveyor: () => ensureRoute3().pullConveyor(),
+    spinNutcracker: () => ensureRoute3().spinNutcracker(),
+    toggleJackInBox: () => ensureRoute3().toggleJackInBox(),
+    launchPaperPlane: () => ensureRoute3().launchPaperPlane(),
+    feedReindeer: () => ensureRoute3().feedReindeer(),
+    getState: () => _r3Inst ? _r3Inst.getState() : { conveyorActive: false, jackPopped: false, planeFlying: false, reindeerLit: false, counts: { conveyor: 0, nutcracker: 0, jack: 0, plane: 0, reindeer: 0 } },
+    update: (dt, elapsed) => { if (_r3Inst) _r3Inst.update(dt, elapsed); },
+  };
 
   // 11) 路线 4 支线：折纸小船冰河环岛漂流线（桥头码头登舟环绕圣诞岛）
   const route4 = buildRoute4BoatCruise(scene, manager, { islandX: ISLAND_X, islandZ: ISLAND_Z });
 
-  // 12) 路线 5 支线：书页背面 · 烫金藏书票星图与 5 枚蜡封印章收集线
-  const route5 = buildRoute5ExLibris(scene);
+  // 12) 路线 5 支线：书页背面藏书票星图（按需懒构建 + 预收集印章缓冲队列）
+  let _r5Inst = null;
+  const _pendingStamps = new Set();
+  const ensureRoute5 = () => {
+    if (!_r5Inst) {
+      _r5Inst = buildRoute5ExLibris(scene);
+      for (const sid of _pendingStamps) _r5Inst.unlockStamp(sid);
+    }
+    return _r5Inst;
+  };
+  const route5 = {
+    get built() { return !!_r5Inst; },
+    get root() { return ensureRoute5().root; },
+    get bookOrigin() { return ensureRoute5().bookOrigin; },
+    get interactiveMeshes() { return _r5Inst ? _r5Inst.interactiveMeshes : []; },
+    unlockStamp: (id) => {
+      if (!_r5Inst) {
+        const newly = !_pendingStamps.has(id);
+        _pendingStamps.add(id);
+        return { unlocked: true, newlyUnlocked: newly, stamp: { id, label: id, hint: '' }, count: _pendingStamps.size, total: 5, complete: _pendingStamps.size >= 5 };
+      }
+      return _r5Inst.unlockStamp(id);
+    },
+    unlockAllStamps: () => ensureRoute5().unlockAllStamps(),
+    exportExLibrisPng: (opts) => ensureRoute5().exportExLibrisPng(opts),
+    getState: () => _r5Inst ? _r5Inst.getState() : { collected: [..._pendingStamps], count: _pendingStamps.size, total: 5, finaleUnlocked: _pendingStamps.size >= 5, exportCount: 0 },
+    update: (dt, elapsed) => { if (_r5Inst) _r5Inst.update(dt, elapsed); },
+  };
 
   return {
     teddy,

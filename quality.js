@@ -10,7 +10,7 @@ export const QUALITY_PRESETS = {
   performance: {
     id: 'performance',
     label: '流畅',
-    toastText: '画质切换：流畅模式（高帧率 · IBL 菲涅尔）',
+    toastText: '画质切换：流畅模式（低配极速 · 轻阴影 · 零 AO 过载）',
     dprCap: 1.0,
     ssr: {
       enabled: false,
@@ -26,23 +26,26 @@ export const QUALITY_PRESETS = {
       conesEnabled: false,
       valleyScatter: 0.0,
       windowShafts: true,
-      windowIntensity: 0.62,
-      dustScale: 0.65,
+      windowIntensity: 0.58,
+      dustScale: 0.55,
     },
     csm: {
       cascades: 2,
-      shadowMapSize: 1024,
-      maxFar: 320,
+      shadowMapSize: 768,
+      maxFar: 280,
       fade: true,
+      updateSkip: 2,
     },
     n8ao: {
-      enabled: true,
+      enabled: false,
       halfRes: true,
-      aoSamples: 8,
-      denoiseSamples: 4,
+      aoSamples: 6,
+      denoiseSamples: 2,
     },
-    refractionSkip: 3,
-    snowScale: 0.65,
+    refrScale: 0.45,
+    refractionSkip: 4,
+    treeDensity: 0.55,
+    snowScale: 0.50,
   },
   high: {
     id: 'high',
@@ -71,6 +74,7 @@ export const QUALITY_PRESETS = {
       shadowMapSize: 1536,
       maxFar: 780,
       fade: true,
+      updateSkip: 1,
     },
     n8ao: {
       enabled: true,
@@ -78,7 +82,9 @@ export const QUALITY_PRESETS = {
       aoSamples: 12,
       denoiseSamples: 4,
     },
+    refrScale: 0.65,
     refractionSkip: 2,
+    treeDensity: 0.88,
     snowScale: 1.0,
   },
   cinematic: {
@@ -108,6 +114,7 @@ export const QUALITY_PRESETS = {
       shadowMapSize: 2048,
       maxFar: 1280,
       fade: true,
+      updateSkip: 1,
     },
     n8ao: {
       enabled: true,
@@ -115,6 +122,9 @@ export const QUALITY_PRESETS = {
       aoSamples: 24,
       denoiseSamples: 6,
     },
+    refrScale: 0.75,
+    refractionSkip: 1,
+    treeDensity: 1.0,
     snowScale: 1.15,
   },
 };
@@ -145,6 +155,7 @@ export function getSavedQualityTierRaw() {
 export function detectHardwareQualityTier(gl = null) {
   const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
   const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+  const memGB = typeof navigator !== 'undefined' ? (navigator.deviceMemory || 8) : 8;
   const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
   const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua)
     || (typeof window !== 'undefined' && Math.min(window.innerWidth || 1280, window.innerHeight || 720) < 640);
@@ -172,11 +183,11 @@ export function detectHardwareQualityTier(gl = null) {
   if (isStrongDiscrete) {
     return { tier: 'high', reason: 'discrete-gpu', gpu, cores, dpr };
   }
-  // 常见核显 / 轻薄本 / 移动端 GPU -> 默认 performance，保证发给朋友首屏即 45-60fps
+  // 常见核显 / 轻薄本 / 老旧显卡 / 低内存或低核数设备 -> 默认 performance，保证低配首屏流畅
   const isIntegrated =
-    /Intel|UHD|Iris|HD Graphics|Radeon\(TM\) Graphics|Vega\s*[3-8]|Mali|Adreno|PowerVR|Apple\s+M[12]\b|Apple GPU/i.test(gpu);
-  if (isIntegrated || cores <= 4) {
-    return { tier: 'performance', reason: isIntegrated ? 'integrated-gpu' : 'low-cores', gpu, cores, dpr };
+    /Intel|UHD|Iris|HD Graphics|Radeon\(TM\) Graphics|Vega\s*[3-8]|MX\s*\d{3}|GT\s*[6789]\d\d|GT\s*1030|GTX\s*(6|7|9|1050)|Mali|Adreno|PowerVR|Apple\s+M[12]\b|Apple GPU/i.test(gpu);
+  if (isIntegrated || cores <= 4 || memGB <= 4) {
+    return { tier: 'performance', reason: isIntegrated ? 'integrated-gpu' : (memGB <= 4 ? 'low-memory' : 'low-cores'), gpu, cores, memGB, dpr };
   }
   return {
     tier: cores >= 8 ? 'high' : 'performance',
