@@ -111,6 +111,25 @@
     <span class="cib-tip">点击工坊传送带/胡桃夹子/小丑盒/北极星邮局/驯鹿暖棚触发纸艺机关</span>
   </div>
 
+  <!-- 路线 4 · 折纸小船冰河环岛漂流底部机关栏 -->
+  <div id="boat-bar" class="cabin-interior-bar is-hidden" aria-label="折纸小船漂流机关控制">
+    <button type="button" class="cib-btn" id="btn-r4-sail">⏸ 暂停漂流</button>
+    <button type="button" class="cib-btn" id="btn-r4-lantern">🏮 船尾撒放河灯</button>
+    <button type="button" class="cib-btn" id="btn-r4-penguins">🐧 企鹅浮冰起舞</button>
+    <button type="button" class="cib-btn" id="btn-r4-beaver">🦫 河狸拍尾溅水</button>
+    <button type="button" class="cib-btn" id="btn-r4-return">⚓ 靠岸回桥头码头 (Esc)</button>
+    <span class="cib-tip">W/S 加减速巡航 · 点击企鹅与河狸浮冰 · 随时船尾撒放暖光河灯</span>
+  </div>
+
+  <!-- 路线 5 · 书页背面烫金藏书票星图收集底部机关栏 -->
+  <div id="exlibris-bar" class="cabin-interior-bar is-hidden" aria-label="藏书票星图集章机关控制">
+    <button type="button" class="cib-btn" id="btn-r5-next">✨ 寻迹盖下一枚蜡印</button>
+    <button type="button" class="cib-btn" id="btn-r5-all">🎆 集齐 5 印开极光大秀</button>
+    <button type="button" class="cib-btn" id="btn-r5-export">📜 导出高清电子藏书票</button>
+    <button type="button" class="cib-btn" id="btn-r5-return">📖 翻回正面雪谷 (Esc)</button>
+    <span class="cib-tip" id="r5-progress-tip">雪花蜡封印章 0 / 5 · 点击星图上的蜡印或主谷 5 处地标收集</span>
+  </div>
+
   <!-- 底部漫步控制栏与 5 段旅程进度条 -->
   <footer class="bottom-bar">
     <div class="journey-strip">
@@ -123,6 +142,8 @@
         <button type="button" class="j-stop" id="btn-route1-enter">🚡 支线1·北岭缆车</button>
         <button type="button" class="j-stop" id="btn-route2-enter">🧊 支线2·冰窟秘境</button>
         <button type="button" class="j-stop" id="btn-route3-enter">🎁 支线3·精灵工坊</button>
+        <button type="button" class="j-stop" id="btn-route4-enter">⛵ 支线4·折纸漂流</button>
+        <button type="button" class="j-stop" id="btn-route5-enter">✨ 支线5·藏书票星图</button>
       </div>
       <div class="journey-controls">
         <button id="btn-walk-hold" class="walk-btn" type="button">▶ 向前漫步</button>
@@ -135,6 +156,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./main.js?v=20261212f"></script>
+  <script type="module" src="./main.js?v=20261212g"></script>
 </body>
 </html>

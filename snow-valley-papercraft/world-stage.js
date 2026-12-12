@@ -13,6 +13,8 @@ import { createInteractiveCutawayCabin } from './cabin-interior.js';
 import { buildRoute1Ridge } from './route1-ridge.js';
 import { buildRoute2IceCave } from './route2-ice-cave.js';
 import { buildRoute3ElfVillage } from './route3-elf-village.js';
+import { buildRoute4BoatCruise } from './route4-boat-cruise.js';
+import { buildRoute5ExLibris } from './route5-exlibris.js';
 
 /**
  * 初雪山谷 3D 纸艺漫游世界 · 终极三层高密度绘本微缩地景
@@ -1053,12 +1055,20 @@ export function populateFullWorld(scene, manager) {
   // 10) 路线 3 支线：糖果拱桥与圣诞精灵工坊小镇（河心岛北侧延展）
   const route3 = buildRoute3ElfVillage(scene, manager, pathCenterX);
 
+  // 11) 路线 4 支线：折纸小船冰河环岛漂流线（桥头码头登舟环绕圣诞岛）
+  const route4 = buildRoute4BoatCruise(scene, manager, { islandX: ISLAND_X, islandZ: ISLAND_Z });
+
+  // 12) 路线 5 支线：书页背面 · 烫金藏书票星图与 5 枚蜡封印章收集线
+  const route5 = buildRoute5ExLibris(scene);
+
   return {
     teddy,
     skyFX,
     route1,
     route2,
     route3,
+    route4,
+    route5,
     exteriorProps: {
       campfire: { obj: camp, entry: campEntry, trigger: () => { campBoostT = 2.0; } },
       lanternCart: { obj: cart, entry: cartEntry, trigger: () => { cartRingT = 1.6; } },
