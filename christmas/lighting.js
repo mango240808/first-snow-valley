@@ -1,0 +1,263 @@
+import * as THREE from "../vendor/three.module.min.js";
+
+export function createLighting(scene, anchors, textures) {
+  const group = new THREE.Group();
+  group.name = "nordic-lighting";
+
+  // 适度压低无源环境光但保留暗部可读层次，彻底避免右侧墙面死黑
+  const ambient = new THREE.AmbientLight(0x465d75, 0.15);
+  group.add(ambient);
+
+  const hemisphere = new THREE.HemisphereLight(0x7cc4ea, 0x3b2212, 0.38);
+  group.add(hemisphere);
+
+  // 核心投射阴影主光 1（冷光源 7500K）：窗外清冷月蓝/极光天光斜射地板与右侧阅读角
+  const windowLight = new THREE.DirectionalLight(0x6ecbff, 2.85);
+  windowLight.position.set(2.55, 2.38, -2.35);
+  windowLight.target.position.set(-0.15, 0.28, 0.75);
+  windowLight.castShadow = true;
+  windowLight.shadow.mapSize.set(1024, 1024);
+  windowLight.shadow.camera.near = 0.25;
+  windowLight.shadow.camera.far = 8.4;
+  windowLight.shadow.camera.left = -3.2;
+  windowLight.shadow.camera.right = 3.2;
+  windowLight.shadow.camera.top = 2.6;
+  windowLight.shadow.camera.bottom = -2.2;
+  windowLight.shadow.bias = -0.00035;
+  windowLight.shadow.normalBias = 0.018;
+  windowLight.shadow.radius = 3.8;
+  group.add(windowLight, windowLight.target);
+
+  // 窗洞冷月蓝天光局部溢射补光（不投阴影，精准照亮右侧原木泥灰墙、窗框五金与扶手椅冷光面，强化冷暖对撞）
+  const windowBounce = new THREE.PointLight(0x5ebcf2, 13.5, 6.2, 1.85);
+  windowBounce.position.set(1.65, 1.56, -1.55);
+  group.add(windowBounce);
+
+  // 核心投射阴影主光 2（暖光源 2200K）：壁炉主火光（2048 软阴影，多层低频噪声呼吸 + 三维位置微抖）
+  const baseFire = 64;
+  const baseFireFill = 16.0;
+  const fireSpotBase = anchors.fire.clone().add(new THREE.Vector3(0.0, 0.42, 0.14));
+  const fireSpot = new THREE.SpotLight(0xff7422, baseFire, 9.2, 1.26, 0.78, 2.0);
+  fireSpot.position.copy(fireSpotBase);
+  fireSpot.target.position.set(0.05, 0.36, 0.65);
+  fireSpot.castShadow = true;
+  fireSpot.shadow.mapSize.set(2048, 2048);
+  fireSpot.shadow.camera.near = 0.2;
+  fireSpot.shadow.camera.far = 7.8;
+  fireSpot.shadow.bias = -0.00025;
+  fireSpot.shadow.normalBias = 0.015;
+  fireSpot.shadow.radius = 4.6;
+  group.add(fireSpot, fireSpot.target);
+
+  const fireFillBase = anchors.fire.clone();
+  const fireFill = new THREE.PointLight(0xff6a1c, baseFireFill, 5.8, 2.0);
+  fireFill.position.copy(fireFillBase);
+  group.add(fireFill);
+
+  // 顶部锻铁吊灯受控暖光（2600K，严控实时光源总数以守住 60fps 红线，其余台灯/烛台/串灯使用自发光+光晕贴花）
+  const chandelierLight = new THREE.PointLight(0xffbe6c, 16.5, 7.6, 2.0);
+  chandelierLight.position.copy(anchors.chandelier);
+  group.add(chandelierLight);
+
+  // 室内空气微尘粒子（130 粒冷暖双色 Dust Motes：窗前月光区泛冷蓝，壁炉与吊灯周围泛暖金）
+  const dustCount = 130;
+  const dPos = new Float32Array(dustCount * 3);
+  const dCol = new Float32Array(dustCount * 3);
+  const dBase = new Float32Array(dustCount * 3);
+  const dSeed = [];
+  let drng = 7711;
+  const rnd = () => ((drng = (drng * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < dustCount; i++) {
+    // 78% 紧密聚焦在六格窗斜射冷月光束包络内，22% 点缀于壁炉暖光前，形成清晰丁达尔微尘层次
+    const inMoon = i < dustCount * 0.78;
+    let x, y, z;
+    if (inMoon) {
+      const tShaft = 0.06 + rnd() * 0.86;
+      const spreadX = (rnd() - 0.5) * (1.18 + tShaft * 0.38);
+      const spreadY = (rnd() - 0.5) * (0.96 + tShaft * 0.28);
+      x = 1.70 - 0.46 * (tShaft * 3.55) + spreadX * 0.68;
+      y = Math.max(0.24, 1.58 - 0.37 * (tShaft * 3.55) + spreadY * 0.52);
+      z = -2.14 + 0.805 * (tShaft * 3.55) + spreadX * 0.34;
+    } else {
+      x = -1.6 + rnd() * 1.4;
+      y = 0.45 + rnd() * 1.45;
+      z = -1.75 + rnd() * 1.65;
+    }
+    dPos[i * 3] = dBase[i * 3] = x;
+    dPos[i * 3 + 1] = dBase[i * 3 + 1] = y;
+    dPos[i * 3 + 2] = dBase[i * 3 + 2] = z;
+    if (inMoon) {
+      dCol[i * 3] = 0.56; dCol[i * 3 + 1] = 0.88; dCol[i * 3 + 2] = 1.0;
+    } else {
+      dCol[i * 3] = 0.72; dCol[i * 3 + 1] = 0.54; dCol[i * 3 + 2] = 0.32;
+    }
+    dSeed.push(rnd());
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute("position", new THREE.BufferAttribute(dPos, 3));
+  dustGeo.setAttribute("color", new THREE.BufferAttribute(dCol, 3));
+  const dustMat = new THREE.PointsMaterial({
+    map: textures?.glow || null,
+    vertexColors: true,
+    size: 0.025,
+    transparent: true,
+    opacity: 0.30,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const dust = new THREE.Points(dustGeo, dustMat);
+  dust.userData.noBatch = true;
+  group.add(dust);
+
+  scene.add(group);
+
+  let soundBoost = 0;
+  let targetSoundBoost = 0;
+  let warmBoost = 0;
+  let daylight = 0;
+  let fireLevel = 2; // 1 微火 / 2 常燃 / 3 旺火
+  let fireLevelSmooth = 1.0;
+  let fireFlare = 0;
+  let chandelierOn = true;
+  let chandelierSmooth = 1.0;
+  let lampOn = true;
+  let lampSmooth = 1.0;
+  let treeLightsOn = true;
+  let treeSmooth = 1.0;
+  let curtainsOpen = true;
+  let curtainSmooth = 1.0;
+  let dustDensityScale = 1.0;
+  let windowMeltBoost = 0.0;
+  let lightmapRuntime = null;
+  let phaseFromKey = "night";
+  let phaseToKey = "night";
+  let phaseBlendVal = 1.0;
+  const nightWinCol = new THREE.Color(0x6bbbe0);
+  const dayWinCol = new THREE.Color(0xd2ecff);
+  const PHASE_GI_WIN_TINTS = {
+    night: new THREE.Color(0x4ea4ff),
+    dawn: new THREE.Color(0xffad82),
+    noon: new THREE.Color(0xe6f2ff),
+    dusk: new THREE.Color(0xff8447),
+  };
+  const liveWinGiTint = new THREE.Color(0x4ea4ff);
+
+  return {
+    group,
+    fireSpot,
+    fireFill,
+    setLightmapRuntime(rt) {
+      lightmapRuntime = rt || null;
+    },
+    setPhaseBlend(fromKey, toKey, blend = 1.0) {
+      if (PHASE_GI_WIN_TINTS[fromKey]) phaseFromKey = fromKey;
+      if (PHASE_GI_WIN_TINTS[toKey]) phaseToKey = toKey;
+      phaseBlendVal = Math.max(0, Math.min(1, Number(blend) || 0));
+    },
+    setDustScale(scale) {
+      dustDensityScale = Math.max(0.35, Math.min(1.5, scale || 1.0));
+      const count = Math.min(dustCount, Math.max(24, Math.floor(dustCount * Math.min(1.0, dustDensityScale))));
+      dustGeo.setDrawRange(0, count);
+    },
+    setWindowMeltBoost(melt) {
+      windowMeltBoost = Math.max(0, Math.min(1, melt || 0));
+    },
+    setFireSound(active) {
+      targetSoundBoost = active ? 0.16 : 0;
+    },
+    setFireLevel(level) {
+      fireLevel = Math.max(1, Math.min(3, Math.round(level)));
+    },
+    setFireFlare() {
+      fireFlare = 0.55;
+    },
+    setChandelierOn(on) {
+      chandelierOn = !!on;
+    },
+    setLampOn(on) {
+      lampOn = !!on;
+    },
+    setTreeLightsOn(on) {
+      treeLightsOn = !!on;
+    },
+    setCurtainsOpen(open) {
+      curtainsOpen = !!open;
+    },
+    setWarmBoost(v) {
+      warmBoost = v;
+    },
+    setDaylight(v) {
+      daylight = Math.max(0, Math.min(1, v));
+    },
+    update(dt, elapsed) {
+      soundBoost += (targetSoundBoost - soundBoost) * Math.min(1, dt * 3.0);
+      if (fireFlare > 0) fireFlare = Math.max(0, fireFlare - dt * 0.65);
+
+      const targetFireMul = fireLevel === 3 ? 1.52 : fireLevel === 1 ? 0.42 : 1.0;
+      fireLevelSmooth += (targetFireMul - fireLevelSmooth) * Math.min(1, dt * 3.0);
+      chandelierSmooth += ((chandelierOn ? 1 : 0) - chandelierSmooth) * Math.min(1, dt * 7.0);
+      lampSmooth += ((lampOn ? 1 : 0) - lampSmooth) * Math.min(1, dt * 7.0);
+      treeSmooth += ((treeLightsOn ? 1 : 0) - treeSmooth) * Math.min(1, dt * 7.0);
+      curtainSmooth += ((curtainsOpen ? 1 : 0.22) - curtainSmooth) * Math.min(1, dt * 4.2);
+
+      // 多层低频噪声驱动壁炉主光呼吸 + 微小三维位置抖动（真实火光投影跳动）
+      const slow = Math.sin(elapsed * 2.7) * 0.095 + Math.cos(elapsed * 1.45 + 0.8) * 0.055;
+      const fast = Math.sin(elapsed * 11.4 + 1.5) * 0.038;
+      const flutter = Math.sin(elapsed * 19.6 + Math.sin(elapsed * 4.2) * 2.1) * 0.022;
+      const fireMul = fireLevelSmooth + fireFlare;
+      const jitterAmp = 0.65 + fireLevelSmooth * 0.42;
+      const jx = (Math.sin(elapsed * 4.1) * 0.022 + Math.sin(elapsed * 9.7 + 1.2) * 0.010) * jitterAmp;
+      const jy = (Math.cos(elapsed * 5.3 + 0.5) * 0.018 + Math.sin(elapsed * 12.1) * 0.007) * jitterAmp;
+      const jz = (Math.sin(elapsed * 3.6 + 2.1) * 0.016 + Math.cos(elapsed * 8.4) * 0.006) * jitterAmp;
+      fireSpot.position.set(fireSpotBase.x + jx, fireSpotBase.y + jy, fireSpotBase.z + jz);
+      fireFill.position.set(fireFillBase.x + jx * 0.75, fireFillBase.y + jy * 0.75, fireFillBase.z + jz * 0.75);
+
+      const lmActive = !!(lightmapRuntime && lightmapRuntime.isActive());
+
+      fireSpot.intensity = baseFire * fireMul * (1 + slow + fast + flutter) * (1 + soundBoost) * (1 + warmBoost * 0.28);
+      // 启用 Cycles Lightmap 后适度下调冗余假间接补光，避免画面发灰过曝，呈现虚幻 5 级冷暖层次
+      fireFill.intensity = baseFireFill * (lmActive ? 0.46 : 1.0) * fireMul * (0.92 + slow * 0.65 + fast * 0.5) * (1 + soundBoost * 0.8);
+      // 旺火色温略偏亮金，微火偏深赤橙
+      const hueShift = fireLevel === 3 ? 0.009 : fireLevel === 1 ? -0.008 : 0.0;
+      fireSpot.color.setHSL(0.068 + hueShift + Math.sin(elapsed * 3.2) * 0.004, 0.90, 0.55);
+
+      // 吊灯主补光略带台灯与树灯的微弱环境权重（保持精简光源下各开关均有明暗反馈）
+      const auxWarm = 0.14 * lampSmooth + 0.10 * treeSmooth;
+      chandelierLight.intensity = (14.5 * chandelierSmooth + 5.5 * auxWarm + warmBoost * 5.5 + Math.sin(elapsed * 1.4) * 0.35) * (lmActive ? 0.86 : 1.0);
+
+      // 窗口冷光（7500K 清冷月蓝/极光）随室外四时段与窗帘开合实时联动
+      const cFrom = PHASE_GI_WIN_TINTS[phaseFromKey] || PHASE_GI_WIN_TINTS.night;
+      const cTo = PHASE_GI_WIN_TINTS[phaseToKey] || PHASE_GI_WIN_TINTS.night;
+      liveWinGiTint.copy(cFrom).lerp(cTo, phaseBlendVal);
+      windowLight.color.copy(nightWinCol).lerp(dayWinCol, daylight).lerp(liveWinGiTint, 0.28);
+      windowLight.intensity = (2.85 + daylight * 1.65) * curtainSmooth;
+      windowBounce.color.copy(nightWinCol).lerp(dayWinCol, daylight * 0.7).lerp(liveWinGiTint, 0.32);
+      windowBounce.intensity = (13.5 + daylight * 4.5 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.42 : 1.0);
+      const lightFrac = 0.42 + 0.26 * chandelierSmooth + 0.12 * lampSmooth + 0.08 * treeSmooth + 0.12 * curtainSmooth;
+      ambient.intensity = lmActive ? 0.038 : 0.15;
+      hemisphere.intensity = (lmActive ? (0.10 + daylight * 0.08) : (0.36 + daylight * 0.24)) * lightFrac;
+
+      if (lightmapRuntime) {
+        lightmapRuntime.updateDynamicGI({
+          fireWeight: fireMul * (0.94 + slow * 0.72 + fast * 0.35) * (1 + soundBoost * 0.45) * (1 + warmBoost * 0.22),
+          winWeight: (0.86 + daylight * 0.52 + windowMeltBoost * 0.26) * curtainSmooth,
+          winTint: liveWinGiTint,
+          chandelierWeight: chandelierSmooth * 0.75 + lampSmooth * 0.15 + treeSmooth * 0.10,
+          aoStrength: 0.78,
+        });
+      }
+
+      // 空气浮尘在冷暖光束中无规则缓慢漂浮（融霜后窗前光柱增强，微尘随融霜进度与画质档同步提亮）
+      dustMat.opacity = (0.22 + windowMeltBoost * 0.46) * Math.min(1.4, dustDensityScale) * (0.45 + 0.55 * curtainSmooth);
+      dustMat.size = 0.022 + windowMeltBoost * 0.016;
+      const arr = dustGeo.attributes.position.array;
+      for (let i = 0; i < dustCount; i++) {
+        const s = dSeed[i];
+        arr[i * 3] = dBase[i * 3] + Math.sin(elapsed * (0.22 + s * 0.14) + s * 23.0) * 0.18;
+        arr[i * 3 + 1] = dBase[i * 3 + 1] + Math.cos(elapsed * (0.19 + s * 0.12) + s * 17.0) * 0.14 + Math.sin(elapsed * 0.42 + s * 9.0) * 0.04;
+        arr[i * 3 + 2] = dBase[i * 3 + 2] + Math.sin(elapsed * (0.25 + s * 0.11) + s * 31.0) * 0.15;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+    },
+  };
+}

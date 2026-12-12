@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>初雪山谷的守灯人手记 · 3D 纸艺漫游世界</title>
+  <link rel="icon" href="./assets/snowflake-emblem.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css?v=20261211d" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="world-canvas"></canvas>
+  </div>
+
+  <!-- 顶部装帧栏 -->
+  <header class="top-bar">
+    <div class="brand-badge">
+      <img src="./assets/snowflake-emblem.svg" alt="" class="brand-icon" />
+      <div class="brand-text">
+        <span class="brand-title">初雪山谷 · 纸艺漫游世界</span>
+        <span class="brand-sub" id="zone-sub">起点 · 初雪林间小径</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-enter-cabin" class="pill-btn paper-tag is-hidden" type="button">
+        <span>🏠 掀开木屋内景 (E)</span>
+      </button>
+      <button id="btn-close-cabin" class="pill-btn paper-tag is-hidden" type="button">
+        <span>📖 合上木屋 (Esc)</span>
+      </button>
+      <button id="btn-sound" class="pill-btn ghost" type="button" title="开关翻纸脆响">
+        <span class="icon">🔊</span><span class="label">纸声</span>
+      </button>
+      <button id="btn-close-book" class="pill-btn primary" type="button">
+        <span>合上书本 / 返回木屋</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 小熊泰迪头顶 3D 投影纸艺气泡对话框（像闯关小游戏般浮在泰迪头顶） -->
+  <div id="teddy-pop-bubble" class="teddy-pop-bubble is-hidden" aria-live="polite">
+    <div class="tpb-head">
+      <span class="tpb-name">🏮 守林小熊 · 泰迪 (Teddy)</span>
+      <button id="tpb-close" class="tpb-close" type="button" aria-label="关闭对话">×</button>
+    </div>
+    <p id="tpb-text" class="tpb-text"></p>
+    <div id="tpb-options" class="tpb-options"></div>
+  </div>
+
+  <!-- 走近泰迪时的轻量交互提示 -->
+  <div id="teddy-hint" class="teddy-hint is-hidden">按 E 或点击泰迪 · 与守林小熊交谈</div>
+
+  <!-- 走近或悬停木屋时的可点击手写纸签提示 -->
+  <button id="cabin-hint" class="cabin-hint is-hidden" type="button">🏠 点击此处 / 木屋 / 按 E · 掀开纸艺内景</button>
+
+  <!-- 室内 3D 机关悬停跟随手写纸签（零 HUD 直觉交互） -->
+  <div id="cabin-hover-tag" class="cabin-hover-tag is-hidden" aria-hidden="true"></div>
+
+  <!-- 木屋纸艺内景手写批注纸条 -->
+  <div id="cabin-note-bubble" class="cabin-note-bubble is-hidden" aria-live="polite">
+    <div class="cnb-head">
+      <span class="cnb-title" id="cnb-title">✂️ 守灯人纸艺批注</span>
+      <button id="cnb-close" class="tpb-close" type="button" aria-label="收起批注">×</button>
+    </div>
+    <p id="cnb-text" class="cnb-text"></p>
+  </div>
+
+  <!-- 木屋纸艺内景底部机关互动栏 -->
+  <div id="cabin-interior-bar" class="cabin-interior-bar is-hidden" aria-label="纸艺木屋机关控制">
+    <button type="button" class="cib-btn" id="btn-pull-tab">🔥 抽拉壁炉纸条</button>
+    <button type="button" class="cib-btn" id="btn-window-volvelle">🌌 六格窗夜色转盘</button>
+    <button type="button" class="cib-btn" id="btn-paper-tree">🎄 点亮纸艺星树</button>
+    <button type="button" class="cib-btn" id="btn-paper-cat">🐈 轻抚小橘猫</button>
+    <button type="button" class="cib-btn" id="btn-hanging-lantern">🏮 提灯：亮</button>
+    <span class="cib-tip">拖拽壁炉纸条无级调火 · 点击挂钟/圣诞袜/茶几发现彩蛋</span>
+  </div>
+
+  <!-- 底部漫步控制栏与 5 段旅程进度条 -->
+  <footer class="bottom-bar">
+    <div class="journey-strip">
+      <div class="journey-stops" id="journey-stops">
+        <button type="button" class="j-stop is-active" data-z="2">1. 林间初雪</button>
+        <button type="button" class="j-stop" data-z="-26">2. 圣诞木屋</button>
+        <button type="button" class="j-stop" data-z="-56">3. 实体木桥</button>
+        <button type="button" class="j-stop" data-z="-78">4. 河心泰迪</button>
+        <button type="button" class="j-stop" data-z="-92">5. 极光雪橇</button>
+      </div>
+      <div class="journey-controls">
+        <button id="btn-walk-hold" class="walk-btn" type="button">▶ 向前漫步</button>
+        <button id="btn-auto-walk" class="walk-btn ghost" type="button">自动漫步</button>
+        <span class="walk-tip">WASD / 方向键前行 · 点击雪路行走 · 景色随脚步从折痕弹起</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="./main.js?v=20261211d"></script>
+</body>
+</html>

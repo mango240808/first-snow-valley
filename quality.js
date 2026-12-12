@@ -1,0 +1,264 @@
+// ── Centralized 3-Tier Quality Preset System (Phase 5) ───────────────────────
+// 支持运行时零重载热切换（performance / high / cinematic）与 localStorage 持久化，
+// 严格管理 DPR、SSR、体积光、CSM 级联阴影、N8AO 与降雪密度，保证多次切换 0 显存泄漏。
+
+export const QUALITY_STORAGE_KEY = 'fsv_quality_tier';
+
+export const QUALITY_ORDER = ['performance', 'high', 'cinematic'];
+
+export const QUALITY_PRESETS = {
+  performance: {
+    id: 'performance',
+    label: '流畅',
+    toastText: '画质切换：流畅模式（高帧率 · IBL 菲涅尔）',
+    dprCap: 1.0,
+    ssr: {
+      enabled: false,
+      scale: 0.5,
+      steps: 0,
+      binarySteps: 0,
+      blurPasses: 0,
+      indirectBounce: 0.0,
+    },
+    volumetrics: {
+      enabled: true,
+      mode: 'lite',
+      conesEnabled: false,
+      valleyScatter: 0.0,
+      windowShafts: true,
+      windowIntensity: 0.62,
+      dustScale: 0.65,
+    },
+    csm: {
+      cascades: 2,
+      shadowMapSize: 1024,
+      maxFar: 180,
+      fade: false,
+    },
+    n8ao: {
+      enabled: true,
+      halfRes: true,
+      aoSamples: 8,
+      denoiseSamples: 4,
+    },
+    snowScale: 0.65,
+  },
+  high: {
+    id: 'high',
+    label: '高画质',
+    toastText: '画质切换：高画质（半分辨率 SSR · 体积光 · 3 级 CSM）',
+    dprCap: 1.5,
+    ssr: {
+      enabled: true,
+      scale: 0.5,
+      steps: 24,
+      binarySteps: 4,
+      blurPasses: 1,
+      indirectBounce: 0.0,
+    },
+    volumetrics: {
+      enabled: true,
+      mode: 'full',
+      conesEnabled: true,
+      valleyScatter: 0.48,
+      windowShafts: true,
+      windowIntensity: 1.0,
+      dustScale: 1.0,
+    },
+    csm: {
+      cascades: 3,
+      shadowMapSize: 2048,
+      maxFar: 360,
+      fade: true,
+    },
+    n8ao: {
+      enabled: true,
+      halfRes: true,
+      aoSamples: 16,
+      denoiseSamples: 4,
+    },
+    snowScale: 1.0,
+  },
+  cinematic: {
+    id: 'cinematic',
+    label: '电影级',
+    toastText: '画质切换：电影级（0.75x 精细 SSR · 全效体积光 · 全分辨率 AO）',
+    dprCap: 2.0,
+    ssr: {
+      enabled: true,
+      scale: 0.75,
+      steps: 40,
+      binarySteps: 6,
+      blurPasses: 2,
+      indirectBounce: 0.16,
+    },
+    volumetrics: {
+      enabled: true,
+      mode: 'cinematic',
+      conesEnabled: true,
+      valleyScatter: 1.0,
+      windowShafts: true,
+      windowIntensity: 1.22,
+      dustScale: 1.35,
+    },
+    csm: {
+      cascades: 3,
+      shadowMapSize: 2048,
+      maxFar: 420,
+      fade: true,
+    },
+    n8ao: {
+      enabled: true,
+      halfRes: false,
+      aoSamples: 24,
+      denoiseSamples: 6,
+    },
+    snowScale: 1.15,
+  },
+};
+
+export function normalizeQualityTier(tier) {
+  if (typeof tier === 'string') {
+    const k = tier.trim().toLowerCase();
+    if (QUALITY_PRESETS[k]) return k;
+  }
+  return 'high';
+}
+
+export function getSavedQualityTierRaw() {
+  try {
+    const raw = window.localStorage?.getItem(QUALITY_STORAGE_KEY);
+    if (raw && QUALITY_PRESETS[raw]) return raw;
+  } catch (_) {
+    // file:// 或隐私模式禁止 localStorage 时安全回退
+  }
+  return null;
+}
+
+/**
+ * 首次访问硬件自检（Auto-Tier）：
+ * - 移动端 / 软件渲染器 / 核显 / 低核数设备默认推荐 performance（流畅模式）
+ * - 独立中高端 GPU / Apple Silicon Pro+ 默认推荐 high（高画质）
+ */
+export function detectHardwareQualityTier(gl = null) {
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
+  const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua)
+    || (typeof window !== 'undefined' && Math.min(window.innerWidth || 1280, window.innerHeight || 720) < 640);
+
+  let gpu = '';
+  try {
+    if (gl && typeof gl.getExtension === 'function') {
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      if (dbg) {
+        gpu = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+      }
+      if (!gpu) gpu = String(gl.getParameter(gl.RENDERER) || '');
+    }
+  } catch (_) {}
+
+  if (isMobile) {
+    return { tier: 'performance', reason: 'mobile', gpu, cores, dpr };
+  }
+  if (/SwiftShader|llvmpipe|Software|Microsoft Basic Render|Subzero/i.test(gpu)) {
+    return { tier: 'performance', reason: 'software-renderer', gpu, cores, dpr };
+  }
+  // 中高端独立显卡 / Apple Silicon M 系列高性能版 -> 默认 high
+  const isStrongDiscrete =
+    /\bRTX\b|GTX\s*(16|107|108|20)|RX\s*(5[6-9]\d\d|6[6-9]\d\d|7[6-9]\d\d|8\d\d\d|9\d\d\d)|Radeon\s+Pro|Quadro|RTX\s*A\d|Arc\s*[AB][57]|Apple\s+M[1-9]\s*(Pro|Max|Ultra)|Apple\s+M[3-9]/i.test(gpu);
+  if (isStrongDiscrete) {
+    return { tier: 'high', reason: 'discrete-gpu', gpu, cores, dpr };
+  }
+  // 常见核显 / 轻薄本 / 移动端 GPU -> 默认 performance，保证发给朋友首屏即 45-60fps
+  const isIntegrated =
+    /Intel|UHD|Iris|HD Graphics|Radeon\(TM\) Graphics|Vega\s*[3-8]|Mali|Adreno|PowerVR|Apple\s+M[12]\b|Apple GPU/i.test(gpu);
+  if (isIntegrated || cores <= 4) {
+    return { tier: 'performance', reason: isIntegrated ? 'integrated-gpu' : 'low-cores', gpu, cores, dpr };
+  }
+  return {
+    tier: cores >= 8 ? 'high' : 'performance',
+    reason: cores >= 8 ? 'high-core-fallback' : 'balanced-fallback',
+    gpu,
+    cores,
+    dpr,
+  };
+}
+
+export function loadSavedQualityTier(defaultTier = 'high') {
+  const saved = getSavedQualityTierRaw();
+  if (saved) return saved;
+  return normalizeQualityTier(defaultTier);
+}
+
+export function saveQualityTier(tier) {
+  try {
+    window.localStorage?.setItem(QUALITY_STORAGE_KEY, tier);
+  } catch (_) {}
+}
+
+/**
+ * 创建集中式三档画质管理器。
+ * 每次 setQuality(tier) 仅热更新渲染器/通道参数与复用的 RenderTarget 尺寸，绝不重建场景。
+ */
+export function createQualityManager({
+  initialTier = null,
+  defaultTier = 'high',
+  onApply,
+  onToast,
+  controlsRoot = null,
+}) {
+  let currentTier = normalizeQualityTier(initialTier || loadSavedQualityTier(defaultTier));
+  let switchCount = 0;
+
+  function syncButtons(tier) {
+    if (!controlsRoot) return;
+    const btns = controlsRoot.querySelectorAll('button[data-quality]');
+    for (const btn of btns) {
+      const active = btn.dataset.quality === tier;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  function apply(tier, { persist = true, silent = false, force = false } = {}) {
+    const next = normalizeQualityTier(tier);
+    if (!force && next === currentTier) {
+      syncButtons(next);
+      return QUALITY_PRESETS[next];
+    }
+    currentTier = next;
+    switchCount += 1;
+    const preset = QUALITY_PRESETS[next];
+    if (persist) saveQualityTier(next);
+    syncButtons(next);
+    if (typeof onApply === 'function') onApply(preset);
+    if (!silent && typeof onToast === 'function') onToast(preset.toastText);
+    return preset;
+  }
+
+  function cycle({ persist = true, silent = false } = {}) {
+    const idx = QUALITY_ORDER.indexOf(currentTier);
+    const next = QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length];
+    return apply(next, { persist, silent });
+  }
+
+  if (controlsRoot) {
+    controlsRoot.addEventListener('click', (e) => {
+      const btn = e.target?.closest?.('button[data-quality]');
+      if (!btn) return;
+      e.stopPropagation();
+      apply(btn.dataset.quality, { persist: true, silent: false });
+    });
+    syncButtons(currentTier);
+  }
+
+  return {
+    getTier: () => currentTier,
+    getPreset: () => QUALITY_PRESETS[currentTier],
+    getSwitchCount: () => switchCount,
+    setQuality: (tier, opts = {}) => apply(tier, opts),
+    cycleQuality: (opts = {}) => cycle(opts),
+    init: () => apply(currentTier, { persist: false, silent: true, force: true }),
+  };
+}

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="First Snow Valley — glacial valley merged with an aurora cabin. Three.js, personal study."
+    />
+    <link rel="stylesheet" href="./style.css?v=20261212a" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
+    <title>初雪山谷 · First Snow Valley</title>
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="atmosphere" aria-hidden="true">
+        <div class="vignette"></div>
+        <div class="grain"></div>
+        <div class="frost" id="frost"></div>
+      </div>
+      <div class="fade" id="fade" aria-hidden="true"></div>
+
+      <div class="ui-layer">
+        <header class="topbar ui-chrome">
+          <a class="brand" href="#" aria-label="初雪山谷首页">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 36 36" role="img">
+                <path d="M18 3v30M5 10.5l26 15M31 10.5l-26 15M18 3l-3.5 4M18 3l3.5 4M18 33l-3.5-4M18 33l3.5-4" />
+                <path d="M5 10.5l5.2-.7M5 10.5l1.6 5M31 25.5l-5.2.7M31 25.5l-1.6-5M31 10.5l-5.2-.7M31 10.5l-1.6 5M5 25.5l5.2.7M5 25.5l1.6-5" />
+              </svg>
+            </span>
+            <span class="brand-copy">
+              <span class="brand-cn">初雪山谷</span>
+              <span class="brand-en">FIRST SNOW VALLEY</span>
+            </span>
+          </a>
+
+          <div class="metrics" aria-label="环境数据">
+            <span>海拔 <strong id="altitude">1,624 m</strong></span>
+            <span>气温 <strong id="temperature">-12 °C</strong></span>
+            <span>风速 <strong id="wind-speed">1.2 m/s</strong></span>
+            <span>能见度 <strong id="visibility">5.7 km</strong></span>
+          </div>
+
+          <div class="top-actions">
+            <div class="segmented quality-segmented" id="quality-controls" role="group" aria-label="画质档位" title="切换画质档位（Q）">
+              <button type="button" data-quality="performance" aria-pressed="false">流畅</button>
+              <button type="button" data-quality="high" aria-pressed="true" class="active">高画质</button>
+              <button type="button" data-quality="cinematic" aria-pressed="false">电影级</button>
+            </div>
+            <button class="glass-button" id="immersive-button" type="button" aria-pressed="false">
+              <span class="eye-icon" aria-hidden="true"></span>
+              <span>沉浸</span>
+            </button>
+            <button class="glass-button" id="ridge-free-button" type="button" aria-pressed="false" title="山脊自由视角（R）">
+              <span class="ridge-icon" aria-hidden="true"></span>
+              <span>山脊自由视角</span>
+            </button>
+            <button class="glass-button" id="fullscreen-button" type="button">
+              <span class="fullscreen-icon" aria-hidden="true"></span>
+              <span>全屏</span>
+            </button>
+          </div>
+        </header>
+
+        <section class="story ui-chrome" aria-live="polite">
+          <div class="clock" id="clock">23:40</div>
+          <h1 id="phase-title">雪夜</h1>
+          <p id="phase-copy">风从山谷深处吹来，木屋还亮着一盏暖灯。</p>
+        </section>
+
+        <div class="control-dock ui-chrome" role="group" aria-label="雪景控制">
+          <div class="control-group">
+            <span class="control-label">降雪</span>
+            <div class="segmented" id="snow-controls">
+              <button type="button" data-snow="stopped" aria-pressed="false">停雪</button>
+              <button type="button" data-snow="fine" aria-pressed="true" class="active">细雪</button>
+              <button type="button" data-snow="heavy" aria-pressed="false">大雪</button>
+              <button type="button" data-snow="blizzard" aria-pressed="false">风雪</button>
+            </div>
+          </div>
+
+          <div class="dock-divider" aria-hidden="true"></div>
+
+          <div class="control-group">
+            <span class="control-label">取景</span>
+            <div class="segmented" id="view-controls">
+              <button type="button" data-view="valley" aria-pressed="true" class="active">山谷</button>
+              <button type="button" data-view="cabin" aria-pressed="false">木屋</button>
+              <button type="button" data-view="ridge" aria-pressed="false">山脊</button>
+            </div>
+          </div>
+
+          <div class="dock-divider" aria-hidden="true"></div>
+
+          <div class="control-group">
+            <span class="control-label">时段</span>
+            <div class="segmented" id="phase-controls">
+              <button type="button" data-phase="1" aria-pressed="true" class="active">雪夜</button>
+              <button type="button" data-phase="2" aria-pressed="false">晨曦</button>
+              <button type="button" data-phase="3" aria-pressed="false">正午</button>
+              <button type="button" data-phase="4" aria-pressed="false">暮色</button>
+            </div>
+            <button class="cycle-toggle active" id="auto-cycle-button" type="button" aria-pressed="true">自动循环</button>
+          </div>
+        </div>
+
+        <p class="interaction-hint ui-chrome">
+          WASD 行走 <i></i> 点击锁定视角 <i></i> 左键 / E 互动 <i></i> 右键呼气 <i></i> Esc 释放光标 <i></i> R 山脊视角
+        </p>
+
+        <div class="lock-hint" id="lock-hint" role="status">点击画面隐藏鼠标开始漫游 · Esc 释放光标</div>
+        <div class="door-hint" id="door-hint" role="status">按 E 进入木屋</div>
+
+        <div class="exit-immersive" id="exit-immersive">
+          <button type="button" id="exit-immersive-button">退出沉浸</button>
+        </div>
+      </div>
+
+      <div class="loading xmas-loading" id="load">
+        <div class="xmas-loader-card">
+          <div class="xmas-loader-head">
+            <span class="xmas-loader-brand">✳ 初雪山谷 · FIRST SNOW VALLEY</span>
+            <div class="xmas-loader-tools">
+              <button type="button" class="xl-chip is-active" id="xl-mode-2" title="圣诞老人送礼物">🎅 送礼物</button>
+              <button type="button" class="xl-chip" id="xl-mode-1" title="雪球追小熊">⛄ 滚雪球</button>
+              <button type="button" class="xl-chip xl-icon" id="xl-sound" aria-pressed="true" title="开关音效">🔊</button>
+            </div>
+          </div>
+          <div class="xmas-loader-stage">
+            <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="圣诞加载动画"></canvas>
+          </div>
+          <div class="xmas-loader-status" aria-live="polite">
+            <span class="xl-stage-text" id="xl-stage-text">正在唤醒初雪山谷…</span>
+            <span class="xl-stage-pct" id="xl-stage-pct">0%</span>
+          </div>
+          <div class="xmas-loader-foot">
+            <div class="xl-quality-bar" id="xl-quality-bar" role="group" aria-label="进场画质预选">
+              <span class="xl-q-label">画质</span>
+              <button type="button" class="xl-q-btn" data-q="performance">流畅</button>
+              <button type="button" class="xl-q-btn" data-q="high">高画质</button>
+              <button type="button" class="xl-q-btn" data-q="cinematic">电影级</button>
+              <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
+            </div>
+            <button type="button" class="xl-enter-btn" id="xl-enter" hidden>进入初雪山谷 →</button>
+          </div>
+        </div>
+        <div class="loading-compat-sr" aria-hidden="true">
+          <span id="loadbar"></span>
+          <span id="loadmsg">正在唤醒山谷</span>
+        </div>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="warm-vignette" id="warm-vignette" aria-hidden="true"></div>
+      <div class="heart-flash-vignette" id="heart-flash-vignette" aria-hidden="true"></div>
+      <div class="crosshair" id="crosshair" aria-hidden="true"></div>
+      <div class="interact-prompt" id="interact-prompt" role="status" aria-live="polite"></div>
+      <div class="tree-prompt" id="tree-prompt" role="status" aria-live="polite"></div>
+      <div class="heart-charge-hud" id="heart-charge-hud" role="status" aria-live="polite" aria-hidden="true">
+        <svg class="hch-svg" viewBox="0 0 64 58" aria-hidden="true">
+          <path class="hch-track" d="M32 52 C32 52 6 35 6 18.5 C6 10.5 12.2 5 19.5 5 C24.4 5 28.9 7.5 32 11.4 C35.1 7.5 39.6 5 44.5 5 C51.8 5 58 10.5 58 18.5 C58 35 32 52 32 52 Z" />
+          <path class="hch-fill" id="hch-fill-path" d="M32 52 C32 52 6 35 6 18.5 C6 10.5 12.2 5 19.5 5 C24.4 5 28.9 7.5 32 11.4 C35.1 7.5 39.6 5 44.5 5 C51.8 5 58 10.5 58 18.5 C58 35 32 52 32 52 Z" />
+          <path class="hch-ring" id="hch-ring-path" pathLength="100" d="M32 52 C32 52 6 35 6 18.5 C6 10.5 12.2 5 19.5 5 C24.4 5 28.9 7.5 32 11.4 C35.1 7.5 39.6 5 44.5 5 C51.8 5 58 10.5 58 18.5 C58 35 32 52 32 52 Z" />
+        </svg>
+        <span class="hch-label" id="heart-charge-label">🫶 正在感应比心... 0%</span>
+      </div>
+      <div class="shy-banner" id="shy-banner" role="status" aria-live="polite" aria-hidden="true">收到你的比心啦，星云害羞了 ⁄(⁄ ⁄•⁄ω⁄•⁄ ⁄)⁄</div>
+      <div class="nebula-morph-bar" id="nebula-morph-bar" role="group" aria-label="星云形态切换" aria-hidden="true">
+        <button type="button" class="nmb-btn is-active" data-shape="swarm" title="鸟群环绕 (M 切换)">🕊️ 鸟群</button>
+        <button type="button" class="nmb-btn" data-shape="merry">✨ Merry</button>
+        <button type="button" class="nmb-btn" data-shape="heart">💖 爱心</button>
+        <button type="button" class="nmb-btn" data-shape="bear">🧸 小熊</button>
+        <button type="button" class="nmb-btn" data-shape="hat">🎅 圣诞帽</button>
+        <button type="button" class="nmb-btn" data-shape="sleigh">🛷 雪橇</button>
+        <button type="button" class="nmb-btn is-shy" data-shape="shy" title="比心害羞 (H)">💗 害羞</button>
+        <button type="button" class="nmb-btn nmb-cycle" id="nebula-autocycle-btn" aria-pressed="false" title="自动轮播形态">🔁 轮播</button>
+      </div>
+      <div class="tree-photo-bar" id="tree-photo-bar" aria-hidden="true">
+        <button type="button" class="tpb-btn tpb-nav" id="tree-photo-prev-btn" title="上一张 ([ / ←)">‹ 上一张</button>
+        <button type="button" class="tpb-btn tpb-play" id="tree-photo-play-btn" title="自动轮播展示">▶ 播放轮播</button>
+        <button type="button" class="tpb-btn tpb-nav" id="tree-photo-next-btn" title="下一张 (] / →)">下一张 ›</button>
+        <button type="button" class="tpb-btn tpb-upload" id="tree-photo-upload-btn">📷 上传照片 (P)</button>
+        <button type="button" class="tpb-btn tpb-clear" id="tree-photo-clear-btn" style="display:none">清空</button>
+        <span class="tpb-count" id="tree-photo-count">已挂 3 张</span>
+        <button type="button" class="tpb-btn tpb-export" id="tree-photo-export-btn" title="把树上的照片导出成照片包 (JSON)，连同 HTML 一起发给别人">📤 导出照片包</button>
+        <button type="button" class="tpb-btn tpb-import" id="tree-photo-import-btn" title="导入别人发来的照片包 (JSON)">📥 导入照片包</button>
+        <input type="file" id="tree-photo-input" accept="image/*" multiple style="display:none" />
+        <input type="file" id="tree-photo-pack-input" accept=".json,application/json" style="display:none" />
+      </div>
+      <div class="photo-focus-capsule" id="photo-focus-capsule" aria-hidden="true"></div>
+      <div class="photo-preview-modal" id="photo-preview-modal" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="ppm-polaroid">
+          <button type="button" class="ppm-close" id="photo-preview-close" aria-label="关闭大图">×</button>
+          <img id="photo-preview-img" class="ppm-img" alt="圣诞树挂件照片大图" />
+          <div class="ppm-caption" id="photo-preview-caption">冬日记忆</div>
+        </div>
+      </div>
+      <aside class="gesture-panel" id="gesture-panel" aria-live="polite" aria-hidden="true">
+        <div class="gp-header">
+          <span class="gp-dot" id="gp-dot"></span>
+          <span class="gp-title">圣诞手势控制</span>
+          <span class="gp-theme" id="gp-theme">经典红金</span>
+        </div>
+        <div class="gp-status" id="gp-status">按 E 开启摄像头手势识别</div>
+        <div class="gp-cam-wrap" id="gp-cam-wrap">
+          <video id="gesture-video" class="gp-cam-video" playsinline muted></video>
+          <canvas id="gesture-canvas" class="gp-cam-canvas" width="212" height="118"></canvas>
+          <span class="gp-cam-badge" id="gp-cam-badge">双手骨骼追踪</span>
+        </div>
+        <div class="gp-live" id="gp-live">
+          <span class="gp-live-ico" id="gp-live-ico">✨</span>
+          <span class="gp-live-name" id="gp-live-name">等待手势</span>
+        </div>
+        <ul class="gp-guide" id="gp-guide">
+          <li data-g="FIST"><span>✊ 握拳</span><b>聚拢成树</b></li>
+          <li data-g="OPEN"><span>🖐️ 张掌</span><b>散开星云</b></li>
+          <li data-g="HEART"><span>🫶 比心</span><b>星云害羞 (H)</b></li>
+          <li data-g="GRAB"><span>↔️ 左右</span><b>控制旋转</b></li>
+          <li data-g="ONE"><span>☝️ 一指</span><b>切换配色 (T)</b></li>
+          <li data-g="TWO"><span>✌️ 两指</span><b>开关大雪</b></li>
+          <li data-g="THREE"><span>🤟 三指</span><b>烟花表演 (Y)</b></li>
+        </ul>
+        <div class="gp-foot">键盘替代：G 聚散 · M 变形 · H 比心 · T 换色 · Y 烟花 · E 关闭</div>
+        <div class="gp-photo-actions">
+          <button type="button" class="gp-photo-btn" id="gp-photo-upload-btn">📷 上传照片挂上圣诞树</button>
+          <button type="button" class="gp-photo-btn is-muted" id="gp-photo-clear-btn">清空</button>
+        </div>
+      </aside>
+      <div class="telescope-overlay" id="telescope-overlay" aria-hidden="true">
+        <div class="telescope-reticle"></div>
+        <div class="telescope-zoom-readout" id="telescope-zoom-readout">放大倍率：1.8×</div>
+        <div class="telescope-tip" id="telescope-tip">放大倍率：1.8× · 滚轮 / W S / +/- 缩放 · 拖动微调 · Esc 退出</div>
+      </div>
+      <div class="teddy-bubble" id="teddy-bubble" aria-hidden="true">
+        <span class="tb-ico">🏮</span>
+        <span>左键 / E · 与守林小熊泰迪交谈</span>
+      </div>
+      <div class="teddy-dialog" id="teddy-dialog" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="teddy-paper-card">
+          <div class="teddy-left">
+            <div class="teddy-portrait-frame">
+              <img id="teddy-portrait" class="teddy-portrait" src="./assets/npc-teddy-bear.png" alt="守林小熊泰迪" />
+            </div>
+            <div class="teddy-badge">守灯人 · 泰迪 (Teddy)</div>
+          </div>
+          <div class="teddy-right">
+            <div class="teddy-head">
+              <span class="teddy-kicker">初雪山谷 · 河心小岛守林人</span>
+              <button type="button" class="teddy-close-x" id="teddy-close" aria-label="挥手告别">挥手告别 (Esc) ×</button>
+            </div>
+            <p class="teddy-text" id="teddy-text"></p>
+            <div class="teddy-tip" id="teddy-tip"></div>
+            <div class="teddy-options" id="teddy-options"></div>
+          </div>
+        </div>
+      </div>
+      <div class="diary-modal papercraft-modal" id="diary-modal" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="papercraft-frame-wrap">
+          <button type="button" class="papercraft-modal-close" id="papercraft-modal-close" aria-label="关闭立体书">×</button>
+          <iframe
+            id="papercraft-iframe"
+            class="papercraft-iframe"
+            title="初雪山谷的守灯人手记 · 3D 纸艺立体书"
+            loading="eager"
+            data-src="./snow-valley-papercraft/index.html?v=20261212a"
+          ></iframe>
+          <div class="papercraft-hint" id="papercraft-hint" hidden>
+            立体书正在加载…（若长时间空白，请按 <b>Ctrl+Shift+R</b> 强制刷新，或
+            <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261212a" target="_blank" rel="noopener">在新标签页打开</a>
+            ）
+          </div>
+        </div>
+      </div>
+      <div class="shred-tree-hud" id="shred-tree-hud" role="region" aria-label="碎纸照片树手办控制" aria-hidden="true">
+        <div class="shred-tree-progress" id="shred-tree-progress">划动鼠标摇散全部树叶 · 0%</div>
+        <div class="shred-tree-actions">
+          <button type="button" class="sth-btn sth-accent" id="shred-upload-btn">📷 上传照片</button>
+          <button type="button" class="sth-btn" id="shred-msg-btn">✒️ 写背面寄语</button>
+          <button type="button" class="sth-btn" id="shred-shake-btn">🍃 一键轻摇</button>
+          <button type="button" class="sth-btn sth-accent" id="shred-flip-btn" style="display:none">🔄 翻看背面寄语</button>
+          <button type="button" class="sth-btn" id="shred-regrow-btn">🌳 重新成树</button>
+          <button type="button" class="sth-btn sth-close" id="shred-close-btn">返回木屋 (Esc)</button>
+        </div>
+        <input type="file" id="shred-photo-input" accept="image/*" style="display:none" />
+      </div>
+      <div class="shred-msg-modal" id="shred-msg-modal" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="shred-msg-card">
+          <div class="smc-title">✒️ 书写明信片背面寄语</div>
+          <label class="smc-label">称呼<input type="text" id="shred-msg-salutation" maxlength="32" placeholder="亲爱的冬夜旅人：" /></label>
+          <label class="smc-label">寄语正文（支持换行）<textarea id="shred-msg-body" rows="5" maxlength="260" placeholder="写下你想珍藏的冬日心意……"></textarea></label>
+          <label class="smc-label">落款<input type="text" id="shred-msg-signature" maxlength="32" placeholder="守灯人 · 初雪山谷" /></label>
+          <div class="smc-actions">
+            <button type="button" class="smc-btn" id="shred-msg-cancel">取消</button>
+            <button type="button" class="smc-btn is-primary" id="shred-msg-save">保存并写入明信片</button>
+          </div>
+        </div>
+      </div>
+      <div id="err"></div>
+    </div>
+
+    <script src="./christmas-loader.js?v=20261212a"></script>
+    <script type="module" src="./main.js?v=20261212a"></script>
+  </body>
+</html>

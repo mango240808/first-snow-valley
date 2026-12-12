@@ -1,0 +1,253 @@
+{
+  "schema": "hero-glb-manifest-v1",
+  "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
+  "blenderVersion": "5.3.0",
+  "compression": "EXT_meshopt_compression+WEBP",
+  "slotCount": 5,
+  "totalRawMB": 38.29,
+  "totalBytes": 1739636,
+  "totalKB": 1698.9,
+  "totalMB": 1.66,
+  "slots": {
+    "teddy_npc": {
+      "slot": "teddy_npc",
+      "file": "teddy_npc.glb",
+      "enabled": true,
+      "preset": "plush",
+      "source": "ai_raw",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "rawTris": 668512,
+      "triangles": 18000,
+      "rawBytes": 35084484,
+      "bytes": 734688,
+      "sizeKB": 717.5,
+      "compressionRatio": 0.9791,
+      "targetHeight": 1.18,
+      "dimensionsXYZ": [
+        0.669,
+        1.18,
+        0.4985
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "texture_diffuse",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "texture_metallic-texture_roughness",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "texture_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 19.26
+    },
+    "fireplace_cat": {
+      "slot": "fireplace_cat",
+      "file": "fireplace_cat.glb",
+      "enabled": true,
+      "preset": "fur",
+      "source": "blender_sculpt",
+      "compression": "meshopt+webp",
+      "texMaxRes": 512,
+      "rawTris": 15388,
+      "triangles": 9999,
+      "rawBytes": 1056296,
+      "bytes": 200828,
+      "sizeKB": 196.1,
+      "compressionRatio": 0.8099,
+      "targetHeight": 0.21,
+      "dimensionsXYZ": [
+        0.4547,
+        0.21,
+        0.3955
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "FireplaceCat_albedo",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "FireplaceCat_normal",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "FireplaceCat_rough",
+          "size": [
+            512,
+            512
+          ]
+        }
+      ],
+      "seconds": 0.73
+    },
+    "nordic_armchair": {
+      "slot": "nordic_armchair",
+      "file": "nordic_armchair.glb",
+      "enabled": true,
+      "preset": "furniture_fabric",
+      "source": "blender_sculpt",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "rawTris": 10172,
+      "triangles": 10172,
+      "rawBytes": 2006808,
+      "bytes": 351352,
+      "sizeKB": 343.1,
+      "compressionRatio": 0.8249,
+      "targetHeight": 0.86,
+      "dimensionsXYZ": [
+        0.776,
+        0.86,
+        0.6855
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "NordicArmchair_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "NordicArmchair_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "NordicArmchair_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.37
+    },
+    "nutcracker": {
+      "slot": "nutcracker",
+      "file": "nutcracker.glb",
+      "enabled": true,
+      "preset": "painted_wood",
+      "source": "blender_sculpt",
+      "compression": "meshopt+webp",
+      "texMaxRes": 512,
+      "rawTris": 6564,
+      "triangles": 6564,
+      "rawBytes": 663312,
+      "bytes": 164388,
+      "sizeKB": 160.5,
+      "compressionRatio": 0.7522,
+      "targetHeight": 0.295,
+      "dimensionsXYZ": [
+        0.1098,
+        0.295,
+        0.1098
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "NutcrackerSoldier_albedo",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "NutcrackerSoldier_normal",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "NutcrackerSoldier_rough",
+          "size": [
+            512,
+            512
+          ]
+        }
+      ],
+      "seconds": 0.58
+    },
+    "santa_sleigh": {
+      "slot": "santa_sleigh",
+      "file": "santa_sleigh.glb",
+      "enabled": true,
+      "preset": "sleigh_hero",
+      "source": "blender_sculpt",
+      "compression": "meshopt+webp",
+      "texMaxRes": 512,
+      "rawTris": 27132,
+      "triangles": 12000,
+      "rawBytes": 1341112,
+      "bytes": 288380,
+      "sizeKB": 281.6,
+      "compressionRatio": 0.785,
+      "targetHeight": 3.0392,
+      "dimensionsXYZ": [
+        14.2,
+        3.0392,
+        2.7812
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "SantaSleighHero_albedo",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "SantaSleighHero_normal",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "SantaSleighHero_rough",
+          "size": [
+            512,
+            512
+          ]
+        }
+      ],
+      "seconds": 1.04
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "format": "uint16-le-raw",
+  "res": 1024,
+  "worldSizeX": 6000.0,
+  "worldSizeZ": 6000.0,
+  "originX": 0.0,
+  "originZ": 60.0,
+  "minY": -2.16531,
+  "maxY": 572.86847,
+  "waterY": 0.0,
+  "quantStepM": 0.008774,
+  "cabinSite": {
+    "x": -55.0,
+    "z": 115.0,
+    "y": 0.96
+  },
+  "islandSite": {
+    "x": 41.806,
+    "z": 121.979,
+    "y": 2.74
+  },
+  "bridgeStart": {
+    "x": 6.055,
+    "z": 132.259
+  },
+  "bridgeEnd": {
+    "x": 34.482,
+    "z": 124.085
+  },
+  "safeZones": [
+    {
+      "name": "spawn_and_bridge_shore",
+      "type": "capsule",
+      "a": [
+        0.0,
+        134.0
+      ],
+      "b": [
+        6.055,
+        132.259
+      ],
+      "innerR": 5.0,
+      "outerR": 13.5,
+      "targetY": [
+        0.62,
+        0.44
+      ]
+    },
+    {
+      "name": "cabin_to_spawn_corridor",
+      "type": "capsule",
+      "a": [
+        -55.0,
+        115.0
+      ],
+      "b": [
+        0.0,
+        134.0
+      ],
+      "innerR": 9.0,
+      "outerR": 22.0,
+      "targetY": [
+        0.96,
+        0.62
+      ]
+    },
+    {
+      "name": "cabin_foundation",
+      "type": "circle",
+      "center": [
+        -55.0,
+        115.0
+      ],
+      "innerR": 16.0,
+      "outerR": 38.0,
+      "targetY": 0.96
+    },
+    {
+      "name": "bridge_river_channel",
+      "type": "capsule",
+      "a": [
+        13.935,
+        129.993
+      ],
+      "b": [
+        28.832,
+        125.71
+      ],
+      "innerR": 6.5,
+      "outerR": 14.5,
+      "targetY": -1.45
+    },
+    {
+      "name": "christmas_island_core",
+      "type": "circle",
+      "center": [
+        41.806,
+        121.979
+      ],
+      "innerR": 8.6,
+      "outerR": 17.0,
+      "targetY": 2.74
+    }
+  ],
+  "telemetry": {
+    "bakeSeconds": 11.764,
+    "macroSeconds": 3.123,
+    "hydraulicSeconds": 3.234,
+    "thermalSeconds": 3.129,
+    "derivedMapsSeconds": 0.991,
+    "droplets": 96000,
+    "thermalIterations": 44,
+    "maxSafeZoneDeviationM": 0.004746,
+    "safeZoneChecks": {
+      "cabin_center": {
+        "expected": 0.96,
+        "sampled": 0.95839,
+        "absErr": 0.00161
+      },
+      "cabin_porch": {
+        "expected": 0.96,
+        "sampled": 0.95839,
+        "absErr": 0.00161
+      },
+      "cabin_corner_nw": {
+        "expected": 0.96,
+        "sampled": 0.95839,
+        "absErr": 0.00161
+      },
+      "spawn_cam": {
+        "expected": 0.62,
+        "sampled": 0.61619,
+        "absErr": 0.00381
+      },
+      "island_center": {
+        "expected": 2.74,
+        "sampled": 2.7396,
+        "absErr": 0.0004
+      },
+      "island_edge_inner": {
+        "expected": 2.74,
+        "sampled": 2.73525,
+        "absErr": 0.00475
+      }
+    }
+  }
+}

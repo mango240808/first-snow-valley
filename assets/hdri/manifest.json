@@ -1,0 +1,75 @@
+{
+  "schema": "offline-hdri-manifest-v2",
+  "note": "Drop Poly Haven 32-bit .hdr files (night.hdr, dawn.hdr, noon.hdr, dusk.hdr, indoor.hdr) into assets/hdri/_raw/ and re-run `python scripts/pack-hdri-assets.py` to seamlessly upgrade.",
+  "files": {
+    "night": "night.hdr",
+    "dawn": "dawn.hdr",
+    "noon": "noon.hdr",
+    "dusk": "dusk.hdr",
+    "indoor": "indoor.hdr"
+  },
+  "meta": {
+    "night": {
+      "file": "night.hdr",
+      "width": 512,
+      "height": 256,
+      "bytes": 108046,
+      "sizeKB": 105.5,
+      "rotationY": 0.0,
+      "envIntensity": 0.8,
+      "meanLuminance": 0.1052,
+      "peakLuminance": 12.36,
+      "source": "physical_sky_dome_32f"
+    },
+    "dawn": {
+      "file": "dawn.hdr",
+      "width": 512,
+      "height": 256,
+      "bytes": 132694,
+      "sizeKB": 129.6,
+      "rotationY": 0.0,
+      "envIntensity": 0.86,
+      "meanLuminance": 0.3837,
+      "peakLuminance": 31.43,
+      "source": "physical_sky_dome_32f"
+    },
+    "noon": {
+      "file": "noon.hdr",
+      "width": 512,
+      "height": 256,
+      "bytes": 107549,
+      "sizeKB": 105.0,
+      "rotationY": 0.0,
+      "envIntensity": 0.9,
+      "meanLuminance": 0.652,
+      "peakLuminance": 65.46,
+      "source": "physical_sky_dome_32f"
+    },
+    "dusk": {
+      "file": "dusk.hdr",
+      "width": 512,
+      "height": 256,
+      "bytes": 137954,
+      "sizeKB": 134.7,
+      "rotationY": 0.0,
+      "envIntensity": 0.86,
+      "meanLuminance": 0.2643,
+      "peakLuminance": 31.43,
+      "source": "physical_sky_dome_32f"
+    },
+    "indoor": {
+      "file": "indoor.hdr",
+      "width": 512,
+      "height": 256,
+      "bytes": 297201,
+      "sizeKB": 290.2,
+      "rotationY": 0.0,
+      "envIntensity": 0.72,
+      "meanLuminance": 1.672,
+      "peakLuminance": 11.65,
+      "source": "physical_cabin_probe_32f"
+    }
+  },
+  "totalBytes": 783444,
+  "totalMB": 0.747
+}

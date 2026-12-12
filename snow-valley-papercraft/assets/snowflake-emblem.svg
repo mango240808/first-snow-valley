@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <defs>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7e3a1"/>
+      <stop offset="50%" stop-color="#d8a84e"/>
+      <stop offset="100%" stop-color="#a57627"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#gold)" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="120" cy="120" r="98" stroke-width="2" stroke-dasharray="6 5" opacity="0.75"/>
+    <circle cx="120" cy="120" r="88" stroke-width="1.5" opacity="0.55"/>
+    <g stroke-width="3.2">
+      <line x1="120" y1="30" x2="120" y2="210"/>
+      <line x1="42" y1="75" x2="198" y2="165"/>
+      <line x1="42" y1="165" x2="198" y2="75"/>
+    </g>
+    <g stroke-width="2.2">
+      <polyline points="104,50 120,66 136,50"/>
+      <polyline points="104,190 120,174 136,190"/>
+      <polyline points="52,96 74,94 67,72"/>
+      <polyline points="188,144 166,146 173,168"/>
+      <polyline points="67,168 74,146 52,144"/>
+      <polyline points="173,72 166,94 188,96"/>
+    </g>
+    <polygon points="120,94 142,107 142,133 120,146 98,133 98,107" stroke-width="2.4" fill="rgba(216,168,78,0.12)"/>
+    <circle cx="120" cy="120" r="10" fill="url(#gold)" stroke="none"/>
+  </g>
+</svg>

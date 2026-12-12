@@ -1,0 +1,2300 @@
+// First Snow Valley feature layer: four phases, four snow modes, aurora,
+// footprints, camera bookmarks, cabin door flow and the glass HUD.
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+const PHASES = [
+  {
+    key: "night",
+    name: "雪夜",
+    time: "23:40",
+    copy: "风从山谷深处吹来，木屋还亮着一盏暖灯。",
+    t: 0.92,
+    aurora: 1.0,
+    exposure: 1.06,
+    altitude: 1624,
+    temperature: -12,
+    wind: 1.2,
+    visibility: 5.7,
+  },
+  {
+    key: "dawn",
+    name: "晨曦",
+    time: "06:12",
+    copy: "第一束光落在山脊，雪谷像刚刚醒来。",
+    t: 0.06,
+    aurora: 0.15,
+    exposure: 1.14,
+    altitude: 1821,
+    temperature: -9,
+    wind: 0.8,
+    visibility: 8.8,
+  },
+  {
+    key: "noon",
+    name: "正午",
+    time: "12:30",
+    copy: "风雪短暂停歇，整座山谷浸在冰蓝色的天光里。",
+    t: 0.16,
+    aurora: 0.0,
+    exposure: 0.9,
+    altitude: 1823,
+    temperature: -3,
+    wind: 1.7,
+    visibility: 9.6,
+  },
+  {
+    key: "dusk",
+    name: "暮色",
+    time: "17:05",
+    copy: "暮色把雪照成淡紫，木屋的窗先亮了起来。",
+    t: 0.38,
+    aurora: 0.35,
+    exposure: 1.08,
+    altitude: 1824,
+    temperature: -6,
+    wind: 1.5,
+    visibility: 7.4,
+  },
+];
+
+const SNOW_MODES = {
+  stopped: { density: 0.0, wind: 0.1, speed: 0.3, size: 0.72, opacity: 0.2, streak: 0, label: "雪势：停雪" },
+  fine: { density: 0.42, wind: 0.3, speed: 0.72, size: 0.9, opacity: 0.8, streak: 0, label: "雪势：细雪" },
+  heavy: { density: 1.0, wind: 0.55, speed: 1.15, size: 1.3, opacity: 0.92, streak: 0.08, label: "雪势：大雪" },
+  blizzard: { density: 1.0, wind: 2.6, speed: 1.65, size: 1.5, opacity: 0.98, streak: 0.4, label: "雪势：风雪" },
+};
+
+function buildAurora(THREE, scene) {
+  // ── 电影级写实 3D 多层曲面极光光幕（4 层高空错落分布，真实空间视差与物理光谱）──
+  const uniforms = {
+    uTime: { value: 0 },
+    uIntensity: { value: 1 },
+  };
+
+  const vertexShader = /* glsl */ `
+    attribute float aLayer;
+    uniform float uTime;
+    varying vec2 vUv;
+    varying float vLayer;
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNormal;
+
+    void main() {
+      vUv = uv;
+      vLayer = aLayer;
+      vec3 p = position;
+      // 太阳风低频波浪扰动（顶部比底部更柔和飘逸）
+      float t = uTime * 0.18 + aLayer * 1.9;
+      float flex = 0.28 + 0.72 * uv.y;
+      float waveZ = sin(uv.x * 7.5 + t) * 28.0 + sin(uv.x * 13.0 - t * 1.3 + aLayer * 3.1) * 14.0;
+      float waveY = cos(uv.x * 5.2 + t * 0.7) * 16.0 * (1.0 - uv.y * 0.4);
+      p.z += waveZ * flex;
+      p.y += waveY;
+
+      vec4 wp = modelMatrix * vec4(p, 1.0);
+      vWorldPos = wp.xyz;
+      vWorldNormal = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `;
+
+  const fragmentShader = /* glsl */ `
+    precision highp float;
+    uniform float uTime;
+    uniform float uIntensity;
+    varying vec2 vUv;
+    varying float vLayer;
+    varying vec3 vWorldPos;
+    varying vec3 vWorldNormal;
+
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = p * 2.03 + vec2(13.7, 7.1);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      if (uIntensity <= 0.005) discard;
+      float u = vUv.x;
+      float v = vUv.y;
+      float t = uTime * 0.08 + vLayer * 2.3;
+
+      // 域扭曲垂直拉伸 fBm：模拟沿地磁力线倾泻的竖向丝绸光柱 (Vertical Striations)
+      float warp = fbm(vec2(u * 4.5 + t * 0.45, v * 1.4 + vLayer));
+      float drift = u * 18.0 + warp * 3.8 + t * 0.65;
+      float rays1 = pow(0.5 + 0.5 * sin(drift * 4.2 + fbm(vec2(u * 14.0 - t * 0.3, v * 0.6)) * 5.0), 3.2);
+      float rays2 = pow(0.5 + 0.5 * sin(drift * 9.5 - t * 0.9 + vLayer * 4.0), 5.0);
+      float curtainNoise = fbm(vec2(u * 6.5 - t * 0.25, v * 1.6 + warp));
+      float striations = (0.28 + 0.72 * rays1 + 0.35 * rays2) * (0.45 + 0.75 * curtainNoise);
+
+      // 底部边缘带自然波浪起伏：0%..18% 锐利高亮，向上拉长渐隐融入星海
+      float edgeWave = (fbm(vec2(u * 5.5 + t * 0.3, vLayer * 3.0)) - 0.5) * 0.14;
+      float h = clamp((v - edgeWave) / (1.0 - edgeWave), 0.0, 1.0);
+      float lowerEdge = smoothstep(0.0, 0.14, h);
+      float upperFade = pow(1.0 - smoothstep(0.16, 1.0, h), 1.65);
+      float verticalEnv = lowerEdge * upperFade;
+
+      // 真实物理光谱高度渐变：
+      // 0%..18% 557.7nm 氧线高亮翠绿 → 18%..65% 清透青绿/冰蓝 → 65%..100% 630.0nm 氧线淡紫罗兰/绯红
+      vec3 colGreen  = vec3(0.22, 1.00, 0.61);
+      vec3 colCyan   = vec3(0.10, 0.72, 0.86);
+      vec3 colViolet = vec3(0.54, 0.20, 0.68);
+      vec3 col = mix(colGreen, colCyan, smoothstep(0.12, 0.56, h));
+      col = mix(col, colViolet, smoothstep(0.54, 0.94, h));
+
+      // 左右两端柔化 + 视角切线柔化（消除纸片感与硬边）
+      float horizEdge = smoothstep(0.0, 0.15, u) * smoothstep(1.0, 0.85, u);
+      vec3 toWorld = vWorldPos - cameraPosition;
+      float toLen = max(length(toWorld), 1e-4);
+      vec3 rayDir = toWorld / toLen;
+      vec3 viewDir = -rayDir;
+      float facingSoft = pow(clamp(abs(dot(normalize(vWorldNormal), viewDir)), 0.0, 1.0), 0.45);
+      float facingMask = 0.24 + 0.76 * facingSoft;
+
+      // 仰角安全底线裁切：确保极光始终高悬于包括最高主峰在内的全部群峰之上，留出宽阔干净深蓝星空缝
+      float skyGapMask = smoothstep(0.50, 0.62, rayDir.y);
+
+      float breathe = 0.84 + 0.16 * sin(uTime * 0.35 + vLayer * 1.7 + u * 4.0);
+      float layerWeight = 1.0 - vLayer * 0.14;
+      float alpha = verticalEnv * striations * horizEdge * facingMask * skyGapMask * breathe * layerWeight * uIntensity;
+      // 限制单层峰值，避免触发过度死白 Bloom
+      vec3 finalCol = col * alpha * 0.96;
+      if (alpha < 0.004) discard;
+      gl_FragColor = vec4(finalCol, clamp(alpha, 0.0, 0.92));
+    }
+  `;
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader,
+    fragmentShader,
+    side: THREE.DoubleSide,
+    depthTest: true,
+    depthWrite: false,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+
+  // 构建单层 S 形弯折 3D 曲面条带几何
+  function makeCurtainRibbon({ width, height, baseY, centerX, centerZ, curveAmp, curveFreq, rotY, layerIndex }) {
+    const segU = 96;
+    const segV = 16;
+    const positions = [];
+    const uvs = [];
+    const layers = [];
+    const indices = [];
+    const cs = Math.cos(rotY), sn = Math.sin(rotY);
+
+    for (let iv = 0; iv <= segV; iv++) {
+      const v = iv / segV;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        const lx = (u - 0.5) * width;
+        const lz = Math.sin((u - 0.5) * Math.PI * curveFreq + layerIndex * 1.4) * curveAmp
+                 + Math.cos((u - 0.5) * Math.PI * 1.2) * (curveAmp * 0.35);
+        // 顶部随地磁倾角轻微前倾，增强立体垂坠感
+        const ly = baseY + v * height;
+        const rx = lx * cs - (lz + v * 26.0) * sn;
+        const rz = lx * sn + (lz + v * 26.0) * cs;
+        positions.push(centerX + rx, ly, centerZ + rz);
+        uvs.push(u, v);
+        layers.push(layerIndex);
+        if (iu < segU && iv < segV) {
+          const a = iv * (segU + 1) + iu;
+          const b = a + 1;
+          const c = a + segU + 1;
+          const d = c + 1;
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setAttribute("aLayer", new THREE.Float32BufferAttribute(layers, 1));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.renderOrder = 1;
+    mesh.frustumCulled = false;
+    mesh.userData.noRefr = true;
+    return mesh;
+  }
+
+  const group = new THREE.Group();
+  group.name = "aurora-3d-curtains";
+  group.userData.noRefr = true;
+
+  // 4 层错落分布于群山后方高空天穹（底边 1940m~2520m），与最高主峰尖顶之间留出干净深蓝星空缝
+  const specs = [
+    { width: 4800, height: 860,  baseY: 1940, centerX: -120, centerZ: -1750, curveAmp: 260, curveFreq: 2.1, rotY: -0.08, layerIndex: 0 },
+    { width: 5600, height: 960,  baseY: 2180, centerX: 280,  centerZ: -2150, curveAmp: 310, curveFreq: 1.8, rotY:  0.12, layerIndex: 1 },
+    { width: 6600, height: 1120, baseY: 2480, centerX: -320, centerZ: -2650, curveAmp: 360, curveFreq: 2.3, rotY: -0.15, layerIndex: 2 },
+    { width: 5200, height: 900,  baseY: 2260, centerX: 640,  centerZ: -1950, curveAmp: 280, curveFreq: 2.0, rotY:  0.34, layerIndex: 3 },
+  ];
+  for (const sp of specs) group.add(makeCurtainRibbon(sp));
+
+  scene.add(group);
+  return { mesh: group, uniforms };
+}
+
+// ── 任务七：三层视差写实降雪粒子系统（近景拉丝大雪花 + 中景湍流摇曳蓬松雪 + 远景雪雾微粒 + 暖光散射）──
+function buildSnow(THREE, scene) {
+  const count = 20000;
+  const rng = (() => {
+    let s = 778899;
+    return () => {
+      s = (s * 16807) % 2147483647;
+      return s / 2147483647;
+    };
+  })();
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  const sizes = new Float32Array(count);
+  const layers = new Float32Array(count); // 0=近景大颗粒拉丝, 1=中景湍流摇曳, 2=远景细密雪雾
+  for (let i = 0; i < count; i++) {
+    const r = rng();
+    const layer = r < 0.14 ? 0 : (r < 0.72 ? 1 : 2);
+    layers[i] = layer;
+    const span = layer === 0 ? 44 : (layer === 1 ? 125 : 210);
+    const hSpan = layer === 0 ? 38 : (layer === 1 ? 110 : 170);
+    positions[i * 3] = (rng() * 2 - 1) * span;
+    positions[i * 3 + 1] = rng() * hSpan;
+    positions[i * 3 + 2] = (rng() * 2 - 1) * span;
+    seeds[i] = rng();
+    sizes[i] = layer === 0
+      ? (1.65 + rng() * 1.35)
+      : (layer === 1 ? (0.85 + Math.pow(rng(), 1.6) * 1.15) : (0.50 + rng() * 0.55));
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+  geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+  geometry.setAttribute("aLayer", new THREE.BufferAttribute(layers, 1));
+  geometry.setDrawRange(0, Math.floor(count * 0.45));
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uWind: { value: 0.3 },
+    uSpeed: { value: 0.72 },
+    uGust: { value: 0 },
+    uOpacity: { value: 0.8 },
+    uPixelRatio: { value: 1 },
+    uSize: { value: 0.9 },
+    uCamPos: { value: new THREE.Vector3() },
+    uWarmLightPos: { value: new THREE.Vector3(-52, 2.5, 118) },
+    uWarmScatter: { value: 1.0 },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      precision highp float;
+      attribute float aSeed;
+      attribute float aSize;
+      attribute float aLayer;
+      uniform float uTime;
+      uniform float uWind;
+      uniform float uSpeed;
+      uniform float uGust;
+      uniform float uPixelRatio;
+      uniform float uSize;
+      uniform vec3 uCamPos;
+      uniform vec3 uWarmLightPos;
+      uniform float uWarmScatter;
+      varying float vAlpha;
+      varying float vLayer;
+      varying float vWarm;
+      varying float vSpin;
+      varying float vStretch;
+      void main(){
+        vLayer = aLayer;
+        float span = aLayer < 0.5 ? 44.0 : (aLayer < 1.5 ? 125.0 : 210.0);
+        float hSpan = aLayer < 0.5 ? 38.0 : (aLayer < 1.5 ? 110.0 : 170.0);
+        float fallBase = aLayer < 0.5 ? 4.8 : (aLayer < 1.5 ? 3.4 : 2.2);
+        float fall = (fallBase + aSeed * 4.5) * uSpeed;
+        vec3 p = uCamPos + position;
+        p.y = uCamPos.y - 4.0 + mod(position.y - uTime * fall + hSpan, hSpan);
+        // 湍流波浪摇曳（中景与近景受风场涡旋摆动）
+        float turb1 = sin(uTime * (0.65 + aSeed * 0.9) + aSeed * 34.0 + p.y * 0.12);
+        float turb2 = cos(uTime * (0.48 + aSeed * 0.7) + aSeed * 21.0 - p.y * 0.09);
+        float swayAmp = aLayer < 0.5 ? 1.4 : (aLayer < 1.5 ? 3.2 : 4.5);
+        p.x += turb1 * swayAmp * (0.5 + aSeed * 0.8);
+        p.z += turb2 * swayAmp * 0.65;
+        float windPush = (uWind + uGust * 1.4);
+        float travel = uTime * (2.6 + aSeed * 3.8) * windPush;
+        p.x = uCamPos.x + mod(p.x - uCamPos.x + travel + span, span * 2.0) - span;
+        p.z = uCamPos.z + mod(p.z - uCamPos.z + windPush * uTime * 1.2 + span, span * 2.0) - span;
+
+        // 靠近木屋窗光与路灯时的暖琥珀色散射
+        float dWarm = length(p - uWarmLightPos);
+        vWarm = exp(-dWarm * 0.065) * uWarmScatter;
+        vSpin = uTime * (1.5 + aSeed * 3.0) + aSeed * 6.28;
+        vStretch = clamp((windPush - 0.55) * 0.65 + (aLayer < 0.5 ? 0.35 : 0.0), 0.0, 1.0);
+
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float dist = max(-mv.z, 1.2);
+        float sizeMul = aLayer < 0.5 ? 210.0 : (aLayer < 1.5 ? 175.0 : 140.0);
+        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.0, 24.0 * uPixelRatio);
+        float nearFade = aLayer < 0.5 ? smoothstep(1.0, 4.5, dist) : smoothstep(3.5, 16.0, dist);
+        float farFade = aLayer < 0.5 ? (1.0 - smoothstep(32.0, 46.0, dist)) : (1.0 - smoothstep(180.0, 280.0, dist));
+        float layerAlpha = aLayer < 0.5 ? 0.92 : (aLayer < 1.5 ? 0.78 : 0.44);
+        vAlpha = nearFade * farFade * layerAlpha;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      uniform float uOpacity;
+      varying float vAlpha;
+      varying float vLayer;
+      varying float vWarm;
+      varying float vSpin;
+      varying float vStretch;
+      void main(){
+        vec2 c = gl_PointCoord - 0.5;
+        // 严格保证主轴 <= 0.5 绝不触碰点精灵正方形硬边：先按 42° 风向旋转，再压缩次轴形成柔和斜向椭圆雪丝
+        float windAng = mix(0.18, 0.72, vStretch);
+        float cw = cos(windAng), sw = sin(windAng);
+        vec2 wc = mat2(cw, -sw, sw, cw) * c;
+        vec2 sc = vec2(wc.x * (1.0 + vStretch * 1.55), wc.y * 1.04);
+        float d = length(sc);
+        if (d > 0.48) discard;
+        // 近景柔和雪片絮状边缘，远景细腻雪雾软点，边缘平滑归零绝无方块硬边
+        float cs = cos(vSpin), sn = sin(vSpin);
+        vec2 rc = mat2(cs, -sn, sn, cs) * c;
+        float petal = vLayer < 0.5 ? (0.88 + 0.12 * cos(atan(rc.y, rc.x) * 6.0)) : 1.0;
+        float core = smoothstep(0.46 * petal, 0.04, d);
+        float halo = smoothstep(0.48, 0.12, d) * (vLayer > 1.5 ? 0.36 : 0.22);
+        vec3 coldSnow = vec3(0.84, 0.92, 1.0);
+        vec3 warmSnow = vec3(1.18, 0.88, 0.56);
+        vec3 col = mix(coldSnow, warmSnow, clamp(vWarm * 1.15, 0.0, 0.92));
+        float a = (core * 0.82 + halo) * vAlpha * uOpacity;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(col, a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = 3;
+  points.userData.noRefr = true;
+  scene.add(points);
+
+  // wind streak lines for the blizzard mode
+  const lineCount = 1200;
+  const base = [];
+  for (let i = 0; i < lineCount; i++) {
+    base.push({
+      x: (rng() * 2 - 1) * 120,
+      y: rng() * 110,
+      z: (rng() * 2 - 1) * 120,
+      length: 0.5 + rng() * 2.0,
+      speed: 10 + rng() * 18,
+    });
+  }
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(lineCount * 6), 3));
+  const lineMat = new THREE.LineBasicMaterial({
+    color: 0xa8c6e1,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const lines = new THREE.LineSegments(lineGeo, lineMat);
+  lines.frustumCulled = false;
+  lines.userData.noRefr = true;
+  scene.add(lines);
+
+  return { points, uniforms, geometry, count, base, lines, lineMat, lineGeo };
+}
+
+function makeGlowTexture(THREE) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,0.95)");
+  g.addColorStop(0.25, "rgba(240,248,255,0.55)");
+  g.addColorStop(1, "rgba(230,244,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function buildBreath(THREE, camera) {
+  const count = 26;
+  const positions = new Float32Array(count * 3);
+  const rng = (() => {
+    let s = 8866;
+    return () => {
+      s = (s * 16807) % 2147483647;
+      return s / 2147483647;
+    };
+  })();
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (rng() - 0.5) * 0.5;
+    positions[i * 3 + 1] = (rng() - 0.5) * 0.2;
+    positions[i * 3 + 2] = -1.2 - rng() * 0.7;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.PointsMaterial({
+    color: 0xe8f4ff,
+    size: 0.16,
+    map: makeGlowTexture(THREE),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    sizeAttenuation: true,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.visible = false;
+  camera.add(points);
+  return { points, material, start: -10 };
+}
+
+// ── 任务三：奇幻电影级写实圣诞老人与 6 只多关节奔跑驯鹿雕花雪橇（冷月轮廓边光 + 车灯暖光自着色 + 欧式曲面雪橇 + 写实解剖驯鹿）──
+function buildSantaSleigh(THREE, scene, heroAssets = null) {
+  const root = new THREE.Group();
+  root.name = "sky-santa-sleigh";
+  root.visible = false;
+  root.userData.noRefr = true;
+  const procGroup = new THREE.Group();
+  procGroup.name = "sleigh-procedural";
+  root.add(procGroup);
+  const glbGroup = new THREE.Group();
+  glbGroup.name = "sleigh-glb-hero";
+  glbGroup.visible = false;
+  root.add(glbGroup);
+
+  const skyLitOpacityUniform = { value: 0.98 };
+  const skyLitVert = `
+    varying vec3 vWPos;
+    varying vec3 vWNorm;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWPos = wp.xyz;
+      vWNorm = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `;
+  const skyLitFrag = `
+    precision highp float;
+    uniform vec3 uColor;
+    uniform float uSpec;
+    uniform float uWarm;
+    uniform float uOpacity;
+    varying vec3 vWPos;
+    varying vec3 vWNorm;
+    void main() {
+      vec3 N = normalize(vWNorm);
+      vec3 V = normalize(cameraPosition - vWPos);
+      // 电影级夜空冷月主光 + 车头防风马灯暖琥珀补光 + 冷银蓝轮廓边光 (Rim Light)
+      vec3 moonDir = normalize(vec3(-0.35, 0.72, 0.60));
+      vec3 warmDir = normalize(vec3(0.55, 0.25, 0.75));
+      float ndlM = max(dot(N, moonDir), 0.0);
+      float ndlW = max(dot(N, warmDir), 0.0);
+      float wrapM = ndlM * 0.62 + 0.38;
+      vec3 col = uColor * (vec3(0.32, 0.40, 0.56) * wrapM + vec3(0.76, 0.86, 1.0) * ndlM * 0.52);
+      col += uColor * vec3(1.12, 0.72, 0.34) * ndlW * (0.28 + uWarm * 0.38);
+      // 高光与柔和月光轮廓边光，勾勒鹿角、绒毛与锻金卷草细节
+      vec3 H = normalize(moonDir + V);
+      float spec = pow(max(dot(N, H), 0.0), mix(14.0, 46.0, uSpec)) * uSpec * 0.75;
+      float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+      col += vec3(0.58, 0.80, 1.0) * rim * 0.42 + vec3(1.0, 0.86, 0.62) * spec;
+      gl_FragColor = vec4(col, uOpacity);
+    }
+  `;
+  const makeSkyLitMat = (hex, spec = 0.25, warm = 0.4) => new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(hex) },
+      uSpec: { value: spec },
+      uWarm: { value: warm },
+      uOpacity: skyLitOpacityUniform,
+    },
+    vertexShader: skyLitVert,
+    fragmentShader: skyLitFrag,
+    transparent: true,
+    depthTest: true,
+    depthWrite: true,
+    fog: false,
+  });
+
+  const makeSkyGlowMat = (hex, opacity = 0.96, additive = false) => new THREE.MeshBasicMaterial({
+    color: hex,
+    transparent: true,
+    opacity,
+    depthTest: true,
+    depthWrite: !additive,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    toneMapped: !additive,
+    fog: false,
+  });
+
+  const sleighRedMat = makeSkyLitMat(0x8e1620, 0.68, 0.65);  // 深红暗木烤漆车厢
+  const sleighTrimMat = makeSkyLitMat(0x521018, 0.45, 0.4);
+  const sleighGoldMat = makeSkyLitMat(0xdeb254, 0.92, 0.75); // 锻金铸铁卷草滑轨与雕花
+  const santaRedMat = makeSkyLitMat(0xb81c26, 0.22, 0.55);   // 深绯红厚重天鹅绒大衣
+  const santaWhiteMat = makeSkyLitMat(0xf7efe0, 0.14, 0.45); // 暖白毛皮滚边与银白胡须
+  const santaFaceMat = makeSkyLitMat(0xf0be9a, 0.18, 0.60);
+  const leatherDarkMat = makeSkyLitMat(0x2d1b12, 0.42, 0.35); // 深棕皮手套与皮带
+  const harnessRedMat = makeSkyLitMat(0x7c1820, 0.46, 0.45);  // 深红皮革挽具
+  const sackMat = makeSkyLitMat(0x8a643c, 0.12, 0.45);        // 厚实麻布礼物袋
+  const deerCoatMat = makeSkyLitMat(0x8d5d3b, 0.22, 0.45);    // 写实棕褐驯鹿毛皮
+  const deerNeckMat = makeSkyLitMat(0xc8ad8c, 0.18, 0.45);    // 颈胸与腹部浅奶棕毛
+  const hoofMat = makeSkyLitMat(0x221b18, 0.45, 0.2);
+  const antlerMat = makeSkyLitMat(0xdecba8, 0.32, 0.4);       // 写实骨色分叉鹿角
+  const lanternCoreMat = makeSkyGlowMat(0xffe698, 0.98, true);
+  const lanternHaloMat = makeSkyGlowMat(0xffb848, 0.40, true);
+  const reinMat = new THREE.LineBasicMaterial({
+    color: 0x8c1c24, // 深红复古皮革缰绳
+    transparent: true,
+    opacity: 0.85,
+    depthTest: true,
+    depthWrite: false,
+    fog: false,
+  });
+
+  // 1. 古典欧式锻金卷草雪橇（流线型曲线侧板 ExtrudeGeometry + 双卷草滑轨 + 防风马灯 + 麻布礼物袋）
+  const sleigh = new THREE.Group();
+  const addPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parentObj = sleigh) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    parentObj.add(m);
+    return m;
+  };
+
+  // 左右锻金卷草双撬板（前卷草昂扬 + 后卷尾 + 雕花斜撑柱）
+  for (const sz of [-0.72, 0.72]) {
+    const runnerPts = [
+      new THREE.Vector3(-2.65, -0.34, sz),
+      new THREE.Vector3(-2.35, -0.60, sz),
+      new THREE.Vector3(0.95, -0.60, sz),
+      new THREE.Vector3(2.15, -0.34, sz),
+      new THREE.Vector3(2.68, 0.18, sz),
+      new THREE.Vector3(2.38, 0.66, sz),
+      new THREE.Vector3(1.94, 0.56, sz),
+    ];
+    const rCurve = new THREE.CatmullRomCurve3(runnerPts);
+    sleigh.add(new THREE.Mesh(new THREE.TubeGeometry(rCurve, 28, 0.082, 8, false), sleighGoldMat));
+    // 三组优雅弯弧支架撑起车厢
+    for (const [sx0, sx1] of [[-1.55, -1.35], [-0.15, -0.05], [1.18, 1.05]]) {
+      const strutCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(sx0, -0.58, sz),
+        new THREE.Vector3((sx0 + sx1) * 0.5, -0.26, sz * 0.94),
+        new THREE.Vector3(sx1, 0.14, sz * 0.90),
+      ]);
+      sleigh.add(new THREE.Mesh(new THREE.TubeGeometry(strutCurve, 10, 0.052, 6, false), sleighGoldMat));
+    }
+    // 车头两侧精致古典防风铁艺马灯（铁艺灯笼四柱骨架 + 暖金透光灯芯 + 克制微晕，告别扁平大黄饼）
+    const lanX = 1.62, lanY = 0.98, lanZ = sz * 1.16;
+    addPart(new THREE.CylinderGeometry(0.11, 0.09, 0.28, 10), lanternCoreMat, lanX, lanY, lanZ);
+    addPart(new THREE.SphereGeometry(0.28, 10, 8), lanternHaloMat, lanX, lanY, lanZ);
+    addPart(new THREE.ConeGeometry(0.20, 0.17, 10), leatherDarkMat, lanX, lanY + 0.21, lanZ);
+    addPart(new THREE.CylinderGeometry(0.16, 0.18, 0.07, 10), leatherDarkMat, lanX, lanY - 0.18, lanZ);
+    for (let p = 0; p < 4; p++) {
+      const pa = (p / 4) * Math.PI * 2 + Math.PI / 4;
+      addPart(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6), sleighGoldMat, lanX + Math.cos(pa) * 0.13, lanY, lanZ + Math.sin(pa) * 0.13);
+    }
+  }
+
+  // 古典欧式天鹅曲线车厢两侧板（ExtrudeGeometry 优雅弧线）
+  const sideShape = new THREE.Shape();
+  sideShape.moveTo(-1.95, 0.04);
+  sideShape.lineTo(1.38, 0.04);
+  sideShape.quadraticCurveTo(1.88, 0.16, 1.72, 0.78);
+  sideShape.quadraticCurveTo(1.36, 1.08, 1.04, 0.76);
+  sideShape.quadraticCurveTo(0.45, 0.56, -0.42, 0.88);
+  sideShape.quadraticCurveTo(-1.35, 1.46, -2.06, 1.38);
+  sideShape.quadraticCurveTo(-2.30, 0.96, -1.95, 0.04);
+  const sideGeo = new THREE.ExtrudeGeometry(sideShape, {
+    depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2,
+  });
+  sideGeo.translate(0, 0, -0.06);
+  addPart(sideGeo, sleighRedMat, 0, 0, -0.66);
+  addPart(sideGeo, sleighRedMat, 0, 0, 0.66);
+  // 侧板顶部鎏金弧线装饰边条
+  for (const sz of [-0.71, 0.71]) {
+    const rimCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-2.06, 1.38, sz),
+      new THREE.Vector3(-1.12, 1.18, sz),
+      new THREE.Vector3(-0.22, 0.78, sz),
+      new THREE.Vector3(0.86, 0.72, sz),
+      new THREE.Vector3(1.68, 0.84, sz),
+    ]);
+    sleigh.add(new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 22, 0.056, 7, false), sleighGoldMat));
+  }
+  // 车底、前弧挡板、高雅靠背与暗金车座
+  addPart(new THREE.BoxGeometry(3.25, 0.18, 1.32), sleighTrimMat, -0.26, 0.10, 0);
+  addPart(new THREE.BoxGeometry(0.18, 0.86, 1.32), sleighRedMat, 1.54, 0.46, 0, 0, 0, -0.34);
+  addPart(new THREE.BoxGeometry(0.22, 1.38, 1.34), sleighRedMat, -1.94, 0.72, 0, 0, 0, 0.24);
+  addPart(new THREE.BoxGeometry(0.82, 0.24, 1.24), sleighTrimMat, 0.06, 0.56, 0);
+
+  // 质感饱满的粗麻布礼物袋（前移避开尾迹遮挡 + 深棕捆绳 + 鼓囊褶皱 + 彩盒露角）
+  const sack = addPart(new THREE.SphereGeometry(0.94, 14, 12), sackMat, -1.08, 1.24, 0);
+  sack.scale.set(1.08, 1.18, 0.94);
+  addPart(new THREE.SphereGeometry(0.56, 12, 10), sackMat, -1.36, 1.42, 0.28);
+  addPart(new THREE.TorusGeometry(0.46, 0.075, 8, 16), leatherDarkMat, -1.04, 1.88, 0, Math.PI / 2, 0, 0);
+  addPart(new THREE.ConeGeometry(0.52, 0.42, 10), sackMat, -1.04, 2.08, 0, 0, 0, Math.PI);
+  addPart(new THREE.BoxGeometry(0.50, 0.46, 0.50), sleighGoldMat, -1.38, 1.90, 0.42, 0.2, 0.4, 0.15);
+  addPart(new THREE.BoxGeometry(0.46, 0.44, 0.46), santaRedMat, -0.78, 1.94, -0.34, -0.15, 0.3, -0.2);
+
+  // 写实成人比例圣诞老人（放大清晰度 + 脸颊/胡须/毛领色调分层 + 肩肘协同招手）
+  const santaGroup = new THREE.Group();
+  santaGroup.position.set(0.34, 0.92, 0);
+  santaGroup.scale.setScalar(1.34);
+  // 宽厚双肩与微鼓红大衣躯干
+  const torso = addPart(new THREE.CapsuleGeometry(0.50, 0.74, 10, 16), santaRedMat, 0, 0.68, 0, 0, 0, 0, santaGroup);
+  torso.scale.set(0.95, 1.0, 1.12);
+  addPart(new THREE.CylinderGeometry(0.58, 0.66, 0.24, 14), santaWhiteMat, 0, 0.14, 0, 0, 0, 0, santaGroup);
+  addPart(new THREE.BoxGeometry(0.18, 1.12, 0.20), santaWhiteMat, 0.45, 0.66, 0, 0, 0, 0, santaGroup);
+  // 宽大毛皮披肩领口
+  const furCape = addPart(new THREE.TorusGeometry(0.42, 0.14, 9, 18), santaWhiteMat, 0, 1.18, 0, Math.PI / 2, 0, 0, santaGroup);
+  furCape.scale.set(1.0, 1.18, 0.88);
+  // 黑色皮带 + 黄铜方扣
+  addPart(new THREE.CylinderGeometry(0.54, 0.56, 0.16, 14), leatherDarkMat, 0, 0.54, 0, 0, 0, 0, santaGroup);
+  addPart(new THREE.BoxGeometry(0.24, 0.24, 0.20), sleighGoldMat, 0.52, 0.54, 0, 0, 0, 0, santaGroup);
+
+  // 左臂（深棕皮手套自然前伸紧握缰绳）
+  addPart(new THREE.CapsuleGeometry(0.14, 0.44, 7, 10), santaRedMat, 0.26, 0.96, -0.52, 0.20, 0, -0.82, santaGroup);
+  addPart(new THREE.CapsuleGeometry(0.12, 0.36, 7, 10), santaRedMat, 0.66, 0.76, -0.50, 0.15, 0, -1.25, santaGroup);
+  addPart(new THREE.TorusGeometry(0.13, 0.045, 7, 12), santaWhiteMat, 0.86, 0.68, -0.48, 0, Math.PI / 2, 0, santaGroup);
+  addPart(new THREE.SphereGeometry(0.14, 9, 8), leatherDarkMat, 0.98, 0.66, -0.48, 0, 0, 0, santaGroup);
+
+  // 头部与自然垂顺银白大胡须 + 微皱后垂红毛皮帽（望远镜中自然侧头微笑致意）
+  const santaHeadPivot = new THREE.Group();
+  santaHeadPivot.position.set(0.04, 1.48, 0);
+  const sHead = addPart(new THREE.SphereGeometry(0.36, 14, 12), santaFaceMat, 0, 0.04, 0, 0, 0, 0, santaHeadPivot);
+  sHead.scale.set(1.04, 1.08, 0.96);
+  // 鼻梁与温和微笑表情
+  addPart(new THREE.SphereGeometry(0.075, 8, 6), santaFaceMat, 0.36, 0.03, 0, 0, 0, 0, santaHeadPivot);
+  for (const sz of [-0.11, 0.11]) {
+    addPart(new THREE.SphereGeometry(0.035, 7, 6), leatherDarkMat, 0.32, 0.12, sz, 0, 0, 0, santaHeadPivot);
+    addPart(new THREE.CapsuleGeometry(0.035, 0.09, 5, 8), santaWhiteMat, 0.33, 0.20, sz, Math.PI / 2, 0, 0, santaHeadPivot);
+  }
+  // 丰盈层次化银白大胡须（唇上八字胡 + 胸前自然波浪垂髯 + 鬓角白发）
+  for (const sz of [-0.14, 0.14]) {
+    const must = addPart(new THREE.CapsuleGeometry(0.065, 0.16, 6, 8), santaWhiteMat, 0.34, -0.04, sz, 0.45 * Math.sign(sz), 0, 0.18, santaHeadPivot);
+    must.rotation.x = Math.PI / 2 + sz * 1.4;
+  }
+  const beardMain = addPart(new THREE.SphereGeometry(0.34, 12, 10), santaWhiteMat, 0.24, -0.22, 0, 0, 0, 0, santaHeadPivot);
+  beardMain.scale.set(0.95, 1.28, 1.05);
+  const beardTip = addPart(new THREE.ConeGeometry(0.28, 0.56, 12), santaWhiteMat, 0.28, -0.54, 0, 0, 0, Math.PI + 0.10, santaHeadPivot);
+  beardTip.scale.set(0.85, 1.0, 1.12);
+  // 微皱后垂红毛皮帽（分段自然下垂）
+  addPart(new THREE.TorusGeometry(0.35, 0.11, 9, 18), santaWhiteMat, 0, 0.28, 0, Math.PI / 2, 0, 0, santaHeadPivot);
+  const hatCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.02, 0.34, 0),
+    new THREE.Vector3(-0.18, 0.72, 0.02),
+    new THREE.Vector3(-0.56, 0.90, 0.04),
+    new THREE.Vector3(-0.84, 0.68, 0.06),
+  ]);
+  // 渐缩圆锥帽筒 + 垂坠帽尾白绒球
+  addPart(new THREE.ConeGeometry(0.34, 0.74, 12), santaRedMat, -0.18, 0.64, 0, 0, 0, 0.48, santaHeadPivot);
+  sleigh.add; // noop guard
+  santaHeadPivot.add(new THREE.Mesh(new THREE.TubeGeometry(hatCurve, 12, 0.11, 8, false), santaRedMat));
+  addPart(new THREE.SphereGeometry(0.15, 10, 8), santaWhiteMat, -0.86, 0.64, 0.06, 0, 0, 0, santaHeadPivot);
+  santaGroup.add(santaHeadPivot);
+
+  // 右臂双关节骨骼（肩关节 santaRightArm + 肘关节 santaRightElbow，挥手时舒展自然！）
+  const santaRightArm = new THREE.Group();
+  santaRightArm.name = "santaRightArm";
+  santaRightArm.position.set(0.06, 1.14, 0.52);
+  addPart(new THREE.CapsuleGeometry(0.15, 0.42, 7, 10), santaRedMat, 0, 0.26, 0, 0, 0, 0, santaRightArm);
+  const santaRightElbow = new THREE.Group();
+  santaRightElbow.position.set(0, 0.52, 0);
+  addPart(new THREE.CapsuleGeometry(0.13, 0.40, 7, 10), santaRedMat, 0, 0.24, 0, 0, 0, 0, santaRightElbow);
+  addPart(new THREE.TorusGeometry(0.15, 0.055, 8, 14), santaWhiteMat, 0, 0.48, 0, Math.PI / 2, 0, 0, santaRightElbow);
+  const rGlove = addPart(new THREE.SphereGeometry(0.16, 10, 8), leatherDarkMat, 0, 0.62, 0, 0, 0, 0, santaRightElbow);
+  rGlove.scale.set(0.92, 1.18, 0.72);
+  santaRightArm.add(santaRightElbow);
+  santaRightArm.rotation.set(0.24, 0, -0.32);
+  santaGroup.add(santaRightArm);
+
+  sleigh.add(santaGroup);
+  procGroup.add(sleigh);
+
+  // 2. 写实解剖级 6 只成双奔跑驯鹿编队（分段流线躯干 + 真实多分支树枝鹿角 + 大腿/小腿/蹄部双关节凌空跨步！）
+  const deerRigs = [];
+  const rudolphMats = [];
+  const makeRealisticDeer = (x, y, z, phase, isRudolph) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+
+    // 肌肉流线躯干（饱满胸腔 + 收腰腹 + 圆润臀部）
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), deerCoatMat);
+    chest.scale.set(1.25, 0.96, 0.80);
+    chest.position.set(0.36, 0.06, 0);
+    g.add(chest);
+    const waist = new THREE.Mesh(new THREE.CapsuleGeometry(0.30, 0.96, 8, 12), deerCoatMat);
+    waist.rotation.z = Math.PI / 2;
+    waist.position.set(-0.06, 0.02, 0);
+    g.add(waist);
+    const rump = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), deerCoatMat);
+    rump.scale.set(1.18, 0.95, 0.78);
+    rump.position.set(-0.56, 0.05, 0);
+    g.add(rump);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), deerNeckMat);
+    belly.scale.set(2.3, 0.56, 0.78);
+    belly.position.set(-0.04, -0.18, 0);
+    g.add(belly);
+    // 翘起的白尾
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 7), santaWhiteMat);
+    tail.position.set(-0.98, 0.24, 0);
+    tail.rotation.z = 0.85;
+    g.add(tail);
+
+    // 深红皮革挽具 + 胸前黄铜铃铛串
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 7, 16), harnessRedMat);
+    collar.position.set(0.62, 0.14, 0);
+    collar.rotation.y = Math.PI / 2;
+    collar.rotation.x = 0.24;
+    g.add(collar);
+    const saddleStrap = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.042, 6, 16), harnessRedMat);
+    saddleStrap.position.set(0.02, 0.02, 0);
+    saddleStrap.rotation.y = Math.PI / 2;
+    g.add(saddleStrap);
+    for (let b = -1; b <= 1; b++) {
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.065, 7, 6), sleighGoldMat);
+      bell.position.set(0.76, -0.02 + Math.abs(b) * 0.08, b * 0.18);
+      g.add(bell);
+    }
+
+    // 修长优雅的分节脖颈与微昂鹿首
+    const neckGrp = new THREE.Group();
+    neckGrp.position.set(0.66, 0.18, 0);
+    const neckLower = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.30, 0.68, 10), deerNeckMat);
+    neckLower.position.set(0.16, 0.30, 0);
+    neckLower.rotation.z = -0.46;
+    neckGrp.add(neckLower);
+    const neckUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.21, 0.48, 10), deerCoatMat);
+    neckUpper.position.set(0.36, 0.68, 0);
+    neckUpper.rotation.z = -0.28;
+    neckGrp.add(neckUpper);
+    // 写实鹿首与修长吻部 + 双耳
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8), deerCoatMat);
+    cranium.scale.set(1.22, 0.96, 0.84);
+    cranium.position.set(0.52, 0.96, 0);
+    neckGrp.add(cranium);
+    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.145, 0.46, 9), deerNeckMat);
+    snout.rotation.z = Math.PI / 2 + 0.18;
+    snout.position.set(0.78, 0.90, 0);
+    neckGrp.add(snout);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.26, 6), deerCoatMat);
+      ear.position.set(0.38, 1.12, s * 0.16);
+      ear.rotation.set(s * 0.55, 0, 0.52);
+      neckGrp.add(ear);
+      // 写实多分支树枝状对称鹿角（主弓向后上伸展 + 眉枝 + 3 根尖叉）
+      const beamCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.46, 1.10, s * 0.10),
+        new THREE.Vector3(0.34, 1.44, s * 0.26),
+        new THREE.Vector3(0.42, 1.82, s * 0.38),
+        new THREE.Vector3(0.68, 2.04, s * 0.34),
+      ]);
+      neckGrp.add(new THREE.Mesh(new THREE.TubeGeometry(beamCurve, 12, 0.036, 6, false), antlerMat));
+      // 眉枝（向前伸出）
+      const browCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.42, 1.24, s * 0.17),
+        new THREE.Vector3(0.74, 1.38, s * 0.20),
+        new THREE.Vector3(0.92, 1.50, s * 0.14),
+      ]);
+      neckGrp.add(new THREE.Mesh(new THREE.TubeGeometry(browCurve, 7, 0.026, 5, false), antlerMat));
+      // 中叉 & 顶叉
+      for (const [bx, by, bz, tx, ty, tz] of [
+        [0.37, 1.56, s * 0.31, 0.62, 1.86, s * 0.46],
+        [0.44, 1.78, s * 0.38, 0.40, 2.12, s * 0.48],
+      ]) {
+        const tineCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(bx, by, bz),
+          new THREE.Vector3(tx, ty, tz),
+        ]);
+        neckGrp.add(new THREE.Mesh(new THREE.TubeGeometry(tineCurve, 4, 0.022, 5, false), antlerMat));
+      }
+    }
+    if (isRudolph) {
+      // 自然克制的温暖微红鲁道夫鼻尖（告别大红樱桃感）
+      const noseMat = makeSkyGlowMat(0xff4c3b, 0.92, true);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.058, 9, 8), noseMat);
+      nose.position.set(1.02, 0.88, 0);
+      neckGrp.add(nose);
+      const noseGlowMat = makeSkyGlowMat(0xff6b52, 0.24, true);
+      const noseGlow = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), noseGlowMat);
+      noseGlow.position.set(1.02, 0.88, 0);
+      neckGrp.add(noseGlow);
+      rudolphMats.push(noseMat, noseGlowMat);
+    }
+    g.add(neckGrp);
+
+    // 四肢双关节骨骼（大腿 upper + 膝盖小腿 lower + 黑色蹄部），凌空飞奔极其生动！
+    const limbs = [];
+    const limbSpecs = [
+      { name: "fl", x: 0.46, y: -0.12, z: 0.20, isFront: true, off: 0.0 },
+      { name: "fr", x: 0.46, y: -0.12, z: -0.20, isFront: true, off: 0.42 },
+      { name: "bl", x: -0.56, y: -0.10, z: 0.20, isFront: false, off: Math.PI + 0.15 },
+      { name: "br", x: -0.56, y: -0.10, z: -0.20, isFront: false, off: Math.PI + 0.55 },
+    ];
+    for (const ls of limbSpecs) {
+      const upper = new THREE.Group();
+      upper.position.set(ls.x, ls.y, ls.z);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.068, 0.52, 8), deerCoatMat);
+      thigh.position.y = -0.24;
+      upper.add(thigh);
+      const lower = new THREE.Group();
+      lower.position.set(0, -0.48, 0);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.042, 0.50, 7), deerCoatMat);
+      shin.position.y = -0.24;
+      lower.add(shin);
+      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.11, 7), hoofMat);
+      hoof.position.y = -0.51;
+      lower.add(hoof);
+      upper.add(lower);
+      g.add(upper);
+      limbs.push({ upper, lower, isFront: ls.isFront, off: ls.off });
+    }
+    procGroup.add(g);
+    deerRigs.push({ group: g, neckGrp, limbs, phase, baseY: y });
+    return g;
+  };
+  // 6 只驯鹿大幅错相，每一只都有独立灵动的凌空跃步姿态（绝不齐步雷同）
+  const rowPhases = [0.0, 2.05, 4.15];
+  for (let row = 0; row < 3; row++) {
+    const rx = 5.0 + row * 3.75;
+    const ry = 0.24 + row * 0.30;
+    makeRealisticDeer(rx, ry, -0.96, rowPhases[row], row === 2);
+    makeRealisticDeer(rx, ry, 0.96, rowPhases[row] + 1.12, false);
+  }
+
+  // 干净利落的双侧深棕皮革缰绳（沿鹿背弧线平滑自然垂坠，不杂乱穿插）
+  for (const sz of [-0.92, 0.92]) {
+    const rCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(1.38, 1.56, sz * 0.35),
+      new THREE.Vector3(3.25, 0.96, sz * 0.85),
+      new THREE.Vector3(5.60, 0.56, sz),
+      new THREE.Vector3(9.35, 0.86, sz),
+      new THREE.Vector3(13.10, 1.16, sz),
+    ]);
+    const rGeo = new THREE.BufferGeometry().setFromPoints(rCurve.getPoints(28));
+    procGroup.add(new THREE.Line(rGeo, reinMat));
+  }
+
+  // Phase 3: 绑定圣诞老人与驯鹿雪橇 GLB 英雄资产（叠加车头暖灯 + 鲁道夫微红鼻尖高光）
+  const glbMaterials = [];
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    const bound = heroAssets.bindSlot("santa_sleigh", {
+      proceduralGroup: procGroup,
+      glbGroup,
+    });
+    if (bound && bound.loaded && bound.root) {
+      bound.root.position.x += 2.6;
+      bound.root.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const ms = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of ms) {
+          if (m && !glbMaterials.includes(m)) glbMaterials.push(m);
+        }
+      });
+      // 车头双侧暖光灯芯 + 领头鲁道夫红鼻
+      for (const sz of [-0.82, 0.82]) {
+        const lm = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lanternHaloMat);
+        lm.position.set(1.4, 1.05, sz);
+        glbGroup.add(lm);
+      }
+      const rNose = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), makeSkyGlowMat(0xff4c3b, 0.92, true));
+      rNose.position.set(9.45, 1.65, -0.82);
+      glbGroup.add(rNose);
+      rudolphMats.push(rNose.material);
+    }
+  }
+
+  // 整体尺度 5.6，高空纯净星空与望远镜特写皆恢弘清晰
+  root.scale.setScalar(5.6);
+  scene.add(root);
+
+  // 3. 丝滑细腻的金色银河星尘尾迹（460 颗细密微星尘 + 柔和暖金星河丝带，绝不出现白色大圆球且严禁遮挡礼物袋）
+  const dustN = 460;
+  const dustPos = new Float32Array(dustN * 3);
+  const dustAge = new Float32Array(dustN);
+  const dustSeed = new Float32Array(dustN);
+  for (let i = 0; i < dustN; i++) {
+    dustAge[i] = 99;
+    dustSeed[i] = ((i * 73 + 17) % 100) / 100;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+  dustGeo.setAttribute("aAge", new THREE.BufferAttribute(dustAge, 1));
+  dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dustSeed, 1));
+  const dustUniforms = {
+    uOpacity: { value: 0 },
+    uTime: { value: 0 },
+    uPixelRatio: { value: 1 },
+  };
+  const dustMat = new THREE.ShaderMaterial({
+    uniforms: dustUniforms,
+    vertexShader: `
+      precision highp float;
+      attribute float aAge;
+      attribute float aSeed;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      varying float vAlpha;
+      varying float vSeed;
+      void main() {
+        float life = clamp(1.0 - aAge / 4.8, 0.0, 1.0);
+        float tw = 0.65 + 0.35 * sin(uTime * 6.4 + aSeed * 31.0);
+        vAlpha = life * pow(life, 0.55) * tw;
+        vSeed = aSeed;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp((3.8 + aSeed * 6.8) * life * uPixelRatio * (520.0 / max(-mv.z, 28.0)), 0.0, 18.0 * uPixelRatio);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      precision highp float;
+      uniform float uOpacity;
+      varying float vAlpha;
+      varying float vSeed;
+      void main() {
+        vec2 q = gl_PointCoord - 0.5;
+        float d = length(q);
+        if (d > 0.5) discard;
+        float core = exp(-d * d * 20.0);
+        float halo = exp(-d * d * 5.2) * 0.38;
+        float crossS = exp(-abs(q.x) * 26.0) * exp(-abs(q.y) * 5.0) + exp(-abs(q.y) * 26.0) * exp(-abs(q.x) * 5.0);
+        float glow = core + halo + crossS * 0.85 * step(0.35, vSeed);
+        float a = clamp(glow, 0.0, 1.25) * vAlpha * uOpacity;
+        if (a < 0.005) discard;
+        // 纯正浓郁暖金色银河星尘，在 4.8× 望远镜特写下璀璨金黄不发青白
+        vec3 c = mix(vec3(1.0, 0.62, 0.10), vec3(1.0, 0.88, 0.36), smoothstep(0.25, 0.92, core + vSeed * 0.3));
+        gl_FragColor = vec4(c * 1.85, a);
+      }
+    `,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  const dustPoints = new THREE.Points(dustGeo, dustMat);
+  dustPoints.frustumCulled = false;
+  dustPoints.userData.noRefr = true;
+  scene.add(dustPoints);
+
+  // 紧随雪橇后方的流动金色星河柔光尾带（强化室外与望远镜内的金色银河尾迹视觉辨识度）
+  const ribbonMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: dustUniforms.uTime, uOpacity: dustUniforms.uOpacity },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      precision highp float;
+      uniform float uTime; uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        // vUv.x: 0 = 尾端渐隐, 1 = 紧贴雪橇车尾
+        float along = pow(clamp(vUv.x, 0.0, 1.0), 1.65) * smoothstep(1.0, 0.90, vUv.x);
+        float wave = sin(vUv.x * 14.0 - uTime * 3.2) * 0.14;
+        float across = 1.0 - abs(vUv.y - 0.5 - wave) * 2.0;
+        float core = pow(clamp(across, 0.0, 1.0), 2.2);
+        float shimmer = 0.78 + 0.22 * sin(vUv.x * 26.0 - uTime * 5.0);
+        vec3 col = mix(vec3(1.0, 0.62, 0.12), vec3(1.0, 0.88, 0.38), core * 0.7 + vUv.x * 0.3);
+        float a = along * core * shimmer * uOpacity * 0.96;
+        if (a < 0.005) discard;
+        gl_FragColor = vec4(col * 1.85 * a, a);
+      }
+    `,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  const ribbonMesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 4.6, 20, 1), ribbonMat);
+  ribbonMesh.position.set(-24.0, 0.35, 0);
+  ribbonMesh.userData.noRefr = true;
+  root.add(ribbonMesh);
+
+  let dustCursor = 0;
+  let dustEmitAcc = 0;
+  let overridePhase = null; // 调试抓拍用
+  let telescopeMode = false;
+  let telescopeU = 0.46;
+  let wavingActive = false;
+  let waveAmount = 0;
+  const PERIOD = 32.0;
+
+  // 高空黄金仰角航线（y = 540~620, z = -380..-405，仰角 ~51°，彻底高出所有雪山最高峰 10° 以上，背景永远是纯净星空+极光！）
+  const evalArc = (u) => {
+    const x = -320 + u * 640;
+    const y = 540 + Math.sin(u * Math.PI) * 80;
+    const z = -380 - Math.sin(u * Math.PI) * 25;
+    return { x, y, z };
+  };
+
+  function seedTrailForU(uCenter) {
+    for (let i = 0; i < dustN; i++) {
+      const f = i / dustN;
+      const u = Math.max(0.01, uCenter - f * 0.34);
+      const p = evalArc(u);
+      const s = dustSeed[i];
+      const ribbonSpread = 3.5 + f * 15.0;
+      dustPos[i * 3] = p.x - 22.0 + (s - 0.5) * ribbonSpread;
+      dustPos[i * 3 + 1] = p.y - f * 14.0 + Math.sin(i * 2.1) * (2.6 + f * 7.5);
+      dustPos[i * 3 + 2] = p.z + Math.cos(i * 1.7) * (2.8 + f * 6.5);
+      dustAge[i] = f * 4.4;
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+    dustGeo.attributes.aAge.needsUpdate = true;
+  }
+
+  function update(dt, elapsed, nightVis, isIndoor, pixelRatio, scopeActive = false) {
+    // 望远镜眺望时强制显示天空圣诞老人与金色尾迹（哪怕此前在木屋内或非深夜）
+    const effectiveVis = scopeActive ? Math.max(0.95, nightVis) : nightVis;
+    const show = scopeActive || (effectiveVis > 0.05 && !isIndoor);
+    root.visible = show;
+    dustPoints.visible = show;
+    if (!show) return;
+
+    let u;
+    if (overridePhase !== null) {
+      u = overridePhase;
+    } else if (telescopeMode || scopeActive) {
+      // 望远镜专属导演航线：放慢巡航速度（在视野正前方 0.38..0.64 优雅巡航）方便放大欣赏招手
+      telescopeU += dt * 0.0085;
+      if (telescopeU > 0.66) telescopeU = 0.36;
+      u = telescopeU;
+    } else {
+      u = (elapsed % PERIOD) / PERIOD;
+    }
+
+    const cur = evalArc(u);
+    const nxt = evalArc(Math.min(1, u + 0.008));
+    root.position.set(cur.x, cur.y, cur.z);
+    const dx = nxt.x - cur.x, dy = nxt.y - cur.y, dz = nxt.z - cur.z;
+    const yaw = Math.atan2(-dz, dx);
+    const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    root.rotation.set(0, yaw, pitch);
+
+    const edgeFade = scopeActive ? 1.0 : Math.min(1, u / 0.10) * Math.min(1, (1 - u) / 0.10);
+    const vis = Math.max(0, edgeFade) * effectiveVis;
+    skyLitOpacityUniform.value = 0.99 * vis;
+    if (glbGroup.visible) {
+      for (let i = 0; i < glbMaterials.length; i++) glbMaterials[i].opacity = 0.99 * vis;
+      glbGroup.position.y = Math.sin(elapsed * 5.2) * 0.14;
+      glbGroup.rotation.x = Math.sin(elapsed * 3.6) * 0.05 + ((wavingActive || scopeActive) ? -0.14 : 0);
+      glbGroup.rotation.z = Math.cos(elapsed * 4.4) * 0.04;
+    }
+    lanternCoreMat.opacity = 0.98 * vis;
+    lanternHaloMat.opacity = (0.38 + 0.12 * Math.sin(elapsed * 6.0)) * vis;
+    for (const rm of rudolphMats) rm.opacity = (0.78 + 0.18 * Math.sin(elapsed * 7.5)) * vis;
+    reinMat.opacity = 0.64 * vis;
+    dustUniforms.uOpacity.value = (wavingActive ? 1.05 : 0.86) * vis;
+    dustUniforms.uTime.value = elapsed;
+    dustUniforms.uPixelRatio.value = pixelRatio;
+
+    // 圣诞老人招手骨骼（肩+肘协同舒展挥手）与自然侧身转头动画
+    const targetWave = (wavingActive || scopeActive) ? 1.0 : 0.15;
+    waveAmount += (targetWave - waveAmount) * Math.min(1, dt * 4.5);
+    if (waveAmount > 0.25) {
+      santaHeadPivot.rotation.y = -1.28 * waveAmount + Math.sin(elapsed * 2.4) * 0.10 * waveAmount;
+      santaHeadPivot.rotation.x = 0.10 * waveAmount;
+      santaRightArm.rotation.x = 0.14 * waveAmount;
+      santaRightArm.rotation.z = -0.28 * waveAmount + Math.sin(elapsed * 7.6) * 0.42 * waveAmount;
+      santaRightElbow.rotation.z = Math.sin(elapsed * 7.6 - 0.55) * 0.48 * waveAmount;
+    } else {
+      santaHeadPivot.rotation.y = 0;
+      santaHeadPivot.rotation.x = 0;
+      santaRightArm.rotation.set(0.24, 0, -0.32 + Math.sin(elapsed * 2.5) * 0.08);
+      santaRightElbow.rotation.z = 0.18;
+    }
+
+    // 6 只驯鹿写实双关节空中凌空跨步（Galloping）周期动画 + 躯干微俯仰起伏
+    for (let i = 0; i < deerRigs.length; i++) {
+      const dr = deerRigs[i];
+      const gPhase = elapsed * 5.8 + dr.phase;
+      dr.group.position.y = dr.baseY + Math.sin(gPhase) * 0.22;
+      dr.group.rotation.z = Math.cos(gPhase) * 0.08;
+      dr.neckGrp.rotation.z = -Math.cos(gPhase) * 0.07;
+      for (let j = 0; j < dr.limbs.length; j++) {
+        const lb = dr.limbs[j];
+        const lp = gPhase + lb.off;
+        const swing = Math.sin(lp);
+        if (lb.isFront) {
+          // 前腿：大幅舒展前伸、收回时小腿自然深屈膝
+          lb.upper.rotation.z = swing * 0.95 + 0.16;
+          lb.lower.rotation.z = -Math.max(0, -swing) * 1.32 - 0.14;
+        } else {
+          // 后腿：有力后蹬伸直、前摆时自然收屈
+          lb.upper.rotation.z = swing * 0.88 - 0.14;
+          lb.lower.rotation.z = Math.max(0, swing) * 1.05 + 0.12;
+        }
+      }
+    }
+
+    // 实时发射华丽金色星尘银河尾迹（招手时额外洒下耀眼星尘）
+    if (overridePhase !== null) {
+      seedTrailForU(u);
+    } else {
+      for (let i = 0; i < dustN; i++) {
+        if (dustAge[i] < 4.6) {
+          dustAge[i] += dt;
+          dustPos[i * 3 + 1] -= dt * 1.6;
+        }
+      }
+      const emitStep = (wavingActive || scopeActive) ? 0.016 : 0.025;
+      dustEmitAcc += dt;
+      while (dustEmitAcc > emitStep) {
+        dustEmitAcc -= emitStep;
+        const idx = dustCursor;
+        dustCursor = (dustCursor + 1) % dustN;
+        const s = dustSeed[idx];
+        const extraBurst = (wavingActive || scopeActive) ? 14.0 : 5.5;
+        dustPos[idx * 3] = cur.x - 10.5 + (s - 0.5) * extraBurst;
+        dustPos[idx * 3 + 1] = cur.y + (Math.sin(elapsed * 7.5 + idx) * (wavingActive ? 6.5 : 3.2));
+        dustPos[idx * 3 + 2] = cur.z + (Math.cos(elapsed * 5.8 + idx) * (wavingActive ? 8.0 : 4.5));
+        dustAge[idx] = 0;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+      dustGeo.attributes.aAge.needsUpdate = true;
+    }
+  }
+
+  return {
+    root,
+    santaRightArm,
+    update,
+    setTelescopeDirector: (active) => {
+      telescopeMode = !!active;
+      wavingActive = !!active;
+      if (active) {
+        // 立刻将雪橇调度至望远镜正前方黄金航道并铺满金色银河尾迹
+        telescopeU = 0.48;
+        seedTrailForU(telescopeU);
+        const cur = evalArc(telescopeU);
+        root.position.set(cur.x, cur.y, cur.z);
+      }
+    },
+    setWaving: (active) => { wavingActive = !!active; },
+    isWaving: () => wavingActive,
+    setOverride: (u) => {
+      overridePhase = (typeof u === "number") ? Math.max(0.05, Math.min(0.95, u)) : null;
+      if (overridePhase !== null) seedTrailForU(overridePhase);
+    },
+    getPosition: () => root.position.clone(),
+    getArmRotation: () => ({ x: +santaRightArm.rotation.x.toFixed(3), z: +santaRightArm.rotation.z.toFixed(3), waving: wavingActive }),
+  };
+}
+
+// ── 任务三：高空随机流星雨点缀（4 条复用对象池，0 每帧 GC，depthTest: true）──
+function buildShootingStars(THREE, scene) {
+  const POOL = 4;
+  const group = new THREE.Group();
+  group.name = "sky-shooting-stars";
+  group.userData.noRefr = true;
+
+  const vert = `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `;
+  const frag = `
+    precision highp float;
+    uniform float uAlpha;
+    varying vec2 vUv;
+    void main() {
+      // vUv.x: 0 = 细尾端, 1 = 明亮冷白/淡青星头; vUv.y: 0..1 横向宽度
+      float along = pow(clamp(vUv.x, 0.0, 1.0), 2.2);
+      float across = 1.0 - abs(vUv.y - 0.5) * 2.0;
+      float core = pow(clamp(across, 0.0, 1.0), 2.6);
+      float headBoost = smoothstep(0.86, 1.0, vUv.x) * 1.5;
+      vec3 tailCol = vec3(0.62, 0.88, 1.0);
+      vec3 headCol = vec3(1.0, 0.99, 0.92);
+      vec3 col = mix(tailCol, headCol, smoothstep(0.55, 0.98, vUv.x)) * (1.45 + headBoost);
+      float a = along * core * uAlpha;
+      if (a < 0.005) discard;
+      gl_FragColor = vec4(col * a, a);
+    }
+  `;
+
+  let mSeed = 918273;
+  const mrnd = () => ((mSeed = (mSeed * 16807) % 2147483647) / 2147483647);
+
+  const stars = [];
+  for (let i = 0; i < POOL; i++) {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uAlpha: { value: 0 } },
+      vertexShader: vert,
+      fragmentShader: frag,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.userData.noRefr = true;
+    group.add(mesh);
+    stars.push({
+      mesh,
+      mat,
+      active: false,
+      age: 0,
+      dur: 0.9,
+      cooldown: 1.5 + i * 2.4,
+      start: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      speed: 280,
+      len: 85,
+      width: 2.2,
+    });
+  }
+  scene.add(group);
+
+  const tmpPos = new THREE.Vector3();
+  const tmpCamDir = new THREE.Vector3();
+  const tmpSide = new THREE.Vector3();
+  const tmpFwd = new THREE.Vector3();
+  const tmpUp = new THREE.Vector3();
+  const tmpM4 = new THREE.Matrix4();
+
+  function spawnStar(st, fixedSpec = null) {
+    st.active = true;
+    st.age = fixedSpec ? fixedSpec.age : 0;
+    st.dur = fixedSpec ? fixedSpec.dur : (0.65 + mrnd() * 0.52);
+    if (fixedSpec) {
+      st.start.set(fixedSpec.sx, fixedSpec.sy, fixedSpec.sz);
+      st.dir.set(fixedSpec.dx, fixedSpec.dy, fixedSpec.dz).normalize();
+      st.speed = fixedSpec.speed;
+      st.len = fixedSpec.len;
+      st.width = fixedSpec.width;
+    } else {
+      // 高仰角星空方位（保证位于山峰之上）
+      const az = (mrnd() - 0.5) * 1.9;
+      const dist = 1050 + mrnd() * 550;
+      const sx = Math.sin(az) * dist;
+      const sz = -Math.cos(az) * dist;
+      const sy = 560 + mrnd() * 340;
+      st.start.set(sx, sy, sz);
+      st.dir.set((mrnd() > 0.5 ? 1 : -1) * (0.65 + mrnd() * 0.45), -(0.42 + mrnd() * 0.35), (mrnd() - 0.5) * 0.3).normalize();
+      st.speed = 320 + mrnd() * 190;
+      st.len = 95 + mrnd() * 75;
+      st.width = 2.6 + mrnd() * 1.4;
+    }
+    st.mesh.visible = true;
+  }
+
+  let scopeMeteorTimer = 0;
+  function update(dt, nightVis, isIndoor, camera, scopeActive = false, sleighPos = null) {
+    const effectiveVis = scopeActive ? Math.max(0.98, nightVis) : nightVis;
+    const show = scopeActive || (effectiveVis > 0.06 && !isIndoor);
+    group.visible = show;
+    if (!show) return;
+    if (scopeActive && sleighPos) {
+      scopeMeteorTimer -= dt;
+      if (scopeMeteorTimer <= 0) {
+        scopeMeteorTimer = 2.6;
+        triggerTelescopeMeteors(sleighPos);
+      }
+    }
+    for (let i = 0; i < POOL; i++) {
+      const st = stars[i];
+      if (!st.active) {
+        st.cooldown -= dt;
+        if (st.cooldown <= 0) spawnStar(st);
+        continue;
+      }
+      st.age += dt;
+      if (st.age >= st.dur) {
+        st.active = false;
+        st.mesh.visible = false;
+        st.cooldown = scopeActive ? (1.2 + mrnd() * 1.4) : (4.0 + mrnd() * 5.0);
+        continue;
+      }
+      const p = st.age / st.dur;
+      const env = Math.sin(p * Math.PI);
+      st.mat.uniforms.uAlpha.value = env * effectiveVis * (scopeActive ? 1.15 : 0.95);
+      tmpPos.copy(st.start).addScaledVector(st.dir, st.speed * st.age);
+      // 令条带长轴(+X)对齐流星飞行方向，法向始终朝向相机（Billboard Streak）
+      tmpFwd.copy(st.dir);
+      tmpCamDir.copy(camera.position).sub(tmpPos).normalize();
+      tmpSide.crossVectors(tmpCamDir, tmpFwd).normalize();
+      tmpUp.crossVectors(tmpFwd, tmpSide).normalize();
+      tmpM4.makeBasis(tmpFwd, tmpSide, tmpUp);
+      st.mesh.position.copy(tmpPos);
+      st.mesh.quaternion.setFromRotationMatrix(tmpM4);
+      st.mesh.scale.set(st.len * (0.45 + 0.65 * env), st.width, 1);
+    }
+  }
+
+  function triggerTelescopeMeteors(sleighPos) {
+    // 望远镜 4.6× 视锥内部必定伴随 3 颗璀璨明亮的长尾流星斜划过雪橇后上方与侧上方夜空
+    const cx = sleighPos ? sleighPos.x : 0;
+    const cy = sleighPos ? sleighPos.y : 620;
+    const cz = sleighPos ? sleighPos.z : -405;
+    spawnStar(stars[0], { sx: cx - 58, sy: cy + 44, sz: cz - 65, dx: 0.84, dy: -0.42, dz: 0.02, speed: 52, len: 56, width: 4.8, age: 0.35, dur: 2.2 });
+    spawnStar(stars[1], { sx: cx + 62, sy: cy + 38, sz: cz - 80, dx: -0.82, dy: -0.44, dz: 0.02, speed: 48, len: 52, width: 4.4, age: 0.42, dur: 2.2 });
+    spawnStar(stars[2], { sx: cx - 22, sy: cy - 16, sz: cz - 95, dx: 0.86, dy: -0.34, dz: 0.02, speed: 46, len: 48, width: 4.0, age: 0.25, dur: 2.4 });
+  }
+
+  function triggerShowcase() {
+    // 调试验收：触发 3 颗斜划雪橇上方纯高空星海的璀璨流星
+    spawnStar(stars[0], { sx: -135, sy: 670, sz: -475, dx: 0.82, dy: -0.42, dz: 0.02, speed: 75, len: 86, width: 5.2, age: 0.36, dur: 1.9 });
+    spawnStar(stars[1], { sx: 145,  sy: 685, sz: -495, dx: -0.80, dy: -0.44, dz: 0.02, speed: 72, len: 80, width: 4.8, age: 0.40, dur: 1.9 });
+    spawnStar(stars[2], { sx: -15,  sy: 715, sz: -515, dx: 0.78, dy: -0.48, dz: 0.02, speed: 68, len: 74, width: 4.4, age: 0.30, dur: 2.0 });
+  }
+
+  return { group, update, triggerShowcase, triggerTelescopeMeteors };
+}
+
+export function setupSnowValley(ctx) {
+  const { THREE, scene, camera, renderer, U, terrainMat, fine, coarse, rig, cabin, keys, site } = ctx;
+
+  const aurora = buildAurora(THREE, scene);
+  const santaSleigh = buildSantaSleigh(THREE, scene, ctx.heroAssets || null);
+  const shootingStars = buildShootingStars(THREE, scene);
+  const snow = buildSnow(THREE, scene);
+  const breath = buildBreath(THREE, camera);
+
+  // ── 高精 2048×2048 双通道脚印窗口（24 m 范围 ≈ 1.17 cm/texel；R=靴底凹陷，G=踩挤微隆雪边）──
+  const TRACK_RES = 2048;
+  const TRACK_HALF = 12;
+  const trackTexel = (TRACK_HALF * 2) / TRACK_RES;
+  const trackData = new Uint8Array(TRACK_RES * TRACK_RES * 2);
+  const trackTexture = new THREE.DataTexture(trackData, TRACK_RES, TRACK_RES, THREE.RGFormat);
+  trackTexture.magFilter = THREE.LinearFilter;
+  trackTexture.minFilter = THREE.LinearFilter;
+  trackTexture.wrapS = THREE.ClampToEdgeWrapping;
+  trackTexture.wrapT = THREE.ClampToEdgeWrapping;
+  trackTexture.needsUpdate = true;
+  terrainMat.uniforms.uTracks.value = trackTexture;
+  const trackCenter = { x: rig.player.x, z: rig.player.z };
+  let lastTrackX = rig.player.x;
+  let lastTrackZ = rig.player.z;
+  let lastTrackWorld = { x: rig.player.x, z: rig.player.z };
+  let footSide = 1;
+  let wasGrounded = true;
+  let trackStampCount = 0;
+  let trackFadeTimer = 0;
+  let trackFadeSlice = 0;
+
+  // ── 踏雪 WebAudio 合成器（清脆踩雪咯吱声，无头/未解锁静默不报错）──
+  let stepAudioCtx = null;
+  let stepNoiseBuf = null;
+  function playSnowCrunch(heavy = false) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!stepAudioCtx) {
+        stepAudioCtx = new AC();
+        const len = Math.floor(stepAudioCtx.sampleRate * 0.22);
+        stepNoiseBuf = stepAudioCtx.createBuffer(1, len, stepAudioCtx.sampleRate);
+        const d = stepNoiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.sin(Math.min(1, t * 4.5) * Math.PI * 0.5) * Math.pow(1 - t, 1.4);
+          const grit = (Math.random() * 2 - 1) * (0.65 + 0.35 * Math.sin(i * 0.23));
+          d[i] = grit * env;
+        }
+      }
+      if (stepAudioCtx.state !== "running") return;
+      const now = stepAudioCtx.currentTime;
+      const src = stepAudioCtx.createBufferSource();
+      src.buffer = stepNoiseBuf;
+      src.playbackRate.value = (heavy ? 0.82 : 0.94) + Math.random() * 0.24;
+      const bp = stepAudioCtx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = (heavy ? 1150 : 1650) + Math.random() * 520;
+      bp.Q.value = 1.1;
+      const g = stepAudioCtx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(heavy ? 0.14 : 0.075, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + (heavy ? 0.20 : 0.14));
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(stepAudioCtx.destination);
+      src.start(now);
+    } catch (_) {}
+  }
+  window.addEventListener("pointerdown", () => {
+    if (stepAudioCtx && stepAudioCtx.state === "suspended") {
+      stepAudioCtx.resume().catch(() => {});
+    }
+    window.__christmas?.audio?.unlock?.();
+  }, { passive: true });
+
+  // ── 脚边碎雪飞溅微粒池（36 粒低开销 Points）──
+  const kickCount = 36;
+  const kickPos = new Float32Array(kickCount * 3);
+  const kickVel = new Float32Array(kickCount * 3);
+  const kickLife = new Float32Array(kickCount);
+  let kickCursor = 0;
+  const kickGeo = new THREE.BufferGeometry();
+  kickGeo.setAttribute("position", new THREE.BufferAttribute(kickPos, 3));
+  const kickMat = new THREE.PointsMaterial({
+    color: 0xeaf4ff,
+    size: 0.065,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const kickPoints = new THREE.Points(kickGeo, kickMat);
+  kickPoints.frustumCulled = false;
+  kickPoints.userData.noRefr = true;
+  scene.add(kickPoints);
+
+  function spawnStepSnow(wx, wy, wz, dxn, dzn, count = 7) {
+    for (let k = 0; k < count; k++) {
+      const idx = kickCursor++ % kickCount;
+      kickPos[idx * 3] = wx + (Math.random() - 0.5) * 0.16;
+      kickPos[idx * 3 + 1] = wy + 0.04;
+      kickPos[idx * 3 + 2] = wz + (Math.random() - 0.5) * 0.16;
+      kickVel[idx * 3] = -dxn * (0.4 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.6;
+      kickVel[idx * 3 + 1] = 0.55 + Math.random() * 0.75;
+      kickVel[idx * 3 + 2] = -dzn * (0.4 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.6;
+      kickLife[idx] = 0.45 + Math.random() * 0.35;
+    }
+    kickGeo.attributes.position.needsUpdate = true;
+  }
+
+  function updateTrackReg() {
+    terrainMat.uniforms.uTrackReg.value.set(trackCenter.x, trackCenter.z, TRACK_HALF);
+  }
+  function shiftTracks(dx, dz) {
+    const sx = Math.round(dx / trackTexel);
+    const sz = Math.round(dz / trackTexel);
+    if (sx === 0 && sz === 0) return;
+    // 双通道 RG 整行块拷贝
+    const next = new Uint8Array(TRACK_RES * TRACK_RES * 2);
+    const srcX0 = Math.max(0, sx);
+    const dstX0 = Math.max(0, -sx);
+    const copyW = TRACK_RES - Math.abs(sx);
+    if (copyW > 0) {
+      for (let j = 0; j < TRACK_RES; j++) {
+        const srcJ = j + sz;
+        if (srcJ < 0 || srcJ >= TRACK_RES) continue;
+        const srcOff = (srcJ * TRACK_RES + srcX0) * 2;
+        const dstOff = (j * TRACK_RES + dstX0) * 2;
+        next.set(trackData.subarray(srcOff, srcOff + copyW * 2), dstOff);
+      }
+    }
+    trackData.set(next);
+    trackCenter.x += sx * trackTexel;
+    trackCenter.z += sz * trackTexel;
+    updateTrackReg();
+    trackTexture.needsUpdate = true;
+  }
+  function stampFootprint(wx, wz, fx, fz, side, scaleBoost = 1.0) {
+    const u = (wx - (trackCenter.x - TRACK_HALF)) / (TRACK_HALF * 2);
+    const v = (wz - (trackCenter.z - TRACK_HALF)) / (TRACK_HALF * 2);
+    if (u < 0.03 || u > 0.97 || v < 0.03 || v > 0.97) return;
+    const dirX = fx - lastTrackWorld.x;
+    const dirZ = fz - lastTrackWorld.z;
+    const len = Math.hypot(dirX, dirZ);
+    const baseYaw = len > 0.02 ? Math.atan2(dirZ, dirX) : rig.getYaw();
+    // 自然外八偏角（左脚略左偏、右脚略右偏 ~8°）
+    const toeOut = baseYaw + side * 0.14;
+    const dxn = Math.cos(toeOut);
+    const dzn = Math.sin(toeOut);
+    const px = -dzn;
+    const pz = dxn;
+    const spanWorld = 0.27 * scaleBoost;
+    const spanPx = Math.max(8, Math.ceil(spanWorld / trackTexel) + 1);
+    const ix = Math.round(u * TRACK_RES);
+    const iz = Math.round(v * TRACK_RES);
+    for (let j = -spanPx; j <= spanPx; j++) {
+      for (let i = -spanPx; i <= spanPx; i++) {
+        const wxOff = (i * trackTexel) / scaleBoost;
+        const wzOff = (j * trackTexel) / scaleBoost;
+        const along = wxOff * dxn + wzOff * dzn;
+        const across = wxOff * px + wzOff * pz;
+        // 精细冬靴鞋底轮廓：宽前掌 + 微收足弓 + 圆润后跟
+        const foreR2 = ((along - 0.068) / 0.108) ** 2 + (across / 0.068) ** 2;
+        const archR2 = ((along + 0.008) / 0.064) ** 2 + ((across - side * 0.008) / 0.044) ** 2;
+        const heelR2 = ((along + 0.095) / 0.068) ** 2 + (across / 0.056) ** 2;
+        const r2 = Math.min(foreR2, archR2, heelR2);
+        if (r2 > 2.05) continue;
+        const x0 = ix + i;
+        const z0 = iz + j;
+        if (x0 < 0 || z0 < 0 || x0 >= TRACK_RES || z0 >= TRACK_RES) continue;
+        const baseIdx = (z0 * TRACK_RES + x0) * 2;
+        if (r2 <= 1.0) {
+          // R 通道：凹陷靴印（中央扎实压深 + 平滑边缘）
+          const falloff = 1.0 - r2;
+          const depth = (0.45 + 0.55 * falloff) * falloff * 235 * scaleBoost;
+          const vR = trackData[baseIdx] + depth;
+          trackData[baseIdx] = vR > 255 ? 255 : vR;
+        } else {
+          // G 通道：鞋印外圈被踩挤出的微隆雪边（1.0 < r2 <= 2.05）
+          const ringT = 1.0 - Math.abs((r2 - 1.45) / 0.58);
+          if (ringT > 0) {
+            const vG = trackData[baseIdx + 1] + ringT * ringT * 175 * scaleBoost;
+            trackData[baseIdx + 1] = vG > 255 ? 255 : vG;
+          }
+        }
+      }
+    }
+    trackStampCount++;
+    trackTexture.needsUpdate = true;
+    const gy = ctx.sample(wx, wz);
+    spawnStepSnow(wx, gy, wz, dxn, dzn, scaleBoost > 1.1 ? 14 : 6);
+  }
+
+  // ── HUD state ─────────────────────────────────────────────────────────────
+  const el = {
+    phaseTitle: document.getElementById("phase-title"),
+    phaseCopy: document.getElementById("phase-copy"),
+    clock: document.getElementById("clock"),
+    altitude: document.getElementById("altitude"),
+    temperature: document.getElementById("temperature"),
+    wind: document.getElementById("wind-speed"),
+    visibility: document.getElementById("visibility"),
+    toast: document.getElementById("toast"),
+    frost: document.getElementById("frost"),
+    fade: document.getElementById("fade"),
+    doorHint: document.getElementById("door-hint"),
+    uiLayer: document.querySelector(".ui-layer"),
+    loading: document.getElementById("load"),
+  };
+
+  let toastTimer = 0;
+  function toast(text) {
+    el.toast.textContent = text;
+    el.toast.classList.add("is-visible");
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => el.toast.classList.remove("is-visible"), 1800);
+  }
+
+  const weather = {
+    density: SNOW_MODES.fine.density,
+    wind: SNOW_MODES.fine.wind,
+    speed: SNOW_MODES.fine.speed,
+    size: SNOW_MODES.fine.size,
+    opacity: SNOW_MODES.fine.opacity,
+    streak: SNOW_MODES.fine.streak,
+  };
+  let snowMode = "fine";
+  let perfSnowScale = 1.0;
+  function setPerfScale(s) {
+    perfSnowScale = clamp(s, 0.35, 1.35);
+  }
+  let gust = 0;
+  let phaseOffset = 0;
+  let currentElapsed = 0;
+  let manualPhase = -1;
+  let autoCycle = true;
+  let lastPhaseIndex = 0;
+  {
+    const qs = new URLSearchParams(location.search);
+    if (qs.has("phase")) {
+      const idx = clamp(parseInt(qs.get("phase"), 10) - 1, 0, 3);
+      phaseOffset = idx * 8;
+      snowMode = "fine";
+    }
+  }
+  let phaseKey = "";
+  let clockT = PHASES[0].t;
+  let exposureFactor = 1;
+
+  const CYCLE_SECONDS = 32;
+  function computePhase(elapsed) {
+    const cycle = (((elapsed + phaseOffset) % CYCLE_SECONDS) + CYCLE_SECONDS) % CYCLE_SECONDS;
+    const seg = cycle / 8;
+    const from = Math.floor(seg) % 4;
+    const to = (from + 1) % 4;
+    const local = seg - Math.floor(seg);
+    const blend = local < 0.68 ? 0 : smooth(0.68, 1, local);
+    return {
+      from,
+      to,
+      blend,
+      t: lerp(PHASES[from].t, PHASES[to].t, blend),
+      current: blend < 0.5 ? PHASES[from] : PHASES[to],
+    };
+  }
+  clockT = computePhase(0).t;
+
+  function setSnowMode(mode) {
+    if (!SNOW_MODES[mode]) return;
+    snowMode = mode;
+    document.querySelectorAll("#snow-controls button").forEach((btn) => {
+      const active = btn.dataset.snow === mode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    toast(SNOW_MODES[mode].label);
+  }
+
+  function syncPhaseButtons(activeIndex) {
+    document.querySelectorAll("#phase-controls button").forEach((btn) => {
+      const idx = Number(btn.dataset.phase) - 1;
+      const active = idx === activeIndex;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    const autoBtn = document.getElementById("auto-cycle-button");
+    autoBtn.classList.toggle("active", autoCycle);
+    autoBtn.setAttribute("aria-pressed", String(autoCycle));
+  }
+
+  function setManualPhase(idx) {
+    manualPhase = idx;
+    autoCycle = false;
+    lastPhaseIndex = idx;
+    phaseOffset = idx * 8 - (currentElapsed % CYCLE_SECONDS);
+    syncPhaseButtons(idx);
+    toast(`时段：${PHASES[idx].name}`);
+  }
+
+  function setAutoCycle() {
+    autoCycle = true;
+    manualPhase = -1;
+    phaseOffset = lastPhaseIndex * 8 - (currentElapsed % CYCLE_SECONDS);
+    syncPhaseButtons(lastPhaseIndex);
+    toast("时段：自动循环");
+  }
+
+  // ── camera bookmarks ───────────────────────────────────────────────────────
+  const bookmarks = {
+    valley: null,
+    cabin: null,
+    ridge: null,
+  };
+  function findRidge() {
+    let best = null;
+    // 优先在西侧山麓高脊寻找沿河谷轴线（东西向）纵向俯瞰的绝佳机位，尽览两侧雪峰夹峙的 U 形冰川谷与木屋/木桥/小岛
+    for (let x = -280; x <= -150 && !best; x += 10) {
+      for (let z = 140; z <= 260 && !best; z += 10) {
+        const y = ctx.sample(x, z);
+        const slope = Math.hypot(
+          (ctx.sample(x + 4, z) - ctx.sample(x - 4, z)) / 8,
+          (ctx.sample(x, z + 4) - ctx.sample(x, z - 4)) / 8,
+        );
+        if (y > 22 && y < 75 && slope < 0.60) best = { x, y, z };
+      }
+    }
+    return best || { x: -215, y: Math.max(46, ctx.sample(-215, 165) + 12), z: 165 };
+  }
+
+  let tween = null;
+  let ridgeFree = false;
+  let prevView = "valley";
+  function syncRidgeButton(active) {
+    const btn = document.getElementById("ridge-free-button");
+    if (!btn) return;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+    const span = btn.querySelector("span:last-child") || btn.querySelector("span");
+    if (span) span.textContent = active ? "退出自由视角" : "山脊自由视角";
+  }
+  function syncViewButtons(view) {
+    const paint = (btn, active) => {
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+      // 直接写内联样式：避免样式表里 active 规则被基础色覆盖导致白底白字
+      btn.style.color = active ? "#24344f" : "";
+      btn.style.background = active ? "rgba(249, 252, 255, 0.93)" : "";
+      btn.style.boxShadow = active ? "0 3px 14px rgba(3, 13, 30, 0.18)" : "";
+    };
+    document.querySelectorAll("#view-controls button").forEach((btn) => {
+      paint(btn, btn.dataset.view === view);
+    });
+  }
+  function applyView(view) {
+    // 切换室外取景前自动离开室内，避免室外木屋消失的状态错乱 bug
+    if (cabin.isInside()) cabin.setInside(false);
+    if (view === "ridge") {
+      const r = findRidge();
+      ridgeFree = true;
+      rig.enterRidgeOrbit?.(r);
+      syncViewButtons("ridge");
+      syncRidgeButton(true);
+      toast("取景：山脊 · 自由视角（拖动环视 / 滚轮缩放）");
+      return;
+    }
+    if (view !== "valley" && view !== "cabin") return;
+    ridgeFree = false;
+    rig.exitRidgeOrbit?.();
+    syncRidgeButton(false);
+    prevView = view;
+    let target;
+    if (view === "valley") {
+      target = { x: ctx.CAM.x, y: ctx.CAM.y, z: ctx.CAM.z, yaw: -0.28, pitch: -0.045 };
+    } else {
+      const p = cabin.outdoorSpawn();
+      const d = cabin.doorWorld();
+      target = {
+        x: p.x,
+        y: p.y + 0.2,
+        z: p.z,
+        yaw: Math.atan2(d.z - p.z, d.x - p.x),
+        pitch: -0.02,
+      };
+    }
+    syncViewButtons(view);
+    toast("取景：" + (view === "valley" ? "山谷" : "木屋"));
+    tween = {
+      from: { x: rig.player.x, y: rig.player.y, z: rig.player.z, yaw: rig.getYaw(), pitch: rig.getPitch() },
+      to: target,
+      t: 0,
+      duration: 1.1,
+    };
+    rig.lockLookUntil = true;
+  }
+
+  function triggerBreath() {
+    breath.start = performance.now();
+    breath.points.visible = true;
+    breath.material.opacity = 0.72;
+    breath.points.scale.setScalar(0.7);
+    el.frost.classList.add("is-visible");
+    window.setTimeout(() => el.frost.classList.remove("is-visible"), 360);
+  }
+
+  // ── door flow ──────────────────────────────────────────────────────────────
+  let doorBusy = false;
+  function fadeTo(callback) {
+    if (doorBusy) return;
+    doorBusy = true;
+    el.fade.style.opacity = "1";
+    window.setTimeout(() => {
+      callback();
+      window.setTimeout(() => {
+        el.fade.style.opacity = "0";
+        doorBusy = false;
+      }, 180);
+    }, 260);
+  }
+  function toggleDoor() {
+    if (doorBusy) return;
+    if (cabin.isInside()) {
+      fadeTo(() => {
+        cabin.setInside(false);
+        const p = cabin.outdoorSpawn();
+        rig.player.x = p.x;
+        rig.player.y = ctx.sample(p.x, p.z) + 1.62;
+        rig.player.z = p.z;
+        rig.player.vy = 0;
+        rig.player.grounded = true;
+      });
+      toast("已出门");
+    } else {
+      fadeTo(() => {
+        cabin.setInside(true);
+        const p = cabin.indoorSpawn();
+        rig.player.x = p.x;
+        rig.player.y = p.y;
+        rig.player.z = p.z;
+        rig.player.vy = 0;
+        rig.player.grounded = true;
+      });
+      rig.requestLookLock?.();
+      toast("进入木屋");
+    }
+  }
+
+  // ── input ──────────────────────────────────────────────────────────────────
+  let pointerDown = false;
+  let pointerStart = { x: 0, y: 0, time: 0 };
+  let pointerPrev = { x: 0, y: 0, time: 0 };
+  let pinchDist = 0;
+  const canvas = renderer.domElement;
+
+  window.addEventListener("pointerdown", (e) => {
+    if (e.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+    pointerDown = true;
+    pointerStart = { x: e.clientX, y: e.clientY, time: performance.now() };
+    pointerPrev = { ...pointerStart };
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (rig.isPointerLocked?.()) {
+      const spd = Math.hypot(e.movementX || 0, e.movementY || 0);
+      if (spd > 28 && !cabin.isInside()) {
+        gust = clamp(gust + 0.14 + Math.min(spd, 100) * 0.002, 0, 1.25);
+      }
+      return;
+    }
+    if (!pointerDown) return;
+    const now = performance.now();
+    const dx = e.clientX - pointerPrev.x;
+    const dy = e.clientY - pointerPrev.y;
+    const vel = Math.hypot(dx, dy) / Math.max(now - pointerPrev.time, 1);
+    if (vel > 0.3) gust = clamp(gust + 0.18 + Math.abs(e.clientX / innerWidth - 0.5) * 0.14, 0, 1.25);
+    pointerPrev = { x: e.clientX, y: e.clientY, time: now };
+  });
+  window.addEventListener("pointerup", (e) => {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (e.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+    const moved = Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
+    const dur = performance.now() - pointerStart.time;
+    const door = cabin.doorWorld();
+    const nearDoor = Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < 2.2 && !cabin.isInside();
+    if (nearDoor && moved < 8) {
+      toggleDoor();
+    } else if (!rig.isPointerLocked?.() && !cabin.isInside() && moved < 6 && dur < 450 && e.button === 2) {
+      triggerBreath();
+    }
+  });
+  canvas.addEventListener("contextmenu", (e) => {
+    if (cabin.isInside() || rig.isRidgeOrbit?.()) return;
+    e.preventDefault();
+    triggerBreath();
+  });
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (rig.isRidgeOrbit?.()) return;
+      if (cabin.getTelescopeState?.()?.active) return; // 望远镜模式交由 christmas/index.js 接管无级变焦
+      if (e.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+      e.preventDefault();
+      camera.fov = clamp(camera.fov + e.deltaY * 0.02, 40, 78);
+      camera.updateProjectionMatrix();
+    },
+    { passive: false },
+  );
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (rig.isRidgeOrbit?.()) return;
+      if (e.touches.length !== 2) return;
+      const a = e.touches[0];
+      const b = e.touches[1];
+      const d = Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+      if (!pinchDist) {
+        pinchDist = d;
+        return;
+      }
+      camera.fov = clamp(camera.fov + (pinchDist - d) * 0.12, 40, 78);
+      camera.updateProjectionMatrix();
+      pinchDist = d;
+    },
+    { passive: false },
+  );
+  window.addEventListener("touchend", (e) => {
+    if (e.touches.length < 2) pinchDist = 0;
+  });
+  canvas.addEventListener("dblclick", () => {
+    if (cabin.isInside() && cabin.frostMat?.uniforms?.uWipe) {
+      cabin.frostMat.uniforms.uWipe.value = 0.9;
+      toast("FROST · WIPED");
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (!e.shiftKey && ["1", "2", "3", "4"].includes(e.key)) {
+      setManualPhase(Number(e.key) - 1);
+    }
+    if (e.code === "KeyE") {
+      if (cabin.isInside()) {
+        // 室内按 E：若十字准星正对可交互物件则优先触发互动，否则靠近门口出门
+        const interacted = window.__christmas?.interactCenter?.();
+        if (interacted) return;
+      } else {
+        // 室外靠近河心小岛圣诞树并瞄准时，按 E 启停手势识别互动
+        if (window.__islandTree?.tryHandleKeyE?.()) return;
+      }
+      const door = cabin.doorWorld();
+      const near =
+        Math.hypot(rig.player.x - door.x, rig.player.z - door.z) <
+        (cabin.isInside() ? 2.8 : 2.3);
+      if (near) toggleDoor();
+    }
+    if (e.code === "KeyF") {
+      const fs = document.getElementById("fullscreen-button");
+      if (fs) fs.click();
+    }
+  });
+
+  document.querySelectorAll("#snow-controls button").forEach((btn) => {
+    btn.addEventListener("click", () => setSnowMode(btn.dataset.snow));
+  });
+  document.querySelectorAll("#view-controls button").forEach((btn) => {
+    btn.addEventListener("click", () => applyView(btn.dataset.view));
+  });
+  const ridgeFreeButton = document.getElementById("ridge-free-button");
+  function toggleRidgeFree() {
+    if (ridgeFree) {
+      const back = prevView || "valley";
+      ridgeFree = false;
+      rig.exitRidgeOrbit?.();
+      syncRidgeButton(false);
+      applyView(back);
+      toast("退出山脊自由视角");
+    } else {
+      applyView("ridge");
+    }
+  }
+  if (ridgeFreeButton) ridgeFreeButton.addEventListener("click", toggleRidgeFree);
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyR" && !e.repeat) {
+      e.preventDefault();
+      toggleRidgeFree();
+    } else if (e.key === "Escape" && ridgeFree && !rig.wasLockJustReleased?.()) {
+      e.preventDefault();
+      toggleRidgeFree();
+    }
+  });
+  document.querySelectorAll("#phase-controls button").forEach((btn) => {
+    btn.addEventListener("click", () => setManualPhase(Number(btn.dataset.phase) - 1));
+  });
+  document.getElementById("auto-cycle-button").addEventListener("click", () => {
+    if (!autoCycle) setAutoCycle();
+  });
+  document.getElementById("immersive-button").addEventListener("click", () => {
+    el.uiLayer.classList.add("is-immersive");
+    document.getElementById("immersive-button").setAttribute("aria-pressed", "true");
+  });
+  document.getElementById("exit-immersive-button").addEventListener("click", () => {
+    el.uiLayer.classList.remove("is-immersive");
+    document.getElementById("immersive-button").setAttribute("aria-pressed", "false");
+  });
+  document.getElementById("fullscreen-button").addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
+    } catch {
+      toast("浏览器未允许全屏");
+    }
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !rig.wasLockJustReleased?.() && el.uiLayer.classList.contains("is-immersive")) {
+      el.uiLayer.classList.remove("is-immersive");
+    }
+  });
+
+  // ── update loop ────────────────────────────────────────────────────────────
+  function update(dt, elapsed, now) {
+    lockWinter();
+    currentElapsed = elapsed;
+    const phase =
+      manualPhase >= 0
+        ? {
+            from: manualPhase,
+            to: manualPhase,
+            blend: 0,
+            t: PHASES[manualPhase].t,
+            current: PHASES[manualPhase],
+          }
+        : computePhase(elapsed);
+    clockT = phase.t;
+    exposureFactor = lerp(PHASES[phase.from].exposure, PHASES[phase.to].exposure, phase.blend);
+    const auroraInt = lerp(PHASES[phase.from].aurora, PHASES[phase.to].aurora, phase.blend);
+    const scopeActive = !!(cabin.isInside() && cabin.getTelescopeState?.()?.active);
+    aurora.uniforms.uTime.value = elapsed;
+    aurora.uniforms.uIntensity.value = scopeActive ? Math.max(0.85, auroraInt) : auroraInt;
+    aurora.mesh.visible = scopeActive || (auroraInt > 0.005 && !cabin.isInside());
+    if (U.uAurora) U.uAurora.value = auroraInt;
+    // 夜空冬日彩蛋：雪夜/暮色显现，望远镜模式下强制全亮可见并伴随招手与 3 颗流星
+    const nightEggWeight = { night: 1.0, dusk: 0.65, dawn: 0.0, noon: 0.0 };
+    const skyEggVis = lerp(nightEggWeight[PHASES[phase.from].key] ?? 0, nightEggWeight[PHASES[phase.to].key] ?? 0, phase.blend);
+    santaSleigh.update(dt, elapsed, skyEggVis, cabin.isInside(), renderer.getPixelRatio(), scopeActive);
+    shootingStars.update(dt, skyEggVis, cabin.isInside(), camera, scopeActive, santaSleigh.getPosition());
+
+    if (phase.current.key !== phaseKey) {
+      phaseKey = phase.current.key;
+      lastPhaseIndex = PHASES.findIndex((p) => p.key === phaseKey);
+      if (autoCycle) syncPhaseButtons(lastPhaseIndex);
+      el.phaseTitle.textContent = phase.current.name;
+      el.phaseCopy.textContent = phase.current.copy;
+      el.clock.textContent = phase.current.time;
+    }
+    const windBias = weather.wind * 0.08;
+    el.altitude.textContent = `${Math.round(lerp(PHASES[phase.from].altitude, PHASES[phase.to].altitude, phase.blend)).toLocaleString("zh-CN")} m`;
+    el.temperature.textContent = `${Math.round(lerp(PHASES[phase.from].temperature, PHASES[phase.to].temperature, phase.blend))} °C`;
+    el.wind.textContent = `${(lerp(PHASES[phase.from].wind, PHASES[phase.to].wind, phase.blend) + windBias + gust * 0.5).toFixed(1)} m/s`;
+    el.visibility.textContent = `${Math.max(0.8, lerp(PHASES[phase.from].visibility, PHASES[phase.to].visibility, phase.blend) / (0.9 + weather.density * 0.22 + gust * 0.2)).toFixed(1)} km`;
+
+    // weather easing
+    const target = SNOW_MODES[snowMode];
+    const ease = 1 - Math.exp(-dt * 1.7);
+    weather.density = lerp(weather.density, target.density, ease);
+    weather.wind = lerp(weather.wind, target.wind, ease);
+    weather.speed = lerp(weather.speed, target.speed, ease);
+    weather.size = lerp(weather.size, target.size, ease);
+    weather.opacity = lerp(weather.opacity, target.opacity, ease);
+    weather.streak = lerp(weather.streak, target.streak, ease);
+    gust = Math.max(0, gust - dt * 1.05);
+
+    const windStrength = weather.wind + gust * 1.1;
+    if (U.uWindStrength) U.uWindStrength.value = windStrength;
+    snow.uniforms.uTime.value = elapsed;
+    snow.uniforms.uWind.value = weather.wind + gust * 0.9;
+    snow.uniforms.uSpeed.value = weather.speed;
+    snow.uniforms.uSize.value = weather.size;
+    snow.uniforms.uOpacity.value = weather.opacity;
+    snow.uniforms.uGust.value = gust;
+    snow.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+    snow.uniforms.uCamPos.value.copy(camera.position);
+    if (snow.uniforms.uWarmLightPos) {
+      snow.uniforms.uWarmLightPos.value.copy(cabin.doorWorld()).add(new THREE.Vector3(0, 1.8, 0));
+      const dlNight = 1.0 - lerp(
+        ({ night: 0, dawn: 0.45, noon: 1, dusk: 0.35 })[PHASES[phase.from].key] ?? 0,
+        ({ night: 0, dawn: 0.45, noon: 1, dusk: 0.35 })[PHASES[phase.to].key] ?? 0,
+        phase.blend,
+      );
+      snow.uniforms.uWarmScatter.value = Math.max(0, dlNight);
+    }
+    snow.geometry.setDrawRange(0, Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * perfSnowScale))));
+
+    const linePos = snow.lineGeo.attributes.position.array;
+    snow.base.forEach((flake, i) => {
+      const o = i * 6;
+      const x = ((flake.x + elapsed * (3 + weather.wind * 5)) % 240 + 240) % 240 - 120;
+      const y = ((flake.y - elapsed * flake.speed) % 120 + 120) % 120;
+      linePos[o] = camera.position.x + x;
+      linePos[o + 1] = camera.position.y + 2 + y;
+      linePos[o + 2] = camera.position.z + flake.z;
+      linePos[o + 3] = camera.position.x + x - flake.length * (0.2 + weather.wind * 0.25);
+      linePos[o + 4] = camera.position.y + 2 + y - flake.length * 0.86;
+      linePos[o + 5] = camera.position.z + flake.z + flake.length * 0.14;
+    });
+    snow.lineGeo.attributes.position.needsUpdate = true;
+    snow.lineMat.opacity = weather.streak;
+
+    // footprints（1cm 级左右交替靴印 + 跳跃落地双深坑 + 踩雪音效与碎雪飞溅 + 四档雪势联动回雪）
+    const justLanded = !wasGrounded && rig.player.grounded && !cabin.isInside() && !tween;
+    wasGrounded = !!rig.player.grounded;
+    if (justLanded && !rig.isOnBridge?.()) {
+      const fx = rig.player.x, fz = rig.player.z, yw = rig.getYaw();
+      stampFootprint(fx - Math.sin(yw) * 0.15, fz + Math.cos(yw) * 0.15, fx, fz, -1, 1.32);
+      stampFootprint(fx + Math.sin(yw) * 0.15, fz - Math.cos(yw) * 0.15, fx, fz, 1, 1.32);
+      playSnowCrunch(true);
+      lastTrackX = fx; lastTrackZ = fz; lastTrackWorld = { x: fx, z: fz };
+    }
+    const moving =
+      !tween &&
+      rig.player.grounded &&
+      Math.hypot(rig.player.x - lastTrackX, rig.player.z - lastTrackZ) > 0.52;
+    if (moving && !cabin.isInside()) {
+      const fx = rig.player.x;
+      const fz = rig.player.z;
+      if (!rig.isOnBridge?.()) {
+        footSide = -footSide;
+        const yw = rig.getYaw();
+        stampFootprint(fx - Math.sin(yw) * 0.14 * footSide, fz + Math.cos(yw) * 0.14 * footSide, fx, fz, footSide, 1.0);
+        playSnowCrunch(false);
+      }
+      lastTrackX = fx;
+      lastTrackZ = fz;
+      lastTrackWorld = { x: fx, z: fz };
+    } else if (moving && cabin.isInside()) {
+      // 室内实木地板行走轻踏与木板咯吱声
+      if (Math.hypot(rig.player.x - lastTrackX, rig.player.z - lastTrackZ) > 0.68) {
+        window.__christmas?.audio?.playFloorCreak?.();
+        lastTrackX = rig.player.x;
+        lastTrackZ = rig.player.z;
+      }
+    }
+    // 更新脚边碎雪飞溅微粒
+    let anyKick = false;
+    for (let i = 0; i < kickCount; i++) {
+      if (kickLife[i] > 0) {
+        kickLife[i] -= dt;
+        kickVel[i * 3 + 1] -= 3.6 * dt;
+        kickPos[i * 3] += kickVel[i * 3] * dt;
+        kickPos[i * 3 + 1] += kickVel[i * 3 + 1] * dt;
+        kickPos[i * 3 + 2] += kickVel[i * 3 + 2] * dt;
+        if (kickLife[i] <= 0) kickPos[i * 3 + 1] = -999;
+        anyKick = true;
+      }
+    }
+    if (anyKick) kickGeo.attributes.position.needsUpdate = true;
+
+    // 回雪衰减严格联动四档雪势：停雪不衰减，细雪极慢，大雪中等，风雪较快
+    const fadeInterval = snowMode === "blizzard" ? 0.20 : snowMode === "heavy" ? 0.36 : 0.90;
+    const decay = snowMode === "stopped" ? 0 : snowMode === "blizzard" ? 5 : snowMode === "heavy" ? 3 : 1;
+    trackFadeTimer += dt;
+    if (decay > 0 && trackFadeTimer > fadeInterval && trackStampCount > 0) {
+      trackFadeTimer = 0;
+      const chunk = trackData.length >> 2;
+      const start = trackFadeSlice * chunk;
+      const end = start + chunk;
+      trackFadeSlice = (trackFadeSlice + 1) & 3;
+      let changed = false;
+      for (let i = start; i < end; i++) {
+        if (trackData[i] > 0) {
+          trackData[i] = trackData[i] > decay ? trackData[i] - decay : 0;
+          changed = true;
+        }
+      }
+      if (changed) trackTexture.needsUpdate = true;
+    }
+    const shiftX = rig.player.x - trackCenter.x;
+    const shiftZ = rig.player.z - trackCenter.z;
+    if (Math.abs(shiftX) > TRACK_HALF || Math.abs(shiftZ) > TRACK_HALF) {
+      // 大距离传送/切换视角时一步重居中脚印窗口，避免多帧滞后导致踩不出脚印
+      trackData.fill(0);
+      trackCenter.x = rig.player.x;
+      trackCenter.z = rig.player.z;
+      trackTexture.needsUpdate = true;
+    } else if (Math.abs(shiftX) > 4 || Math.abs(shiftZ) > 4) {
+      shiftTracks(Math.sign(shiftX) * 4.5, Math.sign(shiftZ) * 4.5);
+    }
+    updateTrackReg();
+
+    // cabin（透传统一风场与室外四时段日照强度给室内窗光与窗帘）
+    const phaseDaylightMap = { night: 0.0, dawn: 0.45, noon: 1.0, dusk: 0.35 };
+    const dlFrom = phaseDaylightMap[PHASES[phase.from].key] ?? 0;
+    const dlTo = phaseDaylightMap[PHASES[phase.to].key] ?? 0;
+    const daylight = lerp(dlFrom, dlTo, phase.blend);
+    cabin.update(dt, elapsed, rig.player, {
+      wind: weather.wind,
+      gust,
+      daylight,
+      clockT,
+      phaseFrom: PHASES[phase.from].key,
+      phaseTo: PHASES[phase.to].key,
+      phaseBlend: phase.blend,
+      phaseKey: phase.blend >= 0.5 ? PHASES[phase.to].key : PHASES[phase.from].key,
+    });
+    const door = cabin.doorWorld();
+    const nearDoor = !cabin.isInside() && Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < 1.8;
+    el.doorHint.classList.toggle("is-visible", nearDoor && !doorBusy);
+
+    // camera bookmark tween
+    if (tween) {
+      tween.t += dt / tween.duration;
+      const k = smooth(0, 1, clamp(tween.t, 0, 1));
+      rig.player.x = lerp(tween.from.x, tween.to.x, k);
+      rig.player.y = lerp(tween.from.y, tween.to.y, k);
+      rig.player.z = lerp(tween.from.z, tween.to.z, k);
+      rig.setYaw(lerp(tween.from.yaw, tween.to.yaw, k));
+      rig.setPitch(lerp(tween.from.pitch, tween.to.pitch, k));
+      if (tween.t >= 1) {
+        rig.player.y = tween.to.y;
+        rig.player.grounded = true;
+        tween = null;
+      }
+    }
+    if (!cabin.getTelescopeState?.()?.active && Math.abs(camera.fov - 55) > 0.01) {
+      camera.fov = lerp(camera.fov, 55, dt * 0.12);
+      camera.updateProjectionMatrix();
+    }
+
+    // breath
+    const age = (now - breath.start) / 1000;
+    if (age >= 0 && age <= 1.8) {
+      const n = clamp(age / 1.8, 0, 1);
+      breath.points.visible = true;
+      breath.points.position.z = -n * 0.55;
+      breath.points.position.y = n * 0.16;
+      breath.points.scale.setScalar(0.75 + n * 1.9);
+      breath.material.opacity = (1 - n) * 0.48;
+    } else {
+      breath.points.visible = false;
+    }
+
+    // atmosphere dims in heavy snow
+    U.uHorizonCold.value.multiplyScalar(1 - weather.density * 0.08);
+    U.uHorizonWarm.value.multiplyScalar(1 - weather.density * 0.06);
+    U.uSunColor.value.multiplyScalar(1 - weather.density * 0.12);
+  }
+
+  // winter lock: called once by main after updateDayNight
+  function lockWinter() {
+    U.uSeasonT.value = 2.85;
+    U.uGreen.value = 0;
+    U.uAutumn.value = 0;
+    U.uBloom.value = 0.25;
+    U.uSnowUp.value = 430;
+    U.uLush.value = 0;
+    U.uWinter.value = 1.0;
+    terrainMat.uniforms.uWinter.value = 1.0;
+  }
+  lockWinter();
+
+  window.__merged = {
+    getState: () => ({
+      phase: phaseKey,
+      clockT,
+      snowMode,
+      manualPhase,
+      autoCycle,
+      weather: { ...weather },
+      indoor: cabin.isInside(),
+      player: { x: rig.player.x, y: rig.player.y, z: rig.player.z },
+      cabinRoot: cabin.root.position.toArray(),
+      usingModel: cabin.usingModel,
+      trackStamps: trackStampCount,
+    }),
+    cabin,
+    sample: ctx.sample,
+    bookmarks,
+    applyView,
+    setSnowMode,
+    toggleSnowForGesture: () => {
+      const next = snowMode === "stopped" ? "heavy" : "stopped";
+      setSnowMode(next);
+      return next;
+    },
+    toast,
+    stampFootprint,
+    getTrackCenter: () => ({ ...trackCenter, half: TRACK_HALF, res: TRACK_RES }),
+    setSkyEasterEgg: (sleighPhase = null, triggerMeteors = false) => {
+      santaSleigh.setOverride(sleighPhase);
+      if (triggerMeteors) shootingStars.triggerShowcase();
+      return { sleighPos: santaSleigh.getPosition().toArray() };
+    },
+    onTelescopeMode: (active) => {
+      santaSleigh.setTelescopeDirector(!!active);
+      if (active) {
+        shootingStars.triggerTelescopeMeteors(santaSleigh.getPosition());
+      }
+    },
+    getSantaWorldPos: () => santaSleigh.getPosition(),
+    getSantaState: () => ({
+      pos: santaSleigh.getPosition().toArray().map((n) => +n.toFixed(1)),
+      visible: santaSleigh.root.visible,
+      arm: santaSleigh.getArmRotation(),
+    }),
+  };
+
+  return {
+    update,
+    setPerfScale,
+    get clockT() {
+      return clockT;
+    },
+    get exposureFactor() {
+      return exposureFactor;
+    },
+    get indoor() {
+      return cabin.isInside();
+    },
+    get indoorFloor() {
+      return cabin.isInside() ? cabin.floorYWorld : null;
+    },
+  };
+}

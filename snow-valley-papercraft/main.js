@@ -1,0 +1,1057 @@
+import * as THREE from 'three';
+import {
+  TiltShiftPipeline,
+  PaperFoley,
+} from './paper-world-core.js';
+import {
+  WORLD_Z_START,
+  WORLD_Z_END,
+  ISLAND_X,
+  ISLAND_Z,
+  pathCenterX,
+  getWalkSurfaceY,
+  createPaperTraveler,
+  createSnowScrollGround,
+  PopUpStageManager,
+  populateFullWorld,
+} from './world-stage.js';
+
+const canvas = document.getElementById('world-canvas');
+const zoneSubEl = document.getElementById('zone-sub');
+const btnSound = document.getElementById('btn-sound');
+const btnClose = document.getElementById('btn-close-book');
+const btnWalkHold = document.getElementById('btn-walk-hold');
+const btnAutoWalk = document.getElementById('btn-auto-walk');
+const stopBtns = [...document.querySelectorAll('.j-stop')];
+
+const teddyHintEl = document.getElementById('teddy-hint');
+const teddyBubbleEl = document.getElementById('teddy-pop-bubble');
+const tpbTextEl = document.getElementById('tpb-text');
+const tpbOptionsEl = document.getElementById('tpb-options');
+const tpbCloseBtn = document.getElementById('tpb-close');
+
+// 剖面木屋纸艺内景 HUD 元素
+const bottomBarEl = document.querySelector('.bottom-bar');
+const btnEnterCabin = document.getElementById('btn-enter-cabin');
+const btnCloseCabin = document.getElementById('btn-close-cabin');
+const cabinHintEl = document.getElementById('cabin-hint');
+const cabinHoverTagEl = document.getElementById('cabin-hover-tag');
+const cabinNoteBubbleEl = document.getElementById('cabin-note-bubble');
+const cnbTitleEl = document.getElementById('cnb-title');
+const cnbTextEl = document.getElementById('cnb-text');
+const cnbCloseBtn = document.getElementById('cnb-close');
+const cabinInteriorBarEl = document.getElementById('cabin-interior-bar');
+const btnPullTab = document.getElementById('btn-pull-tab');
+const btnWindowVolvelle = document.getElementById('btn-window-volvelle');
+const btnPaperTree = document.getElementById('btn-paper-tree');
+const btnPaperCat = document.getElementById('btn-paper-cat');
+const btnHangingLantern = document.getElementById('btn-hanging-lantern');
+
+const foley = new PaperFoley();
+
+/* ==================== 1. 渲染器与通透暖调绘本布光（0 刺眼点光） ==================== */
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const tiltShift = new TiltShiftPipeline(renderer);
+
+const scene = new THREE.Scene();
+// 柔和通透的冬日暮蓝星空背景（不再沉闷发黑）
+scene.background = new THREE.Color(0x28385c);
+scene.fog = new THREE.FogExp2(0x2d3e64, 0.0058);
+
+const camera = new THREE.PerspectiveCamera(23, window.innerWidth / window.innerHeight, 0.4, 220);
+
+// 通透暖白主光 + 梦幻冷蓝紫半球环境光（让淡奶白雪地清澈通透、阴影柔和冷蓝紫）
+const hemi = new THREE.HemisphereLight(0xf5f6ff, 0x8292bf, 1.18);
+scene.add(hemi);
+
+const keyLight = new THREE.DirectionalLight(0xfff4e2, 1.46);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 2;
+keyLight.shadow.camera.far = 96;
+const shSize = 28;
+keyLight.shadow.camera.left = -shSize;
+keyLight.shadow.camera.right = shSize;
+keyLight.shadow.camera.top = shSize;
+keyLight.shadow.camera.bottom = -shSize;
+keyLight.shadow.bias = -0.00045;
+keyLight.shadow.normalBias = 0.03;
+scene.add(keyLight);
+scene.add(keyLight.target);
+
+const warmFill = new THREE.DirectionalLight(0xffe0b8, 0.42);
+warmFill.position.set(-18, 14, 18);
+scene.add(warmFill);
+
+/* ==================== 2. 淡奶白雪地卷轴、手绘小旅人与三层高密度世界 ==================== */
+const ground = createSnowScrollGround();
+scene.add(ground);
+
+const traveler = createPaperTraveler();
+scene.add(traveler);
+
+const stageMgr = new PopUpStageManager(scene, foley);
+const { teddy, skyFX, cabin } = populateFullWorld(scene, stageMgr);
+cabin.ctrl.warmUpTextures(renderer);
+
+const snowCount = 220;
+const snowPos = new Float32Array(snowCount * 3);
+const snowSpeed = new Float32Array(snowCount);
+for (let i = 0; i < snowCount; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 38;
+  snowPos[i * 3 + 1] = Math.random() * 16 + 0.5;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * 40;
+  snowSpeed[i] = 0.85 + Math.random() * 1.15;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowPoints = new THREE.Points(
+  snowGeo,
+  new THREE.PointsMaterial({ color: 0xfbf9f4, size: 0.16, transparent: true, opacity: 0.82, depthWrite: false })
+);
+scene.add(snowPoints);
+
+/* ==================== 3. 轻巧泰迪右上方偏侧纸艺气泡对话系统 ==================== */
+const TEDDY_GREETING =
+  '（摇摇提灯）你好呀旅行者！我是守林小熊泰迪。一路走来，折纸雪谷是不是很奇妙？';
+
+const TEDDY_CHOICES = [
+  {
+    id: 'book',
+    label: '📖 聊起《守灯人手记》',
+    reply: '木屋炉火、木桥灯笼、圣诞树和极光雪橇，全都藏在这本立体手记的纸折痕里哦！',
+  },
+  {
+    id: 'tree',
+    label: '🎄 河心圣诞树的魔法',
+    reply: '这是我种下的魔法雪松！回到雪谷外面对着它握拳✊或张掌🖐️，星尘会随你聚散哦！',
+  },
+  {
+    id: 'pinecone',
+    label: '🌰 送泰迪一颗松果！',
+    reply: '（开心地抱紧拐杖）呜！谢谢你的松果！看——冬夜烟花为你点亮啦，冬至快乐！',
+  },
+];
+
+let teddyDialogOpen = false;
+let teddyNear = false;
+let snowBoostTimer = 0;
+const visitedChoices = new Set();
+const projVec = new THREE.Vector3();
+
+function renderTeddyOptions() {
+  tpbOptionsEl.innerHTML = '';
+  for (const ch of TEDDY_CHOICES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tpb-opt' + (visitedChoices.has(ch.id) ? ' is-done' : '');
+    btn.textContent = (visitedChoices.has(ch.id) ? '✓ ' : '▸ ') + ch.label;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectTeddyChoice(ch.id);
+    });
+    tpbOptionsEl.appendChild(btn);
+  }
+}
+
+function selectTeddyChoice(id) {
+  const ch = TEDDY_CHOICES.find((c) => c.id === id);
+  if (!ch) return;
+  visitedChoices.add(ch.id);
+  tpbTextEl.textContent = ch.reply;
+  teddy.celebrate();
+  skyFX.launchFireworks();
+  snowBoostTimer = 3.2;
+  foley.playChime(id === 'pinecone');
+  renderTeddyOptions();
+}
+
+function setTeddyDialog(open) {
+  teddyDialogOpen = !!open;
+  teddyBubbleEl.classList.toggle('is-hidden', !teddyDialogOpen);
+  if (teddyDialogOpen) {
+    autoWalk = false;
+    btnAutoWalk.classList.remove('is-on');
+    btnAutoWalk.textContent = '自动漫步';
+    tpbTextEl.textContent = TEDDY_GREETING;
+    renderTeddyOptions();
+    teddy.celebrate();
+    foley.playChime(false);
+  }
+}
+
+tpbCloseBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setTeddyDialog(false);
+});
+
+/* ==================== 4. 流畅弹性操控与点击行走 ==================== */
+const player = {
+  z: WORLD_Z_START,
+  lat: 0,
+  x: pathCenterX(WORLD_Z_START),
+  y: getWalkSurfaceY(WORLD_Z_START),
+  walkPhase: 0,
+  targetZ: null,
+};
+
+const keys = new Set();
+let holdForward = false;
+let autoWalk = false;
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+
+function getZoneLabel(z) {
+  if (z > -20) return '第 1 段 · 初雪林间小径';
+  if (z > -46) return '第 2 段 · 圣诞盒式木屋门前';
+  if (z > -69) return '第 3 段 · 实体折纸木桁架桥';
+  if (z > -84) return '第 4 段 · 河心圣诞平台 & 小熊泰迪';
+  return '第 5 段 · 极光雪山与驯鹿雪橇';
+}
+
+function getZoneIdx(z) {
+  if (z > -20) return 0;
+  if (z > -46) return 1;
+  if (z > -69) return 2;
+  if (z > -84) return 3;
+  return 4;
+}
+
+function closeWorld() {
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) {
+    exitCabin({ instant: true });
+  }
+  foley.setFireplaceCrackle(false);
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'close-papercraft' }, '*');
+      window.parent.postMessage({ type: 'close-papercraft-book' }, '*');
+    }
+  } catch (_) {}
+}
+
+/* ==================== 4B. 确定性五态剖面木屋状态机、微距运镜与机关交互 ==================== */
+const CABIN_STATES = {
+  EXTERIOR_ROAM: 'EXTERIOR_ROAM',
+  OPENING_FACADE: 'OPENING_FACADE',
+  INTERIOR_DIORAMA: 'INTERIOR_DIORAMA',
+  INTERIOR_NOTE: 'INTERIOR_NOTE',
+  CLOSING_FACADE: 'CLOSING_FACADE',
+};
+
+const cabinFSM = {
+  state: CABIN_STATES.EXTERIOR_ROAM,
+  openT: 0,
+  openDur: 1.25,
+  closeDur: 1.05,
+  near: false,
+  hovered: false,
+  yawRad: 0,
+  pitchRad: 0,
+  targetYawRad: 0,
+  targetPitchRad: 0,
+  zoom: 1.0,
+  targetZoom: 1.0,
+  noteText: '',
+  noteTimer: 0,
+  savedPose: null,
+  manualFreeze: false,
+  pullDragging: false,
+  pullDragStartX: 0,
+  pullDragStartVal: 0.57,
+  pullLastTickVal: 0.57,
+  pullDragMoved: false,
+  hoverActionId: null,
+};
+
+const _tmpCamPos = new THREE.Vector3();
+const _tmpCamLook = new THREE.Vector3();
+const _tmpLocalPos = new THREE.Vector3();
+const _tmpLocalLook = new THREE.Vector3();
+const _tmpScaleOne = new THREE.Vector3(1, 1, 1);
+
+function computeCabinHeroCamera(outPos, outLook, yawRad = 0, pitchRad = 0, zoom = 1.0) {
+  cabin.entry.hinge.updateMatrixWorld(true);
+  const m = cabin.ctrl.root.matrixWorld;
+  // 木屋局部坐标中心：宽 4.6、高 2.65、深 3.8（scale=1.12）
+  const cx = 0.0;
+  const cy = 1.44;
+  const cz = -0.25;
+  const dist = 10.6 * THREE.MathUtils.clamp(zoom, 0.80, 1.18);
+  const clampedYaw = THREE.MathUtils.clamp(yawRad, -0.384, 0.384);     // ±22°
+  const clampedPitch = THREE.MathUtils.clamp(pitchRad, -0.209, 0.209); // ±12°
+  const elev = 0.09 + clampedPitch;
+
+  _tmpLocalLook.set(cx, cy, cz);
+  _tmpLocalPos.set(
+    cx + Math.sin(clampedYaw) * Math.cos(elev) * dist,
+    cy + Math.sin(elev) * dist + 0.36,
+    cz + Math.cos(clampedYaw) * Math.cos(elev) * dist
+  );
+  outPos.copy(_tmpLocalPos).applyMatrix4(m);
+  outLook.copy(_tmpLocalLook).applyMatrix4(m);
+}
+
+function showCabinNote(title, text) {
+  cabinFSM.noteText = text || '';
+  if (cnbTitleEl) cnbTitleEl.textContent = title || '✂️ 守灯人纸艺批注';
+  if (cnbTextEl) cnbTextEl.textContent = cabinFSM.noteText;
+  if (cabinNoteBubbleEl) cabinNoteBubbleEl.classList.toggle('is-hidden', !cabinFSM.noteText);
+  if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA && cabinFSM.noteText) {
+    cabinFSM.state = CABIN_STATES.INTERIOR_NOTE;
+  }
+  cabinFSM.noteTimer = 6.5;
+}
+
+function hideCabinNote() {
+  cabinFSM.noteText = '';
+  cabinFSM.noteTimer = 0;
+  if (cabinNoteBubbleEl) cabinNoteBubbleEl.classList.add('is-hidden');
+  if (cabinFSM.state === CABIN_STATES.INTERIOR_NOTE) {
+    cabinFSM.state = CABIN_STATES.INTERIOR_DIORAMA;
+  }
+}
+
+function updateHoverTagUI(actionId, clientX = null, clientY = null) {
+  const prev = cabinFSM.hoverActionId;
+  const label = cabin.ctrl.setHoverAction(actionId);
+  cabinFSM.hoverActionId = actionId || null;
+  if (!cabinHoverTagEl) return label;
+  if (!actionId || !label || (cabinFSM.state !== CABIN_STATES.INTERIOR_DIORAMA && cabinFSM.state !== CABIN_STATES.INTERIOR_NOTE)) {
+    cabinHoverTagEl.classList.add('is-hidden');
+    cabinHoverTagEl.setAttribute('aria-hidden', 'true');
+    return '';
+  }
+  cabinHoverTagEl.textContent = `✦ ${label}`;
+  cabinHoverTagEl.classList.remove('is-hidden');
+  cabinHoverTagEl.setAttribute('aria-hidden', 'false');
+  const px = clientX !== null ? clientX : window.innerWidth * 0.56;
+  const py = clientY !== null ? clientY : window.innerHeight * 0.44;
+  const clampedX = THREE.MathUtils.clamp(px + 14, 16, window.innerWidth - 210);
+  const clampedY = THREE.MathUtils.clamp(py - 34, 62, window.innerHeight - 96);
+  cabinHoverTagEl.style.left = `${clampedX}px`;
+  cabinHoverTagEl.style.top = `${clampedY}px`;
+  return label;
+}
+
+function syncLanternButtonUI() {
+  if (!btnHangingLantern) return;
+  const on = cabin.ctrl.getInteriorState().lanternOn;
+  btnHangingLantern.textContent = on ? '🏮 提灯：亮' : '🕯️ 炉火夜读';
+  btnHangingLantern.classList.toggle('is-night-mode', !on);
+}
+
+function syncCabinUI() {
+  const inInterior = cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM;
+  const showEnter = !inInterior && (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1) && !teddyDialogOpen;
+  if (btnEnterCabin) btnEnterCabin.classList.toggle('is-hidden', !showEnter);
+  if (btnCloseCabin) btnCloseCabin.classList.toggle('is-hidden', !inInterior);
+  if (cabinInteriorBarEl) {
+    const showDock = cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE;
+    cabinInteriorBarEl.classList.toggle('is-hidden', !showDock);
+  }
+  if (bottomBarEl) bottomBarEl.classList.toggle('is-cabin-hidden', inInterior);
+  if (cabinHintEl) {
+    const showHint = !inInterior && (cabinFSM.near || cabinFSM.hovered) && !teddyDialogOpen;
+    cabinHintEl.classList.toggle('is-hidden', !showHint);
+  }
+  if (!inInterior) {
+    updateHoverTagUI(null);
+  }
+  syncLanternButtonUI();
+}
+
+function enterCabin({ instant = false } = {}) {
+  if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.OPENING_FACADE) {
+    if (instant) setCabinOpenProgress(1.0);
+    return;
+  }
+  if (teddyDialogOpen) setTeddyDialog(false);
+  autoWalk = false;
+  holdForward = false;
+  player.targetZ = null;
+  btnAutoWalk.classList.remove('is-on');
+  btnAutoWalk.textContent = '自动漫步';
+
+  // 确保木屋本身已从书页立起并保持开启
+  cabin.entry.keepOpen = true;
+  cabin.entry.spring.target = 1;
+  cabin.entry.spring.x = 1;
+  cabin.entry.spring.v = 0;
+  cabin.entry.hinge.rotation.x = 0;
+  cabin.entry.hinge.visible = true;
+
+  // 保存外部漫游相机位姿
+  if (!cabinFSM.savedPose) {
+    cabinFSM.savedPose = {
+      pos: camera.position.clone(),
+      look: new THREE.Vector3(camCurX, camCurY + (player.z < -68 ? 4.85 : 1.4), camCurZ - 1.5),
+      fov: camera.fov,
+      blurMax: tiltShift.uniforms.uBlurMax.value,
+    };
+  }
+
+  cabinFSM.manualFreeze = false;
+  cabinFSM.yawRad = cabinFSM.targetYawRad = 0;
+  cabinFSM.pitchRad = cabinFSM.targetPitchRad = 0;
+  cabinFSM.zoom = cabinFSM.targetZoom = 1.0;
+
+  foley.playCreaseFold(true);
+  foley.setFireplaceCrackle(true, 0.72);
+
+  if (instant) {
+    cabinFSM.openT = 1.0;
+    cabinFSM.state = CABIN_STATES.INTERIOR_DIORAMA;
+    cabin.ctrl.setOpenProgress(1.0, clock.elapsedTime);
+    applyCabinCameraBlend(1.0);
+  } else {
+    cabinFSM.state = CABIN_STATES.OPENING_FACADE;
+  }
+  syncCabinUI();
+}
+
+function exitCabin({ instant = false } = {}) {
+  if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) return;
+  hideCabinNote();
+  updateHoverTagUI(null);
+  cabinFSM.pullDragging = false;
+  cabinFSM.manualFreeze = false;
+  foley.playCreaseFold(false);
+  foley.setFireplaceCrackle(false);
+
+  if (instant) {
+    cabinFSM.openT = 0.0;
+    cabinFSM.state = CABIN_STATES.EXTERIOR_ROAM;
+    cabin.ctrl.setOpenProgress(0.0, clock.elapsedTime);
+    cabin.entry.keepOpen = false;
+    if (cabinFSM.savedPose) {
+      camera.position.copy(cabinFSM.savedPose.pos);
+      camera.fov = cabinFSM.savedPose.fov;
+      camera.updateProjectionMatrix();
+      camera.lookAt(cabinFSM.savedPose.look);
+      tiltShift.uniforms.uBlurMax.value = cabinFSM.savedPose.blurMax;
+      cabinFSM.savedPose = null;
+    } else {
+      syncCameraAndLight(true);
+    }
+  } else {
+    cabinFSM.state = CABIN_STATES.CLOSING_FACADE;
+  }
+  syncCabinUI();
+}
+
+function applyCabinCameraBlend(t) {
+  const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  computeCabinHeroCamera(_tmpCamPos, _tmpCamLook, cabinFSM.yawRad, cabinFSM.pitchRad, cabinFSM.zoom);
+  const sp = cabinFSM.savedPose || {
+    pos: new THREE.Vector3(camCurX + 9.0, camCurY + 22.6, camCurZ + 32.5),
+    look: new THREE.Vector3(camCurX, camCurY + 1.4, camCurZ - 1.5),
+    fov: 23,
+    blurMax: 4.5,
+  };
+  camera.position.lerpVectors(sp.pos, _tmpCamPos, ease);
+  const lookBlend = _tmpLocalLook.lerpVectors(sp.look, _tmpCamLook, ease);
+  camera.fov = THREE.MathUtils.lerp(sp.fov, 29.0, ease);
+  camera.updateProjectionMatrix();
+  camera.lookAt(lookBlend);
+  tiltShift.uniforms.uBlurMax.value = THREE.MathUtils.lerp(sp.blurMax, 0.95, ease);
+  // 同步外部主光聚焦木屋剖面，保证柔和外阴影与室内壁炉光和谐交融
+  keyLight.position.set(cabin.pos.x + 14, 26, cabin.pos.z + 18);
+  keyLight.target.position.set(cabin.pos.x, 1.5, cabin.pos.z);
+  keyLight.target.updateMatrixWorld();
+}
+
+function setCabinOpenProgress(t) {
+  const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+  if (!cabinFSM.savedPose && clamped > 0) {
+    cabinFSM.savedPose = {
+      pos: camera.position.clone(),
+      look: new THREE.Vector3(camCurX, camCurY + (player.z < -68 ? 4.85 : 1.4), camCurZ - 1.5),
+      fov: camera.fov,
+      blurMax: tiltShift.uniforms.uBlurMax.value,
+    };
+  }
+  cabin.entry.keepOpen = clamped > 0;
+  if (clamped > 0) {
+    cabin.entry.spring.target = 1;
+    cabin.entry.spring.x = 1;
+    cabin.entry.spring.v = 0;
+    cabin.entry.hinge.rotation.x = 0;
+    cabin.entry.hinge.visible = true;
+  }
+  cabinFSM.openT = clamped;
+  cabinFSM.manualFreeze = clamped > 0 && clamped < 1;
+  if (clamped <= 0.001) {
+    cabinFSM.state = CABIN_STATES.EXTERIOR_ROAM;
+    cabinFSM.manualFreeze = false;
+    foley.setFireplaceCrackle(false);
+  } else if (clamped >= 0.999) {
+    cabinFSM.state = CABIN_STATES.INTERIOR_DIORAMA;
+    cabinFSM.manualFreeze = false;
+  } else {
+    cabinFSM.state = CABIN_STATES.OPENING_FACADE;
+  }
+  cabin.ctrl.setOpenProgress(clamped, clock.elapsedTime);
+  applyCabinCameraBlend(clamped);
+  syncCabinUI();
+}
+
+function handleInteriorAction(actionId) {
+  if (actionId === 'pull-tab') {
+    const r = cabin.ctrl.triggerPullTab();
+    foley.playPullTabSlide(r.level);
+    foley.playDetentClick(r.level);
+    foley.setFireplaceCrackle(true, 0.45 + r.level * 0.45);
+    showCabinNote(`🔥 壁炉添柴纸条 · ${r.label}`, r.note);
+    return r;
+  }
+  if (actionId === 'window-volvelle') {
+    const r = cabin.ctrl.triggerWindowVolvelle();
+    foley.playPullTabSlide(1.4);
+    foley.playChime(false);
+    showCabinNote(`🌌 六格窗夜色转盘 · ${r.label}`, r.note);
+    return r;
+  }
+  if (actionId === 'paper-tree') {
+    const r = cabin.ctrl.triggerTreeLights();
+    foley.playChime(r.on);
+    showCabinNote(r.on ? '🎄 十字插接纸艺圣诞树 · 点亮' : '🎄 十字插接纸艺圣诞树 · 静谧', r.note);
+    return r;
+  }
+  if (actionId === 'orange-cat') {
+    const r = cabin.ctrl.triggerCat();
+    foley.playChime(true);
+    showCabinNote('🐈 炉前纸艺小橘猫', r.note);
+    return r;
+  }
+  if (actionId === 'tea-table') {
+    const r = cabin.ctrl.triggerTeaTable();
+    foley.playPopUp(1.3);
+    showCabinNote('☕ 守灯人的圆茶几 · 微缩碎纸树', r.note);
+    return r;
+  }
+  if (actionId === 'wall-clock') {
+    const r = cabin.ctrl.triggerClock();
+    foley.playClockChime();
+    showCabinNote('🕰️ 右墙纸艺摆钟 · 23:40', r.note);
+    return r;
+  }
+  if (actionId === 'stockings') {
+    const r = cabin.ctrl.triggerStockings();
+    foley.playPopUp(1.18);
+    foley.playChime(true);
+    showCabinNote('🧦 壁炉台圣诞袜彩蛋', r.note);
+    return r;
+  }
+  if (actionId === 'hanging-lantern') {
+    const r = cabin.ctrl.toggleLantern();
+    foley.playDetentClick(r.lanternOn ? 2 : 0);
+    syncLanternButtonUI();
+    showCabinNote(`🏮 垂挂提灯 · ${r.modeLabel}`, r.note);
+    return r;
+  }
+  return null;
+}
+
+btnEnterCabin?.addEventListener('click', (e) => { e.stopPropagation(); enterCabin(); });
+cabinHintEl?.addEventListener('click', (e) => { e.stopPropagation(); enterCabin(); });
+btnCloseCabin?.addEventListener('click', (e) => { e.stopPropagation(); exitCabin(); });
+cnbCloseBtn?.addEventListener('click', (e) => { e.stopPropagation(); hideCabinNote(); });
+btnPullTab?.addEventListener('click', (e) => { e.stopPropagation(); handleInteriorAction('pull-tab'); });
+btnWindowVolvelle?.addEventListener('click', (e) => { e.stopPropagation(); handleInteriorAction('window-volvelle'); });
+btnPaperTree?.addEventListener('click', (e) => { e.stopPropagation(); handleInteriorAction('paper-tree'); });
+btnPaperCat?.addEventListener('click', (e) => { e.stopPropagation(); handleInteriorAction('orange-cat'); });
+btnHangingLantern?.addEventListener('click', (e) => { e.stopPropagation(); handleInteriorAction('hanging-lantern'); });
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    // 分层 Esc：1) 木屋剖面内景打开时优先合上木屋，绝不误关整本立体书
+    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) {
+      e.preventDefault();
+      e.stopPropagation();
+      exitCabin();
+      return;
+    }
+    if (teddyDialogOpen) { setTeddyDialog(false); return; }
+    closeWorld();
+    return;
+  }
+  if (e.code === 'KeyE' && !e.repeat) {
+    if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE) {
+      exitCabin();
+      return;
+    }
+    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
+    if (teddyDialogOpen) { setTeddyDialog(false); return; }
+    if (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1) { enterCabin(); return; }
+    if (teddyNear) { setTeddyDialog(true); return; }
+  }
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
+  keys.add(e.code);
+  if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) player.targetZ = null;
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+btnClose.addEventListener('click', closeWorld);
+btnSound.addEventListener('click', () => {
+  foley.enabled = !foley.enabled;
+  if (!foley.enabled) foley.setFireplaceCrackle(false);
+  btnSound.classList.toggle('muted', !foley.enabled);
+  btnSound.querySelector('.icon').textContent = foley.enabled ? '🔊' : '🔇';
+});
+
+btnWalkHold.addEventListener('pointerdown', () => { holdForward = true; player.targetZ = null; });
+window.addEventListener('pointerup', () => {
+  holdForward = false;
+  if (cabinFSM.pullDragging) {
+    cabinFSM.pullDragging = false;
+    if (cabinFSM.pullDragMoved) {
+      const snapped = cabin.ctrl.releasePullTabAnalog();
+      foley.playDetentClick(snapped.level);
+      foley.setFireplaceCrackle(true, 0.45 + snapped.level * 0.45);
+      showCabinNote(`🔥 壁炉添柴纸条 · ${snapped.label}`, snapped.note);
+    }
+  }
+});
+
+btnAutoWalk.addEventListener('click', () => {
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
+  autoWalk = !autoWalk;
+  btnAutoWalk.classList.toggle('is-on', autoWalk);
+  btnAutoWalk.textContent = autoWalk ? '⏸ 暂停漫步' : '自动漫步';
+});
+
+stopBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
+    const tz = Number(btn.dataset.z);
+    if (Number.isFinite(tz)) {
+      player.targetZ = THREE.MathUtils.clamp(tz, WORLD_Z_END, WORLD_Z_START);
+      autoWalk = false;
+      btnAutoWalk.classList.remove('is-on');
+      btnAutoWalk.textContent = '自动漫步';
+    }
+  });
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (cabinFSM.state !== CABIN_STATES.INTERIOR_DIORAMA && cabinFSM.state !== CABIN_STATES.INTERIOR_NOTE) return;
+  ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(cabin.ctrl.interactiveMeshes, false);
+  if (hits.length > 0 && hits[0].object.userData?.cabinInteract === 'pull-tab') {
+    cabinFSM.pullDragging = true;
+    cabinFSM.pullDragStartX = e.clientX;
+    cabinFSM.pullDragStartVal = cabin.ctrl.getPullAnalogValue();
+    cabinFSM.pullLastTickVal = cabinFSM.pullDragStartVal;
+    cabinFSM.pullDragMoved = false;
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  const nx = (e.clientX / window.innerWidth) * 2 - 1;
+  const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+
+  if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE) {
+    // Patch C：壁炉拉条连续无级拖拽（向左拉出增大火势、向右推回减小火势）
+    if (cabinFSM.pullDragging) {
+      const dx = cabinFSM.pullDragStartX - e.clientX; // 左拖为正
+      if (Math.abs(dx) > 8) {
+        cabinFSM.pullDragMoved = true;
+        const nextVal = THREE.MathUtils.clamp(cabinFSM.pullDragStartVal + dx / 130, 0.0, 1.0);
+        cabin.ctrl.setPullTabAnalog(nextVal, true);
+        if (Math.abs(nextVal - cabinFSM.pullLastTickVal) > 0.16) {
+          cabinFSM.pullLastTickVal = nextVal;
+          foley.playPullTabSlide(nextVal * 2.0);
+        }
+        canvas.style.cursor = 'ew-resize';
+        updateHoverTagUI('pull-tab', e.clientX, e.clientY);
+        return;
+      }
+    }
+    // 柔和鼠标微视差轨道（yaw ±22°, pitch ±12°）
+    cabinFSM.targetYawRad = THREE.MathUtils.clamp(nx * 0.35, -0.384, 0.384);
+    cabinFSM.targetPitchRad = THREE.MathUtils.clamp(ny * 0.19, -0.209, 0.209);
+    ndc.set(nx, ny);
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(cabin.ctrl.interactiveMeshes, false);
+    const hitAction = hits.length > 0 ? (hits[0].object.userData?.cabinInteract || null) : null;
+    updateHoverTagUI(hitAction, e.clientX, e.clientY);
+    canvas.style.cursor = hitAction ? (hitAction === 'pull-tab' ? 'ew-resize' : 'pointer') : 'grab';
+    return;
+  }
+
+  if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && cabin.entry.spring.x > 0.15) {
+    ndc.set(nx, ny);
+    raycaster.setFromCamera(ndc, camera);
+    const hitCabin = raycaster.intersectObjects([cabin.ctrl.exteriorHitBox, cabin.ctrl.root], true).length > 0;
+    if (hitCabin !== cabinFSM.hovered) {
+      cabinFSM.hovered = hitCabin;
+      cabin.ctrl.setHover(cabinFSM.hovered || cabinFSM.near);
+      syncCabinUI();
+    }
+  }
+});
+
+canvas.addEventListener('wheel', (e) => {
+  if (cabinFSM.state !== CABIN_STATES.INTERIOR_DIORAMA && cabinFSM.state !== CABIN_STATES.INTERIOR_NOTE) return;
+  e.preventDefault();
+  cabinFSM.targetZoom = THREE.MathUtils.clamp(cabinFSM.targetZoom + Math.sign(e.deltaY) * 0.055, 0.80, 1.18);
+}, { passive: false });
+
+canvas.addEventListener('click', (e) => {
+  ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+
+  // 内部纸艺微缩剧场点击机关交互
+  if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE) {
+    if (cabinFSM.pullDragMoved) {
+      cabinFSM.pullDragMoved = false;
+      return;
+    }
+    const hits = raycaster.intersectObjects(cabin.ctrl.interactiveMeshes, false);
+    if (hits.length > 0) {
+      const actionId = hits[0].object.userData?.cabinInteract;
+      if (actionId) handleInteriorAction(actionId);
+    }
+    return;
+  }
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
+
+  // 外部漫游点击：1) 守林小熊泰迪 2) 可剖面开启的圣诞木屋 3) 雪地点击行走
+  const teddyHits = raycaster.intersectObject(teddy.card, true);
+  if (teddyHits.length > 0 && teddy.entry.spring.x > 0.5) {
+    setTeddyDialog(!teddyDialogOpen);
+    return;
+  }
+
+  const cabinHits = raycaster.intersectObjects([cabin.ctrl.exteriorHitBox, cabin.ctrl.root], true);
+  if (cabinHits.length > 0 && cabin.entry.spring.x > 0.15) {
+    enterCabin();
+    return;
+  }
+
+  const hits = raycaster.intersectObject(ground, false);
+  if (hits.length > 0) {
+    player.targetZ = THREE.MathUtils.clamp(hits[0].point.z, WORLD_Z_END, WORLD_Z_START + 2);
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  tiltShift.resize(window.innerWidth, window.innerHeight);
+});
+
+/* ==================== 5. 初始同步与主循环 ==================== */
+stageMgr.update(0.016, 0, player.z, { instant: true, silent: true });
+
+const clock = new THREE.Clock();
+let camCurX = player.x;
+let camCurY = player.y;
+let camCurZ = player.z;
+let lastZoneIdx = -1;
+
+function syncCameraAndLight(instant = false, dt = 0.016) {
+  const k = instant ? 1 : 1 - Math.exp(-dt * 5.0);
+  const inIslandView = player.z < -68;
+  const targetLookX = inIslandView ? ISLAND_X + 0.5 : player.x * 0.72;
+  const targetLookZ = inIslandView ? ISLAND_Z - 2.6 : player.z - 5.2;
+  const targetCamOffX = inIslandView ? 6.8 : 9.0;
+  const targetCamOffY = inIslandView ? 21.8 : 22.6;
+  const targetCamOffZ = inIslandView ? 46.5 : 32.5;
+
+  camCurX = THREE.MathUtils.lerp(camCurX, targetLookX, k);
+  camCurY = THREE.MathUtils.lerp(camCurY, player.y, k);
+  camCurZ = THREE.MathUtils.lerp(camCurZ, targetLookZ, k);
+
+  camera.position.set(camCurX + targetCamOffX, camCurY + targetCamOffY, camCurZ + targetCamOffZ);
+  camera.lookAt(camCurX, camCurY + (inIslandView ? 4.85 : 1.4), camCurZ - 1.5);
+
+  keyLight.position.set(camCurX + 18, 28, camCurZ + 14);
+  keyLight.target.position.set(camCurX, 0, camCurZ - 2);
+  keyLight.target.updateMatrixWorld();
+}
+
+function updateTeddyBubblePos() {
+  const dist = Math.hypot(player.x - teddy.pos.x, player.z - teddy.pos.z);
+  teddyNear = dist < 7.2 && teddy.entry.spring.x > 0.6;
+  if (!teddyNear && teddyDialogOpen && dist > 14) setTeddyDialog(false);
+
+  // 精准锚定在泰迪右上方偏侧（高悬于底部导航栏之上，绝不压挡泰迪全身、底部按钮或中央圣诞树！）
+  projVec.set(teddy.pos.x, teddy.pos.y + 3.2, teddy.pos.z);
+  projVec.project(camera);
+  const teddyScreenX = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+  const teddyScreenY = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+
+  const bubbleLeft = THREE.MathUtils.clamp(teddyScreenX + 34, window.innerWidth * 0.64, window.innerWidth - 306);
+  const bubbleTop = THREE.MathUtils.clamp(teddyScreenY - 190, 74, window.innerHeight - 360);
+  teddyBubbleEl.style.left = `${bubbleLeft}px`;
+  teddyBubbleEl.style.top = `${bubbleTop}px`;
+
+  teddyHintEl.style.left = `${THREE.MathUtils.clamp(teddyScreenX, 140, window.innerWidth - 140)}px`;
+  teddyHintEl.style.top = `${Math.max(82, teddyScreenY - 18)}px`;
+  teddyHintEl.classList.toggle('is-hidden', !teddyNear || teddyDialogOpen || cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM);
+
+  // 同步外部木屋靠近提示纸签与门廊暖灯高亮
+  const distCabin = Math.hypot(player.x - cabin.pos.x, player.z - cabin.pos.z);
+  const nextCabinNear = distCabin < 9.5 && cabin.entry.spring.x > 0.65;
+  if (nextCabinNear !== cabinFSM.near) {
+    cabinFSM.near = nextCabinNear;
+    cabin.ctrl.setHover(cabinFSM.hovered || cabinFSM.near);
+    syncCabinUI();
+  }
+  if (cabinHintEl && (cabinFSM.near || cabinFSM.hovered) && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) {
+    projVec.set(cabin.pos.x, 4.6, cabin.pos.z);
+    projVec.project(camera);
+    const cx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+    const cy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+    cabinHintEl.style.left = `${THREE.MathUtils.clamp(cx, 175, window.innerWidth - 175)}px`;
+    cabinHintEl.style.top = `${THREE.MathUtils.clamp(cy - 12, 84, window.innerHeight - 160)}px`;
+  }
+}
+
+syncCameraAndLight(true);
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+  const inExterior = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM;
+
+  let fwd = 0;
+  let strafe = 0;
+  if (inExterior) {
+    if (keys.has('KeyW') || keys.has('ArrowUp') || holdForward || autoWalk) fwd += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+
+    if (fwd === 0 && player.targetZ !== null) {
+      const diff = player.targetZ - player.z;
+      if (Math.abs(diff) < 0.25) player.targetZ = null;
+      else fwd = diff < 0 ? 1 : -1;
+    }
+
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
+
+    const moveSpeed = 6.5;
+    if (fwd !== 0) {
+      player.z = THREE.MathUtils.clamp(player.z - fwd * moveSpeed * dt, WORLD_Z_END, WORLD_Z_START + 2);
+      if (autoWalk && player.z <= WORLD_Z_END + 0.3) {
+        autoWalk = false;
+        btnAutoWalk.classList.remove('is-on');
+        btnAutoWalk.textContent = '自动漫步';
+      }
+    }
+
+    let desiredLat = player.lat;
+    const inBridge = player.z < -46 && player.z > -70;
+    const inPlatform = player.z <= -70;
+    const latMax = inBridge ? 1.05 : inPlatform ? 4.4 : 2.2;
+    if (strafe !== 0) {
+      desiredLat = THREE.MathUtils.clamp(desiredLat + strafe * 3.8 * dt, -latMax, latMax);
+    } else if (fwd !== 0) {
+      const targetAutoLat = inPlatform ? 2.5 : 0;
+      desiredLat = THREE.MathUtils.lerp(desiredLat, targetAutoLat, 1 - Math.exp(-dt * 2.4));
+    }
+    player.lat = desiredLat;
+    player.x = pathCenterX(player.z) + player.lat;
+    const dPlanter = Math.hypot(player.x - ISLAND_X, player.z - ISLAND_Z);
+    if (dPlanter < 2.85) {
+      const pushX = player.x >= ISLAND_X ? 1 : -1;
+      player.x = ISLAND_X + pushX * Math.sqrt(Math.max(0.1, 2.85 * 2.85 - (player.z - ISLAND_Z) ** 2));
+      player.lat = player.x - pathCenterX(player.z);
+    }
+    player.y = getWalkSurfaceY(player.z);
+  }
+
+  // 弹性一蹦一跳 + 左右可爱微倾步态
+  const isMoving = inExterior && (Math.abs(fwd) > 0.01 || Math.abs(strafe) > 0.01);
+  if (isMoving) player.walkPhase += dt * 11.2;
+  traveler.position.set(player.x, player.y, player.z);
+  const pv = traveler.userData.pivot;
+  if (isMoving) {
+    const hop = Math.pow(Math.abs(Math.sin(player.walkPhase)), 0.82);
+    pv.position.y = hop * 0.28;
+    pv.rotation.z = Math.sin(player.walkPhase) * 0.115;
+    pv.scale.set(1 + (1 - hop) * 0.045, 0.95 + hop * 0.08, 1);
+  } else {
+    pv.position.y = THREE.MathUtils.lerp(pv.position.y, 0, 1 - Math.exp(-dt * 10));
+    pv.rotation.z = Math.sin(elapsed * 2.0) * 0.022;
+    pv.scale.lerp(_tmpScaleOne, 1 - Math.exp(-dt * 10));
+  }
+
+  stageMgr.update(dt, elapsed, player.z);
+  skyFX.updateFireworks(dt);
+
+  // 推进木屋 5 态机械剖面 FSM 与微视差运镜
+  if (cabinFSM.state === CABIN_STATES.OPENING_FACADE && !cabinFSM.manualFreeze) {
+    cabinFSM.openT = Math.min(1.0, cabinFSM.openT + dt / cabinFSM.openDur);
+    cabin.ctrl.update(dt, elapsed, cabin.entry.spring.x);
+    cabin.ctrl.setOpenProgress(cabinFSM.openT, elapsed);
+    applyCabinCameraBlend(cabinFSM.openT);
+    if (cabinFSM.openT >= 0.999) {
+      cabinFSM.openT = 1.0;
+      cabinFSM.state = CABIN_STATES.INTERIOR_DIORAMA;
+      syncCabinUI();
+    }
+  } else if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE) {
+    const kOrb = 1 - Math.exp(-dt * 6.5);
+    cabinFSM.yawRad += (cabinFSM.targetYawRad - cabinFSM.yawRad) * kOrb;
+    cabinFSM.pitchRad += (cabinFSM.targetPitchRad - cabinFSM.pitchRad) * kOrb;
+    cabinFSM.zoom += (cabinFSM.targetZoom - cabinFSM.zoom) * kOrb;
+    cabin.ctrl.update(dt, elapsed, 1.0);
+    applyCabinCameraBlend(1.0);
+    if (cabinFSM.noteTimer > 0) {
+      cabinFSM.noteTimer -= dt;
+      if (cabinFSM.noteTimer <= 0) hideCabinNote();
+    }
+  } else if (cabinFSM.state === CABIN_STATES.CLOSING_FACADE) {
+    cabinFSM.openT = Math.max(0.0, cabinFSM.openT - dt / cabinFSM.closeDur);
+    cabin.ctrl.update(dt, elapsed, cabin.entry.spring.x);
+    cabin.ctrl.setOpenProgress(cabinFSM.openT, elapsed);
+    applyCabinCameraBlend(cabinFSM.openT);
+    if (cabinFSM.openT <= 0.001) {
+      cabinFSM.openT = 0.0;
+      cabinFSM.state = CABIN_STATES.EXTERIOR_ROAM;
+      cabin.entry.keepOpen = false;
+      cabinFSM.savedPose = null;
+      syncCabinUI();
+    }
+  } else if (cabinFSM.manualFreeze) {
+    cabin.ctrl.update(dt, elapsed, 1.0);
+    applyCabinCameraBlend(cabinFSM.openT);
+  }
+
+  if (snowBoostTimer > 0) snowBoostTimer = Math.max(0, snowBoostTimer - dt);
+  const snowMul = snowBoostTimer > 0 ? 2.1 : 1.0;
+  const sp = snowGeo.attributes.position;
+  for (let i = 0; i < snowCount; i++) {
+    let sy = sp.getY(i) - snowSpeed[i] * snowMul * dt;
+    if (sy < 0.2) sy = 16.2;
+    sp.setY(i, sy);
+    sp.setX(i, sp.getX(i) + Math.sin(elapsed * 0.9 + i) * 0.014 * snowMul);
+  }
+  sp.needsUpdate = true;
+  snowPoints.position.set(camCurX, 0, camCurZ);
+
+  const zi = getZoneIdx(player.z);
+  if (zi !== lastZoneIdx) {
+    lastZoneIdx = zi;
+    zoneSubEl.textContent = getZoneLabel(player.z);
+    stopBtns.forEach((b, i) => b.classList.toggle('is-active', i === zi));
+  }
+
+  if (inExterior) {
+    syncCameraAndLight(false, dt);
+  }
+  updateTeddyBubblePos();
+  tiltShift.render(scene, camera);
+}
+
+animate();
+
+// 暴露纸艺木屋内景调试与 QA 契约 API（window.__papercraftCabin）
+window.__papercraftCabin = {
+  enter: (opts = {}) => { enterCabin(opts); return window.__papercraftCabin.getState(); },
+  exit: (opts = {}) => { exitCabin(opts); return window.__papercraftCabin.getState(); },
+  setOpenProgress: (t) => { setCabinOpenProgress(t); return window.__papercraftCabin.getState(); },
+  setCameraOrbit: (yawDeg = 0, pitchDeg = 0, zoom = 1.0) => {
+    cabinFSM.yawRad = cabinFSM.targetYawRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(yawDeg, -22, 22));
+    cabinFSM.pitchRad = cabinFSM.targetPitchRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(pitchDeg, -12, 12));
+    cabinFSM.zoom = cabinFSM.targetZoom = THREE.MathUtils.clamp(zoom, 0.80, 1.18);
+    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) applyCabinCameraBlend(cabinFSM.openT);
+    return window.__papercraftCabin.getState();
+  },
+  triggerPullTab: () => handleInteriorAction('pull-tab'),
+  setPullTabAnalog: (v) => {
+    const r = cabin.ctrl.setPullTabAnalog(v, false);
+    foley.setFireplaceCrackle(true, 0.35 + Number(v) * 1.0);
+    return r;
+  },
+  toggleLantern: (forceState = null) => {
+    const r = cabin.ctrl.toggleLantern(forceState);
+    foley.playDetentClick(r.lanternOn ? 2 : 0);
+    syncLanternButtonUI();
+    showCabinNote(`🏮 垂挂提灯 · ${r.modeLabel}`, r.note);
+    return r;
+  },
+  triggerWindowVolvelle: () => handleInteriorAction('window-volvelle'),
+  triggerTreeLights: () => handleInteriorAction('paper-tree'),
+  triggerCat: () => handleInteriorAction('orange-cat'),
+  triggerTeaTable: () => handleInteriorAction('tea-table'),
+  triggerClock: () => handleInteriorAction('wall-clock'),
+  triggerStockings: () => handleInteriorAction('stockings'),
+  setHoverAction: (id, screenX = null, screenY = null) => updateHoverTagUI(id, screenX, screenY),
+  renderOnce: (stepDt = 0.016) => {
+    cabin.ctrl.update(stepDt, clock.elapsedTime, 1.0);
+    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) applyCabinCameraBlend(cabinFSM.openT);
+    tiltShift.render(scene, camera);
+  },
+  getState: () => ({
+    state: cabinFSM.state,
+    ...cabin.ctrl.getInteriorState(),
+    yawDeg: +THREE.MathUtils.radToDeg(cabinFSM.yawRad).toFixed(2),
+    pitchDeg: +THREE.MathUtils.radToDeg(cabinFSM.pitchRad).toFixed(2),
+    zoom: +cabinFSM.zoom.toFixed(3),
+    noteText: cabinFSM.noteText,
+    memory: {
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    },
+    render: {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    },
+  }),
+};
+
+window.__papercraft = {
+  ready: true,
+  cabin: window.__papercraftCabin,
+};
+
+window.__paperWorld = {
+  setZ: (z, { instant = false, lat = null } = {}) => {
+    player.z = THREE.MathUtils.clamp(z, WORLD_Z_END, WORLD_Z_START + 2);
+    player.lat = lat !== null ? lat : (player.z <= -70 ? 2.2 : 0);
+    player.x = pathCenterX(player.z) + player.lat;
+    player.y = getWalkSurfaceY(player.z);
+    player.targetZ = null;
+    traveler.position.set(player.x, player.y, player.z);
+    stageMgr.update(0.016, clock.elapsedTime, player.z, { instant, silent: true });
+    if (instant) syncCameraAndLight(true);
+    updateTeddyBubblePos();
+  },
+  openTeddyDialog: () => setTeddyDialog(true),
+  closeTeddyDialog: () => setTeddyDialog(false),
+  selectTeddyChoice,
+  getState: () => ({
+    z: +player.z.toFixed(2),
+    x: +player.x.toFixed(2),
+    y: +player.y.toFixed(2),
+    zone: getZoneLabel(player.z),
+    totalItems: stageMgr.items.length,
+    poppedItems: stageMgr.items.filter((i) => i.spring.x > 0.65).length,
+    poppedTags: [...new Set(stageMgr.items.filter((i) => i.spring.x > 0.65).map((i) => i.tag))],
+    teddyNear,
+    teddyDialogOpen,
+    visitedChoices: [...visitedChoices],
+  }),
+};

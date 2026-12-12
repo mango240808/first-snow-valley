@@ -1,0 +1,40 @@
+{
+  "schema": "cabin-cycles-lightmap-v1",
+  "encoding": "gamma2_scaled_hdr_webp",
+  "resolution": 1024,
+  "blenderVersion": "5.3.0",
+  "device": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU",
+  "samples": 192,
+  "fireMaxRadiance": 0.7688,
+  "windowMaxRadiance": 0.4116,
+  "files": {
+    "fire": "cabin_gi_fire.webp",
+    "window": "cabin_gi_window.webp",
+    "ao": "cabin_gi_ao.webp"
+  },
+  "sizesBytes": {
+    "fire": 98348,
+    "window": 134432,
+    "ao": 109172,
+    "total": 341952,
+    "totalKB": 333.9
+  },
+  "stats": {
+    "fire": {
+      "peakEncoded": 0.7688,
+      "rawMeanNZ": 0.054,
+      "rawP996": 0.6685,
+      "rawMax": 2.1905
+    },
+    "window": {
+      "peakEncoded": 0.4116,
+      "rawMeanNZ": 0.045,
+      "rawP996": 0.3579,
+      "rawMax": 2.9255
+    },
+    "ao": {
+      "meanNZ": 0.4027,
+      "p05NZ": 0.0172
+    }
+  }
+}

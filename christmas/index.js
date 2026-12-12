@@ -1,0 +1,1344 @@
+// 北欧电影感写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）
+import * as THREE from "../vendor/three.module.min.js";
+import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
+import { createProceduralTextures } from "./scene/textures.js";
+import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
+import { createRoom } from "./scene/room.js";
+import { createFireplace } from "./scene/fireplace.js";
+import { createTree } from "./scene/tree.js";
+import { createTable } from "./scene/table.js";
+import { createOutside } from "./outside.js";
+import { createLighting } from "./lighting.js";
+import { AudioEngine } from "./audio.js";
+import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
+import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
+
+const KEYMAP = {
+  Digit1: "starlight",
+  Digit2: "warmglow",
+  Digit3: "santa-hat",
+  Digit4: "fire-sound",
+  Digit5: "musicbox",
+  Digit6: "gift",
+};
+
+const INTERACTION_PROMPTS = {
+  "add-firewood": "左键 / E · 往壁炉添柴拨火",
+  "window-frost": "按住左键 / 拖动 · 擦拭窗上的冰霜",
+  "toggle-curtains": "左键 / E · 拉合深红丝绒窗帘",
+  "gramophone": "左键 / E · 留声机切换冬日黑胶曲目",
+  "carousel": "左键 / E · 启停迷你旋转木马音乐盒",
+  "jack-in-box": "左键 / E · 摇动发条惊喜弹跳盒",
+  "pet-cat": "左键 / E · 轻抚壁炉前酣睡的小橘猫",
+  "stocking-surprise": "左键 / E · 摇动圣诞袜喷出惊喜糖果星火",
+  "musicbox-object": "左键 / E · 启停旋转木马音乐盒",
+  "telescope": "左键 / E · 透过黄铜望远镜眺望极光",
+  "snowglobe": "左键 / E · 摇晃微缩雪景水晶球",
+  "toggle-chandelier": "左键 / E · 开关顶部锻铁吊灯",
+  "toggle-lamp": "左键 / E · 开关台灯与复古褶皱落地灯",
+  "toggle-tree-lights": "左键 / E · 切换圣诞树闪烁灯光模式",
+  "tree-star": "左键 / E · 点亮树顶星光",
+  "drink-cocoa": "左键 / E · 品尝一杯热可可",
+  "cookies": "左键 / E · 品尝姜饼曲奇与温牛奶",
+  "open-diary": "左键 / E · 翻阅《初雪山谷的守灯人手记》（纸艺漫游世界）",
+  "clock-chime": "左键 / E · 聆听机械摆钟报时",
+  "table-gift": "左键 / E · 打开圣诞惊喜礼盒",
+  "candle": "左键 / E · 轻拨烛火",
+  "nutcracker": "左键 / E · 让胡桃夹子士兵行军礼踏步",
+  "shredded-photo-tree": "左键 / E · 观赏「碎纸照片树手办」",
+};
+
+const DIARY_PAGES = [
+  {
+    date: "十一月廿八日 · 初雪",
+    title: "第一场雪落在松林之前",
+    body: "傍晚风向转北，山谷里的河面结出第一层薄冰。我把屋檐下的桦木劈柴重新码整齐，检查了烟囱铁罩和六格窗栓。天黑前飘起了细碎的干雪，壁炉点起第一把火，橡木梁发出很轻的一声木响，像是小屋也醒了。",
+  },
+  {
+    date: "十二月九日 · 极光夜",
+    title: "绿色的光幕越过北面山脊",
+    body: "零点过后气压骤降，天穹彻底放晴。我擦开观景窗上的薄霜，架好黄铜望远镜——四层极光正像被风拂动的丝绸，沿着山谷纵深垂落。底边是明亮的翠绿，顶端融进淡紫色的星海，雪坡上都映着一层极淡的青光。",
+  },
+  {
+    date: "十二月十八日 · 暴雪封山",
+    title: "守炉、黑胶与热可可",
+    body: "风雪连着刮了整夜，门廊积雪没过脚踝。关上吊灯，只留壁炉的旺火与桌角那盏绿罩台灯，唱针落在老黑胶上发出细微的沙沙声。铜壶里煮着加了肉桂的热可可，听着屋顶松木抵住北风的闷响，这里比世界任何角落都安稳。",
+  },
+  {
+    date: "十二月廿四日 · 平安夜",
+    title: "致误入初雪山谷的旅人",
+    body: "如果你推开这扇木门，说明你沿着雪地脚印找到了这盏亮着的门廊提灯。炉边筐里备足了干柴，窗边的望远镜已对准北岭，留声机旁放着三张我最爱的唱片。请不必拘束——添一把火，喝杯热可可，在这里安心歇到天明。",
+  },
+];
+
+const COCOA_QUOTES = [
+  "热可可带着肉桂与烘烤棉花糖的暖香，窗外的风雪仿佛远了一些。",
+  "温热的瓷杯贴在掌心，壁炉的火光在眼角轻轻摇曳。",
+  "啜下一口浓郁的可可，连指尖都被这间冬夜小屋烘暖了。",
+];
+
+const FIRE_LEVEL_NAMES = { 1: "微火余烬", 2: "温暖常燃", 3: "熊熊旺火" };
+
+export function createChristmasInterior({ THREE: T, parent, floorY, camera, renderer, pbrSuite = null, indoorEnvMap = null, heroAssets = null }) {
+  const scale = 1.0; // 1:1 真实物理净空（5.84m × 4.40m，檐高 2.48m，屋脊 3.46m）
+
+  const textures = createProceduralTextures();
+  const envMap = indoorEnvMap || createInteriorEnvMap(renderer);
+  const materials = createMaterials(textures, envMap, pbrSuite);
+
+  const audio = new AudioEngine();
+  const room = createRoom(materials, textures);
+  const outside = createOutside(materials, textures);
+  const fireplace = createFireplace(materials, textures, heroAssets);
+  const tree = createTree(materials, textures);
+  let onShredTreeStateProxy = () => {};
+  const table = createTable(materials, textures, {
+    audio,
+    heroAssets,
+    onShredTreeStateChange: (st) => onShredTreeStateProxy(st),
+    onToast: (m) => showToast(m),
+  });
+  const shreddedTree = table.shreddedTree;
+
+  const root = new T.Group();
+  root.name = "christmas-interior";
+  root.position.set(0, floorY, 0);
+  root.scale.setScalar(scale);
+  root.visible = false;
+  root.add(room.group, outside.group, fireplace.group, tree.group, table.group);
+  parent.add(root);
+
+  const lighting = createLighting(
+    { add: (...objs) => root.add(...objs) },
+    {
+      fire: fireplace.fireAnchor,
+      tree: tree.anchor,
+      chandelier: room.anchors.chandelier,
+      floorLamp: table.anchors.floorLamp,
+      lantern: table.anchors.lantern,
+      window: outside.windowAnchor,
+    },
+    textures,
+  );
+
+  // ── Phase 2: 在静态合批前为木屋建筑与主要静态家具分配确定性非重叠 uv1 光照贴图图集 ──
+  const lightmapUvStats = assignCabinLightmapUVs(root, { atlasRes: 1024, borderPx: 8 });
+
+  // ── 静态同材质建筑构件与小物件合批降 Draw Call（绝不合并交互对象与动态件，严格保留 uv1）──
+  function batchStaticMeshes(rootObj) {
+    rootObj.updateMatrixWorld(true);
+    const invRoot = rootObj.matrixWorld.clone().invert();
+    const isProtected = (obj) => {
+      let cur = obj;
+      while (cur && cur !== rootObj) {
+        const ud = cur.userData;
+        if (ud && (ud.interaction || ud.dynamic || ud.noBatch || ud.curtainBase)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    const buckets = new Map();
+    let beforeMeshes = 0;
+    rootObj.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
+      beforeMeshes++;
+      if (!o.visible || isProtected(o)) return;
+      const m = o.material;
+      if (m.transparent || m.isShaderMaterial) return;
+      const hasLm = o.userData?.hasLightmapUV && o.geometry.attributes?.uv1 ? 1 : 0;
+      const key = `${m.uuid}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${hasLm}`;
+      let list = buckets.get(key);
+      if (!list) { list = []; buckets.set(key, list); }
+      list.push(o);
+    });
+
+    const batchGroup = new T.Group();
+    batchGroup.name = "static-batched";
+    let mergedGroups = 0;
+    let removedMeshes = 0;
+    const relMat = new T.Matrix4();
+
+    for (const list of buckets.values()) {
+      if (list.length < 2) continue;
+      const geos = [];
+      const validMeshes = [];
+      const bucketHasLm = !!(list[0].userData?.hasLightmapUV && list[0].geometry?.attributes?.uv1);
+      for (const mesh of list) {
+        const src = mesh.geometry;
+        if (!src.attributes || !src.attributes.position) continue;
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) {
+          g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        if (bucketHasLm && !g.attributes.uv1) {
+          g.setAttribute("uv1", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== "position" && attrName !== "normal" && attrName !== "uv" && !(bucketHasLm && attrName === "uv1")) {
+            g.deleteAttribute(attrName);
+          }
+        }
+        relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
+        g.applyMatrix4(relMat);
+        geos.push(g);
+        validMeshes.push(mesh);
+      }
+      if (geos.length < 2) {
+        geos.forEach((g) => g.dispose());
+        continue;
+      }
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const sample = validMeshes[0];
+      const combined = new T.Mesh(merged, sample.material);
+      combined.castShadow = sample.castShadow;
+      combined.receiveShadow = sample.receiveShadow;
+      if (bucketHasLm) combined.userData.hasLightmapUV = true;
+      batchGroup.add(combined);
+      for (const old of validMeshes) {
+        if (old.parent) old.parent.remove(old);
+        removedMeshes++;
+      }
+      mergedGroups++;
+    }
+    if (mergedGroups > 0) rootObj.add(batchGroup);
+    let afterMeshes = 0;
+    rootObj.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) afterMeshes++; });
+    return { beforeMeshes, afterMeshes, mergedGroups, removedMeshes };
+  }
+  const batchStats = batchStaticMeshes(root);
+
+  // ── Phase 2: 接入 Cycles 3 通道分离式 Lightmap（火光 GI / 中性窗光 GI / 多弹射 AO）──
+  const lightmapRuntime = createCabinLightmapRuntime({
+    renderer,
+    root,
+    uvStats: lightmapUvStats,
+    basePath: "./assets/lightmaps",
+  });
+  lighting.setLightmapRuntime?.(lightmapRuntime);
+
+  const raycaster = new T.Raycaster();
+  const pointer = new T.Vector2();
+  const interactives = [];
+  root.traverse((object) => {
+    if (object.userData && object.userData.interaction) interactives.push(object);
+  });
+
+  const state = { fireSound: false, warmGlow: false, snowHat: false, musicBox: false };
+  const sharedState = {
+    fireLevel: 2, // 1 微火 / 2 常燃 / 3 旺火
+    curtainsOpen: true,
+    lights: { chandelier: true, lamp: true, tree: true },
+    gramophoneTrack: -1, // -1 停止, 0/1/2 三首曲目
+    telescopeActive: false,
+    shredTreeActive: false,
+    diaryOpen: false,
+    diaryPage: 0,
+    frostWipes: 0,
+  };
+  let warmGlowLeft = 0;
+  let fireDecayTimer = 0;
+  let cocoaQuoteIdx = 0;
+  let toastTimer = null;
+  let warmVigTimer = null;
+
+  // 望远镜实时眺望与无级变焦状态（1.0× ~ 8.0× 对应 FOV 42° ~ 6°，由 main.js 接管相机并必见圣诞老人招手+流星）
+  const zoomToFov = (z) => {
+    const clamped = Math.max(1.0, Math.min(8.0, z));
+    return 6.0 + 36.0 * (1.0 - Math.log(clamped) / Math.log(8.0));
+  };
+  const telescopeState = {
+    active: false,
+    yawOffset: 0,
+    pitchOffset: 0,
+    zoom: 1.8,
+    targetFov: zoomToFov(1.8),
+    waveNotified: false,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+  };
+
+  // DOM 交互元素引用（纯离线本地 DOM）
+  const getEl = (id) => (typeof document !== "undefined" ? document.getElementById(id) : null);
+  const crosshairEl = getEl("crosshair");
+  const promptEl = getEl("interact-prompt");
+  const warmVigEl = getEl("warm-vignette");
+  const scopeOverlayEl = getEl("telescope-overlay");
+  const scopeZoomReadoutEl = getEl("telescope-zoom-readout");
+  const scopeTipEl = getEl("telescope-tip");
+  const diaryModalEl = getEl("diary-modal");
+  const papercraftIframeEl = getEl("papercraft-iframe");
+  const papercraftHintEl = getEl("papercraft-hint");
+  const papercraftCloseBtn = getEl("papercraft-modal-close");
+
+  // ── Module B：碎纸照片树手办微距特写浮层 UI & 背面寄语编辑器绑定 ──────────
+  const shredHudEl = getEl("shred-tree-hud");
+  const shredProgressEl = getEl("shred-tree-progress");
+  const shredUploadBtn = getEl("shred-upload-btn");
+  const shredFileInput = getEl("shred-photo-input");
+  const shredMsgBtn = getEl("shred-msg-btn");
+  const shredShakeBtn = getEl("shred-shake-btn");
+  const shredFlipBtn = getEl("shred-flip-btn");
+  const shredRegrowBtn = getEl("shred-regrow-btn");
+  const shredCloseBtn = getEl("shred-close-btn");
+  const shredMsgModalEl = getEl("shred-msg-modal");
+  const shredSalInput = getEl("shred-msg-salutation");
+  const shredBodyInput = getEl("shred-msg-body");
+  const shredSigInput = getEl("shred-msg-signature");
+  const shredMsgSaveBtn = getEl("shred-msg-save");
+  const shredMsgCancelBtn = getEl("shred-msg-cancel");
+
+  let shredMsgOpen = false;
+  let shredDragStart = null;
+  let shredDraggedFlip = false;
+
+  function syncShredHud(st) {
+    const cur = st || shreddedTree.getState();
+    const active = !!sharedState.shredTreeActive && root.visible;
+    if (shredHudEl) {
+      shredHudEl.classList.toggle("is-visible", active);
+      shredHudEl.setAttribute("aria-hidden", active ? "false" : "true");
+    }
+    if (!active) return;
+    if (shredProgressEl) {
+      if (cur.state === "SHREDDING_BUILD") {
+        shredProgressEl.textContent = "✨ 正在将照片碎纸化作满树彩叶…";
+      } else if (cur.state === "REASSEMBLING") {
+        shredProgressEl.textContent = "✨ 千片碎纸正在空中飞聚拼合明信片…";
+      } else if (cur.state === "POSTCARD_VIEW") {
+        shredProgressEl.textContent = cur.postcardFlipped
+          ? "✉️ 明信片背面 · 点击或横向拖拽翻回照片正面"
+          : "🖼️ 完整明信片 · 点击或横向拖拽翻面阅读背面寄语";
+      } else {
+        shredProgressEl.textContent = `划动鼠标摇散全部树叶 · ${cur.detachPercent}%`;
+      }
+    }
+    if (shredFlipBtn) {
+      shredFlipBtn.style.display = cur.state === "POSTCARD_VIEW" ? "inline-flex" : "none";
+      shredFlipBtn.textContent = cur.postcardFlipped ? "🔄 翻回正面" : "🔄 翻看背面寄语";
+    }
+    if (shredShakeBtn) {
+      shredShakeBtn.style.display = (cur.state === "IDLE_TREE" || cur.state === "SHAKING_DETACH") ? "inline-flex" : "none";
+    }
+  }
+  onShredTreeStateProxy = syncShredHud;
+
+  function setShredMsgModalOpen(open) {
+    shredMsgOpen = !!open;
+    if (shredMsgModalEl) {
+      shredMsgModalEl.classList.toggle("is-visible", shredMsgOpen);
+      shredMsgModalEl.setAttribute("aria-hidden", shredMsgOpen ? "false" : "true");
+    }
+    if (shredMsgOpen) {
+      const m = shreddedTree.getState().message;
+      if (shredSalInput) shredSalInput.value = m.salutation || "";
+      if (shredBodyInput) shredBodyInput.value = m.body || "";
+      if (shredSigInput) shredSigInput.value = m.signature || "";
+    }
+  }
+
+  function setShredTreeInspect(active) {
+    const next = !!active;
+    if (next === sharedState.shredTreeActive && !next) return false;
+    sharedState.shredTreeActive = next;
+    if (next) {
+      setTelescopeActive(false);
+      setDiaryOpen(false);
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      clearHoverHighlight();
+      if (promptEl) promptEl.classList.remove("is-visible");
+    } else {
+      setShredMsgModalOpen(false);
+    }
+    shreddedTree.setInspectActive(next, camera);
+    syncShredHud();
+    if (typeof document !== "undefined") {
+      document.body?.classList.toggle("is-shred-tree-open", next);
+    }
+    return sharedState.shredTreeActive;
+  }
+
+  shredUploadBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (shredFileInput) {
+      shredFileInput.value = "";
+      shredFileInput.click();
+    }
+  });
+  shredFileInput?.addEventListener("change", (e) => {
+    const f = e.target?.files?.[0];
+    if (!f) return;
+    shreddedTree.loadPhotoFromFile(f).then(() => {
+      showToast("📷 新照片已滑入黄铜碎纸槽，长出全新色系的碎纸树！");
+      syncShredHud();
+    }).catch(() => {
+      showToast("图片读取失败，请更换本地 JPG/PNG/WebP 图片");
+    });
+  });
+  shredMsgBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setShredMsgModalOpen(true);
+  });
+  shredMsgCancelBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setShredMsgModalOpen(false);
+  });
+  shredMsgModalEl?.addEventListener("click", (e) => {
+    if (e.target === shredMsgModalEl) setShredMsgModalOpen(false);
+  });
+  shredMsgSaveBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    shreddedTree.setPostcardMessage({
+      salutation: shredSalInput?.value || "",
+      body: shredBodyInput?.value || "",
+      signature: shredSigInput?.value || "",
+    }, true);
+    setShredMsgModalOpen(false);
+    showToast("✒️ 背面手写寄语已更新，翻转明信片即可阅读");
+    if (shreddedTree.getState().state === "POSTCARD_VIEW" && !shreddedTree.getState().postcardFlipped) {
+      shreddedTree.flipPostcard(true);
+    }
+  });
+  shredShakeBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    shreddedTree.gentleShake(0.42, camera);
+    syncShredHud();
+  });
+  shredFlipBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    shreddedTree.flipPostcard();
+    syncShredHud();
+  });
+  shredRegrowBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    shreddedTree.regrowTree();
+    syncShredHud();
+  });
+  shredCloseBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setShredTreeInspect(false);
+  });
+
+  function syncTelescopeHud() {
+    const zTxt = telescopeState.zoom.toFixed(1);
+    if (scopeZoomReadoutEl) scopeZoomReadoutEl.textContent = `放大倍率：${zTxt}×`;
+    if (scopeTipEl) scopeTipEl.textContent = `放大倍率：${zTxt}× · 滚轮 / W S / +/- 缩放 · 拖动微调 · Esc 退出`;
+  }
+
+  function setTelescopeZoom(nextZoom) {
+    const z = Math.max(1.0, Math.min(8.0, Number(nextZoom) || 1.0));
+    telescopeState.zoom = +z.toFixed(2);
+    telescopeState.targetFov = +zoomToFov(telescopeState.zoom).toFixed(2);
+    syncTelescopeHud();
+    if (telescopeState.active && telescopeState.zoom >= 2.5 && !telescopeState.waveNotified) {
+      telescopeState.waveNotified = true;
+      showToast("✨ 圣诞老人好像发现你了，正举手向你招手呢！");
+    }
+    return telescopeState.zoom;
+  }
+
+  function showToast(msg) {
+    const el = getEl("toast");
+    if (!el || !msg) return;
+    el.textContent = msg;
+    el.classList.add("is-visible");
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => el.classList.remove("is-visible"), 2600);
+  }
+
+  let papercraftHintTimer = null;
+
+  function setDiaryOpen(open) {
+    const next = !!open;
+    if (next === sharedState.diaryOpen && !next) return;
+    sharedState.diaryOpen = next;
+    if (typeof window !== "undefined") {
+      window.__papercraftBookOpen = next;
+    }
+    if (diaryModalEl) {
+      diaryModalEl.classList.toggle("is-visible", next);
+      diaryModalEl.setAttribute("aria-hidden", next ? "false" : "true");
+    }
+    if (next) {
+      // 打开立体书时自动释放指针锁定，懒加载 iframe 并暂停主场景 3D 渲染省 GPU
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      if (papercraftIframeEl) {
+        const currentSrc = papercraftIframeEl.getAttribute("src");
+        if (!currentSrc || currentSrc === "about:blank") {
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261212a";
+          papercraftIframeEl.setAttribute("src", targetSrc);
+        }
+        // 加载看门狗：iframe 若 12s 内仍未就绪（或加载失败），给出可见提示与兜底入口
+        if (papercraftHintEl) papercraftHintEl.hidden = false;
+        if (papercraftHintTimer) clearTimeout(papercraftHintTimer);
+        papercraftHintTimer = setTimeout(() => {
+          let ready = false;
+          try {
+            const w = papercraftIframeEl.contentWindow;
+            ready = !!(w && w.__papercraftCabin);
+          } catch (_) {
+            ready = true; // 跨域（例如离线单文件 srcdoc 受限）时不误报
+          }
+          if (!ready && papercraftHintEl) papercraftHintEl.hidden = false;
+          else if (ready && papercraftHintEl) papercraftHintEl.hidden = true;
+        }, 12000);
+      }
+      setTimeout(() => {
+        try { papercraftIframeEl?.contentWindow?.focus?.(); } catch (_) {}
+      }, 80);
+      clearHoverHighlight();
+      if (promptEl) promptEl.classList.remove("is-visible");
+      invoke(table, "flipDiaryPage");
+    } else {
+      if (papercraftHintTimer) {
+        clearTimeout(papercraftHintTimer);
+        papercraftHintTimer = null;
+      }
+      if (papercraftHintEl) papercraftHintEl.hidden = true;
+      invoke(table, "flipDiaryPage");
+    }
+  }
+
+  function setTelescopeActive(active) {
+    const next = !!active;
+    if (next === telescopeState.active) return;
+    telescopeState.active = next;
+    sharedState.telescopeActive = next;
+    telescopeState.dragging = false;
+    if (next) {
+      telescopeState.yawOffset = 0;
+      telescopeState.pitchOffset = 0;
+      telescopeState.waveNotified = false;
+      setTelescopeZoom(1.8);
+      setDiaryOpen(false);
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      clearHoverHighlight();
+      // 触发望远镜导演彩蛋：立即调度天空圣诞老人到视野正前方并挥手 + 伴随 3 颗璀璨流星
+      if (typeof window !== "undefined") {
+        window.__merged?.onTelescopeMode?.(true);
+      }
+      showToast("🔭 望远镜已对准北岭夜空 · 滚动滚轮或按 W/S 放大看圣诞老人招手！");
+    } else if (typeof window !== "undefined") {
+      window.__merged?.onTelescopeMode?.(false);
+    }
+    if (scopeOverlayEl) scopeOverlayEl.classList.toggle("is-visible", next);
+    if (typeof document !== "undefined") {
+      document.body?.classList.toggle("is-telescope-open", next);
+    }
+    const uiLayerEl = typeof document !== "undefined" ? document.querySelector(".ui-layer") : null;
+    if (uiLayerEl) uiLayerEl.classList.toggle("is-scope-hidden", next);
+    if (promptEl && next) promptEl.classList.remove("is-visible");
+  }
+
+  if (papercraftIframeEl) {
+    papercraftIframeEl.addEventListener("load", () => {
+      if (!papercraftHintEl) return;
+      setTimeout(() => {
+        let ready = false;
+        try {
+          const w = papercraftIframeEl.contentWindow;
+          ready = !!(w && w.__papercraftCabin);
+        } catch (_) {
+          ready = true;
+        }
+        papercraftHintEl.hidden = ready;
+      }, 1200);
+    });
+    papercraftIframeEl.addEventListener("error", () => {
+      if (papercraftHintEl) papercraftHintEl.hidden = false;
+    });
+  }
+
+  if (papercraftCloseBtn) {
+    papercraftCloseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setDiaryOpen(false);
+    });
+  }
+  if (diaryModalEl) {
+    diaryModalEl.addEventListener("click", (e) => {
+      if (e.target === diaryModalEl) setDiaryOpen(false);
+    });
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("message", (event) => {
+      if (event.data && (event.data.type === "close-papercraft" || event.data.type === "close-papercraft-book")) {
+        setDiaryOpen(false);
+      }
+    });
+  }
+
+  const invoke = (target, name, ...args) => {
+    if (target && typeof target[name] === "function") return target[name](...args);
+    return undefined;
+  };
+
+  function setFireLevel(level, silent = false, heatPulse = false) {
+    const clamped = Math.max(1, Math.min(3, Math.round(level)));
+    sharedState.fireLevel = clamped;
+    fireDecayTimer = 0;
+    invoke(fireplace, "setFireLevel", clamped);
+    invoke(outside, "setFireHeat", clamped, heatPulse);
+    invoke(table, "setFireHeat", clamped);
+    lighting.setFireLevel(clamped);
+    audio.setFireLevel(clamped);
+    if (!silent) {
+      showToast(`壁炉火势：${FIRE_LEVEL_NAMES[clamped]}`);
+    }
+  }
+
+  function addFirewood() {
+    const next = sharedState.fireLevel < 3 ? sharedState.fireLevel + 1 : 3;
+    setFireLevel(next, true, true);
+    invoke(fireplace, "triggerAddLog");
+    lighting.setFireFlare();
+    if (!state.fireSound) {
+      state.fireSound = true;
+      lighting.setFireSound(true);
+      audio.setFire(true);
+    }
+    audio.unlock().then((r) => r && audio.playAddLog());
+    showToast(next === 3 ? "添入干桦木 · 旺火映暖木屋，窗霜加速融化" : `添入一块木柴 · 火势升至${FIRE_LEVEL_NAMES[next]}`);
+  }
+
+  function setCurtainsOpen(open, silent = false) {
+    sharedState.curtainsOpen = !!open;
+    invoke(outside, "setCurtainsOpen", sharedState.curtainsOpen);
+    lighting.setCurtainsOpen(sharedState.curtainsOpen);
+    if (!silent) {
+      audio.unlock().then((r) => r && audio.playWipe());
+      showToast(sharedState.curtainsOpen ? "已拉开窗帘 · 窗外极光与雪色映入屋内" : "已合上亚麻窗帘 · 屋内更加温暖静谧");
+    }
+  }
+
+  function setLightZone(zone, on, silent = false) {
+    const val = !!on;
+    sharedState.lights[zone] = val;
+    if (zone === "chandelier") {
+      invoke(room, "setChandelierOn", val);
+      lighting.setChandelierOn(val);
+    } else if (zone === "lamp") {
+      invoke(table, "setLampOn", val);
+      lighting.setLampOn(val);
+    } else if (zone === "tree") {
+      invoke(tree, "setLightsOn", val);
+      lighting.setTreeLightsOn(val);
+    }
+    if (!silent) {
+      audio.unlock().then((r) => r && audio.playSwitch());
+      const names = { chandelier: "锻铁吊灯", lamp: "台灯与落地灯", tree: "圣诞树串灯" };
+      showToast(`${names[zone]}${val ? "已点亮" : "已关闭"}`);
+    }
+  }
+
+  function cycleGramophone() {
+    const tracks = audio.getTrackNames();
+    const next = sharedState.gramophoneTrack + 1;
+    if (next >= tracks.length) {
+      sharedState.gramophoneTrack = -1;
+      state.musicBox = false;
+      invoke(room, "setGramophonePlaying", false);
+      invoke(table, "setMusicBox", false);
+      audio.stopMusicBox();
+      showToast("留声机已抬起唱针暂停播放");
+    } else {
+      sharedState.gramophoneTrack = next;
+      state.musicBox = true;
+      invoke(room, "setGramophonePlaying", true);
+      invoke(table, "setMusicBox", true);
+      audio.unlock().then((r) => r && audio.startTrack(next, true));
+      showToast(`留声机正在播放：${tracks[next]}（${next + 1}/${tracks.length}）`);
+    }
+  }
+
+  audio.onMusicEnded = () => {
+    state.musicBox = false;
+    sharedState.gramophoneTrack = -1;
+    invoke(room, "setGramophonePlaying", false);
+    invoke(table, "setMusicBox", false);
+  };
+
+  function sparkle() {
+    invoke(table, "triggerStarlight");
+    audio.unlock().then((ready) => ready && audio.chime());
+  }
+
+  function warmGlow() {
+    state.warmGlow = true;
+    warmGlowLeft = 3.2;
+    invoke(table, "triggerStarlight");
+  }
+
+  function toggleFireSound() {
+    state.fireSound = !state.fireSound;
+    lighting.setFireSound(state.fireSound);
+    audio.setFire(state.fireSound);
+    if (state.fireSound) audio.unlock();
+  }
+
+  function setMusicBox(next) {
+    state.musicBox = next;
+    sharedState.gramophoneTrack = next ? 0 : -1;
+    invoke(table, "setMusicBox", next);
+    invoke(room, "setGramophonePlaying", next);
+    if (next) {
+      audio.unlock().then((ready) => ready && audio.startTrack(0, false));
+    } else {
+      audio.stopMusicBox();
+    }
+  }
+
+  function toggleMusicBox() {
+    setMusicBox(!state.musicBox);
+  }
+
+  function setSnowHat(next) {
+    state.snowHat = next;
+    invoke(table, "setHat", next);
+    invoke(outside, "setSnowDensity", next);
+    if (next) audio.unlock().then((ready) => ready && audio.bell());
+  }
+
+  function toggleSnowHat() {
+    setSnowHat(!state.snowHat);
+  }
+
+  function gift() {
+    const pick = Math.floor(Math.random() * 3);
+    if (pick === 0) {
+      invoke(tree, "triggerStar");
+      invoke(tree, "flashLights");
+    } else if (pick === 1) {
+      invoke(fireplace, "jumpCandles");
+      invoke(table, "jumpCandle");
+    } else {
+      invoke(table, "nodNutcracker");
+      invoke(table, "triggerStarlight");
+    }
+  }
+
+  function handleAction(action) {
+    switch (action) {
+      case "starlight": sparkle(); break;
+      case "warmglow": warmGlow(); break;
+      case "santa-hat": toggleSnowHat(); break;
+      case "fire-sound": toggleFireSound(); break;
+      case "musicbox": toggleMusicBox(); break;
+      case "gift": gift(); break;
+      default: break;
+    }
+    return action;
+  }
+
+  function interactWithScene(action, hit = null) {
+    switch (action) {
+      case "add-firewood":
+        addFirewood();
+        break;
+      case "window-frost": {
+        const uv = hit?.uv || { x: 0.5, y: 0.5 };
+        const count = invoke(outside, "wipeFrost", uv.x, uv.y) || 0;
+        sharedState.frostWipes = count;
+        audio.unlock().then((r) => r && audio.playWipe());
+        if (count === 1) showToast("擦开了窗上的冰霜 · 按住拖动可继续擦拭");
+        break;
+      }
+      case "toggle-curtains":
+        setCurtainsOpen(!sharedState.curtainsOpen);
+        break;
+      case "gramophone":
+        cycleGramophone();
+        break;
+      case "telescope":
+        setTelescopeActive(!telescopeState.active);
+        break;
+      case "snowglobe":
+        invoke(fireplace, "shakeSnowGlobe");
+        audio.unlock().then((ready) => ready && audio.bell());
+        showToast("微缩雪屋亮起暖窗，雪花在玻璃球中轻舞");
+        break;
+      case "toggle-chandelier":
+        setLightZone("chandelier", !sharedState.lights.chandelier);
+        break;
+      case "toggle-lamp":
+        setLightZone("lamp", !sharedState.lights.lamp);
+        break;
+      case "toggle-tree-lights": {
+        const res = invoke(tree, "cycleLightMode");
+        audio.unlock().then((r) => r && audio.playSwitch());
+        showToast(`🎄 室内圣诞树灯光模式：${res?.name || "彩色欢快闪烁"}`);
+        break;
+      }
+      case "pet-cat":
+        invoke(fireplace, "petCat");
+        audio.unlock().then((r) => r && audio.playCatPurr());
+        showToast("🐱 壁炉前的小橘猫发出满足温柔的呼噜声……");
+        break;
+      case "stocking-surprise":
+        invoke(fireplace, "triggerStockings");
+        audio.unlock().then((r) => r && audio.playStockingBurst());
+        showToast("🧦 圣诞袜欢快摇晃，袜口喷涌出缤纷金色星火与彩纸糖果！");
+        break;
+      case "carousel": {
+        const on = invoke(table, "toggleCarousel");
+        state.musicBox = !!on;
+        if (on) {
+          audio.unlock().then((r) => r && audio.startTrack(0, false));
+          showToast("🎠 迷你圣诞旋转木马欢快旋转，响起清脆八音盒旋律");
+        } else {
+          audio.stopMusicBox();
+          showToast("🎠 旋转木马音乐盒已轻轻停下");
+        }
+        break;
+      }
+      case "jack-in-box": {
+        const opening = invoke(table, "toggleJackInBox", false);
+        audio.unlock().then((r) => r && audio.playJackWindAndPop(opening));
+        showToast(opening ? "🎁 发条咔哒上弦——一只软萌弹簧白兔猛然蹦了出来！" : "🎁 轻轻把弹簧白兔按回复古木盒里盖好");
+        break;
+      }
+      case "drink-cocoa": {
+        const res = invoke(table, "sipCocoa") || {};
+        audio.unlock().then((r) => r && audio.playSip());
+        if (warmVigEl) {
+          warmVigEl.classList.add("is-visible");
+          if (warmVigTimer) window.clearTimeout(warmVigTimer);
+          warmVigTimer = window.setTimeout(() => warmVigEl.classList.remove("is-visible"), 1500);
+        }
+        if (res.refilled) {
+          showToast("已为你重新斟满一杯热气腾腾的肉桂热可可");
+        } else if (res.sips >= 3) {
+          showToast("最后一口浓郁热可可下肚，暖意流遍全身，稍候为你自动续满");
+        } else {
+          showToast(COCOA_QUOTES[cocoaQuoteIdx++ % COCOA_QUOTES.length]);
+        }
+        break;
+      }
+      case "open-diary":
+        setDiaryOpen(!sharedState.diaryOpen);
+        audio.unlock().then((r) => r && audio.playWipe());
+        break;
+      case "clock-chime":
+        invoke(fireplace, "chimeClock");
+        audio.unlock().then((r) => r && audio.playClockChime());
+        showToast("机械摆钟敲响沉稳的冬夜整点报时");
+        break;
+      case "tree-star":
+        invoke(tree, "triggerStar");
+        invoke(tree, "flashLights");
+        audio.unlock().then((ready) => ready && audio.chime());
+        showToast("圣诞树顶星绽放出一阵暖金微光");
+        break;
+      case "candle":
+        invoke(fireplace, "jumpCandles");
+        invoke(table, "jumpCandle");
+        break;
+      case "nutcracker":
+        invoke(table, "nodNutcracker");
+        audio.unlock().then((r) => r && audio.playNutcrackerMarch());
+        showToast("💂 胡桃夹子士兵咔哒开合下巴，举起权杖向你行军礼！");
+        break;
+      case "musicbox-object":
+        toggleMusicBox();
+        showToast(state.musicBox ? "胡桃木八音盒流淌出清脆旋律" : "八音盒已静静停下");
+        break;
+      case "table-gift":
+        invoke(table, "triggerStarlight");
+        audio.unlock().then((ready) => ready && audio.chime());
+        showToast("礼盒轻启，迸出一片温暖的金色星光");
+        break;
+      case "popup-book":
+        setDiaryOpen(true);
+        break;
+      case "cookies":
+        interactWithScene("drink-cocoa");
+        break;
+      case "shredded-photo-tree":
+        setShredTreeInspect(true);
+        audio.unlock().then((r) => r && audio.playPaperRustle?.(0.35));
+        break;
+      default:
+        break;
+    }
+    return action;
+  }
+
+  // ── 射线检测 + 柔和悬停高亮 + 准星与提示条 ────────────────────────────────
+  const savedEmissive = new Map();
+  let hoveredRoot = null;
+  let hoveredAction = null;
+  let isWipingFrost = false;
+  let downPos = null;
+
+  function clearHoverHighlight() {
+    for (const [mat, prev] of savedEmissive.entries()) {
+      mat.emissive.copy(prev.color);
+      mat.emissiveIntensity = prev.intensity;
+    }
+    savedEmissive.clear();
+    hoveredRoot = null;
+    hoveredAction = null;
+    if (crosshairEl) crosshairEl.classList.remove("is-hover");
+    if (promptEl) promptEl.classList.remove("is-visible");
+  }
+
+  function applyHoverHighlight(targetObj, action) {
+    if (targetObj === hoveredRoot && action === hoveredAction) return;
+    clearHoverHighlight();
+    hoveredRoot = targetObj;
+    hoveredAction = action;
+    if (targetObj && action !== "window-frost") {
+      targetObj.traverse((node) => {
+        if (!node.isMesh || !node.material || Array.isArray(node.material)) return;
+        const m = node.material;
+        if (!m.emissive || m.isShaderMaterial || savedEmissive.has(m)) return;
+        savedEmissive.set(m, { color: m.emissive.clone(), intensity: m.emissiveIntensity ?? 1 });
+        if (m.emissive.getHex() === 0x000000) m.emissive.setHex(0x6e4a22);
+        m.emissiveIntensity = Math.min(1.15, (m.emissiveIntensity ?? 0) + 0.24);
+      });
+    }
+    if (crosshairEl) crosshairEl.classList.add("is-hover");
+    if (promptEl && INTERACTION_PROMPTS[action]) {
+      promptEl.textContent = INTERACTION_PROMPTS[action];
+      promptEl.classList.add("is-visible");
+    }
+  }
+
+  function pickDetailed(clientX, clientY, useCenter = false) {
+    const cam = camera || (typeof window !== "undefined" && window.__dbg && window.__dbg.camera);
+    if (!cam || interactives.length === 0) return null;
+    if (useCenter) {
+      pointer.set(0, 0);
+    } else {
+      const width = window.innerWidth || 1;
+      const height = window.innerHeight || 1;
+      pointer.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
+    }
+    raycaster.setFromCamera(pointer, cam);
+    const hits = raycaster.intersectObjects(interactives, true);
+    for (const hit of hits) {
+      if (hit.distance > 5.2) continue;
+      let current = hit.object;
+      while (current) {
+        if (current.userData && current.userData.interaction) {
+          return { action: current.userData.interaction, object: current, hit };
+        }
+        current = current.parent;
+      }
+    }
+    return null;
+  }
+
+  function pick(clientX, clientY) {
+    const res = pickDetailed(clientX, clientY, false);
+    return res ? res.action : null;
+  }
+
+  const isCenterAimMode = () => !!(
+    (typeof document !== "undefined" && document.pointerLockElement)
+    || (typeof window !== "undefined" && window.__dbg?.isPointerLocked?.())
+  );
+
+  function refreshCenterHover() {
+    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.shredTreeActive) {
+      clearHoverHighlight();
+      return null;
+    }
+    const res = pickDetailed(0, 0, true);
+    if (res) applyHoverHighlight(res.object, res.action);
+    else clearHoverHighlight();
+    return res;
+  }
+
+  function interactCenter() {
+    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.shredTreeActive) return null;
+    const res = pickDetailed(0, 0, true);
+    if (!res) return null;
+    interactWithScene(res.action, res.hit);
+    return res.action;
+  }
+
+  function onPointerDown(event) {
+    if (!root.visible) return;
+    if (sharedState.shredTreeActive) {
+      if (shredMsgOpen) return;
+      if (event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar")) return;
+      if (event.button === 0) {
+        shredDragStart = { x: event.clientX, y: event.clientY };
+        shredDraggedFlip = false;
+        const w = window.innerWidth || 1;
+        const h = window.innerHeight || 1;
+        shreddedTree.sweepPointer((event.clientX / w) * 2 - 1, -(event.clientY / h) * 2 + 1, camera);
+      }
+      return;
+    }
+    if (telescopeState.active) {
+      if (event.button === 2) {
+        setTelescopeActive(false);
+        return;
+      }
+      if (event.button === 0) {
+        telescopeState.dragging = true;
+        telescopeState.lastX = event.clientX;
+        telescopeState.lastY = event.clientY;
+      }
+      return;
+    }
+    if (sharedState.diaryOpen || event.button !== 0) return;
+    if (!isCenterAimMode() && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+    downPos = { x: event.clientX, y: event.clientY };
+    const hitInfo = isCenterAimMode()
+      ? pickDetailed(0, 0, true)
+      : pickDetailed(event.clientX, event.clientY, false);
+    if (hitInfo && hitInfo.action === "window-frost") {
+      isWipingFrost = true;
+      interactWithScene("window-frost", hitInfo.hit);
+    }
+  }
+
+  function onPointerMove(event) {
+    if (!root.visible) return;
+    if (sharedState.shredTreeActive) {
+      if (shredMsgOpen) return;
+      const w = window.innerWidth || 1;
+      const h = window.innerHeight || 1;
+      const nx = (event.clientX / w) * 2 - 1;
+      const ny = -(event.clientY / h) * 2 + 1;
+      // 在树冠摇散阶段鼠标滑过即物理扫掠树叶；明信片视图则实时驱动 ±7° 视差微倾并支持横向拖拽翻转
+      const st = shreddedTree.getState();
+      if (st.state === "POSTCARD_VIEW" && shredDragStart && !shredDraggedFlip) {
+        if (Math.abs(event.clientX - shredDragStart.x) > 42) {
+          shredDraggedFlip = true;
+          shreddedTree.flipPostcard();
+          syncShredHud();
+        }
+      }
+      shreddedTree.sweepPointer(nx, ny, camera);
+      return;
+    }
+    if (telescopeState.active) {
+      if (telescopeState.dragging) {
+        const dx = event.clientX - telescopeState.lastX;
+        const dy = event.clientY - telescopeState.lastY;
+        telescopeState.lastX = event.clientX;
+        telescopeState.lastY = event.clientY;
+        telescopeState.yawOffset = Math.max(-0.55, Math.min(0.55, telescopeState.yawOffset - dx * 0.0014));
+        telescopeState.pitchOffset = Math.max(-0.18, Math.min(0.32, telescopeState.pitchOffset - dy * 0.0012));
+      }
+      return;
+    }
+    if (sharedState.diaryOpen) {
+      clearHoverHighlight();
+      return;
+    }
+    const locked = isCenterAimMode();
+    if (isWipingFrost) {
+      const hitInfo = locked
+        ? pickDetailed(0, 0, true)
+        : pickDetailed(event.clientX, event.clientY, false);
+      if (hitInfo && hitInfo.action === "window-frost" && hitInfo.hit?.uv) {
+        sharedState.frostWipes = invoke(outside, "wipeFrost", hitInfo.hit.uv.x, hitInfo.hit.uv.y) || sharedState.frostWipes;
+        audio.unlock().then((r) => r && audio.playWipe());
+      }
+      return;
+    }
+    const res = locked
+      ? pickDetailed(0, 0, true)
+      : (pickDetailed(event.clientX, event.clientY, false) || pickDetailed(0, 0, true));
+    if (res) applyHoverHighlight(res.object, res.action);
+    else clearHoverHighlight();
+  }
+
+  function onPointerUp(event) {
+    if (sharedState.shredTreeActive) {
+      if (shredMsgOpen) {
+        shredDragStart = null;
+        return;
+      }
+      const st = shreddedTree.getState();
+      if (st.state === "POSTCARD_VIEW" && shredDragStart && !shredDraggedFlip) {
+        const moved = Math.hypot(event.clientX - shredDragStart.x, event.clientY - shredDragStart.y);
+        if (moved < 18 && !event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar")) {
+          shreddedTree.flipPostcard();
+          syncShredHud();
+        }
+      }
+      shredDragStart = null;
+      shredDraggedFlip = false;
+      return;
+    }
+    if (telescopeState.active) {
+      telescopeState.dragging = false;
+      return;
+    }
+    if (isWipingFrost) {
+      isWipingFrost = false;
+      downPos = null;
+      return;
+    }
+    if (!root.visible || sharedState.diaryOpen || event.button !== 0) return;
+    const locked = isCenterAimMode();
+    if (!locked && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) {
+      downPos = null;
+      return;
+    }
+    if (!locked && downPos && Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) > 14) {
+      downPos = null;
+      return;
+    }
+    downPos = null;
+    const res = locked
+      ? pickDetailed(0, 0, true)
+      : (pickDetailed(event.clientX, event.clientY, false) || pickDetailed(0, 0, true));
+    if (res) interactWithScene(res.action, res.hit);
+  }
+
+  function onContextMenu(event) {
+    if (telescopeState.active) {
+      event.preventDefault();
+      setTelescopeActive(false);
+    }
+  }
+
+  function onTelescopeWheel(event) {
+    if (!root.visible || !telescopeState.active) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const factor = event.deltaY < 0 ? 1.16 : (1 / 1.16);
+    setTelescopeZoom(telescopeState.zoom * factor);
+  }
+
+  function onKeyDown(event) {
+    if (!root.visible) return;
+    if (telescopeState.active) {
+      if (event.code === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        setTelescopeActive(false);
+        return;
+      }
+      // 望远镜无级变焦快捷键：+ / = / W / ArrowUp 放大；- / S / ArrowDown 缩小
+      if (event.code === "Equal" || event.code === "NumpadAdd" || event.code === "KeyW" || event.code === "ArrowUp") {
+        event.preventDefault();
+        event.stopPropagation();
+        setTelescopeZoom(telescopeState.zoom * 1.14);
+        return;
+      }
+      if (event.code === "Minus" || event.code === "NumpadSubtract" || event.code === "KeyS" || event.code === "ArrowDown") {
+        event.preventDefault();
+        event.stopPropagation();
+        setTelescopeZoom(telescopeState.zoom / 1.14);
+        return;
+      }
+      return;
+    }
+    if (event.repeat) return;
+    if (event.code === "Escape") {
+      if (shredMsgOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setShredMsgModalOpen(false);
+        return;
+      }
+      if (sharedState.shredTreeActive) {
+        event.preventDefault();
+        event.stopPropagation();
+        setShredTreeInspect(false);
+        return;
+      }
+      if (sharedState.diaryOpen) {
+        event.preventDefault();
+        // 分层 Esc 关闭：若纸艺立体书当前已掀开木屋内景，优先合上木屋而非直接关闭整本立体书
+        try {
+          const pcCabin = papercraftIframeEl?.contentWindow?.__papercraftCabin;
+          if (pcCabin && pcCabin.getState && pcCabin.getState().state !== "EXTERIOR_ROAM") {
+            pcCabin.exit();
+            return;
+          }
+        } catch (_) {}
+        setDiaryOpen(false);
+        return;
+      }
+    }
+    if (shredMsgOpen) return;
+    if (!event.shiftKey) return;
+    const action = KEYMAP[event.code];
+    if (!action) return;
+    event.preventDefault();
+    handleAction(action);
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("wheel", onTelescopeWheel, { passive: false, capture: true });
+    window.addEventListener("contextmenu", onContextMenu);
+    window.addEventListener("keydown", onKeyDown, true);
+  }
+
+  function setVisible(value) {
+    const inside = !!value;
+    root.visible = inside;
+    lighting.group.visible = inside;
+    // 室内外空间声场低通滤波切换（进屋 420Hz 闷响 + 开启摆钟滴答，出门 18000Hz 恢复开阔）
+    audio.setIndoorAcoustic(inside);
+    if (!inside) {
+      clearHoverHighlight();
+      setTelescopeActive(false);
+      setShredTreeInspect(false);
+      setDiaryOpen(false);
+      if (warmVigTimer) {
+        window.clearTimeout(warmVigTimer);
+        warmVigTimer = null;
+      }
+      if (warmVigEl) warmVigEl.classList.remove("is-visible");
+      isWipingFrost = false;
+      if (state.musicBox) setMusicBox(false);
+      if (state.fireSound) {
+        state.fireSound = false;
+        lighting.setFireSound(false);
+        audio.setFire(false);
+      }
+    } else {
+      audio.resume();
+      // 进木屋默认开启温和壁炉噼啪声，营造沉浸炉火氛围
+      if (!state.fireSound) {
+        state.fireSound = true;
+        lighting.setFireSound(true);
+        audio.setFire(true);
+      }
+    }
+  }
+
+  function updateOutdoorAudio(dt, windInfo) {
+    if (windInfo) {
+      audio.updateOutdoorWind((windInfo.wind || 0.35) + (windInfo.gust || 0));
+    }
+  }
+
+  function setPixelRatio(pr) {
+    invoke(outside, "setPixelRatio", pr);
+    invoke(table, "setPixelRatio", pr);
+  }
+
+  let hoverAcc = 0;
+  function update(dt, elapsed, windInfo) {
+    if (!root.visible) return;
+    if (isCenterAimMode() && !isWipingFrost) {
+      hoverAcc += dt;
+      if (hoverAcc >= 0.08) {
+        hoverAcc = 0;
+        refreshCenterHover();
+      }
+    }
+    if (warmGlowLeft > 0) {
+      warmGlowLeft = Math.max(0, warmGlowLeft - dt);
+      if (warmGlowLeft === 0) state.warmGlow = false;
+    }
+    // 壁炉火候随时间缓慢自然回落（55 秒降 1 档，最低保留 1 档微火余烬）
+    if (sharedState.fireLevel > 1) {
+      fireDecayTimer += dt;
+      if (fireDecayTimer > 55) {
+        fireDecayTimer = 0;
+        setFireLevel(sharedState.fireLevel - 1, true);
+      }
+    }
+    const warm = state.warmGlow ? 0.55 + 0.45 * Math.sin(elapsed * 3.0) : 0;
+    lighting.setWarmBoost(warm);
+    if (windInfo && typeof windInfo.daylight === "number") {
+      lighting.setDaylight(windInfo.daylight);
+      outside.setDaylight(windInfo.daylight);
+    }
+    if (windInfo && windInfo.phaseFrom && windInfo.phaseTo) {
+      lighting.setPhaseBlend?.(windInfo.phaseFrom, windInfo.phaseTo, windInfo.phaseBlend ?? 1.0);
+    } else if (windInfo && windInfo.phaseKey) {
+      lighting.setPhaseBlend?.(windInfo.phaseKey, windInfo.phaseKey, 1.0);
+    }
+    if (windInfo && typeof windInfo.clockT === "number") {
+      invoke(fireplace, "setTimeOfDay", windInfo.clockT);
+    }
+    invoke(fireplace, "update", dt, elapsed);
+    invoke(tree, "update", dt, elapsed);
+    invoke(table, "update", dt, elapsed, camera);
+    invoke(room, "update", dt, elapsed);
+    invoke(outside, "update", dt, elapsed, windInfo);
+    const fmNow = invoke(outside, "getFrostMetrics");
+    if (fmNow && typeof fmNow.meltProgress === "number") {
+      invoke(lighting, "setWindowMeltBoost", fmNow.meltProgress);
+    }
+    invoke(lighting, "update", dt, elapsed);
+    audio.update(dt);
+  }
+
+  return {
+    root,
+    scale,
+    state,
+    sharedState,
+    batchStats,
+    lightmapUvStats,
+    lightmapRuntime,
+    hasEnvMap: !!envMap,
+    exportBakeProxy: () => buildCabinBakeProxyGLB(root, { fire: fireplace.fireAnchor, chandelier: room.anchors.chandelier }),
+    setLightmapEnabled: (on) => lightmapRuntime.setEnabled(on),
+    getLightmapTelemetry: () => lightmapRuntime.getTelemetry(),
+    getFloorMesh: () => root.getObjectByName("cabin-wood-floor"),
+    getFrostMetrics: () => invoke(outside, "getFrostMetrics"),
+    getCurtainProgress: () => invoke(outside, "getCurtainProgress") ?? 1.0,
+    wipeFrostAt: (u, v) => invoke(outside, "wipeFrost", u, v),
+    setDustScale: (s) => invoke(lighting, "setDustScale", s),
+    getSharedState: () => sharedState,
+    getInspectState: () => ({
+      sharedState: { ...sharedState, lights: { ...sharedState.lights } },
+      frost: invoke(outside, "getFrostMetrics"),
+      cocoa: invoke(table, "getCocoaState"),
+      playground: invoke(table, "getPlaygroundState"),
+      fireplaceExtra: invoke(fireplace, "getExtraState"),
+      treeMode: invoke(tree, "getLightMode"),
+      snowGlobe: invoke(fireplace, "getSnowGlobeState"),
+      acoustic: audio.getAcousticState(),
+    }),
+    triggerStockings: () => {
+      invoke(fireplace, "triggerStockings");
+      audio.unlock().then((r) => r && audio.playStockingBurst());
+    },
+    petCat: () => {
+      invoke(fireplace, "petCat");
+      audio.unlock().then((r) => r && audio.playCatPurr());
+    },
+    toggleJackInBox: (immediate = false) => invoke(table, "toggleJackInBox", immediate),
+    toggleCarousel: () => invoke(table, "toggleCarousel"),
+    cycleTreeLights: () => invoke(tree, "cycleLightMode"),
+    getTelescopeState: () => telescopeState,
+    setTelescopeActive,
+    setTelescopeZoom,
+    shreddedTree,
+    setShredTreeInspect,
+    setShredMsgModalOpen,
+    getShredTreeMacroCamera: () => shreddedTree.getMacroCameraPose(),
+    setFireLevel,
+    setCurtainsOpen,
+    setLightZone,
+    setDiaryOpen,
+    handleAction,
+    interactWithScene,
+    interactCenter,
+    refreshCenterHover,
+    pick,
+    setVisible,
+    setPixelRatio,
+    updateOutdoorAudio,
+    update,
+    audio,
+  };
+}

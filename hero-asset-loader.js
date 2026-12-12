@@ -1,0 +1,377 @@
+import * as THREE from 'three';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
+
+/**
+ * Phase 3: Offline Zero-CORS Hero GLB Asset Loader, AgX/PBR Material Calibrator
+ * & Hot-Swap A/B Registry (`glb` <-> `procedural`).
+ *
+ * - Uses embedded self-contained `MeshoptDecoder` (~29 KB, zero WASM fetch, 100% file:// safe)
+ * - Consumes `window.__HERO_GLB_ASSETS` in single-file mode or `./assets/models/hero/manifest.json` in HTTP mode
+ * - Calibrates AI/sculpted materials for AgX HDR + CSM + Phase 2 indoor HDRI (eliminates plastic glare)
+ */
+
+function base64ToArrayBuffer(b64) {
+  const clean = b64.includes(',') ? b64.slice(b64.indexOf(',') + 1) : b64;
+  const bin = atob(clean);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function configureTexture(tex, isColor, maxAniso) {
+  if (!tex) return;
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+}
+
+function upgradeToPhysicalWithSheen(src, {
+  sheen = 0.68,
+  sheenRoughness = 0.74,
+  sheenColor = 0xe8c49e,
+  minRoughness = 0.84,
+  maxMetalness = 0.0,
+  envMap = null,
+  envMapIntensity = 0.38,
+}) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: src.name || 'hero-physical',
+    color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
+    map: src.map || null,
+    normalMap: src.normalMap || null,
+    normalScale: src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1),
+    roughnessMap: src.roughnessMap || null,
+    metalnessMap: maxMetalness > 0.01 ? (src.metalnessMap || null) : null,
+    aoMap: src.aoMap || null,
+    aoMapIntensity: src.aoMapIntensity ?? 0.8,
+    roughness: Math.max(minRoughness, src.roughness ?? 0.88),
+    metalness: Math.min(maxMetalness, src.metalness ?? 0.0),
+    sheen,
+    sheenRoughness,
+    sheenColor: new THREE.Color(sheenColor),
+    side: src.side ?? THREE.FrontSide,
+    envMap: envMap || src.envMap || null,
+    envMapIntensity,
+  });
+  return mat;
+}
+
+export function calibrateHeroGLB(sceneRoot, {
+  preset = 'painted_wood',
+  isIndoor = false,
+  maxAniso = 8,
+  csm = null,
+  indoorEnvMap = null,
+  castShadow = true,
+  receiveShadow = true,
+  groundOffsetY = 0.0,
+} = {}) {
+  let triangles = 0;
+  let meshCount = 0;
+  const textureUuids = new Set();
+
+  sceneRoot.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry) return;
+    meshCount++;
+    const geo = obj.geometry;
+    if (geo.index) triangles += Math.floor(geo.index.count / 3);
+    else if (geo.attributes?.position) triangles += Math.floor(geo.attributes.position.count / 3);
+
+    obj.castShadow = castShadow;
+    obj.receiveShadow = receiveShadow;
+    obj.userData = obj.userData || {};
+    obj.userData.noBatch = true;
+    obj.userData.noLightmap = true;
+
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const nextMats = mats.map((src) => {
+      if (!src) return src;
+      configureTexture(src.map, true, maxAniso);
+      configureTexture(src.emissiveMap, true, maxAniso);
+      configureTexture(src.normalMap, false, maxAniso);
+      configureTexture(src.roughnessMap, false, maxAniso);
+      configureTexture(src.metalnessMap, false, maxAniso);
+      configureTexture(src.aoMap, false, maxAniso);
+      for (const t of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap]) {
+        if (t?.uuid) textureUuids.add(t.uuid);
+      }
+
+      let outMat = src;
+      if (preset === 'plush') {
+        outMat = upgradeToPhysicalWithSheen(src, {
+          sheen: 0.74,
+          sheenRoughness: 0.72,
+          sheenColor: 0xe8bc8c,
+          minRoughness: 0.86,
+          maxMetalness: 0.0,
+          envMap: isIndoor ? indoorEnvMap : null,
+          envMapIntensity: isIndoor ? 0.34 : 0.44,
+        });
+        // Preserve soft knitted fleece texture without harsh plastic highlights
+        if (outMat.normalScale) outMat.normalScale.set(0.82, 0.82);
+        src.dispose?.();
+      } else if (preset === 'fur') {
+        outMat = upgradeToPhysicalWithSheen(src, {
+          sheen: 0.68,
+          sheenRoughness: 0.76,
+          sheenColor: 0xe6a86e,
+          minRoughness: 0.88,
+          maxMetalness: 0.0,
+          envMap: indoorEnvMap,
+          envMapIntensity: 0.30,
+        });
+        src.dispose?.();
+      } else if (preset === 'furniture_fabric') {
+        outMat = upgradeToPhysicalWithSheen(src, {
+          sheen: 0.42,
+          sheenRoughness: 0.70,
+          sheenColor: 0xe2d4be,
+          minRoughness: 0.56,
+          maxMetalness: 0.05,
+          envMap: indoorEnvMap,
+          envMapIntensity: 0.44,
+        });
+        src.dispose?.();
+      } else if (preset === 'painted_wood') {
+        outMat.roughness = Math.max(0.32, Math.min(0.84, outMat.roughness ?? 0.52));
+        outMat.metalness = Math.min(0.65, outMat.metalness ?? 0.08);
+        if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
+        outMat.envMapIntensity = 0.72;
+      } else if (preset === 'sleigh_hero') {
+        // High-altitude night sky sleigh: disable fog + warm moon/lantern self-illumination so it reads clearly in telescope
+        outMat.fog = false;
+        outMat.roughness = Math.max(0.35, Math.min(0.85, outMat.roughness ?? 0.58));
+        outMat.metalness = Math.min(0.45, outMat.metalness ?? 0.15);
+        outMat.envMapIntensity = 1.25;
+        if (outMat.map) {
+          outMat.emissiveMap = outMat.map;
+          outMat.emissive = new THREE.Color(0xd8c8b6);
+          outMat.emissiveIntensity = 0.62;
+        } else {
+          outMat.emissive = new THREE.Color(0x553b28);
+          outMat.emissiveIntensity = 0.45;
+        }
+        outMat.transparent = true;
+        outMat.opacity = 0.99;
+      }
+
+      if (!isIndoor && preset !== 'sleigh_hero' && csm && typeof csm.setupMaterial === 'function') {
+        try { csm.setupMaterial(outMat); } catch (_) {}
+      }
+      outMat.needsUpdate = true;
+      return outMat;
+    });
+
+    obj.material = Array.isArray(obj.material) ? nextMats : nextMats[0];
+  });
+
+  // Strict grounding check: align Box3 min.y strictly to groundOffsetY (<= 1mm tolerance)
+  sceneRoot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(sceneRoot);
+  if (!box.isEmpty()) {
+    const center = box.getCenter(new THREE.Vector3());
+    sceneRoot.position.x -= center.x;
+    sceneRoot.position.z -= center.z;
+    sceneRoot.position.y += (groundOffsetY - box.min.y);
+    sceneRoot.updateMatrixWorld(true);
+  }
+  const finalBox = new THREE.Box3().setFromObject(sceneRoot);
+  const size = finalBox.getSize(new THREE.Vector3());
+
+  return {
+    meshCount,
+    triangles,
+    textureCount: textureUuids.size,
+    minY: +(finalBox.min.y || 0).toFixed(4),
+    sizeXYZ: [+size.x.toFixed(3), +size.y.toFixed(3), +size.z.toFixed(3)],
+  };
+}
+
+export async function createHeroAssetSystem({
+  renderer,
+  csm = null,
+  indoorEnvMap = null,
+  basePath = './assets/models/hero',
+} = {}) {
+  const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
+  const loader = new GLTFLoader();
+  if (MeshoptDecoder && MeshoptDecoder.ready) {
+    await MeshoptDecoder.ready;
+  }
+  loader.setMeshoptDecoder(MeshoptDecoder);
+
+  const injected = typeof window !== 'undefined' ? window.__HERO_GLB_ASSETS : null;
+  let manifest = null;
+  let inlineFiles = null;
+  let loadSource = 'none';
+
+  if (injected && injected.manifest) {
+    manifest = injected.manifest;
+    inlineFiles = injected.files || {};
+    loadSource = 'inline_single_file';
+  } else {
+    try {
+      const resp = await fetch(`${basePath}/manifest.json`);
+      if (resp.ok) {
+        manifest = await resp.json();
+        loadSource = 'http_meshopt_webp';
+      }
+    } catch (_) {}
+  }
+
+  const slotData = {};
+  const registeredSlots = new Map();
+  let currentMode = 'glb'; // 'glb' | 'procedural'
+  let switchCount = 0;
+
+  const slotEntries = Object.entries(manifest?.slots || {}).filter(([, cfg]) => cfg && cfg.enabled !== false);
+
+  await Promise.all(
+    slotEntries.map(async ([slotId, cfg]) => {
+      const t0 = performance.now();
+      try {
+        let gltf = null;
+        if (inlineFiles && inlineFiles[slotId]) {
+          const buf = base64ToArrayBuffer(inlineFiles[slotId]);
+          gltf = await loader.parseAsync(buf, '');
+        } else {
+          gltf = await loader.loadAsync(`${basePath}/${cfg.file}`);
+        }
+        const root = gltf.scene || gltf.scenes?.[0];
+        if (!root) throw new Error('Empty GLTF scene');
+
+        const isIndoor = slotId === 'fireplace_cat' || slotId === 'nordic_armchair' || slotId === 'nutcracker';
+        const castShadow = slotId !== 'santa_sleigh';
+        const receiveShadow = slotId !== 'santa_sleigh';
+
+        const stats = calibrateHeroGLB(root, {
+          preset: cfg.preset || 'painted_wood',
+          isIndoor,
+          maxAniso,
+          csm,
+          indoorEnvMap,
+          castShadow,
+          receiveShadow,
+          groundOffsetY: cfg.groundOffsetY || 0.0,
+        });
+
+        slotData[slotId] = {
+          loaded: true,
+          root,
+          meta: cfg,
+          stats,
+          loadMs: +(performance.now() - t0).toFixed(1),
+          error: null,
+        };
+      } catch (err) {
+        console.warn(`[hero-asset-loader] Failed loading slot '${slotId}', will use procedural fallback:`, err);
+        slotData[slotId] = {
+          loaded: false,
+          root: null,
+          meta: cfg,
+          stats: null,
+          loadMs: +(performance.now() - t0).toFixed(1),
+          error: String(err?.message || err),
+        };
+      }
+    }),
+  );
+
+  function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange } = {}) {
+    const rec = slotData[slotId];
+    const hasGlb = !!(rec && rec.loaded && rec.root && glbGroup);
+    if (hasGlb && !glbGroup.children.includes(rec.root)) {
+      glbGroup.add(rec.root);
+    }
+    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange };
+    registeredSlots.set(slotId, entry);
+    applySlotMode(entry);
+    return {
+      loaded: hasGlb,
+      root: hasGlb ? rec.root : null,
+      meta: rec?.meta || null,
+      stats: rec?.stats || null,
+    };
+  }
+
+  function applySlotMode(entry) {
+    const useGlb = currentMode === 'glb' && entry.hasGlb;
+    if (entry.proceduralGroup) entry.proceduralGroup.visible = !useGlb;
+    if (entry.glbGroup) entry.glbGroup.visible = useGlb;
+    if (typeof entry.onModeChange === 'function') {
+      entry.onModeChange(useGlb ? 'glb' : 'procedural');
+    }
+  }
+
+  function setMode(mode) {
+    const next = mode === 'procedural' ? 'procedural' : 'glb';
+    if (next !== currentMode) {
+      currentMode = next;
+      switchCount++;
+      for (const entry of registeredSlots.values()) {
+        applySlotMode(entry);
+      }
+    }
+    return currentMode;
+  }
+
+  function getTelemetry() {
+    const slots = {};
+    let loadedCount = 0;
+    let activeGlbCount = 0;
+    let totalTris = 0;
+    let totalKB = 0;
+
+    const allIds = new Set([...Object.keys(slotData), ...registeredSlots.keys()]);
+    for (const id of allIds) {
+      const rec = slotData[id];
+      const reg = registeredSlots.get(id);
+      const loaded = !!(rec && rec.loaded);
+      const activeKind = (currentMode === 'glb' && loaded && reg?.hasGlb) ? 'glb' : 'procedural';
+      if (loaded) {
+        loadedCount++;
+        totalTris += rec.stats?.triangles || 0;
+        totalKB += rec.meta?.sizeKB || 0;
+      }
+      if (activeKind === 'glb') activeGlbCount++;
+      slots[id] = {
+        loaded,
+        bound: !!reg,
+        activeKind,
+        source: rec?.meta?.source || 'none',
+        compression: rec?.meta?.compression || 'none',
+        sizeKB: rec?.meta?.sizeKB || 0,
+        rawMB: rec?.meta?.rawBytes ? +(rec.meta.rawBytes / 1048576).toFixed(2) : 0,
+        triangles: rec?.stats?.triangles || 0,
+        meshCount: rec?.stats?.meshCount || 0,
+        textureCount: rec?.stats?.textureCount || 0,
+        minY: rec?.stats?.minY ?? null,
+        sizeXYZ: rec?.stats?.sizeXYZ || null,
+        loadMs: rec?.loadMs ?? 0,
+        error: rec?.error || null,
+      };
+    }
+
+    return {
+      mode: currentMode,
+      loadSource,
+      decoder: 'MeshoptDecoder (embedded zero-CORS)',
+      switchCount,
+      loadedCount,
+      activeGlbCount,
+      totalLoadedTriangles: totalTris,
+      totalLoadedKB: +totalKB.toFixed(1),
+      slots,
+    };
+  }
+
+  return {
+    bindSlot,
+    setMode,
+    getMode: () => currentMode,
+    getSlot: (id) => slotData[id] || null,
+    getTelemetry,
+  };
+}

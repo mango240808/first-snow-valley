@@ -1,0 +1,222 @@
+{
+  "pop-mountains-aurora": {
+    "source": "pop-mountains-aurora.jpg",
+    "cutout": "pop-mountains-aurora.png",
+    "origSize": [
+      1024,
+      576
+    ],
+    "size": [
+      962,
+      500
+    ],
+    "aspect": 1.924,
+    "opaqueRatio": 0.8959
+  },
+  "pop-cabin-exterior": {
+    "source": "pop-cabin-exterior.jpg",
+    "cutout": "pop-cabin-exterior.png",
+    "origSize": [
+      1024,
+      768
+    ],
+    "size": [
+      794,
+      714
+    ],
+    "aspect": 1.112,
+    "opaqueRatio": 0.6557
+  },
+  "pop-bridge-island": {
+    "source": "pop-bridge-island.jpg",
+    "cutout": "pop-bridge-island.png",
+    "origSize": [
+      1024,
+      576
+    ],
+    "size": [
+      985,
+      482
+    ],
+    "aspect": 2.0436,
+    "opaqueRatio": 0.5583
+  },
+  "pop-cabin-interior": {
+    "source": "pop-cabin-interior.webp",
+    "cutout": "pop-cabin-interior.png",
+    "origSize": [
+      1024,
+      768
+    ],
+    "size": [
+      916,
+      720
+    ],
+    "aspect": 1.2722,
+    "opaqueRatio": 0.6601
+  },
+  "pop-santa-sleigh": {
+    "source": "pop-santa-sleigh.webp",
+    "cutout": "pop-santa-sleigh.png",
+    "origSize": [
+      1024,
+      576
+    ],
+    "size": [
+      961,
+      335
+    ],
+    "aspect": 2.8687,
+    "opaqueRatio": 0.5463
+  },
+  "ground-valley-spread": {
+    "source": "ground-valley-spread.webp",
+    "cutout": "ground-valley-spread.jpg",
+    "origSize": [
+      1024,
+      576
+    ],
+    "size": [
+      1024,
+      576
+    ],
+    "aspect": 1.7778
+  },
+  "pop-campfire-signpost": {
+    "source": "pop-campfire-signpost.jpg",
+    "cutout": "pop-campfire-signpost.png",
+    "origSize": [
+      1024,
+      768
+    ],
+    "size": [
+      872,
+      673
+    ],
+    "aspect": 1.2957,
+    "opaqueRatio": 0.5201
+  },
+  "pop-forest-animals": {
+    "source": "pop-forest-animals.jpg",
+    "cutout": "pop-forest-animals.png",
+    "origSize": [
+      1024,
+      768
+    ],
+    "size": [
+      865,
+      700
+    ],
+    "aspect": 1.2357,
+    "opaqueRatio": 0.5871
+  },
+  "pop-lantern-cart": {
+    "source": "pop-lantern-cart.jpg",
+    "cutout": "pop-lantern-cart.png",
+    "origSize": [
+      1024,
+      768
+    ],
+    "size": [
+      686,
+      708
+    ],
+    "aspect": 0.9689,
+    "opaqueRatio": 0.5587
+  },
+  "npc-teddy-bear": {
+    "source": "npc-teddy-bear.jpg",
+    "cutout": "npc-teddy-bear.png",
+    "origSize": [
+      768,
+      1024
+    ],
+    "size": [
+      541,
+      770
+    ],
+    "aspect": 0.7026,
+    "opaqueRatio": 0.6656
+  },
+  "pop-pine-tall": {
+    "source": "pop-pine-tall.jpg",
+    "cutout": "pop-pine-tall.png",
+    "size": [
+      526,
+      928
+    ],
+    "aspect": 0.5668
+  },
+  "pop-pine-bushy": {
+    "source": "pop-pine-bushy.jpg",
+    "cutout": "pop-pine-bushy.png",
+    "size": [
+      704,
+      919
+    ],
+    "aspect": 0.7661
+  },
+  "pop-traveller": {
+    "source": "pop-traveller.jpg",
+    "cutout": "pop-traveller.png",
+    "size": [
+      500,
+      700
+    ],
+    "aspect": 0.7143
+  },
+  "prop-fence": {
+    "source": "pop-environment-props.jpg",
+    "cutout": "prop-fence.png",
+    "size": [
+      519,
+      218
+    ],
+    "aspect": 2.3807
+  },
+  "prop-holly-bush": {
+    "source": "pop-environment-props.jpg",
+    "cutout": "prop-holly-bush.png",
+    "size": [
+      353,
+      235
+    ],
+    "aspect": 1.5021
+  },
+  "prop-snow-rocks": {
+    "source": "pop-environment-props.jpg",
+    "cutout": "prop-snow-rocks.png",
+    "size": [
+      433,
+      200
+    ],
+    "aspect": 2.165
+  },
+  "prop-pinecone-mound": {
+    "source": "pop-environment-props.jpg",
+    "cutout": "prop-pinecone-mound.png",
+    "size": [
+      417,
+      174
+    ],
+    "aspect": 2.3966
+  },
+  "prop-firewood": {
+    "source": "pop-environment-props.jpg",
+    "cutout": "prop-firewood.png",
+    "size": [
+      349,
+      205
+    ],
+    "aspect": 1.7024
+  },
+  "prop-holly-fern": {
+    "source": "pop-environment-props.jpg",
+    "cutout": "prop-holly-fern.png",
+    "size": [
+      445,
+      217
+    ],
+    "aspect": 2.0507
+  }
+}

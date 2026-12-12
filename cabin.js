@@ -1,0 +1,1899 @@
+import * as THREE from "three";
+import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
+import { createChristmasInterior } from "./christmas/index.js?v=20261212a";
+
+// First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
+// placed onto the glacial-valley heightfield. Personal study.
+
+export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, renderer, pbrSuite = null, csm = null, iblSystem = null, heroAssets = null }) {
+  let x = site.x;
+  let z = site.z;
+  let groundY = sample(x, z);
+  const slope = (px, pz) => {
+    const e = 3;
+    return Math.hypot(
+      (sample(px + e, pz) - sample(px - e, pz)) / (2 * e),
+      (sample(px, pz + e) - sample(px, pz - e)) / (2 * e),
+    );
+  };
+  if (groundY < 0.2 || groundY > 9 || slope(x, z) > 0.14) {
+    let best = null;
+    for (let tx = -115; tx <= 35; tx += 2) {
+      for (let tz = 35; tz <= 132; tz += 2) {
+        const y = sample(tx, tz);
+        if (y > 0.35 && y < 9 && slope(tx, tz) < 0.13 && Math.hypot(tx - CAM.x, tz - CAM.z) > 26) {
+          const d = Math.hypot(tx - x, tz - z);
+          if (!best || d < best.d) {
+            best = { x: tx, z: tz, y, d };
+          }
+        }
+      }
+    }
+    if (best) {
+      x = best.x;
+      z = best.z;
+      groundY = best.y;
+    }
+  }
+
+  const root = new THREE.Group();
+  root.name = "FirstSnowCabin";
+  root.position.set(x, groundY, z);
+  root.rotation.y = Math.atan2(CAM.x - x, CAM.z - z);
+  scene.add(root);
+
+  const W = 6, H = 2.6, D = 4.5;
+  const floorYLocal = 0.52;
+
+  const woodExt = new THREE.MeshStandardMaterial({ color: 0x4d2f1c, roughness: 0.92 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x241309, roughness: 0.9 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xdbe6ef, roughness: 0.98, emissive: 0x162438, emissiveIntensity: 0.06 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x40464f, roughness: 1, flatShading: true });
+  const windowGlow = new THREE.MeshStandardMaterial({
+    color: 0x6e3d1c,
+    emissive: 0xffa23f,
+    emissiveIntensity: 3.6,
+    roughness: 0.35,
+  });
+
+  // 旧程序化内饰已完全由圣诞室内替换，仅保留空占位组兼容外部探针（B3 清理：移除 52 个冗余 mesh 与 4 盏残留灯）
+  const interior = new THREE.Group();
+  interior.name = "cabin-interior";
+  interior.visible = false;
+  root.add(interior);
+
+  // ── exterior shell ────────────────────────────────────────────────────────
+  const exteriorShell = new THREE.Group();
+  exteriorShell.name = "cabin-exterior-shell";
+  root.add(exteriorShell);
+
+  const foundation = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, 0.4, D + 0.5), stoneMat);
+  foundation.position.y = 0.2;
+  exteriorShell.add(foundation);
+
+  function wallPart(w, h, px, py, pz) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.22), woodExt);
+    m.position.set(px, py, pz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    exteriorShell.add(m);
+    return m;
+  }
+
+  // side walls
+  wallPart(D, H, -W / 2, H / 2 + floorYLocal, 0);
+  wallPart(D, H, W / 2, H / 2 + floorYLocal, 0);
+  // back wall
+  wallPart(W, H, 0, H / 2 + floorYLocal, -D / 2);
+  // front wall: door hole + two window holes
+  wallPart(1.02, H, -2.89, H / 2 + floorYLocal, D / 2);
+  wallPart(1.02, H, 2.89, H / 2 + floorYLocal, D / 2);
+  wallPart(0.2, H, -0.62, H / 2 + floorYLocal, D / 2);
+  wallPart(0.2, H, 0.62, H / 2 + floorYLocal, D / 2);
+  wallPart(6, 0.77, 0, H + floorYLocal - 0.385, D / 2);
+  wallPart(2.88, 0.9, -1.96, 0.45 + floorYLocal, D / 2);
+  wallPart(2.88, 0.9, 1.96, 0.45 + floorYLocal, D / 2);
+
+  // warm window panes on the exterior front
+  [-1.55, 1.55].forEach((wx) => {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.3), windowGlow);
+    pane.position.set(wx, 1.62 + floorYLocal, D / 2 + 0.115);
+    exteriorShell.add(pane);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.3, 0.06), woodDark);
+    crossV.position.set(wx, 1.62 + floorYLocal, D / 2 + 0.13);
+    exteriorShell.add(crossV);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.06), woodDark);
+    crossH.position.set(wx, 1.62 + floorYLocal, D / 2 + 0.13);
+    exteriorShell.add(crossH);
+  });
+
+  // gable roof
+  [-0.62, 0.62].forEach((angle, i) => {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.9, 0.3, D / 2 + 0.3), woodDark);
+    roof.position.set(0, H + floorYLocal + 0.42, i === 0 ? -D / 4 - 0.05 : D / 4 + 0.05);
+    roof.rotation.x = angle;
+    roof.castShadow = true;
+    exteriorShell.add(roof);
+    const snow = new THREE.Mesh(new THREE.BoxGeometry(W + 1.0, 0.28, D / 2 + 0.36), snowMat);
+    snow.position.set(0, H + floorYLocal + 0.62, i === 0 ? -D / 4 - 0.05 : D / 4 + 0.05);
+    snow.rotation.x = angle;
+    exteriorShell.add(snow);
+  });
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.6, 0.7), stoneMat);
+  chimney.position.set(2.05, H + floorYLocal + 0.7, -0.9);
+  chimney.castShadow = true;
+  exteriorShell.add(chimney);
+
+  // snow drifts
+  const driftDefs = [
+    [-2.8, 0.25, 2.2, 2.4, 0.28, 0.9],
+    [2.9, 0.25, 2.1, 2.6, 0.3, 1.0],
+    [0, 0.22, -2.6, 2.0, 0.26, 0.8],
+  ];
+  driftDefs.forEach(([dx, dy, dz, sx, sy, sz]) => {
+    const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), snowMat);
+    drift.position.set(dx, dy, dz);
+    drift.scale.set(sx, sy, sz);
+    drift.castShadow = true;
+    drift.receiveShadow = true;
+    exteriorShell.add(drift);
+  });
+
+  // exterior door (swings open)
+  const exteriorDoor = new THREE.Group();
+  exteriorDoor.position.set(0, floorYLocal, D / 2 + 0.12);
+  root.add(exteriorDoor);
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(0.5, 0, 0);
+  exteriorDoor.add(doorPivot);
+  const doorBoard = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.1, 0.07), woodDark);
+  doorBoard.position.set(-0.5, 1.05, 0);
+  doorPivot.add(doorBoard);
+  const doorHandle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.05, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xd3a76c, metalness: 0.5, roughness: 0.3 }),
+  );
+  doorHandle.position.set(-0.86, 1.05, 0.06);
+  doorPivot.add(doorHandle);
+
+  // ── 北欧复古锻铁雪夜路灯（Lathe+Tube+六角镂空灯笼+顶雪帽+小冰凌+体积光锥+雪面暖光池）──
+  const lanterns = [];
+  const pathLampLights = [];
+  const lampFilamentMats = [];
+  const lampGlassMats = [];
+  const lampHaloUniforms = [];
+  const lampPoolMats = [];
+
+  const lampIronMat = new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.42, metalness: 0.86 });
+  const lampBrassMat = new THREE.MeshStandardMaterial({ color: 0xb88b44, roughness: 0.34, metalness: 0.88 });
+  const lampStoneBaseMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.92, metalness: 0.04 });
+  const lampSnowCapMat = new THREE.MeshStandardMaterial({ color: 0xe2ecf6, roughness: 0.92, metalness: 0.0 });
+  const lampIcicleMat = new THREE.MeshPhysicalMaterial({
+    color: 0xebf8ff, emissive: 0x3b5878, emissiveIntensity: 0.35, roughness: 0.08, metalness: 0.04, transparent: true, opacity: 0.88, clearcoat: 1.0,
+  });
+
+  // 自定义柔和球形体积雪雾光晕着色器（完全对称环绕灯笼，无斜切错位感，严控亮度不炸 Bloom）
+  const LAMP_HALO_VERT = /* glsl */`
+    varying vec3 vN;
+    varying vec3 vV;
+    void main(){
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vN = normalize(mat3(modelMatrix) * normal);
+      vV = normalize(cameraPosition - wp.xyz);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `;
+  const LAMP_HALO_FRAG = /* glsl */`
+    precision highp float;
+    varying vec3 vN;
+    varying vec3 vV;
+    uniform float uIntensity;
+    void main(){
+      float ndv = max(dot(normalize(vN), normalize(vV)), 0.0);
+      float glow = pow(ndv, 2.8);
+      float a = glow * 0.42 * uIntensity;
+      if (a < 0.004) discard;
+      vec3 col = mix(vec3(1.0, 0.56, 0.18), vec3(1.45, 0.98, 0.52), glow);
+      gl_FragColor = vec4(col, a);
+    }
+  `;
+
+  // 雪地暖光投射贴花纹理（低开销模拟路灯在雪面上的温暖琥珀光池）
+  const poolCanvas = document.createElement("canvas");
+  poolCanvas.width = 128; poolCanvas.height = 128;
+  const pCtx = poolCanvas.getContext("2d");
+  const pGrad = pCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  pGrad.addColorStop(0.0, "rgba(255, 192, 108, 0.72)");
+  pGrad.addColorStop(0.45, "rgba(255, 152, 68, 0.34)");
+  pGrad.addColorStop(1.0, "rgba(255, 120, 42, 0.0)");
+  pCtx.fillStyle = pGrad;
+  pCtx.fillRect(0, 0, 128, 128);
+  const poolTex = new THREE.CanvasTexture(poolCanvas);
+  poolTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 收集门廊提灯与雪径路灯局部锚点，供 Phase 5 深度感知体积光锥绑定
+  const volumetricLightAnchors = [
+    { localPos: new THREE.Vector3(0.96, 2.08, 3.72), height: 2.35, topRadius: 0.16, bottomRadius: 1.38, intensity: 0.68, kind: "porch" },
+  ];
+
+  const lampPosts = [
+    { lx: 1.85, lz: 5.1, yaw: -0.35, hasLight: true },
+    { lx: -2.55, lz: 8.4, yaw: 0.42, hasLight: true },
+    { lx: 2.75, lz: 11.6, yaw: -0.25, hasLight: false },
+    { lx: 3.95, lz: 16.2, yaw: -0.45, hasLight: false },
+  ];
+
+  // 合并所有 4 盏路灯的同材质静态几何（极低 Draw Call）
+  const lampStaticBuckets = new Map();
+  const pushLampGeo = (mat, geo, mat4) => {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== "position" && k !== "normal" && k !== "uv") g.deleteAttribute(k);
+    }
+    g.applyMatrix4(mat4);
+    let list = lampStaticBuckets.get(mat);
+    if (!list) { list = []; lampStaticBuckets.set(mat, list); }
+    list.push(g);
+  };
+
+  root.updateMatrixWorld(true);
+  const invRootForLamps = root.matrixWorld.clone().invert();
+  const tmpM4 = new THREE.Matrix4();
+  const tmpObj = new THREE.Object3D();
+
+  // 预生成可复用的精细路灯部件几何
+  const postProfile = [
+    new THREE.Vector2(0.115, 0.16),
+    new THREE.Vector2(0.088, 0.36),
+    new THREE.Vector2(0.068, 0.44),
+    new THREE.Vector2(0.056, 1.32),
+    new THREE.Vector2(0.074, 1.38),
+    new THREE.Vector2(0.052, 1.44),
+    new THREE.Vector2(0.044, 2.48),
+    new THREE.Vector2(0.064, 2.56),
+    new THREE.Vector2(0.036, 2.64),
+  ];
+  const postLatheGeo = new THREE.LatheGeometry(postProfile, 10);
+  const armCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 2.52, 0),
+    new THREE.Vector3(0.14, 2.84, 0),
+    new THREE.Vector3(0.42, 2.94, 0),
+    new THREE.Vector3(0.56, 2.74, 0),
+  ]);
+  const armTubeGeo = new THREE.TubeGeometry(armCurve, 18, 0.022, 7, false);
+  const scrollCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.03, 2.18, 0),
+    new THREE.Vector3(0.24, 2.38, 0),
+    new THREE.Vector3(0.32, 2.62, 0),
+    new THREE.Vector3(0.18, 2.68, 0),
+  ]);
+  const scrollTubeGeo = new THREE.TubeGeometry(scrollCurve, 14, 0.013, 6, false);
+  const baseOctGeo = new THREE.CylinderGeometry(0.18, 0.23, 0.24, 8);
+  const snowFootGeo = new THREE.CylinderGeometry(0.22, 0.36, 0.12, 10);
+  const capTier1Geo = new THREE.CylinderGeometry(0.12, 0.24, 0.12, 6);
+  const capTier2Geo = new THREE.ConeGeometry(0.13, 0.14, 6);
+  const botCapGeo = new THREE.CylinderGeometry(0.13, 0.07, 0.08, 6);
+  const snowCapGeo = new THREE.SphereGeometry(0.20, 10, 7);
+  snowCapGeo.scale(1.12, 0.42, 1.12);
+  const armSnowGeo = new THREE.SphereGeometry(0.12, 8, 6);
+  armSnowGeo.scale(1.8, 0.36, 0.65);
+  const strutGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.32, 5);
+  const miniIcicleGeo = new THREE.ConeGeometry(0.017, 0.20, 6);
+  miniIcicleGeo.rotateX(Math.PI);
+
+  lampPosts.forEach(({ lx, lz, yaw, hasLight }) => {
+    // 精确采样世界地形高度，确保每一盏路灯底座 100% 严密贴地（0 悬空、0 掩埋）
+    const wp = root.localToWorld(new THREE.Vector3(lx, 0, lz));
+    const gy = sample(wp.x, wp.z);
+    const localY = new THREE.Vector3(wp.x, gy, wp.z).applyMatrix4(invRootForLamps).y;
+
+    const grp = new THREE.Group();
+    grp.name = "nordic-street-lamp";
+    grp.position.set(lx, localY, lz);
+    grp.rotation.y = yaw;
+    grp.updateMatrix();
+    const baseM = grp.matrix.clone();
+
+    const addPart = (mat, geo, px, py, pz, rx = 0, ry = 0, rz = 0) => {
+      tmpObj.position.set(px, py, pz);
+      tmpObj.rotation.set(rx, ry, rz);
+      tmpObj.scale.set(1, 1, 1);
+      tmpObj.updateMatrix();
+      tmpM4.multiplyMatrices(baseM, tmpObj.matrix);
+      pushLampGeo(mat, geo, tmpM4);
+    };
+
+    // 石砌八角底座 + 底部积雪坡脚 + 锻铁变径柱身 + 卷草悬臂支架
+    addPart(lampStoneBaseMat, baseOctGeo, 0, 0.10, 0);
+    addPart(lampSnowCapMat, snowFootGeo, 0, 0.04, 0);
+    addPart(lampIronMat, postLatheGeo, 0, 0, 0);
+    addPart(lampIronMat, armTubeGeo, 0, 0, 0);
+    addPart(lampIronMat, scrollTubeGeo, 0, 0, 0);
+    addPart(lampBrassMat, new THREE.SphereGeometry(0.042, 8, 6), 0, 2.68, 0);
+
+    // 六角镂空铁艺灯笼（悬于臂端 X=0.56, Y=2.42）+ 阶梯顶盖 + 顶雪帽 + 6 根小冰凌
+    const lanX = 0.56, lanY = 2.42;
+    addPart(lampIronMat, capTier1Geo, lanX, lanY + 0.22, 0);
+    addPart(lampIronMat, capTier2Geo, lanX, lanY + 0.34, 0);
+    addPart(lampBrassMat, new THREE.SphereGeometry(0.026, 8, 6), lanX, lanY + 0.42, 0);
+    addPart(lampIronMat, botCapGeo, lanX, lanY - 0.18, 0);
+    addPart(lampSnowCapMat, snowCapGeo, lanX, lanY + 0.28, 0);
+    addPart(lampSnowCapMat, armSnowGeo, 0.34, 2.94, 0);
+    for (let s = 0; s < 6; s++) {
+      const a = (s / 6) * Math.PI * 2;
+      addPart(lampIronMat, strutGeo, lanX + Math.cos(a) * 0.155, lanY, Math.sin(a) * 0.155);
+      addPart(lampIcicleMat, miniIcicleGeo, lanX + Math.cos(a) * 0.22, lanY + 0.08, Math.sin(a) * 0.22);
+    }
+
+    // 磨砂微霜玻璃灯罩 + 内部暖光灯丝核（独立材质以联动四时段开关灯，正午彻底切为冷灰透明玻璃）
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4b8,
+      emissive: 0xffa442,
+      emissiveIntensity: 1.55,
+      roughness: 0.32,
+      transparent: true,
+      opacity: 0.76,
+    });
+    lampGlassMats.push(glassMat);
+    const glassPane = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.105, 0.28, 6), glassMat);
+    glassPane.position.set(lanX, lanY, 0);
+    grp.add(glassPane);
+
+    const filMat = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
+    lampFilamentMats.push(filMat);
+    const filament = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), filMat);
+    filament.position.set(lanX, lanY + 0.01, 0);
+    grp.add(filament);
+
+    // 自定义 Shader 对称球形体积雪雾光晕（紧绕灯笼中心，彻底消除斜射错位）
+    const haloU = { uIntensity: { value: 1.0 } };
+    lampHaloUniforms.push(haloU);
+    const haloMat = new THREE.ShaderMaterial({
+      uniforms: haloU,
+      vertexShader: LAMP_HALO_VERT,
+      fragmentShader: LAMP_HALO_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const haloSphere = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), haloMat);
+    haloSphere.position.set(lanX, lanY - 0.04, 0);
+    haloSphere.userData.noRefr = true;
+    grp.add(haloSphere);
+
+    // 路灯正下方雪面琥珀色暖光池贴花（零阴影开销，精确与灯笼正下方同轴）
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    lampPoolMats.push(poolMat);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(lanX, 0.08, 0);
+    pool.userData.noRefr = true;
+    grp.add(pool);
+
+    if (hasLight) {
+      const light = new THREE.PointLight(0xffac52, 7.5, 13, 2);
+      light.position.set(lanX, lanY - 0.05, 0);
+      grp.add(light);
+      pathLampLights.push(light);
+    }
+
+    root.add(grp);
+    lanterns.push(grp);
+    // 记录该路灯灯笼在 cabin.root 局部坐标系下的精确位置，供深度软体积光锥锚定
+    const lanLocal = new THREE.Vector3(lanX, lanY - 0.08, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    lanLocal.x += lx;
+    lanLocal.y += localY;
+    lanLocal.z += lz;
+    volumetricLightAnchors.push({
+      localPos: lanLocal,
+      height: 3.65,
+      topRadius: 0.14,
+      bottomRadius: 1.65,
+      intensity: 0.24,
+      kind: "path-lamp",
+    });
+  });
+
+  // 合批 4 盏路灯的所有静态锻铁/石座/雪帽/冰凌几何（仅 5 个合并 Mesh！）
+  const lampStaticGroup = new THREE.Group();
+  lampStaticGroup.name = "nordic-street-lamps-batched";
+  for (const [mat, geos] of lampStaticBuckets.entries()) {
+    const merged = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat);
+    m.castShadow = mat === lampIronMat || mat === lampStoneBaseMat;
+    m.receiveShadow = true;
+    lampStaticGroup.add(m);
+  }
+  root.add(lampStaticGroup);
+
+  // visibility state
+  const state = { inside: false, doorTarget: 0, doorAngle: 0, flameT: 0 };
+  interior.visible = false;
+
+  const localPoint = new THREE.Vector3();
+  const worldPoint = new THREE.Vector3();
+  let modelExterior = null;
+  let modelDoorPivot = null;
+  let dedupedCount = 0;
+  let extBeforeMeshes = 0;
+  let extAfterMeshes = 0;
+  const extGlassMats = [];
+  let porchLight = null;
+  let windowSpillLight = null;
+  let extHemiLight = null;
+  let extSunLight = null;
+  let extFillLight = null;
+  let chimneySmoke = null;
+  let chimneySparks = null;
+  let fairyGlowMat = null;
+  let fairyBulbMat = null;
+  let extTreeStarMat = null;
+  const warmGlassCol = new THREE.Color(0xffbe72);
+  const fireGlassCol = new THREE.Color(0xff7c2e);
+  const curGlassCol = new THREE.Color();
+  const nightSkyLightCol = new THREE.Color(0x5278a8);
+  const daySkyLightCol = new THREE.Color(0xdcebff);
+  const nightGndLightCol = new THREE.Color(0x1f2836);
+  const dayGndLightCol = new THREE.Color(0x8fa0b2);
+  const nightDirCol = new THREE.Color(0x7ca6d8);
+  const dayDirCol = new THREE.Color(0xfff4e2);
+
+  // 生成室外窗户暖光景深 + 边缘微霜贴图（避免平白死板的单色发光块）
+  function createExteriorWindowTex() {
+    const s = 256;
+    const c = document.createElement("canvas");
+    c.width = s; c.height = s;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(s * 0.5, s * 0.54, s * 0.08, s * 0.5, s * 0.5, s * 0.7);
+    g.addColorStop(0.0, "#fff2d2");
+    g.addColorStop(0.45, "#f0b468");
+    g.addColorStop(0.82, "#8f5428");
+    g.addColorStop(1.0, "#3d2618");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    // 两侧窗帘柔和剪影暗边 + 边缘微霜
+    const sideL = ctx.createLinearGradient(0, 0, s * 0.24, 0);
+    sideL.addColorStop(0, "rgba(24, 14, 10, 0.62)");
+    sideL.addColorStop(1, "rgba(24, 14, 10, 0)");
+    ctx.fillStyle = sideL;
+    ctx.fillRect(0, 0, s * 0.24, s);
+    const sideR = ctx.createLinearGradient(s, 0, s * 0.76, 0);
+    sideR.addColorStop(0, "rgba(24, 14, 10, 0.62)");
+    sideR.addColorStop(1, "rgba(24, 14, 10, 0)");
+    ctx.fillStyle = sideR;
+    ctx.fillRect(s * 0.76, 0, s * 0.24, s);
+    // 四角细微冰霜
+    ctx.strokeStyle = "rgba(218, 238, 255, 0.22)";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(4, 4, s - 8, s - 8);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function createSoftSmokeTex() {
+    const s = 128;
+    const c = document.createElement("canvas");
+    c.width = s; c.height = s;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(s * 0.5, s * 0.5, 4, s * 0.5, s * 0.5, s * 0.48);
+    g.addColorStop(0, "rgba(225, 236, 248, 0.92)");
+    g.addColorStop(0.42, "rgba(196, 212, 230, 0.42)");
+    g.addColorStop(1, "rgba(180, 198, 220, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // ── 阶段 1 & 任务四：1024px 高清晰强对比真实原木 PBR 套件 + cabin.glb 材质修复 + 严格顶面积雪 ──
+  function buildCabinWoodPBR(mode) {
+    const size = 1024;
+    const c = document.createElement("canvas");
+    c.width = size; c.height = size;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    const hBuf = new Float32Array(size * size);
+
+    const nC = document.createElement("canvas");
+    nC.width = size; nC.height = size;
+    const nCtx = nC.getContext("2d");
+    const nImg = nCtx.createImageData(size, size);
+    const nd = nImg.data;
+
+    const rC = document.createElement("canvas");
+    rC.width = size; rC.height = size;
+    const rCtx = rC.getContext("2d");
+    const rImg = rCtx.createImageData(size, size);
+    const rd = rImg.data;
+
+    // 确定性周期平滑噪声（支持无缝平铺）
+    const hash2 = (x, y, s) => {
+      const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123;
+      return n - Math.floor(n);
+    };
+    const tileNoise = (u, v, px, py, s) => {
+      const fx = u * px, fy = v * py;
+      const ix = Math.floor(fx), iy = Math.floor(fy);
+      const tx = fx - ix, ty = fy - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const x0 = ((ix % px) + px) % px, x1 = (x0 + 1) % px;
+      const y0 = ((iy % py) + py) % py, y1 = (y0 + 1) % py;
+      const a = hash2(x0, y0, s), b = hash2(x1, y0, s);
+      const c0 = hash2(x0, y1, s), d0 = hash2(x1, y1, s);
+      return (a * (1 - sx) + b * sx) * (1 - sy) + (c0 * (1 - sx) + d0 * sx) * sy;
+    };
+    const tileFbm = (u, v, px, py, s) =>
+      tileNoise(u, v, px, py, s) * 0.55 +
+      tileNoise(u, v, px * 2, py * 2, s + 11) * 0.28 +
+      tileNoise(u, v, px * 4, py * 4, s + 23) * 0.17;
+
+    // 预设木结位置（用于 log / trim / deck）
+    const knots = mode === "log"
+      ? [
+          [0.18, 0.14, 0.055, 0.026], [0.64, 0.36, 0.068, 0.030], [0.36, 0.62, 0.052, 0.024],
+          [0.82, 0.84, 0.062, 0.028], [0.48, 0.19, 0.044, 0.021], [0.12, 0.78, 0.050, 0.024],
+          [0.74, 0.56, 0.048, 0.022],
+        ]
+      : [
+          [0.24, 0.28, 0.042, 0.020], [0.71, 0.64, 0.048, 0.022], [0.46, 0.82, 0.038, 0.018],
+        ];
+
+    // 色板（温暖做旧蜂蜜雪松 / 复古红棕橡木，提亮中灰阶避免雪夜 ACES 糊黑）
+    const palettes = {
+      log:     { hi: [192, 138, 86],  mid: [146, 94, 52],  lo: [72, 41, 20],  groov: [30, 17, 9],  rMin: 0.52, rMax: 0.94, str: 4.5 },
+      log_end: { hi: [204, 156, 102], mid: [158, 108, 62], lo: [82, 48, 22],  groov: [34, 20, 10], rMin: 0.58, rMax: 0.95, str: 4.8 },
+      trim:    { hi: [148, 102, 62],  mid: [106, 68, 38],  lo: [52, 30, 15],  groov: [26, 15, 8],  rMin: 0.54, rMax: 0.90, str: 3.6 },
+      door:    { hi: [164, 106, 60],  mid: [118, 68, 36],  lo: [58, 30, 14],  groov: [26, 14, 7],  rMin: 0.46, rMax: 0.88, str: 3.8 },
+      deck:    { hi: [176, 128, 84],  mid: [130, 88, 52],  lo: [66, 40, 21],  groov: [28, 16, 9],  rMin: 0.52, rMax: 0.92, str: 4.0 },
+    };
+    const pal = palettes[mode] || palettes.log;
+    const plankCount = mode === "log" ? 4 : (mode === "door" ? 6 : (mode === "deck" ? 8 : 2));
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const idx = y * size + x;
+        let h = 0.5;
+        let grain = 0.5;
+        let groove = 0.0;
+        let knotDark = 0.0;
+
+        if (mode === "log_end") {
+          // 原木端面切口：清晰同心圆年轮 + 放射状木心干裂纹 + 外圈深色树皮边
+          const dx = u - 0.515, dy = v - 0.485;
+          const r = Math.hypot(dx, dy) * 2.0; // 0..1 半径
+          const ang = Math.atan2(dy, dx);
+          const wobble = (tileFbm(u, v, 6, 6, 3) - 0.5) * 0.055 + Math.sin(ang * 3.0) * 0.018 + Math.cos(ang * 5.0 + 1.1) * 0.012;
+          const rr = Math.max(0, r + wobble);
+          const ringPhase = rr * 17.5;
+          const ringWave = Math.pow(0.5 + 0.5 * Math.sin(ringPhase * Math.PI * 2), 1.65);
+          const fineRing = 0.5 + 0.5 * Math.sin(ringPhase * Math.PI * 6 + tileNoise(u, v, 16, 16, 7) * 2.5);
+          grain = ringWave * 0.72 + fineRing * 0.28;
+          // 髓心偏暗 + 边材偏暖浅
+          grain = grain * (0.72 + 0.34 * Math.min(1, rr * 1.15));
+          // 6 条放射状木心干裂（checks）
+          let crack = 0.0;
+          const crackAngles = [0.22, 1.38, 2.41, -2.55, -1.32, -0.45];
+          for (let ci = 0; ci < crackAngles.length; ci++) {
+            let da = Math.abs(Math.atan2(Math.sin(ang - crackAngles[ci]), Math.cos(ang - crackAngles[ci])));
+            const jitter = (tileNoise(rr * 2.0, ci * 0.3, 12, 4, 19) - 0.5) * 0.03;
+            da = Math.abs(da + jitter);
+            const cWidth = 0.018 * (1.0 - rr * 0.45) + 0.004;
+            const cReach = ci % 2 === 0 ? 0.86 : 0.62;
+            if (rr > 0.02 && rr < cReach) {
+              const cm = Math.max(0, 1.0 - da / cWidth) * Math.min(1, (cReach - rr) * 6.0);
+              crack = Math.max(crack, cm);
+            }
+          }
+          // 外圈深色粗糙树皮边
+          const bark = Math.max(0, Math.min(1, (rr - 0.87) / 0.09));
+          groove = Math.max(crack * 0.92, bark * 0.78);
+          const rayFiber = tileNoise(Math.cos(ang) * 0.5 + 0.5, Math.sin(ang) * 0.5 + 0.5, 48, 48, 31) * 0.14;
+          h = Math.max(0, Math.min(1, 0.55 + (grain - 0.5) * 0.42 + rayFiber - crack * 0.52 - bark * 0.26));
+        } else {
+          // 沿长度方向（door 竖向、其余横向）延展的高清木质纤维年轮 + 木结 + 干裂 + 原木填缝
+          const lu = mode === "door" ? v : u; // 沿长轴
+          const lv = mode === "door" ? u : v; // 垂直于长轴（跨板/跨原木）
+          const pPos = lv * plankCount;
+          const pIdx = Math.floor(pPos);
+          const pFrac = pPos - pIdx;
+          const pSeed = pIdx * 17.3 + 5.1;
+
+          // 木结对周围纤维的流线绕行扰动
+          let knotPush = 0.0;
+          for (let ki = 0; ki < knots.length; ki++) {
+            const [kx, ky, rx, ry] = knots[ki];
+            let ddx = lu - kx;
+            if (ddx > 0.5) ddx -= 1; else if (ddx < -0.5) ddx += 1;
+            let ddy = lv - ky;
+            if (ddy > 0.5) ddy -= 1; else if (ddy < -0.5) ddy += 1;
+            const d2 = (ddx * ddx) / (rx * rx) + (ddy * ddy) / (ry * ry);
+            if (d2 < 9.0) {
+              const pull = Math.exp(-d2 * 0.65);
+              knotPush += (ddy / Math.max(ry, 0.01)) * pull * 0.22;
+              if (d2 < 1.35) {
+                const kr = Math.sqrt(d2);
+                const kRing = 0.5 + 0.5 * Math.sin(kr * 16.0);
+                knotDark = Math.max(knotDark, (1.0 - kr / 1.16) * (0.72 + 0.28 * kRing));
+              }
+            }
+          }
+
+          // 年轮纤维（沿长轴低频、跨轴高频，形成自然流畅的木纹）
+          const flow = tileFbm(lu, lv, 3, 14, 2 + pSeed) * 0.95 + knotPush;
+          const ring1 = Math.sin((lv * (mode === "log" ? 26.0 : 34.0) + flow * 5.2 + pIdx * 2.1) * Math.PI * 2);
+          const ring2 = Math.sin((lv * 78.0 + tileNoise(lu, lv, 6, 28, 9 + pSeed) * 3.2) * Math.PI * 2);
+          const streak = tileNoise(lu, lv, 10, 96, 17 + pSeed);
+          const barkGrain = tileFbm(lu, lv, 12, 48, 29 + pSeed);
+
+          grain = (ring1 * 0.34 + 0.5) * 0.56 + (ring2 * 0.35 + 0.5) * 0.22 + streak * 0.22;
+          // 单根原木/单块木板之间的明暗与暖色调差异
+          const plankTint = 0.86 + 0.26 * hash2(pIdx, 3.0, 41);
+          grain = Math.max(0, Math.min(1, grain * plankTint));
+
+          // 细微干裂木纹（checks，沿长轴的细黑凹槽）
+          const checkNoise = tileNoise(lu, lv, 6, 72, 53 + pSeed);
+          const checkMask = Math.max(0, (checkNoise - 0.86) / 0.14) * tileNoise(lu, lv, 4, 8, 61);
+
+          // 原木拼缝 / 木板缝隙深暗沟槽 + 原木圆弧圆柱立体明暗
+          const edgeDist = Math.min(pFrac, 1.0 - pFrac);
+          const seamW = mode === "log" ? 0.068 : 0.026;
+          const seam = Math.max(0, 1.0 - edgeDist / seamW);
+          const logRound = mode === "log" ? Math.sin(pFrac * Math.PI) : (0.88 + 0.12 * Math.sin(pFrac * Math.PI));
+
+          groove = Math.max(seam * seam * 0.94, checkMask * 0.72);
+          h = 0.52 + (grain - 0.5) * 0.34 + (barkGrain - 0.5) * 0.14 + (logRound - 0.5) * (mode === "log" ? 0.36 : 0.08)
+              - groove * 0.54 - knotDark * 0.16;
+          h = Math.max(0, Math.min(1, h));
+          // 让原木中间略亮、缝边自然压暗 AO
+          grain *= (0.72 + 0.34 * logRound);
+        }
+
+        hBuf[idx] = h;
+        // 三段式色阶插值 + 沟槽/木结压暗
+        let rCol, gCol, bCol;
+        if (grain > 0.5) {
+          const t = (grain - 0.5) * 2.0;
+          rCol = pal.mid[0] + (pal.hi[0] - pal.mid[0]) * t;
+          gCol = pal.mid[1] + (pal.hi[1] - pal.mid[1]) * t;
+          bCol = pal.mid[2] + (pal.hi[2] - pal.mid[2]) * t;
+        } else {
+          const t = grain * 2.0;
+          rCol = pal.lo[0] + (pal.mid[0] - pal.lo[0]) * t;
+          gCol = pal.lo[1] + (pal.mid[1] - pal.lo[1]) * t;
+          bCol = pal.lo[2] + (pal.mid[2] - pal.lo[2]) * t;
+        }
+        const darkMix = Math.max(0, Math.min(1, groove * 0.90 + knotDark * 0.68));
+        rCol = rCol * (1 - darkMix) + pal.groov[0] * darkMix;
+        gCol = gCol * (1 - darkMix) + pal.groov[1] * darkMix;
+        bCol = bCol * (1 - darkMix) + pal.groov[2] * darkMix;
+
+        const o = idx * 4;
+        d[o] = Math.max(0, Math.min(255, Math.round(rCol)));
+        d[o + 1] = Math.max(0, Math.min(255, Math.round(gCol)));
+        d[o + 2] = Math.max(0, Math.min(255, Math.round(bCol)));
+        d[o + 3] = 255;
+
+        // 强粗糙度反差：凸起光滑木纤维 0.52 带微光、凹陷沟槽/干裂 0.94 极粗糙
+        const rv = Math.round(Math.max(0, Math.min(1, pal.rMax - (1 - darkMix) * grain * (pal.rMax - pal.rMin))) * 255);
+        rd[o] = rv; rd[o + 1] = rv; rd[o + 2] = rv; rd[o + 3] = 255;
+      }
+    }
+
+    // 3×3 Sobel 算子生成强立体凹凸法线
+    const at = (x, y) => hBuf[((y + size) % size) * size + ((x + size) % size)];
+    const str = pal.str;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
+        const ml = at(x - 1, y),                        mr = at(x + 1, y);
+        const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+        const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * str;
+        const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * str;
+        const inv = 1 / Math.hypot(dx, dy, 1.0);
+        const o = (y * size + x) * 4;
+        nd[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+        nd[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+        nd[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+        nd[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    nCtx.putImageData(nImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+
+    const makeTex = (canvas, isColor) => {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.wrapS = mode === "log_end" ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      t.wrapT = mode === "log_end" ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { map: makeTex(c, true), normalMap: makeTex(nC, false), roughnessMap: makeTex(rC, false) };
+  }
+
+  // 校正 cabin.glb 木材网格 UV：确保原木/梁柱/门廊木纹严格顺着长轴延展且按真实世界比例零拉伸；端面切口同心圆精准居中
+  function fixCabinWoodMeshUV(mesh, mode) {
+    const geo = mesh.geometry;
+    if (!geo || !geo.attributes.position) return;
+    const g = geo.clone();
+    mesh.geometry = g;
+    const pos = g.attributes.position;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const nrm = g.attributes.normal;
+    const count = pos.count;
+    const uvs = new Float32Array(count * 2);
+
+    // 将顶点变换到 modelExterior 局部米制空间计算真实尺寸与朝向
+    mesh.updateWorldMatrix(true, false);
+    const invRoot = new THREE.Matrix4().copy(modelExterior.matrixWorld).invert();
+    const toExt = new THREE.Matrix4().multiplyMatrices(invRoot, mesh.matrixWorld);
+    const nMat = new THREE.Matrix3().getNormalMatrix(toExt);
+    const v = new THREE.Vector3();
+    const wn = new THREE.Vector3();
+
+    if (mode === "log_end") {
+      // 计算端面真实包围盒，沿最大跨度的两个面轴做 [0.03, 0.97] 居中同心圆映射
+      const minV = new THREE.Vector3(Infinity, Infinity, Infinity);
+      const maxV = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+      const pts = new Array(count);
+      for (let i = 0; i < count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(toExt);
+        pts[i] = v.clone();
+        minV.min(v); maxV.max(v);
+      }
+      const span = maxV.clone().sub(minV);
+      // 找出最薄的轴（法向轴），其余两轴作为端面圆盘 UV
+      const thinAxis = (span.x <= span.y && span.x <= span.z) ? 0 : ((span.y <= span.z) ? 1 : 2);
+      const axA = thinAxis === 0 ? 1 : 0;
+      const axB = thinAxis === 2 ? 1 : 2;
+      const sA = Math.max(span.getComponent(axA), 1e-4);
+      const sB = Math.max(span.getComponent(axB), 1e-4);
+      const minA = minV.getComponent(axA), minB = minV.getComponent(axB);
+      for (let i = 0; i < count; i++) {
+        uvs[i * 2]     = 0.03 + ((pts[i].getComponent(axA) - minA) / sA) * 0.94;
+        uvs[i * 2 + 1] = 0.03 + ((pts[i].getComponent(axB) - minB) / sB) * 0.94;
+      }
+    } else if (mode === "door") {
+      // 门板保持竖向纹理，按真实米数均匀映射
+      const tileU = 1.10, tileV = 1.80;
+      for (let i = 0; i < count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(toExt);
+        wn.fromBufferAttribute(nrm, i).applyMatrix3(nMat).normalize();
+        const ax = Math.abs(wn.x), ay = Math.abs(wn.y), az = Math.abs(wn.z);
+        if (ay > ax && ay > az) {
+          uvs[i * 2] = v.x / tileU; uvs[i * 2 + 1] = v.z / tileV;
+        } else if (ax > az) {
+          uvs[i * 2] = v.z / tileU; uvs[i * 2 + 1] = v.y / tileV;
+        } else {
+          uvs[i * 2] = v.x / tileU; uvs[i * 2 + 1] = v.y / tileV;
+        }
+      }
+    } else {
+      // log / trim / deck：根据法线与构件长轴做真实米制盒式投影，让木纹严格顺着原木/梁柱/甲板长轴延展
+      const minV = new THREE.Vector3(Infinity, Infinity, Infinity);
+      const maxV = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+      for (let i = 0; i < count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(toExt);
+        minV.min(v); maxV.max(v);
+      }
+      const span = maxV.clone().sub(minV);
+      const isVertPost = span.y > Math.max(span.x, span.z) * 1.45;
+      const tileAlong = mode === "log" ? 1.85 : (mode === "deck" ? 1.95 : 1.55);
+      const tileCross = mode === "log" ? 0.92 : (mode === "deck" ? 1.15 : 0.72);
+      for (let i = 0; i < count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(toExt);
+        wn.fromBufferAttribute(nrm, i).applyMatrix3(nMat).normalize();
+        const ax = Math.abs(wn.x), ay = Math.abs(wn.y), az = Math.abs(wn.z);
+        if (isVertPost) {
+          // 竖立木柱：U 沿竖直 Y 轴，V 沿水平周长
+          uvs[i * 2]     = v.y / tileAlong;
+          uvs[i * 2 + 1] = (ax > az ? v.z : v.x) / tileCross;
+        } else if (ay > ax && ay > az) {
+          // 顶面/门廊甲板：长轴作为 U
+          if (span.x >= span.z) {
+            uvs[i * 2] = v.x / tileAlong; uvs[i * 2 + 1] = v.z / tileCross;
+          } else {
+            uvs[i * 2] = v.z / tileAlong; uvs[i * 2 + 1] = v.x / tileCross;
+          }
+        } else if (ax > az) {
+          // 侧面（法向 X）：水平 Z 为原木长度方向 U，高度 Y 为 V
+          uvs[i * 2] = v.z / tileAlong; uvs[i * 2 + 1] = v.y / tileCross;
+        } else {
+          // 前后面（法向 Z）：水平 X 为原木长度方向 U，高度 Y 为 V
+          uvs[i * 2] = v.x / tileAlong; uvs[i * 2 + 1] = v.y / tileCross;
+        }
+      }
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  }
+
+  function deriveCabinPBR(sourceTex, opts) {
+    const img = sourceTex && sourceTex.image;
+    if (!img || !img.width || !img.height) return null;
+    const maxDim = 512;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const w = Math.max(16, Math.round(img.width * scale));
+    const h = Math.max(16, Math.round(img.height * scale));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const src = ctx.getImageData(0, 0, w, h).data;
+    const lum = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const o = i * 4;
+      lum[i] = (0.299 * src[o] + 0.587 * src[o + 1] + 0.114 * src[o + 2]) / 255;
+    }
+    const strength = opts.strength ?? 2.6;
+    const rMin = opts.roughMin ?? 0.58;
+    const rMax = opts.roughMax ?? 0.94;
+
+    const nC = document.createElement("canvas");
+    nC.width = w; nC.height = h;
+    const nCtx = nC.getContext("2d");
+    const nImg = nCtx.createImageData(w, h);
+    const nd = nImg.data;
+
+    const rC = document.createElement("canvas");
+    rC.width = w; rC.height = h;
+    const rCtx = rC.getContext("2d");
+    const rImg = rCtx.createImageData(w, h);
+    const rd = rImg.data;
+
+    const at = (x, y) => lum[((y + h) % h) * w + ((x + w) % w)];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
+        const ml = at(x - 1, y),     mc = at(x, y),     mr = at(x + 1, y);
+        const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+        const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * strength;
+        const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * strength;
+        const inv = 1 / Math.hypot(dx, dy, 1.0);
+        const idx = (y * w + x) * 4;
+        nd[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+        nd[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+        nd[idx + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+        nd[idx + 3] = 255;
+        const rv = Math.round(Math.max(0, Math.min(1, rMax - mc * (rMax - rMin))) * 255);
+        rd[idx] = rv; rd[idx + 1] = rv; rd[idx + 2] = rv; rd[idx + 3] = 255;
+      }
+    }
+    nCtx.putImageData(nImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+
+    const wrap = (canvas) => {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.NoColorSpace;
+      t.wrapS = sourceTex.wrapS;
+      t.wrapT = sourceTex.wrapT;
+      t.repeat.copy(sourceTex.repeat);
+      t.offset.copy(sourceTex.offset);
+      t.flipY = sourceTex.flipY;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      return t;
+    };
+    return { normalMap: wrap(nC), roughnessMap: wrap(rC) };
+  }
+
+  function injectCabinSnow(mat, snowStrength, allowBaseDrift = false) {
+    if (!mat || mat.userData._snowInjected) return;
+    mat.userData._snowInjected = true;
+    const prevKey = mat.customProgramCacheKey?.bind(mat);
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "_cabinsnow2_" + snowStrength.toFixed(2) + (allowBaseDrift ? "_b" : "");
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uCabinSnow = { value: snowStrength };
+      shader.uniforms.uAllowBaseDrift = { value: allowBaseDrift ? 1.0 : 0.0 };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          varying vec3 vCabinWP;
+          varying vec3 vCabinWN;`,
+        )
+        .replace(
+          "#include <worldpos_vertex>",
+          `#include <worldpos_vertex>
+          vCabinWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vCabinWN = normalize(mat3(modelMatrix) * objectNormal);`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          uniform float uCabinSnow;
+          uniform float uAllowBaseDrift;
+          varying vec3 vCabinWP;
+          varying vec3 vCabinWN;
+          float _chash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float _cn(vec2 p){
+            vec2 i = floor(p), f = fract(p);
+            f = f*f*(3.0 - 2.0*f);
+            return mix(mix(_chash(i), _chash(i+vec2(1,0)), f.x), mix(_chash(i+vec2(0,1)), _chash(i+vec2(1,1)), f.x), f.y);
+          }`,
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          float _sn = _cn(vCabinWP.xz * 1.45) * 0.65 + _cn(vCabinWP.xz * 4.2 + 5.1) * 0.35;
+          // 严格限制积雪仅覆盖朝上的顶面 (worldNormal.y > 0.68)，严禁漫延覆盖竖直原木墙面与柱面
+          float _snowMask = smoothstep(0.68, 0.88, vCabinWN.y + (_sn - 0.5) * 0.14) * uCabinSnow;
+          // 仅允许石基座底部叠加极薄的贴地雪脚，竖直木墙 0 刷白
+          float _baseDrift = uAllowBaseDrift * (1.0 - smoothstep(0.10, 0.42, vCabinWP.y - ${(groundY).toFixed(3)})) * smoothstep(0.12, 0.55, vCabinWN.y) * 0.55;
+          _snowMask = clamp(max(_snowMask, _baseDrift * _sn), 0.0, 0.92);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.89, 0.96), _snowMask);`,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.80, _snowMask);`,
+        );
+    };
+    mat.needsUpdate = true;
+  }
+
+  if (model && model.scene) {
+    modelExterior = model.scene;
+    modelExterior.name = "cabin-exterior-model";
+    modelExterior.position.y = 0;
+    root.add(modelExterior);
+    modelDoorPivot = modelExterior.getObjectByName("DoorPivot");
+    exteriorShell.visible = false;
+    exteriorDoor.visible = false;
+
+    // 1) 清理坐标/缩放/包围盒完全重合的冗余栏杆节点（消除 Z-fighting 闪烁）
+    modelExterior.updateMatrixWorld(true);
+    const seenKeys = new Map();
+    const toRemove = [];
+    modelExterior.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      const p = o.position;
+      const s = o.scale;
+      const key = [
+        o.parent?.uuid || "",
+        Math.round(p.x * 1000), Math.round(p.y * 1000), Math.round(p.z * 1000),
+        Math.round(s.x * 1000), Math.round(s.y * 1000), Math.round(s.z * 1000),
+        Math.round(bb.min.x * 100), Math.round(bb.max.x * 100),
+        Math.round(bb.min.y * 100), Math.round(bb.max.y * 100),
+        Math.round(bb.min.z * 100), Math.round(bb.max.z * 100),
+        o.material?.name || "",
+      ].join("|");
+      if (seenKeys.has(key)) toRemove.push(o);
+      else seenKeys.set(key, o);
+    });
+    for (const dup of toRemove) {
+      if (dup.parent) dup.parent.remove(dup);
+      dedupedCount++;
+    }
+
+    // 2) 升级木屋外部全套 1024px 高清真实原木 PBR 贴图 + 校正 UV 方向 + 严格顶面积雪
+    const pbrCache = new Map();
+    const fixedMats = new Set();
+    const woodPBRSets = {
+      log: buildCabinWoodPBR("log"),
+      log_end: buildCabinWoodPBR("log_end"),
+      trim: buildCabinWoodPBR("trim"),
+      door: buildCabinWoodPBR("door"),
+      deck: buildCabinWoodPBR("deck"),
+    };
+    const woodModeFor = (name) => {
+      if (/log_end|wood_end/i.test(name)) return "log_end";
+      if (/log_wood|wood_log/i.test(name)) return "log";
+      if (/deck_wood|deck/i.test(name)) return "deck";
+      if (/door_wood|door/i.test(name)) return "door";
+      if (/trim_wood|trim/i.test(name)) return "trim";
+      return null;
+    };
+    const matProfile = (name) => {
+      if (/stone|mortar/i.test(name)) return { strength: 3.8, roughMin: 0.72, roughMax: 0.98, nScale: 1.15, snow: 0.78, baseDrift: true };
+      if (/shingle/i.test(name)) return { strength: 3.4, roughMin: 0.65, roughMax: 0.96, nScale: 0.95, snow: 0.95, baseDrift: false };
+      if (/log_end|wood_end/i.test(name)) return { strength: 4.8, roughMin: 0.58, roughMax: 0.95, nScale: 1.70, snow: 0.15, baseDrift: false };
+      if (/log_wood|wood_log/i.test(name)) return { strength: 4.5, roughMin: 0.52, roughMax: 0.94, nScale: 1.60, snow: 0.35, baseDrift: false };
+      if (/door/i.test(name)) return { strength: 3.8, roughMin: 0.46, roughMax: 0.88, nScale: 1.35, snow: 0.10, baseDrift: false };
+      if (/deck/i.test(name)) return { strength: 4.0, roughMin: 0.52, roughMax: 0.92, nScale: 1.45, snow: 0.30, baseDrift: false };
+      if (/trim/i.test(name)) return { strength: 3.6, roughMin: 0.54, roughMax: 0.90, nScale: 1.40, snow: 0.38, baseDrift: false };
+      return { strength: 2.4, roughMin: 0.62, roughMax: 0.92, nScale: 0.85, snow: 0.50, baseDrift: false };
+    };
+
+    const extWinTex = createExteriorWindowTex();
+    const smokeTex = createSoftSmokeTex();
+
+    modelExterior.traverse((o) => {
+      if (!o.isMesh) return;
+      extBeforeMeshes++;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      const m = o.material;
+      if (!m) return;
+      if (m.name === "glass") {
+        const g = new THREE.MeshStandardMaterial({
+          color: 0x3b281c,
+          map: extWinTex,
+          emissive: new THREE.Color(0xffb868),
+          emissiveMap: extWinTex,
+          emissiveIntensity: 1.25,
+          roughness: 0.22,
+          metalness: 0.08,
+        });
+        g.name = "glass-glow";
+        o.material = g;
+        o.castShadow = false;
+        extGlassMats.push(g);
+        return;
+      }
+      const wMode = woodModeFor(m.name || "");
+      if (wMode) {
+        // 对每个木质网格校正真实世界比例 UV（顺长轴无拉伸 / 端面切口同心圆居中）
+        fixCabinWoodMeshUV(o, wMode);
+      }
+      if (fixedMats.has(m.uuid)) return;
+      fixedMats.add(m.uuid);
+      const prof = matProfile(m.name || "");
+      if (wMode === "log" && pbrSuite?.wood_log) {
+        // 接入标准离线扫描 wood_log PBR（albedo=sRGB, normal_gl=Linear +Y, orm=Linear R:AO G:Rough B:Metal）
+        const wl = pbrSuite.wood_log.cloneWithRepeat(1.45, 1.45);
+        wl.orm.channel = 0;
+        m.color.setHex(0xffffff);
+        m.map = wl.albedo;
+        m.normalMap = wl.normal_gl;
+        m.normalScale = new THREE.Vector2(1.45, 1.45);
+        m.roughnessMap = wl.orm;
+        m.aoMap = wl.orm;
+        m.aoMapIntensity = 0.72;
+        m.metalnessMap = wl.orm;
+        m.roughness = 1.0;
+        m.metalness = 0.04;
+        m.envMapIntensity = 0.78;
+        m.needsUpdate = true;
+      } else if (wMode) {
+        const set = woodPBRSets[wMode];
+        m.color.setHex(0xffffff);
+        m.map = set.map;
+        m.normalMap = set.normalMap;
+        m.normalScale = new THREE.Vector2(prof.nScale, prof.nScale);
+        m.roughnessMap = set.roughnessMap;
+        m.roughness = 1.0;
+        m.metalness = 0.02;
+        m.envMapIntensity = 0.85;
+        m.needsUpdate = true;
+      } else if (m.map) {
+        m.map.anisotropy = 8;
+        const badNormal = m.normalMap && m.normalMap.source === m.map.source;
+        if (badNormal || !m.roughnessMap) {
+          const cacheKey = (m.map.source?.uuid || m.map.uuid) + "_" + prof.strength;
+          let pbr = pbrCache.get(cacheKey);
+          if (!pbr) {
+            pbr = deriveCabinPBR(m.map, prof);
+            if (pbr) pbrCache.set(cacheKey, pbr);
+          }
+          if (pbr) {
+            m.normalMap = pbr.normalMap;
+            m.normalScale = new THREE.Vector2(prof.nScale, prof.nScale);
+            m.roughnessMap = pbr.roughnessMap;
+            m.roughness = 1.0;
+          } else if (badNormal) {
+            m.normalMap = null;
+          }
+        }
+      }
+      if (!/iron|reveal/i.test(m.name || "")) {
+        injectCabinSnow(m, prof.snow, !!prof.baseDrift);
+      }
+    });
+
+    // 3) 屋檐挂冰凌 + 有机厚雪檐 + 石基座积雪坡脚 + 烟囱防雪铁罩 + 门廊生活陈设
+    const extBox = new THREE.Box3().setFromObject(modelExterior);
+    const localMin = root.worldToLocal(extBox.min.clone());
+    const localMax = root.worldToLocal(extBox.max.clone());
+    const eaveY = localMin.y + (localMax.y - localMin.y) * 0.56;
+
+    // 3a) 共用室外北欧精修材质
+    const ironExtMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.44, metalness: 0.85 });
+    const brassExtMat = new THREE.MeshStandardMaterial({ color: 0xc99c4e, roughness: 0.30, metalness: 0.88 });
+    const oakExtMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1d, roughness: 0.78 });
+    const barkExtMat = new THREE.MeshStandardMaterial({ color: 0x352216, roughness: 0.92 });
+    const cutWoodMat = new THREE.MeshStandardMaterial({ color: 0x9b7248, roughness: 0.84 });
+    const pineExtMat = new THREE.MeshStandardMaterial({ color: 0x20452b, roughness: 0.88 });
+    const redExtMat = new THREE.MeshStandardMaterial({ color: 0x8a2422, roughness: 0.72 });
+    const matExtMat = new THREE.MeshStandardMaterial({ color: 0x5c4430, roughness: 0.96 });
+    const snowDriftExtMat = new THREE.MeshStandardMaterial({ color: 0xdce7f3, roughness: 0.94, metalness: 0.0 });
+    injectCabinSnow(oakExtMat, 0.55);
+    injectCabinSnow(barkExtMat, 0.65);
+
+    const addExt = (mesh, px, py, pz, rx = 0, ry = 0, rz = 0, cast = true, recv = true) => {
+      mesh.position.set(px, py, pz);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = recv;
+      modelExterior.add(mesh);
+      return mesh;
+    };
+
+    // 3b) 外部石砌烟囱顶（实测中心 X=1.50, Z=-0.95, Y=6.25）补锻铁防雪帽罩
+    const chX = 1.50, chZ = -0.95, chTopY = 6.24;
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.06, 0.96), ironExtMat), chX, chTopY, chZ);
+    for (const [sx, sz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
+      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.36, 6), ironExtMat), chX + sx, chTopY + 0.18, chZ + sz);
+    }
+    const chCap = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.28, 4), ironExtMat);
+    addExt(chCap, chX, chTopY + 0.44, chZ, 0, Math.PI / 4, 0);
+
+    // 3c) 烟囱动态炊烟粒子 + 偶发上升火星（实时联动室内壁炉 3 档火候）
+    const smCount = 52;
+    const smPos = new Float32Array(smCount * 3);
+    const smSeeds = [];
+    for (let i = 0; i < smCount; i++) {
+      smSeeds.push(i / smCount);
+      smPos[i * 3] = chX;
+      smPos[i * 3 + 1] = chTopY + 0.25 + (i / smCount) * 5.2;
+      smPos[i * 3 + 2] = chZ;
+    }
+    const smGeo = new THREE.BufferGeometry();
+    smGeo.setAttribute("position", new THREE.BufferAttribute(smPos, 3));
+    const smMat = new THREE.PointsMaterial({
+      map: smokeTex,
+      color: 0xd4e2f2,
+      size: 1.55,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    chimneySmoke = new THREE.Points(smGeo, smMat);
+    chimneySmoke.name = "cabin-chimney-smoke";
+    chimneySmoke.userData.noBatch = true;
+    chimneySmoke.userData.seeds = smSeeds;
+    chimneySmoke.userData.origin = { x: chX, y: chTopY + 0.28, z: chZ };
+    modelExterior.add(chimneySmoke);
+
+    const spCount = 14;
+    const spPos = new Float32Array(spCount * 3);
+    const spSeeds = [];
+    for (let i = 0; i < spCount; i++) {
+      spSeeds.push((i * 0.618) % 1);
+      spPos[i * 3] = chX;
+      spPos[i * 3 + 1] = chTopY + 0.3;
+      spPos[i * 3 + 2] = chZ;
+    }
+    const spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute("position", new THREE.BufferAttribute(spPos, 3));
+    const spMat = new THREE.PointsMaterial({
+      map: smokeTex,
+      color: 0xffa648,
+      size: 0.22,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    chimneySparks = new THREE.Points(spGeo, spMat);
+    chimneySparks.name = "cabin-chimney-sparks";
+    chimneySparks.userData.noBatch = true;
+    chimneySparks.userData.seeds = spSeeds;
+    chimneySparks.userData.origin = { x: chX, y: chTopY + 0.30, z: chZ };
+    modelExterior.add(chimneySparks);
+
+    // 3d) 紧贴门廊屋檐前缘的微起伏自然雪檐 + 低矮不规则贴墙雪裙（杜绝光滑椭球“大面包”雪堆和转角错位）
+    function makeSnowRoll(len, r) {
+      const g = new THREE.CylinderGeometry(r, r * 0.82, len, 10, 20);
+      g.rotateZ(Math.PI / 2);
+      const pa = g.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        const px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i);
+        const w = Math.sin(px * 2.4) * 0.022 + Math.cos(px * 5.7) * 0.012;
+        pa.setXYZ(i, px, py * 0.62 + w, pz * 0.92);
+      }
+      g.computeVertexNormals();
+      return new THREE.Mesh(g, snowDriftExtMat);
+    }
+    addExt(makeSnowRoll(6.55, 0.085), 0, 2.61, 3.66, 0, 0, 0, false, true);
+    addExt(makeSnowRoll(7.75, 0.095), 0, 2.72, -3.10, 0, 0, 0, false, true);
+
+    // 紧贴石基座四边墙根的粗糙不规则雪坡裙边（高度极克制，与地形自然融合）
+    function makeRoughSnowSkirt(w, h, d, seed) {
+      const g = new THREE.BoxGeometry(w, h, d, 14, 4, 6);
+      const pa = g.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        let px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i);
+        const topF = (py + h / 2) / h;
+        const n = Math.sin(px * 2.3 + seed) * Math.cos(pz * 3.1 + seed) * 0.055 + Math.sin(px * 6.1 + pz * 4.5) * 0.022;
+        // 顶部向墙边收窄成自然坡面
+        pz *= 1.0 - topF * 0.45;
+        py += n * topF;
+        pa.setXYZ(i, px, py, pz);
+      }
+      g.computeVertexNormals();
+      return new THREE.Mesh(g, snowDriftExtMat);
+    }
+    addExt(makeRoughSnowSkirt(7.8, 0.24, 0.68, 1.2), 0, 0.11, -3.12, 0, 0, 0, false, true);
+    addExt(makeRoughSnowSkirt(0.65, 0.24, 5.8, 2.7), -4.02, 0.11, -0.1, 0, 0, 0, false, true);
+    addExt(makeRoughSnowSkirt(0.65, 0.24, 5.8, 4.1), 4.02, 0.11, -0.1, 0, 0, 0, false, true);
+
+    // 3e) 门廊生活化陈设（精准落在甲板顶面 Y = 0.50，避开门中轴通道 X ∈ [-0.85, +0.85]）
+    const DECK_Y = 0.50;
+    // ① 门廊壁挂锻铁暖光提灯（门右侧外墙 0.96, 2.02, 2.98）
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.04), ironExtMat), 0.96, 2.04, 2.92);
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.24), ironExtMat), 0.96, 2.11, 3.04);
+    addExt(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.08, 6), ironExtMat), 0.96, 2.03, 3.14);
+    addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.16, 8), ironExtMat), 0.96, 1.90, 3.14);
+    const lanternCoreMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4aa,
+      emissive: 0xffa642,
+      emissiveIntensity: 3.2,
+      roughness: 0.2,
+    });
+    const porchLanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.040, 0.12, 10), lanternCoreMat);
+    porchLanternCore.userData.noBatch = true;
+    addExt(porchLanternCore, 0.96, 1.91, 3.14, 0, 0, 0, false, false);
+    const porchHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex,
+      color: 0xffba64,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }));
+    porchHalo.position.set(0.96, 1.91, 3.14);
+    porchHalo.scale.setScalar(0.55);
+    porchHalo.userData.noBatch = true;
+    modelExterior.add(porchHalo);
+
+    // ② 门廊左侧屋檐下整齐码放的劈柴堆（带顶部薄积雪）
+    const pileX = -2.35, pileZ = 3.20;
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.04, 0.34), oakExtMat), pileX, DECK_Y + 0.02, pileZ);
+    const logRows = [5, 4, 3];
+    let prng = 3031;
+    const prnd = () => ((prng = (prng * 16807) % 2147483647) / 2147483647);
+    logRows.forEach((cnt, r) => {
+      for (let i = 0; i < cnt; i++) {
+        const lx = pileX + (i - (cnt - 1) / 2) * 0.165 + (prnd() - 0.5) * 0.014;
+        const ly = DECK_Y + 0.095 + r * 0.125;
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.42, 7), barkExtMat);
+        addExt(log, lx, ly, pileZ + (prnd() - 0.5) * 0.03, Math.PI / 2, (prnd() - 0.5) * 0.08, 0);
+        const endCap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.425, 7), cutWoodMat);
+        addExt(endCap, lx, ly, pileZ + (prnd() - 0.5) * 0.03, Math.PI / 2, 0, 0, false, true);
+      }
+    });
+    const pileSnow = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 7), snowDriftExtMat);
+    pileSnow.scale.set(1.25, 0.22, 0.62);
+    addExt(pileSnow, pileX, DECK_Y + 0.43, pileZ, 0, 0, 0, false, true);
+
+    // ③ 门廊右侧实木长凳（2.16, DECK_Y, 3.32）
+    const bX = 2.16, bZ = 3.32;
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.055, 0.38), oakExtMat), bX, DECK_Y + 0.44, bZ);
+    for (const [lx, lz] of [[-0.44, -0.13], [0.44, -0.13], [-0.44, 0.13], [0.44, 0.13]]) {
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), oakExtMat), bX + lx, DECK_Y + 0.21, bZ + lz);
+    }
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.045, 0.045), oakExtMat), bX, DECK_Y + 0.15, bZ);
+
+    // ④ 倚在右前外墙的老式木滑雪板与竹杖（2.98, DECK_Y, 3.16）
+    for (const sx of [-0.075, 0.075]) {
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.095, 1.54, 0.022), redExtMat), 2.98 + sx, DECK_Y + 0.76, 3.16, -0.14, 0.08, 0.02);
+      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.24, 6), cutWoodMat), 3.14 + sx * 0.4, DECK_Y + 0.61, 3.18, -0.13, 0, 0.04);
+    }
+
+    // ⑤ 门口编织踏雪门垫（0, DECK_Y + 0.008, 3.30）
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.016, 0.54), matExtMat), 0, DECK_Y + 0.008, 3.30, 0, 0, 0, false, true);
+
+    // ⑥ 正门外侧松枝圣诞花环 + 复古黄铜门把手（直接精确锚定于前门外墙面 Z=2.96, Y=1.78, X=0，避免受 GLB 内部 DoorPivot 偏移影响）
+    {
+      const wreath = new THREE.Group();
+      wreath.name = "door-christmas-wreath";
+      wreath.position.set(0, 1.78, 2.965);
+      wreath.userData.noBatch = true;
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.062, 10, 28), pineExtMat);
+      ring.castShadow = true;
+      wreath.add(ring);
+      // 立体松针层次外圈
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.042, 8, 22), pineExtMat);
+      ring2.position.z = 0.022;
+      wreath.add(ring2);
+      // 红丝带蝴蝶结与垂带
+      const bowL = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.019, 6, 14), redExtMat);
+      bowL.position.set(-0.052, -0.24, 0.045);
+      bowL.rotation.z = 0.35;
+      const bowR = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.019, 6, 14), redExtMat);
+      bowR.position.set(0.052, -0.24, 0.045);
+      bowR.rotation.z = -0.35;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.13, 0.014), redExtMat);
+      tailL.position.set(-0.035, -0.33, 0.040);
+      tailL.rotation.z = -0.18;
+      const tailR = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.13, 0.014), redExtMat);
+      tailR.position.set(0.035, -0.33, 0.040);
+      tailR.rotation.z = 0.18;
+      wreath.add(bowL, bowR, tailL, tailR);
+      // 金珠与冬青红果装饰（略带柔和自发光便于雪夜辨识）
+      const berryGoldMat = brassExtMat.clone();
+      berryGoldMat.emissive = new THREE.Color(0x5a3a10);
+      berryGoldMat.emissiveIntensity = 0.45;
+      for (let b = 0; b < 8; b++) {
+        const a = (b / 8) * Math.PI * 2 + 0.2;
+        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), b % 2 ? berryGoldMat : redExtMat);
+        berry.position.set(Math.cos(a) * 0.245, Math.sin(a) * 0.245, 0.062);
+        wreath.add(berry);
+      }
+      // 门板右侧复古黄铜门把手与锁板
+      const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.018), brassExtMat);
+      lockPlate.position.set(0.36, -0.44, 0.012);
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.15, 10), brassExtMat);
+      handle.position.set(0.36, -0.44, 0.042);
+      wreath.add(lockPlate, handle);
+      modelExterior.add(wreath);
+    }
+
+    // ⑦ 浓郁圣诞盛装：屋檐/栏杆/立柱/窗台松枝花环 + 180 颗呼吸圣诞串灯 + 2.15m 户外圣诞树与礼盒 + 复古驯鹿雪橇
+    {
+      const garlandPineMat = new THREE.MeshStandardMaterial({ color: 0x1b4d2a, roughness: 0.86 });
+      const ribbonRedMat = new THREE.MeshStandardMaterial({ color: 0xb81d1d, roughness: 0.56, emissive: 0x2a0505, emissiveIntensity: 0.25 });
+      const goldOrnMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.9, emissive: 0x4a2f08, emissiveIntensity: 0.35 });
+      const sleighWoodMat = new THREE.MeshStandardMaterial({ color: 0x7b1d1b, roughness: 0.52, metalness: 0.1 });
+
+      const bulbPositions = [];
+      const bulbColors = [];
+      const festivalPalette = [
+        new THREE.Color(0xffd288), // 暖白金
+        new THREE.Color(0xff5242), // 圣诞红
+        new THREE.Color(0xffb840), // 琥珀金
+        new THREE.Color(0x52e088), // 圣诞绿
+        new THREE.Color(0xffe6b0), // 暖白
+      ];
+
+      // 7a) 门廊前檐波浪形厚松枝花环 + 红缎带结 + 金挂铃 + 沿檐圣诞串灯
+      const swagCount = 5;
+      for (let s = 0; s < swagCount; s++) {
+        const x0 = -3.22 + (s / swagCount) * 6.44;
+        const x1 = -3.22 + ((s + 1) / swagCount) * 6.44;
+        const xm = (x0 + x1) * 0.5;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(x0, 2.54, 3.64),
+          new THREE.Vector3(xm, 2.24, 3.68),
+          new THREE.Vector3(x1, 2.54, 3.64),
+        ]);
+        addExt(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.068, 7, false), garlandPineMat), 0, 0, 0, 0, 0, 0, false, true);
+        // 挂节点鲜红蝴蝶结与金挂铃
+        addExt(new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.018, 6, 12), ribbonRedMat), x0, 2.50, 3.70, 0, 0, 0.35, false, false);
+        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 5), goldOrnMat), xm, 2.18, 3.72, 0, 0, 0, false, false);
+        // 沿松枝垂挂璀璨串灯
+        for (let b = 0; b <= 10; b++) {
+          const pt = curve.getPoint(b / 10);
+          bulbPositions.push(pt.x, pt.y - 0.04, pt.z + 0.05);
+          bulbColors.push(festivalPalette[(s * 11 + b) % festivalPalette.length]);
+        }
+      }
+      // 主屋正前斜坡屋檐灯串（双坡轮廓灯光，雪夜极具辨识度）
+      for (let i = 0; i <= 26; i++) {
+        const u = i / 26;
+        const lx = -3.85 + u * 7.70;
+        const ridgeT = 1.0 - Math.abs(u - 0.5) * 2.0;
+        const ly = 2.76 + ridgeT * 1.95;
+        bulbPositions.push(lx, ly, 3.16);
+        bulbColors.push(festivalPalette[i % festivalPalette.length]);
+      }
+
+      // 7b) 门廊立柱螺旋缠绕松枝 + 前窗窗台圣诞花环与彩灯
+      for (const px of [-3.12, -1.02, 1.02, 3.12]) {
+        const pts = [];
+        for (let k = 0; k <= 12; k++) {
+          const t = k / 12;
+          const a = t * Math.PI * 5;
+          pts.push(new THREE.Vector3(px + Math.cos(a) * 0.11, DECK_Y + 0.18 + t * 1.85, 3.56 + Math.sin(a) * 0.11));
+        }
+        addExt(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.036, 6, false), garlandPineMat), 0, 0, 0, 0, 0, 0, false, false);
+        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 5), ribbonRedMat), px, DECK_Y + 1.85, 3.68, 0, 0, 0, false, false);
+        for (let k = 1; k < 11; k += 2) {
+          bulbPositions.push(pts[k].x, pts[k].y, pts[k].z + 0.03);
+          bulbColors.push(festivalPalette[(k + Math.abs(Math.round(px))) % festivalPalette.length]);
+        }
+      }
+      // 前左/前右窗台松枝花环
+      for (const wx of [-2.05, 2.05]) {
+        addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.18, 7), garlandPineMat), wx, 1.38, 2.98, 0, 0, Math.PI / 2, false, false);
+        for (let k = -2; k <= 2; k++) {
+          addExt(new THREE.Mesh(new THREE.SphereGeometry(0.034, 7, 5), k % 2 === 0 ? ribbonRedMat : goldOrnMat), wx + k * 0.24, 1.36, 3.04, 0, 0, 0, false, false);
+        }
+      }
+
+      // 7c) 门廊左侧 1.88m 高覆雪户外圣诞树 + 顶星 + 红金礼盒堆（顶星与屋檐花环留足 25cm 舒朗空间）
+      const tx = -2.22, tz = 4.05;
+      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.24, 10), oakExtMat), tx, DECK_Y + 0.12, tz);
+      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.068, 1.56, 8), barkExtMat), tx, DECK_Y + 0.94, tz);
+      const tiers = 6;
+      for (let ti = 0; ti < tiers; ti++) {
+        const u = ti / (tiers - 1);
+        const ty = DECK_Y + 0.48 + u * 1.24;
+        const rad = 0.56 * (1.0 - u * 0.72);
+        const branches = 7 - Math.floor(u * 2);
+        for (let b = 0; b < branches; b++) {
+          const ang = (b / branches) * Math.PI * 2 + ti * 0.7;
+          const bx = tx + Math.cos(ang) * rad * 0.52;
+          const bz = tz + Math.sin(ang) * rad * 0.52;
+          const br = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.36, rad * 0.95, 6), garlandPineMat);
+          addExt(br, bx, ty, bz, Math.sin(ang) * 0.85, ang, -Math.cos(ang) * 0.85);
+          const bs = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.22, 6, 5), snowDriftExtMat);
+          bs.scale.set(1.2, 0.42, 1.2);
+          addExt(bs, bx, ty + 0.07, bz, 0, 0, 0, false, true);
+          if ((ti + b) % 2 === 0) {
+            addExt(new THREE.Mesh(new THREE.SphereGeometry(0.034, 7, 5), b % 2 ? goldOrnMat : ribbonRedMat),
+              tx + Math.cos(ang) * rad * 0.85, ty - 0.03, tz + Math.sin(ang) * rad * 0.85, 0, 0, 0, false, false);
+          }
+          bulbPositions.push(tx + Math.cos(ang + 0.28) * rad * 0.88, ty, tz + Math.sin(ang + 0.28) * rad * 0.88);
+          bulbColors.push(festivalPalette[(ti * 5 + b) % festivalPalette.length]);
+        }
+      }
+      extTreeStarMat = new THREE.MeshStandardMaterial({
+        color: 0xffe082, emissive: 0xffb838, emissiveIntensity: 2.2, roughness: 0.22, metalness: 0.65,
+      });
+      const starMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.115, 0), extTreeStarMat);
+      starMesh.scale.set(1.0, 1.32, 0.36);
+      starMesh.userData.noBatch = true;
+      addExt(starMesh, tx, DECK_Y + 1.90, tz, 0, 0, 0, false, false);
+
+      // 户外圣诞树与门廊长凳旁鲜艳红金礼盒堆（精确贴合 DECK_Y）
+      const extGifts = [
+        { x: tx + 0.42, z: tz + 0.24, w: 0.28, h: 0.22, d: 0.24, ry: 0.25, m: ribbonRedMat, r: goldOrnMat },
+        { x: tx - 0.36, z: tz + 0.32, w: 0.24, h: 0.26, d: 0.24, ry: -0.32, m: garlandPineMat, r: ribbonRedMat },
+        { x: tx + 0.08, z: tz + 0.44, w: 0.22, h: 0.16, d: 0.20, ry: 0.12, m: goldOrnMat, r: ribbonRedMat },
+        { x: 1.55, z: 3.36, w: 0.28, h: 0.22, d: 0.26, ry: -0.18, m: ribbonRedMat, r: goldOrnMat },
+        { x: 1.88, z: 3.55, w: 0.20, h: 0.16, d: 0.20, ry: 0.42, m: garlandPineMat, r: goldOrnMat },
+      ];
+      for (const g of extGifts) {
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), g.m), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0);
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(0.032, g.h + 0.01, g.d + 0.014), g.r), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0, false, false);
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.014, g.h + 0.01, 0.032), g.r), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0, false, false);
+      }
+
+      // 7d) 门前右侧雪地复古红木圣诞雪橇（紧邻路灯暖光池，清晰受光照亮）
+      const slX = 2.35, slZ = 5.15;
+      const slW = root.localToWorld(new THREE.Vector3(slX, 0, slZ));
+      const slLocalY = new THREE.Vector3(slW.x, sample(slW.x, slW.z), slW.z).applyMatrix4(invRootForLamps).y;
+      const slYaw = -0.52;
+      const slCos = Math.cos(slYaw), slSin = Math.sin(slYaw);
+      const addSl = (mesh, ox, oy, oz, rx = 0, ry = 0, rz = 0) => {
+        const rxp = ox * slCos + oz * slSin;
+        const rzp = -ox * slSin + oz * slCos;
+        addExt(mesh, slX + rxp, slLocalY + oy, slZ + rzp, rx, slYaw + ry, rz);
+      };
+      // 双弧形锻铁/黄铜雪橇滑板 + 支撑柱
+      for (const sx of [-0.42, 0.42]) {
+        const runnerPts = [
+          new THREE.Vector3(0, 0.05, -0.78),
+          new THREE.Vector3(0, 0.05, 0.45),
+          new THREE.Vector3(0, 0.22, 0.86),
+          new THREE.Vector3(0, 0.46, 0.72),
+        ];
+        addSl(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(runnerPts), 16, 0.026, 6, false), brassExtMat), sx, 0, 0);
+        addSl(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), ironExtMat), sx, 0.19, -0.42);
+        addSl(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), ironExtMat), sx, 0.19, 0.28);
+      }
+      // 红木雪橇车厢与围栏 + 金色镶边 + 车内满载 3 个节日礼盒
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 1.35), sleighWoodMat), 0, 0.34, -0.05);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.28), sleighWoodMat), -0.44, 0.54, -0.06);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.28), sleighWoodMat), 0.44, 0.54, -0.06);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.48, 0.08), sleighWoodMat), 0, 0.60, -0.68);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.24, 0.06), goldOrnMat), 0, 0.48, 0.58);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.34), ribbonRedMat), -0.14, 0.54, -0.22, 0, 0.2, 0);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.30), garlandPineMat), 0.18, 0.52, -0.12, 0, -0.28, 0);
+      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.28), goldOrnMat), 0.0, 0.50, 0.22, 0, 0.15, 0);
+
+      // 7e) InstancedMesh 璀璨圣诞串灯灯珠 + 柔和呼吸辉光 Points（仅 2 个 Draw Call！）
+      const bCount = bulbPositions.length / 3;
+      if (bCount > 0) {
+        fairyBulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+        const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.024, 6, 5), fairyBulbMat, bCount);
+        bulbs.name = "cabin-christmas-string-lights";
+        const bm4 = new THREE.Matrix4();
+        for (let i = 0; i < bCount; i++) {
+          bm4.makeTranslation(bulbPositions[i * 3], bulbPositions[i * 3 + 1], bulbPositions[i * 3 + 2]);
+          bulbs.setMatrixAt(i, bm4);
+          bulbs.setColorAt(i, bulbColors[i]);
+        }
+        bulbs.instanceMatrix.needsUpdate = true;
+        bulbs.instanceColor.needsUpdate = true;
+        bulbs.computeBoundingBox();
+        modelExterior.add(bulbs);
+
+        const gGeo = new THREE.BufferGeometry();
+        gGeo.setAttribute("position", new THREE.Float32BufferAttribute(bulbPositions, 3));
+        const gCol = new Float32Array(bCount * 3);
+        for (let i = 0; i < bCount; i++) {
+          gCol[i * 3] = bulbColors[i].r;
+          gCol[i * 3 + 1] = bulbColors[i].g;
+          gCol[i * 3 + 2] = bulbColors[i].b;
+        }
+        gGeo.setAttribute("color", new THREE.BufferAttribute(gCol, 3));
+        fairyGlowMat = new THREE.PointsMaterial({
+          map: smokeTex,
+          vertexColors: true,
+          size: 0.26,
+          sizeAttenuation: true,
+          transparent: true,
+          opacity: 0.58,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+        });
+        const fairyGlow = new THREE.Points(gGeo, fairyGlowMat);
+        fairyGlow.userData.noBatch = true;
+        modelExterior.add(fairyGlow);
+      }
+    }
+
+    // 3f) 屋檐晶莹冰凌实例化群（精确对齐门廊前檐 Y=2.57, Z=3.66 与主屋后檐 Y=2.69, Z=-3.10）
+    const icicleCount = 52;
+    const icicleGeo = new THREE.ConeGeometry(0.025, 0.34, 6);
+    icicleGeo.rotateX(Math.PI);
+    const icicleMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe6f6ff,
+      emissive: 0x3b5878,
+      emissiveIntensity: 0.22,
+      roughness: 0.10,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.82,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+    });
+    const icicles = new THREE.InstancedMesh(icicleGeo, icicleMat, icicleCount);
+    icicles.name = "cabin-eave-icicles";
+    const dummy = new THREE.Object3D();
+    let irng = 41321;
+    const rand = () => ((irng = (irng * 16807) % 2147483647) / 2147483647);
+    const frontN = 30;
+    for (let i = 0; i < icicleCount; i++) {
+      const isFrontPorch = i < frontN;
+      const u = isFrontPorch ? i / (frontN - 1) : (i - frontN) / (icicleCount - frontN - 1);
+      const ix = isFrontPorch
+        ? (-3.15 + u * 6.30 + (rand() - 0.5) * 0.09)
+        : (-3.65 + u * 7.30 + (rand() - 0.5) * 0.09);
+      const iz = isFrontPorch ? 3.67 : -3.11;
+      const baseY = isFrontPorch ? 2.57 : 2.69;
+      const lenS = 0.65 + rand() * 0.95;
+      dummy.position.set(ix, baseY - 0.16 * lenS, iz);
+      dummy.scale.set(0.75 + rand() * 0.55, lenS, 0.75 + rand() * 0.55);
+      dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.06);
+      dummy.updateMatrix();
+      icicles.setMatrixAt(i, dummy.matrix);
+    }
+    icicles.instanceMatrix.needsUpdate = true;
+    icicles.computeBoundingBox();
+    modelExterior.add(icicles);
+
+    // 4) 按材质合批 DoorPivot 之外的所有静态木屋网格与新添装饰，将 ~410 Draw Call 压到 <=18
+    modelExterior.updateMatrixWorld(true);
+    const invExt = modelExterior.matrixWorld.clone().invert();
+    const isDoorNode = (obj) => {
+      let cur = obj;
+      while (cur && cur !== modelExterior) {
+        if (cur === modelDoorPivot || cur.name === "DoorPivot" || cur.userData?.noBatch) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    const extBuckets = new Map();
+    modelExterior.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
+      if (isDoorNode(o)) return;
+      const m = o.material;
+      const key = `${m.uuid}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}`;
+      let list = extBuckets.get(key);
+      if (!list) { list = []; extBuckets.set(key, list); }
+      list.push(o);
+    });
+    const relExt = new THREE.Matrix4();
+    const extBatchGroup = new THREE.Group();
+    extBatchGroup.name = "cabin-ext-batched";
+    for (const list of extBuckets.values()) {
+      if (list.length < 2) continue;
+      const geos = [];
+      const valid = [];
+      for (const mesh of list) {
+        const src = mesh.geometry;
+        if (!src.attributes || !src.attributes.position) continue;
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) {
+          g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        for (const attr of Object.keys(g.attributes)) {
+          if (attr !== "position" && attr !== "normal" && attr !== "uv") g.deleteAttribute(attr);
+        }
+        relExt.multiplyMatrices(invExt, mesh.matrixWorld);
+        g.applyMatrix4(relExt);
+        geos.push(g);
+        valid.push(mesh);
+      }
+      if (geos.length < 2) { geos.forEach((g) => g.dispose()); continue; }
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const s0 = valid[0];
+      const combined = new THREE.Mesh(merged, s0.material);
+      combined.castShadow = s0.castShadow;
+      combined.receiveShadow = s0.receiveShadow;
+      extBatchGroup.add(combined);
+      for (const old of valid) {
+        if (old.parent) old.parent.remove(old);
+      }
+    }
+    if (extBatchGroup.children.length > 0) modelExterior.add(extBatchGroup);
+    modelExterior.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) extAfterMeshes++; });
+
+    // 室外天光与柔和补光（当全局 3 级 CSM 启用时，由 CSM 主导木屋实时定向光与锐利阴影，避免局部无影灯冲淡阴影对比）
+    extHemiLight = new THREE.HemisphereLight(0x5c84b6, 0x263142, csm ? 0.45 : 0.72);
+    modelExterior.add(extHemiLight);
+
+    extSunLight = new THREE.DirectionalLight(0x88b2e2, csm ? 0.22 : 0.85);
+    extSunLight.position.set(10, 14, 15);
+    extSunLight.target.position.set(0, 2.2, 0);
+    modelExterior.add(extSunLight, extSunLight.target);
+
+    extFillLight = new THREE.DirectionalLight(0xd2e6ff, csm ? 0.18 : 0.35);
+    extFillLight.position.set(14, 6, 4);
+    extFillLight.target.position.set(0, 2.2, 0);
+    modelExterior.add(extFillLight, extFillLight.target);
+
+    // 将 3 级 CSM 注册到木屋外部及路灯所有标准 PBR 材质（链式保留原有积雪 onBeforeCompile）
+    if (csm) {
+      const seenCsm = new Set();
+      const bindCsm = (obj) => {
+        if (!obj) return;
+        obj.traverse((o) => {
+          if (!o.isMesh || !o.material) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const mt of mats) {
+            if (!mt || seenCsm.has(mt.uuid)) continue;
+            if (mt.isMeshStandardMaterial || mt.isMeshPhysicalMaterial) {
+              seenCsm.add(mt.uuid);
+              csm.setupMaterial(mt);
+              mt.needsUpdate = true;
+            }
+          }
+        });
+      };
+      bindCsm(modelExterior);
+      bindCsm(lampStaticGroup);
+    }
+
+    // 门廊壁挂提灯暖光 + 窗外雪地暖光溢出（受室内开关灯、窗帘、炉火与昼夜实时驱动）
+    porchLight = new THREE.PointLight(0xffb066, 20, 18, 2);
+    porchLight.position.set(0.96, 1.98, 3.45);
+    modelExterior.add(porchLight);
+
+    windowSpillLight = new THREE.PointLight(0xffa450, 16, 16, 2);
+    windowSpillLight.position.set(-1.85, 1.85, 3.85);
+    modelExterior.add(windowSpillLight);
+  }
+
+  // —— 北欧写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）——
+  const christmas = createChristmasInterior({
+    THREE,
+    parent: root,
+    floorY: floorYLocal,
+    camera,
+    renderer,
+    pbrSuite,
+    indoorEnvMap: iblSystem?.getIndoorEnvTexture?.() || null,
+    heroAssets,
+  });
+  interior.visible = false;
+  if (typeof window !== "undefined") window.__christmas = christmas;
+
+  function setInside(value) {
+    state.inside = !!value;
+    interior.visible = false;
+    christmas.setVisible(state.inside);
+    // 修复出门后程序化壳子与 GLB 模型同时显示的双木屋重影 bug
+    const showProceduralExterior = !state.inside && !modelExterior;
+    exteriorShell.visible = showProceduralExterior;
+    exteriorDoor.visible = showProceduralExterior;
+    if (modelExterior) modelExterior.visible = !state.inside;
+    lampStaticGroup.visible = !state.inside;
+    for (const ln of lanterns) ln.visible = !state.inside;
+    state.doorTarget = state.inside ? -2.0 : 0;
+  }
+
+  function update(dt, elapsed, player, windInfo) {
+    state.flameT += dt;
+    state.doorAngle += (state.doorTarget - state.doorAngle) * Math.min(dt * 5, 1);
+    doorPivot.rotation.y = state.doorAngle;
+    if (modelDoorPivot) modelDoorPivot.rotation.y = state.doorAngle;
+    christmas.updateOutdoorAudio?.(dt, windInfo);
+    christmas.update(dt, elapsed, windInfo);
+
+    // ── 内外状态实时联动（室外窗户暖光色温/亮暗 + 雪地暖光溢出 + 室外天光昼夜自适应 + 烟囱炊烟）──
+    if (!state.inside && modelExterior) {
+      const sh = christmas.getSharedState?.() || { fireLevel: 2, curtainsOpen: true, lights: { chandelier: true, lamp: true, tree: true } };
+      const daylight = Math.max(0, Math.min(1, windInfo?.daylight ?? 0));
+      const nightLampFade = 1.0 - daylight * 0.82; // 正午压低暖光灯，避免雪地发黄
+      const lightSum = (sh.lights.chandelier ? 0.56 : 0) + (sh.lights.lamp ? 0.24 : 0) + (sh.lights.tree ? 0.20 : 0);
+      const fireW = sh.fireLevel === 3 ? 0.62 : sh.fireLevel === 1 ? 0.14 : 0.34;
+      const curtainMul = sh.curtainsOpen ? 1.0 : 0.22;
+      const flicker = 1.0 + (Math.sin(elapsed * 5.2) * 0.06 + Math.sin(elapsed * 11.7) * 0.03) * (fireW / (lightSum + fireW + 0.01));
+      const glassIntensity = Math.max(0.08, (lightSum * 1.35 + fireW * 1.15) * curtainMul * flicker * (1.0 - daylight * 0.45));
+      const warmMix = lightSum / Math.max(0.05, lightSum + fireW);
+      curGlassCol.copy(fireGlassCol).lerp(warmGlassCol, warmMix);
+      for (const gm of extGlassMats) {
+        gm.emissive.copy(curGlassCol);
+        gm.emissiveIntensity = glassIntensity;
+      }
+      if (extHemiLight) {
+        extHemiLight.color.copy(nightSkyLightCol).lerp(daySkyLightCol, daylight);
+        extHemiLight.groundColor.copy(nightGndLightCol).lerp(dayGndLightCol, daylight);
+        extHemiLight.intensity = 0.75 + daylight * 2.35;
+      }
+      if (extSunLight) {
+        extSunLight.color.copy(nightDirCol).lerp(dayDirCol, daylight);
+        extSunLight.intensity = 0.85 + daylight * 3.10;
+      }
+      if (extFillLight) {
+        extFillLight.intensity = 0.32 + daylight * 1.95;
+      }
+      if (windowSpillLight) {
+        windowSpillLight.color.copy(curGlassCol);
+        windowSpillLight.intensity = Math.max(0.6, glassIntensity * 14.0 * nightLampFade);
+      }
+      if (porchLight) {
+        porchLight.intensity = (16.5 + Math.sin(elapsed * 3.1) * 1.2 + glassIntensity * 2.2) * nightLampFade;
+      }
+      for (const pl of pathLampLights) {
+        pl.intensity = 7.5 * nightLampFade;
+      }
+      // 路灯灯笼、对称球形体积雪雾光晕与雪面暖光池随四时段自动开关（正午彻底熄灯为冷灰微霜玻璃）
+      const lampOnFactor = Math.max(0, 1.0 - daylight * 1.25);
+      const snowMistBoost = 1.0 + Math.min(1.5, (windInfo?.wind || 0.4) * 0.35);
+      for (const gm of lampGlassMats) {
+        gm.emissiveIntensity = 1.65 * lampOnFactor;
+        gm.color.setRGB(
+          0.62 + 0.38 * lampOnFactor,
+          0.70 + 0.19 * lampOnFactor,
+          0.78 - 0.06 * lampOnFactor,
+        );
+        gm.opacity = 0.45 + 0.34 * lampOnFactor;
+      }
+      for (const fm of lampFilamentMats) {
+        fm.color.setRGB(
+          0.22 + 0.78 * lampOnFactor,
+          0.24 + 0.67 * lampOnFactor,
+          0.26 + 0.43 * lampOnFactor,
+        );
+      }
+      for (const hu of lampHaloUniforms) {
+        hu.uIntensity.value = lampOnFactor * snowMistBoost;
+      }
+      for (const pm of lampPoolMats) {
+        pm.opacity = 0.62 * lampOnFactor;
+      }
+      // 户外圣诞串灯与圣诞树顶星呼吸辉光（雪夜璀璨如星光倾泻，正午自然压暗）
+      const xmasPulse = 0.86 + 0.14 * Math.sin(elapsed * 2.6);
+      if (fairyGlowMat) {
+        fairyGlowMat.opacity = 0.62 * lampOnFactor * xmasPulse;
+      }
+      if (fairyBulbMat) {
+        const bMul = 0.35 + 1.25 * lampOnFactor * xmasPulse;
+        fairyBulbMat.color.setRGB(bMul, bMul, bMul);
+      }
+      if (extTreeStarMat) {
+        extTreeStarMat.emissiveIntensity = 0.3 + 2.1 * lampOnFactor * xmasPulse;
+      }
+
+      // 烟囱炊烟粒子（随炉火 1/2/3 档调节浓度、速度、飘散高度 + 风场偏折）
+      const windPush = windInfo ? Math.min(2.6, Math.max(0.25, (windInfo.wind || 0.5) + (windInfo.gust || 0))) : 0.65;
+      if (chimneySmoke) {
+        const speed = sh.fireLevel === 3 ? 0.42 : sh.fireLevel === 1 ? 0.18 : 0.28;
+        const heightSpan = sh.fireLevel === 3 ? 6.4 : sh.fireLevel === 1 ? 3.2 : 4.8;
+        chimneySmoke.material.opacity = sh.fireLevel === 3 ? 0.56 : sh.fireLevel === 1 ? 0.16 : 0.34;
+        chimneySmoke.material.size = sh.fireLevel === 3 ? 1.95 : sh.fireLevel === 1 ? 1.15 : 1.55;
+        const arr = chimneySmoke.geometry.attributes.position.array;
+        const seeds = chimneySmoke.userData.seeds;
+        const org = chimneySmoke.userData.origin;
+        for (let i = 0; i < seeds.length; i++) {
+          const ph = (seeds[i] + elapsed * speed) % 1;
+          const drift = ph * ph * (1.2 + windPush * 1.55);
+          arr[i * 3] = org.x + drift + Math.sin(elapsed * 1.2 + i * 1.9) * 0.35 * ph;
+          arr[i * 3 + 1] = org.y + ph * heightSpan;
+          arr[i * 3 + 2] = org.z - drift * 0.42 + Math.cos(elapsed * 0.9 + i * 2.3) * 0.28 * ph;
+        }
+        chimneySmoke.geometry.attributes.position.needsUpdate = true;
+      }
+      if (chimneySparks) {
+        chimneySparks.visible = sh.fireLevel >= 2;
+        if (chimneySparks.visible) {
+          chimneySparks.material.opacity = sh.fireLevel === 3 ? 0.85 : 0.36;
+          const sSpeed = sh.fireLevel === 3 ? 0.85 : 0.52;
+          const sArr = chimneySparks.geometry.attributes.position.array;
+          const sSeeds = chimneySparks.userData.seeds;
+          const org = chimneySparks.userData.origin;
+          for (let i = 0; i < sSeeds.length; i++) {
+            const ph = (sSeeds[i] + elapsed * sSpeed) % 1;
+            sArr[i * 3] = org.x + ph * (0.45 + windPush * 0.65) + Math.sin(elapsed * 5.2 + i * 3.1) * 0.22;
+            sArr[i * 3 + 1] = org.y + ph * (sh.fireLevel === 3 ? 3.2 : 1.7);
+            sArr[i * 3 + 2] = org.z - ph * 0.25 + Math.cos(elapsed * 4.5 + i * 2.7) * 0.18;
+          }
+          chimneySparks.geometry.attributes.position.needsUpdate = true;
+        }
+      }
+    }
+
+    if (player) {
+      localPoint.set(player.x, player.y, player.z);
+      root.worldToLocal(localPoint);
+      if (state.inside) {
+        // 严格对齐 5.84m × 4.40m 北欧木屋室内净空（含 32 cm 相机防穿墙余量）
+        localPoint.x = Math.max(-2.55, Math.min(2.55, localPoint.x));
+        localPoint.z = Math.max(-1.75, Math.min(1.85, localPoint.z));
+      } else {
+        const hx = 4.45, hz = 5.0;
+        if (
+          Math.abs(localPoint.x) < hx + 0.4 &&
+          localPoint.z > -hz - 0.4 &&
+          localPoint.z < hz + 0.4
+        ) {
+          const throughDoor = localPoint.z > 0 && Math.abs(localPoint.x) < 1.05;
+          if (!throughDoor) {
+            const dl = hx + 0.4 - localPoint.x;
+            const dr = hx + 0.4 + localPoint.x;
+            const db = hz + 0.4 - localPoint.z;
+            const df = hz + 0.4 + localPoint.z;
+            const m = Math.min(dl, dr, db, df);
+            if (m === dl) localPoint.x = hx + 0.4;
+            else if (m === dr) localPoint.x = -hx - 0.4;
+            else if (m === db) localPoint.z = hz + 0.4;
+            else localPoint.z = -hz - 0.4;
+          }
+        }
+      }
+      worldPoint.copy(localPoint);
+      root.localToWorld(worldPoint);
+      player.x = worldPoint.x;
+      player.z = worldPoint.z;
+    }
+  }
+
+  const api = {
+    root,
+    interior,
+    state,
+    update,
+    setInside,
+    isInside: () => state.inside,
+    usingModel: !!modelExterior,
+    extBatchStats: { before: extBeforeMeshes, after: extAfterMeshes, deduped: dedupedCount },
+    getSharedState: () => christmas.getSharedState?.(),
+    getTelescopeState: () => christmas.getTelescopeState?.(),
+    getVolumetricLightAnchors: () => volumetricLightAnchors,
+    floorYWorld: groundY + floorYLocal,
+    outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, 5.6)),
+    indoorSpawn: () => root.localToWorld(new THREE.Vector3(0.35, floorYLocal + 1.55, 1.72)),
+    doorWorld: () => root.localToWorld(new THREE.Vector3(0, floorYLocal, 2.95)),
+    windowSpawns: [-1.55, 1.55].map((wx) => () =>
+      root.localToWorld(new THREE.Vector3(wx, floorYLocal + 1.62, D / 2 - 0.4)),
+    ),
+  };
+  return api;
+}

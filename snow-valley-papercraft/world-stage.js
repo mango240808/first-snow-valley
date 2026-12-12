@@ -1,0 +1,979 @@
+import * as THREE from 'three';
+import {
+  createPaperMat,
+  getGlowTexture,
+  makeSoftGlowHalo,
+  makeGroundWarmDecal,
+  Spring,
+  makeCutoutStandee,
+  makeSlottedPine,
+  makeSnowHillCutout,
+} from './paper-world-core.js';
+import { createInteractiveCutawayCabin } from './cabin-interior.js';
+
+/**
+ * 初雪山谷 3D 纸艺漫游世界 · 终极三层高密度绘本微缩地景
+ * - 全员统一手绘水彩风格 + 奶油白模切纸边
+ * - 0 刺眼点光源，仅用窗格/路灯/营火/提灯微弱柔光晕贴花
+ * - 6 种环境小道具铺满路边与河岸 + 矮雪丘纸片无缝遮挡远山底边
+ */
+
+export const WORLD_Z_START = 4;
+export const WORLD_Z_END = -88;
+
+export const BRIDGE_Z_START = -47;
+export const BRIDGE_Z_END = -69.5;
+export const ISLAND_Z = -79;
+export const ISLAND_R = 8.4;
+export const ISLAND_DECK_Y = 1.45;
+
+export function pathCenterX(z) {
+  if (z <= BRIDGE_Z_START + 2 && z >= -96) {
+    const tIn = THREE.MathUtils.smoothstep(z, BRIDGE_Z_START - 4, BRIDGE_Z_START + 2);
+    const raw = Math.sin(z * 0.065) * 3.1 + Math.sin(z * 0.028 + 0.7) * 1.4;
+    return THREE.MathUtils.lerp(-1.1, raw, tIn);
+  }
+  return Math.sin(z * 0.065) * 3.1 + Math.sin(z * 0.028 + 0.7) * 1.4;
+}
+
+export const ISLAND_X = pathCenterX(ISLAND_Z);
+
+export function getWalkSurfaceY(z) {
+  if (z <= BRIDGE_Z_END && z >= ISLAND_Z - ISLAND_R - 1.5) return ISLAND_DECK_Y;
+  if (z < BRIDGE_Z_START && z > BRIDGE_Z_END) {
+    const u = (BRIDGE_Z_START - z) / (BRIDGE_Z_START - BRIDGE_Z_END);
+    const baseSlope = THREE.MathUtils.lerp(0, ISLAND_DECK_Y, THREE.MathUtils.smoothstep(u, 0.0, 1.0));
+    const arch = Math.sin(u * Math.PI) * 0.85;
+    return baseSlope + arch;
+  }
+  return 0;
+}
+
+/* ==================== 真手绘水彩纸片小旅人主角（pop-traveller.png） ==================== */
+export function createPaperTraveler() {
+  const group = new THREE.Group();
+  const pivot = new THREE.Group();
+
+  const card = makeCutoutStandee('./assets/cutouts/pop-traveller.png', 1.68, 0.7143, {
+    thickness: 0.05,
+    emissive: 0x2a2520,
+    emissiveIntensity: 0.25,
+  });
+
+  // 奶油纸艺小圆底座（无刺眼点光！）
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.5, 0.028, 18),
+    createPaperMat({ color: 0xf4eee2 })
+  );
+  base.position.y = 0.014;
+  base.receiveShadow = true;
+
+  pivot.add(card);
+  group.add(base, pivot);
+  group.userData = { pivot };
+  return group;
+}
+
+/* ==================== 淡奶白色通透水彩雪地与冰河长卷 ==================== */
+export function createSnowScrollGround() {
+  const width = 112;
+  const zMin = -170;
+  const zMax = 32;
+  const length = zMax - zMin;
+
+  const cw = 1024, ch = 2048;
+  const canvas = document.createElement('canvas');
+  canvas.width = cw; canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+
+  // 提亮为温润淡奶白色水彩雪纸（柔和冷蓝边缘晕染）
+  const bg = ctx.createLinearGradient(0, 0, cw, 0);
+  bg.addColorStop(0, '#dfe5f2');
+  bg.addColorStop(0.22, '#f1efe9');
+  bg.addColorStop(0.5, '#faf7f1');
+  bg.addColorStop(0.78, '#f1efe9');
+  bg.addColorStop(1, '#dfe5f2');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cw, ch);
+
+  const worldToCanvas = (x, z) => [
+    ((x + width * 0.5) / width) * cw,
+    ((z - zMin) / (zMax - zMin)) * ch,
+  ];
+
+  // 细腻淡冷蓝水彩雪丘柔影
+  let seed = 7711;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 200; i++) {
+    const rx = rand() * cw;
+    const ry = rand() * ch;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(178, 194, 224, 0.14)' : 'rgba(255, 253, 248, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(rx, ry, 42 + rand() * 92, 18 + rand() * 46, (rand() - 0.5) * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 清透水彩冰蓝色封冻河面（z ∈ [-47, -96]）
+  const [, riverTopY] = worldToCanvas(0, -96);
+  const [, riverBotY] = worldToCanvas(0, -47);
+  const riverGrad = ctx.createLinearGradient(0, riverTopY, 0, riverBotY);
+  riverGrad.addColorStop(0, '#8fb8dc');
+  riverGrad.addColorStop(0.5, '#b8d7f0');
+  riverGrad.addColorStop(1, '#94bce0');
+  ctx.fillStyle = riverGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, riverTopY + 12);
+  ctx.bezierCurveTo(cw * 0.35, riverTopY - 20, cw * 0.65, riverTopY + 24, cw, riverTopY - 8);
+  ctx.lineTo(cw, riverBotY + 6);
+  ctx.bezierCurveTo(cw * 0.65, riverBotY + 30, cw * 0.35, riverBotY - 16, 0, riverBotY + 12);
+  ctx.closePath();
+  ctx.fill();
+
+  // 河岸蓬松雪边与冰裂高光
+  ctx.strokeStyle = 'rgba(252, 250, 245, 0.85)';
+  ctx.lineWidth = 12;
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.lineWidth = 2.0;
+  for (let i = 0; i < 36; i++) {
+    const ry = riverTopY + 22 + rand() * (riverBotY - riverTopY - 44);
+    const rx = rand() * cw;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx + 48 + rand() * 90, ry + (rand() - 0.5) * 28);
+    ctx.stroke();
+  }
+
+  // 蜿蜒暖奶白踩雪小径 + 柔和淡紫蓝踩雪边
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const traceShorePath = () => {
+    ctx.beginPath();
+    for (let z = 24; z >= BRIDGE_Z_START; z -= 1.0) {
+      const [px, py] = worldToCanvas(pathCenterX(z), z);
+      if (z === 24) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  };
+  traceShorePath();
+  ctx.strokeStyle = 'rgba(164, 178, 212, 0.36)';
+  ctx.lineWidth = 40;
+  ctx.stroke();
+
+  traceShorePath();
+  ctx.strokeStyle = '#fffdf8';
+  ctx.lineWidth = 28;
+  ctx.stroke();
+
+  // 一串清浅可爱的小脚印
+  ctx.fillStyle = 'rgba(138, 156, 196, 0.45)';
+  let stepIdx = 0;
+  for (let z = 12; z >= BRIDGE_Z_START + 0.8; z -= 1.35) {
+    const cx = pathCenterX(z);
+    const side = (stepIdx++ % 2 === 0 ? -1 : 1) * 0.46;
+    const [fx, fy] = worldToCanvas(cx + side, z);
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 2.8, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  const geo = new THREE.PlaneGeometry(width, length, 24, 64);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, createPaperMat({ map: tex, normalScale: 0.42 }));
+  mesh.position.set(0, 0, (zMin + zMax) * 0.5);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/* ==================== 折痕弹起管理器 ==================== */
+export class PopUpStageManager {
+  constructor(scene, foley) {
+    this.scene = scene;
+    this.foley = foley;
+    this.items = [];
+  }
+
+  add(obj, {
+    x = 0,
+    y = 0,
+    z = 0,
+    rotY = 0,
+    triggerAhead = 19,
+    foldBehind = 18,
+    hz = 2.4,
+    zeta = 0.47,
+    pitchScale = 1.0,
+    keepOpen = false,
+    mode = 'hinge',
+    swayAmp = 0,
+    swaySpeed = 1.6,
+    onUpdate = null,
+    tag = '',
+  } = {}) {
+    const hinge = new THREE.Group();
+    hinge.position.set(x, y, z);
+    hinge.rotation.y = rotY;
+    hinge.add(obj);
+    this.scene.add(hinge);
+
+    const spring = new Spring({ value: 0, hz, zeta });
+    const entry = {
+      hinge, obj, spring, baseY: y, z,
+      triggerAhead, foldBehind, pitchScale, keepOpen, mode,
+      swayAmp, swaySpeed, swayPhase: x * 0.7 + z * 0.3,
+      onUpdate, tag, wasOpen: false,
+    };
+    this.items.push(entry);
+    if (mode === 'hinge') hinge.rotation.x = -Math.PI * 0.495;
+    else if (mode === 'rise') hinge.scale.y = 0.01;
+    return entry;
+  }
+
+  update(dt, elapsed, playerZ, { instant = false, silent = false } = {}) {
+    let poppedCount = 0;
+    for (const it of this.items) {
+      const aheadDist = playerZ - it.z;
+      const shouldOpen =
+        (aheadDist >= -it.foldBehind && aheadDist <= it.triggerAhead) ||
+        (it.keepOpen && aheadDist <= it.triggerAhead);
+
+      it.spring.target = shouldOpen ? 1 : 0;
+
+      if (shouldOpen && !it.wasOpen) {
+        it.wasOpen = true;
+        if (!silent && !instant) this.foley.playPopUp(it.pitchScale);
+      } else if (!shouldOpen && it.wasOpen) {
+        it.wasOpen = false;
+      }
+
+      if (instant) {
+        it.spring.x = it.spring.target;
+        it.spring.v = 0;
+      } else {
+        it.spring.step(dt);
+      }
+
+      const v = it.spring.x;
+      if (v > 0.65) poppedCount++;
+
+      if (it.mode === 'hinge') {
+        it.hinge.rotation.x = (v - 1) * (Math.PI * 0.495);
+        if (it.swayAmp > 0) {
+          it.obj.rotation.z = Math.sin(elapsed * it.swaySpeed + it.swayPhase) * it.swayAmp * Math.max(0, v);
+        }
+      } else if (it.mode === 'rise') {
+        it.hinge.scale.y = Math.max(0.01, v);
+      } else if (it.mode === 'hang') {
+        it.hinge.position.y = it.baseY + (1 - v) * 8.5;
+        it.obj.rotation.z = Math.sin(elapsed * it.swaySpeed + it.swayPhase) * it.swayAmp * Math.max(0, v);
+      }
+
+      it.hinge.visible = v > 0.015;
+      if (it.onUpdate) it.onUpdate(elapsed, v);
+      if (it.obj.userData && typeof it.obj.userData.update === 'function') {
+        it.obj.userData.update(elapsed, v);
+      }
+    }
+    return poppedCount;
+  }
+}
+
+/* ==================== 实体折纸木桁架桥 + 河心八角木平台 + 手绘圣诞树 ==================== */
+function makeWoodDeckTex(isOctagon = false) {
+  const w = 512, h = 512;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#9c7350';
+  ctx.fillRect(0, 0, w, h);
+  const step = isOctagon ? 32 : 28;
+  for (let y = 0; y < h; y += step) {
+    ctx.fillStyle = (Math.floor(y / step) % 2 === 0) ? '#aa7f5a' : '#8f6745';
+    ctx.fillRect(0, y, w, step - 3);
+    ctx.fillStyle = '#5e4028';
+    ctx.fillRect(0, y + step - 3, w, 3);
+  }
+  if (!isOctagon) {
+    ctx.fillStyle = 'rgba(250, 248, 242, 0.78)';
+    ctx.fillRect(0, 0, 38, h);
+    ctx.fillRect(w - 38, 0, 38, h);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function buildPaperTimberBridge(scene, manager) {
+  const bx = ISLAND_X;
+  const bridgeGroup = new THREE.Group();
+  const woodMat = createPaperMat({ map: makeWoodDeckTex(false), normalScale: 0.42 });
+  const darkWood = createPaperMat({ color: 0x6b4a30 });
+  const snowMat = createPaperMat({ color: 0xf8f6f0 });
+  const pineMat = createPaperMat({ color: 0x356b52 });
+  const redMat = createPaperMat({ color: 0xd03b35 });
+  const lampMat = createPaperMat({ color: 0xffe8a6, emissive: 0xffb346, emissiveIntensity: 1.3 });
+
+  const segs = 18;
+  const dz = (BRIDGE_Z_START - BRIDGE_Z_END) / segs;
+  const deckW = 3.5;
+  for (let i = 0; i < segs; i++) {
+    const zMid = BRIDGE_Z_START - (i + 0.5) * dz;
+    const zA = BRIDGE_Z_START - i * dz;
+    const zB = BRIDGE_Z_START - (i + 1) * dz;
+    const yA = getWalkSurfaceY(zA);
+    const yB = getWalkSurfaceY(zB);
+    const yMid = (yA + yB) * 0.5;
+    const pitch = Math.atan2(yB - yA, dz);
+    const len = Math.hypot(dz, yB - yA) + 0.08;
+
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(deckW, 0.2, len), woodMat);
+    plank.position.set(bx, yMid - 0.1, zMid);
+    plank.rotation.x = pitch;
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    bridgeGroup.add(plank);
+  }
+
+  for (const frac of [0.16, 0.40, 0.64, 0.86]) {
+    const pz = THREE.MathUtils.lerp(BRIDGE_Z_START, BRIDGE_Z_END, frac);
+    const py = getWalkSurfaceY(pz);
+    for (const sx of [-1.42, 1.42]) {
+      const pile = new THREE.Mesh(new THREE.BoxGeometry(0.32, py + 0.2, 0.32), darkWood);
+      pile.position.set(bx + sx, (py - 0.1) * 0.5, pz);
+      pile.castShadow = true;
+      bridgeGroup.add(pile);
+      const baseSnow = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, 0.14, 10), snowMat);
+      baseSnow.position.set(bx + sx, 0.07, pz);
+      bridgeGroup.add(baseSnow);
+    }
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.25, 0.22, 0.26), darkWood);
+    crossBeam.position.set(bx, py - 0.28, pz);
+    bridgeGroup.add(crossBeam);
+  }
+
+  scene.add(bridgeGroup);
+
+  const railSections = 4;
+  const secLen = (BRIDGE_Z_START - BRIDGE_Z_END) / railSections;
+  for (let s = 0; s < railSections; s++) {
+    const zStart = BRIDGE_Z_START - s * secLen;
+    const zEnd = zStart - secLen;
+    const zMid = (zStart + zEnd) * 0.5;
+    const yMid = getWalkSurfaceY(zMid);
+    const slopeAng = Math.atan2(getWalkSurfaceY(zEnd) - getWalkSurfaceY(zStart), secLen);
+
+    for (const side of [-1, 1]) {
+      const railUnit = new THREE.Group();
+      const postH = 1.38;
+      for (const lz of [-secLen * 0.44, secLen * 0.44]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, postH, 0.18), darkWood);
+        post.position.set(0, postH * 0.5, lz);
+        post.castShadow = true;
+        railUnit.add(post);
+      }
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, secLen), woodMat);
+      topBar.position.set(0, postH - 0.08, 0);
+      topBar.rotation.x = slopeAng;
+      topBar.castShadow = true;
+      railUnit.add(topBar);
+
+      const snowCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, secLen * 0.94), snowMat);
+      snowCap.position.set(0, postH + 0.02, 0);
+      snowCap.rotation.x = slopeAng;
+      railUnit.add(snowCap);
+
+      for (const ang of [0.62, -0.62]) {
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, secLen * 0.92), darkWood);
+        brace.position.set(0, postH * 0.46, 0);
+        brace.rotation.x = ang;
+        railUnit.add(brace);
+      }
+
+      const garland = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 6, 12), pineMat);
+      garland.rotation.y = Math.PI / 2;
+      garland.position.set(side * 0.11, postH * 0.62, 0);
+      const bow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), redMat);
+      bow.position.set(side * 0.14, postH * 0.85, 0);
+      railUnit.add(garland, bow);
+
+      if (s === 0 || s === 2 || s === 3) {
+        const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), lampMat);
+        lantern.position.set(0, postH + 0.22, -secLen * 0.44);
+        const halo = makeSoftGlowHalo(1.1, 0xffd584, 0.48);
+        halo.position.set(0, postH + 0.24, -secLen * 0.44);
+        railUnit.add(lantern, halo);
+      }
+
+      manager.add(railUnit, {
+        x: bx + side * (deckW * 0.5 - 0.1),
+        y: yMid,
+        z: zMid,
+        triggerAhead: 17,
+        foldBehind: 26,
+        hz: 2.5,
+        zeta: 0.46,
+        pitchScale: 1.05 + s * 0.08,
+        keepOpen: true,
+        tag: 'bridge-rail',
+      });
+    }
+  }
+}
+
+function buildChristmasIsland(scene, manager) {
+  const ix = ISLAND_X;
+  const iz = ISLAND_Z;
+  const deckY = ISLAND_DECK_Y;
+
+  const deckMat = createPaperMat({ map: makeWoodDeckTex(true), normalScale: 0.42 });
+  const darkWood = createPaperMat({ color: 0x6b4a30 });
+  const snowMat = createPaperMat({ color: 0xf8f6f0 });
+  const stoneMat = createPaperMat({ color: 0x89847f });
+  const soilMat = createPaperMat({ color: 0x523724 });
+  const lampMat = createPaperMat({ color: 0xffe8a6, emissive: 0xffb346, emissiveIntensity: 1.35 });
+
+  const islandBase = new THREE.Group();
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(ISLAND_R, ISLAND_R + 0.2, 0.34, 8), deckMat);
+  deck.position.set(ix, deckY - 0.17, iz);
+  deck.rotation.y = Math.PI / 8;
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  islandBase.add(deck);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const px = ix + Math.cos(a) * (ISLAND_R - 0.55);
+    const pz = iz + Math.sin(a) * (ISLAND_R - 0.55);
+    const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, deckY + 0.1, 8), darkWood);
+    pile.position.set(px, deckY * 0.5, pz);
+    pile.castShadow = true;
+    islandBase.add(pile);
+  }
+
+  const planterR = 2.45;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(planterR + 0.25, planterR + 0.35, 0.42, 16), stoneMat);
+  rim.position.set(ix, deckY + 0.21, iz);
+  rim.castShadow = true;
+  rim.receiveShadow = true;
+  const woodCap = new THREE.Mesh(new THREE.TorusGeometry(planterR + 0.12, 0.11, 8, 24), darkWood);
+  woodCap.rotation.x = Math.PI / 2;
+  woodCap.position.set(ix, deckY + 0.44, iz);
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(planterR, planterR, 0.44, 16), soilMat);
+  soil.position.set(ix, deckY + 0.22, iz);
+  soil.receiveShadow = true;
+  islandBase.add(rim, woodCap, soil);
+  scene.add(islandBase);
+
+  for (let i = 0; i < 8; i++) {
+    const a1 = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const a2 = ((i + 1) / 8) * Math.PI * 2 + Math.PI / 8;
+    const aMid = (a1 + a2) * 0.5;
+    if (Math.sin(aMid) > 0.82) continue;
+
+    const rRail = ISLAND_R - 0.45;
+    const mx = ix + Math.cos(aMid) * rRail;
+    const mz = iz + Math.sin(aMid) * rRail;
+    const segW = 2 * rRail * Math.sin(Math.PI / 8);
+
+    const railG = new THREE.Group();
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.14, 0.18), deckMat);
+    bar.position.y = 1.15;
+    bar.castShadow = true;
+    const bar2 = new THREE.Mesh(new THREE.BoxGeometry(segW, 0.1, 0.14), darkWood);
+    bar2.position.y = 0.58;
+    const capSnow = new THREE.Mesh(new THREE.BoxGeometry(segW * 0.92, 0.08, 0.2), snowMat);
+    capSnow.position.y = 1.24;
+    railG.add(bar, bar2, capSnow);
+
+    for (const sx of [-segW * 0.46, 0, segW * 0.46]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.22, 0.16), darkWood);
+      p.position.set(sx, 0.61, 0);
+      p.castShadow = true;
+      railG.add(p);
+    }
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), lampMat);
+    orb.position.set(segW * 0.46, 1.42, 0);
+    const orbHalo = makeSoftGlowHalo(0.95, 0xffd584, 0.44);
+    orbHalo.position.set(segW * 0.46, 1.44, 0);
+    railG.add(orb, orbHalo);
+
+    manager.add(railG, {
+      x: mx, y: deckY, z: mz, rotY: -aMid + Math.PI / 2,
+      triggerAhead: 20, foldBehind: 30, hz: 2.4, zeta: 0.46, keepOpen: true, tag: 'island-rail',
+    });
+  }
+
+  // 中央泥土树池：巨型手绘水彩十字插接圣诞雪松（pop-pine-bushy + pop-pine-tall 混插）+ 彩球 + 顶星 + 柔光晕
+  const xmasTree = new THREE.Group();
+  const basePine = makeSlottedPine(7.5, 5, 'mixed');
+  xmasTree.add(basePine);
+
+  const redBall = createPaperMat({ color: 0xda3b38, emissive: 0x521210, emissiveIntensity: 0.35 });
+  const goldBall = createPaperMat({ color: 0xf5ce6a, emissive: 0x805612, emissiveIntensity: 0.55 });
+  const warmBulb = createPaperMat({ color: 0xfff2b8, emissive: 0xffbc4c, emissiveIntensity: 1.45 });
+  for (let i = 0; i < 28; i++) {
+    const t = i / 28;
+    const ty = 1.45 + t * 5.0;
+    const rad = (1 - t * 0.78) * 1.98;
+    const ang = i * 2.35;
+    const mat = i % 3 === 0 ? warmBulb : i % 3 === 1 ? redBall : goldBall;
+    const b = new THREE.Mesh(new THREE.SphereGeometry(i % 3 === 0 ? 0.11 : 0.16, 10, 10), mat);
+    b.position.set(Math.cos(ang) * rad, ty, Math.sin(ang) * rad);
+    xmasTree.add(b);
+  }
+
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = i % 2 === 0 ? 0.68 : 0.28;
+    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  starShape.closePath();
+  const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 1 });
+  starGeo.translate(0, 0, -0.06);
+  const topStar = new THREE.Mesh(
+    starGeo,
+    createPaperMat({ color: 0xffe284, emissive: 0xffb83c, emissiveIntensity: 1.15 })
+  );
+  topStar.position.y = 7.62;
+  const starHalo = makeSoftGlowHalo(2.8, 0xffe08a, 0.52);
+  starHalo.position.y = 7.62;
+  xmasTree.add(topStar, starHalo);
+
+  manager.add(xmasTree, {
+    x: ix, y: deckY + 0.36, z: iz,
+    triggerAhead: 23, foldBehind: 30, hz: 1.9, zeta: 0.45, pitchScale: 0.72, keepOpen: true,
+    onUpdate: (t, v) => {
+      topStar.rotation.y = t * 0.9;
+      starHalo.material.opacity = (0.45 + Math.sin(t * 2.8) * 0.1) * Math.max(0, v);
+    },
+    tag: 'christmas-tree',
+  });
+
+  // 树下彩色丝带礼盒 + 手绘柴火/松果小景
+  const giftDefs = [
+    [-2.9, 1.8, 0xcc3c38, 0xf6d884, 0.92],
+    [-3.4, -0.8, 0x2e6498, 0xf6d884, 0.85],
+    [1.4, -3.1, 0x317556, 0xf0c96e, 1.0],
+    [-1.4, -3.2, 0xdca03e, 0xb83230, 0.82],
+    [3.1, -1.2, 0xa23f60, 0xf6ebd2, 0.88],
+    [-1.8, 2.8, 0x38785b, 0xd93c3a, 0.76],
+  ];
+  giftDefs.forEach(([gx, gz, col, rib, sz], i) => {
+    const gBox = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), createPaperMat({ color: col }));
+    box.position.y = sz * 0.5; box.castShadow = true;
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(sz + 0.04, sz + 0.04, sz * 0.22), createPaperMat({ color: rib }));
+    r1.position.y = sz * 0.5;
+    const r2 = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.22, sz + 0.04, sz + 0.04), createPaperMat({ color: rib }));
+    r2.position.y = sz * 0.5;
+    gBox.add(box, r1, r2);
+    manager.add(gBox, {
+      x: ix + gx, y: deckY, z: iz + gz, rotY: i * 0.55,
+      triggerAhead: 20 - i * 0.4, foldBehind: 28, hz: 2.6 + i * 0.1, zeta: 0.44, keepOpen: true, tag: 'gift-box',
+    });
+  });
+
+  // 守林小熊 NPC「泰迪 (Teddy)」站在平台右侧迎宾位（微弱提灯光晕，0 刺眼点光）
+  const teddyPos = new THREE.Vector3(ix + 3.65, deckY, iz + 2.85);
+  const teddyCard = makeCutoutStandee('./assets/cutouts/npc-teddy-bear.png', 2.42, 0.7026, {
+    emissive: 0x2e2822,
+    emissiveIntensity: 0.26,
+  });
+  const teddyHalo = makeSoftGlowHalo(1.5, 0xffd27a, 0.56);
+  teddyHalo.position.set(0.62, 1.55, 0.15);
+  const teddyFootGlow = makeGroundWarmDecal(2.2, 0xffc66c, 0.22);
+  teddyCard.add(teddyHalo, teddyFootGlow);
+
+  let teddyMoodTimer = 0;
+  const teddyEntry = manager.add(teddyCard, {
+    x: teddyPos.x, y: teddyPos.y, z: teddyPos.z, rotY: -0.35,
+    triggerAhead: 20, foldBehind: 30, hz: 2.3, zeta: 0.44, pitchScale: 1.15, keepOpen: true,
+    onUpdate: (t, v) => {
+      const o = Math.max(0, v);
+      teddyHalo.material.opacity = (0.48 + Math.sin(t * 4.5) * 0.1) * o;
+      teddyFootGlow.material.opacity = 0.22 * o;
+      if (teddyMoodTimer > 0) {
+        teddyMoodTimer = Math.max(0, teddyMoodTimer - 0.016);
+        const p = teddyMoodTimer / 1.8;
+        teddyCard.rotation.z = Math.sin(t * 10.5) * 0.14 * p;
+        teddyCard.position.y = Math.abs(Math.sin(t * 11.5)) * 0.34 * p;
+      } else {
+        teddyCard.rotation.z = Math.sin(t * 2.1) * 0.03 * o;
+        teddyCard.position.y = 0;
+      }
+    },
+    tag: 'npc-teddy',
+  });
+
+  return {
+    pos: teddyPos,
+    card: teddyCard,
+    entry: teddyEntry,
+    celebrate: () => { teddyMoodTimer = 1.8; },
+  };
+}
+
+/* ==================== 远景极光雪山 + 矮雪丘遮底 + 悬垂驯鹿雪橇 + 彩星烟花 ==================== */
+function buildAuroraAndSleigh(scene, manager) {
+  // 1) 远景极光雪山折片
+  const mtnNear = makeCutoutStandee('./assets/cutouts/pop-mountains-aurora.png', 30, 1.924, {
+    castShadow: false,
+    emissive: 0x263854,
+    emissiveIntensity: 0.32,
+  });
+  manager.add(mtnNear, {
+    x: ISLAND_X, y: 0, z: -104,
+    triggerAhead: 30, foldBehind: 40, hz: 1.65, zeta: 0.5, pitchScale: 0.65, keepOpen: true,
+    tag: 'aurora-mountains',
+  });
+
+  // 2) 极光雪山正前方垫上 3 片紧密重叠的手绘奶白矮雪丘纸片，严密无缝遮挡远山底边！
+  const hills = [
+    { x: ISLAND_X - 10.2, z: -98.2, w: 25, h: 4.5 },
+    { x: ISLAND_X + 0.2, z: -99.2, w: 29, h: 5.0 },
+    { x: ISLAND_X + 10.6, z: -98.0, w: 25, h: 4.4 },
+  ];
+  hills.forEach((hl, i) => {
+    const hillMesh = makeSnowHillCutout(hl.w, hl.h);
+    manager.add(hillMesh, {
+      x: hl.x, y: 0, z: hl.z,
+      triggerAhead: 29, foldBehind: 40, hz: 1.9 + i * 0.1, zeta: 0.5, keepOpen: true,
+      tag: 'snow-hill',
+    });
+  });
+
+  // 3) 高空悬垂圣诞老人驯鹿雪橇吊饰
+  const sleighWrap = new THREE.Group();
+  const sleigh = makeCutoutStandee('./assets/cutouts/pop-santa-sleigh.png', 13.5, 2.8687, {
+    anchorBottom: false,
+    castShadow: false,
+    emissive: 0x353028,
+    emissiveIntensity: 0.36,
+  });
+  sleighWrap.add(sleigh);
+
+  const wireMat = createPaperMat({ color: 0xf7f2e8, transparent: true, opacity: 0.34, side: THREE.DoubleSide });
+  for (const wx of [-3.2, 3.0]) {
+    const wire = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 12), wireMat);
+    wire.position.set(wx, 6.2, -0.05);
+    sleighWrap.add(wire);
+  }
+
+  manager.add(sleighWrap, {
+    x: ISLAND_X + 0.4, y: 10.6, z: -94,
+    mode: 'hang', triggerAhead: 27, foldBehind: 40, hz: 1.5, zeta: 0.52,
+    swayAmp: 0.04, swaySpeed: 1.25, keepOpen: true, tag: 'santa-sleigh',
+  });
+
+  // 4) 泰迪对话庆祝 3D 纸艺彩星烟花爆发粒子（柔和星芒光点，璀璨可辨）
+  const fwCount = 240;
+  const fwPos = new Float32Array(fwCount * 3);
+  const fwVel = new Float32Array(fwCount * 3);
+  const fwCol = new Float32Array(fwCount * 3);
+  const palette = [
+    new THREE.Color(0xffe17d),
+    new THREE.Color(0xff7d6b),
+    new THREE.Color(0x7be8ff),
+    new THREE.Color(0x8ff5b2),
+    new THREE.Color(0xf6b5ff),
+  ];
+  for (let i = 0; i < fwCount; i++) {
+    const c = palette[i % palette.length];
+    fwCol[i * 3] = c.r; fwCol[i * 3 + 1] = c.g; fwCol[i * 3 + 2] = c.b;
+  }
+  const fwGeo = new THREE.BufferGeometry();
+  fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+  fwGeo.setAttribute('color', new THREE.BufferAttribute(fwCol, 3));
+  const fwMat = new THREE.PointsMaterial({
+    map: getGlowTexture(),
+    size: 1.35,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  scene.add(new THREE.Points(fwGeo, fwMat));
+
+  let fwAge = 99;
+  function launchFireworks() {
+    fwAge = 0;
+    const pos = fwGeo.attributes.position;
+    for (let i = 0; i < fwCount; i++) {
+      const burstX = ISLAND_X + (i < fwCount / 2 ? -3.6 : 3.2);
+      const burstY = 8.4 + (i < fwCount / 2 ? 0.6 : 1.4);
+      const burstZ = ISLAND_Z - 5.5;
+      pos.setXYZ(i, burstX, burstY, burstZ);
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const spd = 2.4 + Math.random() * 4.4;
+      fwVel[i * 3] = Math.sin(phi) * Math.cos(theta) * spd;
+      fwVel[i * 3 + 1] = Math.cos(phi) * spd + 1.5;
+      fwVel[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * spd;
+    }
+    pos.needsUpdate = true;
+  }
+
+  function updateFireworks(dt) {
+    if (fwAge > 3.2) { fwMat.opacity = 0; return; }
+    fwAge += dt;
+    const pos = fwGeo.attributes.position;
+    for (let i = 0; i < fwCount; i++) {
+      fwVel[i * 3 + 1] -= 3.0 * dt;
+      pos.setXYZ(
+        i,
+        pos.getX(i) + fwVel[i * 3] * dt,
+        pos.getY(i) + fwVel[i * 3 + 1] * dt,
+        pos.getZ(i) + fwVel[i * 3 + 2] * dt
+      );
+    }
+    pos.needsUpdate = true;
+    fwMat.opacity = Math.max(0, 1 - fwAge / 3.0);
+  }
+
+  return { launchFireworks, updateFireworks };
+}
+
+/* ==================== 装配三层高密度微缩童话世界 ==================== */
+export function populateFullWorld(scene, manager) {
+  const rng = (i) => {
+    const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+
+  // 核心叙事地标坐标与视线避让区
+  const campZ = -6.8, campX = pathCenterX(campZ) + 4.3;
+  const cartZ = -15.5, cartX = pathCenterX(cartZ) - 3.6;
+  const cabinZ = -28.5, cabinX = pathCenterX(cabinZ) - 5.4;
+  const animZ = -33.5, animX = pathCenterX(animZ) + 4.6;
+
+  const landmarks = [
+    { x: campX, z: campZ, r: 5.2 },
+    { x: cartX, z: cartZ, r: 4.8 },
+    { x: cabinX, z: cabinZ, r: 7.2 },
+    { x: animX, z: animZ, r: 5.2 },
+  ];
+
+  const isBlockedByLandmark = (x, z) => {
+    for (const lm of landmarks) {
+      if (Math.hypot(x - lm.x, z - lm.z) < lm.r) return true;
+      const dx = x - lm.x, dz = z - lm.z;
+      if (dz > -0.5 && dz < 7.0 && dx > -2.0 && dx < 4.0) return true;
+    }
+    return false;
+  };
+
+  // 【近景层】沿蜿蜒雪路与河岸高密度铺满 6 种手绘环境小道具（木栅栏/冬青丛/雪石堆/松果雪堆/柴火垛/蕨类丛）
+  const PROPS = {
+    fence: { url: './assets/cutouts/prop-fence.png', aspect: 2.3807 },
+    hollyBush: { url: './assets/cutouts/prop-holly-bush.png', aspect: 1.5021 },
+    snowRocks: { url: './assets/cutouts/prop-snow-rocks.png', aspect: 2.165 },
+    pinecone: { url: './assets/cutouts/prop-pinecone-mound.png', aspect: 2.3966 },
+    firewood: { url: './assets/cutouts/prop-firewood.png', aspect: 1.7024 },
+    hollyFern: { url: './assets/cutouts/prop-holly-fern.png', aspect: 2.0507 },
+  };
+
+  // 1) 路边覆雪木栅栏（沿雪径两侧分段错落立起，营造浓厚童话乡间雪径感）
+  const fencePlacements = [
+    { z: 1.5, side: -1, rotY: 0.14 },
+    { z: -2.2, side: -1, rotY: 0.1 },
+    { z: -11.2, side: 1, rotY: -0.18 },
+    { z: -19.8, side: -1, rotY: 0.15 },
+    { z: -23.0, side: 1, rotY: -0.14 },
+    { z: -38.5, side: -1, rotY: 0.12 },
+    { z: -42.5, side: -1, rotY: 0.08 },
+    { z: -41.5, side: 1, rotY: -0.1 },
+  ];
+  fencePlacements.forEach((fp, i) => {
+    const mesh = makeCutoutStandee(PROPS.fence.url, 3.25, PROPS.fence.aspect, { thickness: 0.04 });
+    manager.add(mesh, {
+      x: pathCenterX(fp.z) + fp.side * 2.85,
+      z: fp.z,
+      rotY: fp.rotY,
+      triggerAhead: 17, foldBehind: 17, hz: 2.6, zeta: 0.45, pitchScale: 1.1 + i * 0.03,
+      tag: 'prop-fence',
+    });
+  });
+
+  // 2) 路边高密度冬青灌木丛、松果矮雪堆与冬青蕨丛（每隔 ~2.6 单位错落弹起）
+  let pid = 100;
+  for (let z = 5; z >= -45; z -= 2.65) {
+    const cx = pathCenterX(z);
+    for (const side of [-1, 1]) {
+      const off = 2.4 + rng(pid++) * 2.2;
+      const px = cx + side * off;
+      const pz = z + (rng(pid++) - 0.5) * 1.1;
+      if (Math.hypot(px - cabinX, pz - cabinZ) < 4.5) continue;
+      if (Math.hypot(px - campX, pz - campZ) < 2.6) continue;
+      if (Math.hypot(px - animX, pz - animZ) < 2.6) continue;
+
+      const roll = rng(pid++);
+      const kind = roll < 0.34 ? PROPS.hollyBush : roll < 0.66 ? PROPS.pinecone : PROPS.hollyFern;
+      const w = roll < 0.34 ? (1.45 + rng(pid++) * 0.55) : (1.55 + rng(pid++) * 0.65);
+      const prop = makeCutoutStandee(kind.url, w, kind.aspect, { thickness: 0.035 });
+      manager.add(prop, {
+        x: px, z: pz,
+        rotY: (rng(pid++) - 0.5) * 0.35,
+        triggerAhead: 16.5, foldBehind: 16, hz: 2.7 + rng(pid++) * 0.4, zeta: 0.44,
+        pitchScale: 1.18 + rng(pid++) * 0.25,
+        tag: 'prop-foliage',
+      });
+    }
+  }
+
+  // 3) 木屋门前两侧与营火旁的覆雪柴火垛
+  const firewoodSpots = [
+    { x: cabinX + 3.2, z: cabinZ + 2.3, w: 1.55, rotY: 0.32 },
+    { x: cabinX - 2.6, z: cabinZ + 3.2, w: 1.4, rotY: 0.48 },
+    { x: campX - 2.2, z: campZ + 1.6, w: 1.35, rotY: -0.2 },
+  ];
+  firewoodSpots.forEach((fw) => {
+    const m = makeCutoutStandee(PROPS.firewood.url, fw.w, PROPS.firewood.aspect, { thickness: 0.04 });
+    manager.add(m, {
+      x: fw.x, z: fw.z, rotY: fw.rotY,
+      triggerAhead: 17, foldBehind: 17, hz: 2.55, zeta: 0.45, tag: 'prop-firewood',
+    });
+  });
+
+  // 4) 河岸两侧与木桥引桥旁的覆雪雪石堆 + 红果冬青丛（丰满河岸过渡！）
+  const bankRocks = [
+    { x: ISLAND_X - 4.4, z: -46.2, w: 2.5 },
+    { x: ISLAND_X + 4.3, z: -46.0, w: 2.7 },
+    { x: ISLAND_X - 8.6, z: -47.2, w: 2.9 },
+    { x: ISLAND_X + 8.8, z: -46.8, w: 2.6 },
+    { x: ISLAND_X - 12.2, z: -48.0, w: 2.4 },
+    { x: ISLAND_X + 12.6, z: -47.6, w: 2.8 },
+    { x: ISLAND_X - 11.2, z: -93.5, w: 2.8 },
+    { x: ISLAND_X + 11.5, z: -93.2, w: 3.0 },
+  ];
+  bankRocks.forEach((rk, i) => {
+    const m = makeCutoutStandee(PROPS.snowRocks.url, rk.w, PROPS.snowRocks.aspect, { thickness: 0.04 });
+    manager.add(m, {
+      x: rk.x, z: rk.z, rotY: (i % 2 === 0 ? 0.12 : -0.14),
+      triggerAhead: 20, foldBehind: 24, hz: 2.5, zeta: 0.46, keepOpen: rk.z < -70, tag: 'prop-rocks',
+    });
+  });
+
+  // 【中景层】高密度手绘水彩十字插接雪松林（pop-pine-tall + pop-pine-bushy，严格避让主角地标！）
+  let idx = 1;
+  for (let z = 9; z >= -45; z -= 2.55) {
+    const cx = pathCenterX(z);
+    for (const side of [-1, 1]) {
+      // 近林与中林双层错落排布
+      for (const layer of [0, 1]) {
+        const offset = layer === 0 ? (3.8 + rng(idx++) * 3.8) : (8.4 + rng(idx++) * 7.2);
+        const x = cx + side * offset;
+        const tz = z + (rng(idx++) - 0.5) * 1.6;
+        if (isBlockedByLandmark(x, tz)) continue;
+        const h = layer === 0 ? (3.2 + rng(idx++) * 2.1) : (4.2 + rng(idx++) * 2.6);
+        const pine = makeSlottedPine(h, idx);
+        manager.add(pine, {
+          x, z: tz,
+          triggerAhead: 18.5, foldBehind: 18,
+          hz: 2.1 + rng(idx++) * 0.55, zeta: 0.46,
+          pitchScale: 0.85 + rng(idx++) * 0.35,
+          swayAmp: 0.015, swaySpeed: 1.4 + rng(idx++) * 0.6,
+          tag: 'pine',
+        });
+      }
+    }
+  }
+
+  // 对岸雪林手绘雪松群（夹在矮雪丘与河岸之间，烘托远景极光雪山）
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = ISLAND_X + side * (9.2 + rng(500 + i) * 14);
+    const z = -93.5 - rng(600 + i) * 6.5;
+    const pine = makeSlottedPine(3.6 + rng(700 + i) * 2.5, i + 20);
+    manager.add(pine, {
+      x, z, triggerAhead: 28, foldBehind: 42, keepOpen: true, tag: 'pine-far',
+    });
+  }
+
+  // 核心手绘水彩叙事地标（统一改为柔光晕贴花，0 刺眼点光源！）
+  // 1) 雪谷营火与知更鸟指路木标
+  const camp = makeCutoutStandee('./assets/cutouts/pop-campfire-signpost.png', 4.7, 1.2957, {
+    emissive: 0x2e2620, emissiveIntensity: 0.28,
+  });
+  const campHalo = makeSoftGlowHalo(2.3, 0xffaa4c, 0.56);
+  campHalo.position.set(0.08, 1.05, 0.16);
+  const campGround = makeGroundWarmDecal(4.4, 0xffae52, 0.24);
+  camp.add(campHalo, campGround);
+  manager.add(camp, {
+    x: campX, z: campZ, rotY: -0.22,
+    triggerAhead: 17, foldBehind: 17, hz: 2.45, zeta: 0.45, pitchScale: 1.05,
+    onUpdate: (t, v) => {
+      const o = Math.max(0, v);
+      const fl = 0.9 + Math.sin(t * 7.0) * 0.1;
+      campHalo.material.opacity = 0.56 * fl * o;
+      campGround.material.opacity = 0.24 * fl * o;
+    },
+    tag: 'campfire',
+  });
+
+  // 2) 复古花环路灯与冬日礼品推车
+  const cart = makeCutoutStandee('./assets/cutouts/pop-lantern-cart.png', 3.85, 0.9689, {
+    emissive: 0x2c2722, emissiveIntensity: 0.28,
+  });
+  const cartHalo = makeSoftGlowHalo(1.6, 0xffd582, 0.54);
+  cartHalo.position.set(-0.74, 3.15, 0.16);
+  const cartGround = makeGroundWarmDecal(3.4, 0xffc86e, 0.2);
+  cart.add(cartHalo, cartGround);
+  manager.add(cart, {
+    x: cartX, z: cartZ, rotY: 0.2,
+    triggerAhead: 17, foldBehind: 17, hz: 2.3, zeta: 0.46, pitchScale: 0.95,
+    onUpdate: (t, v) => {
+      const o = Math.max(0, v);
+      cartHalo.material.opacity = (0.48 + Math.sin(t * 3.4) * 0.08) * o;
+      cartGround.material.opacity = 0.2 * o;
+    },
+    tag: 'lantern-cart',
+  });
+
+  // 3) 真实盒式折叠覆雪圣诞木屋（升级为可剖面掀开的 5 层纸艺微缩娃娃屋）
+  const cabinCtrl = createInteractiveCutawayCabin(1.12);
+  const cabinEntry = manager.add(cabinCtrl.root, {
+    x: cabinX, z: cabinZ, rotY: 0.42,
+    triggerAhead: 19, foldBehind: 18, hz: 1.95, zeta: 0.48, pitchScale: 0.78,
+    tag: 'box-cabin',
+  });
+
+  // 4) 树洞旁的铃铛驯鹿、雪兔与松鼠
+  const animals = makeCutoutStandee('./assets/cutouts/pop-forest-animals.png', 4.45, 1.2357, {
+    emissive: 0x2c2a2e, emissiveIntensity: 0.28,
+  });
+  manager.add(animals, {
+    x: animX, z: animZ, rotY: -0.24,
+    triggerAhead: 17.5, foldBehind: 17, hz: 2.5, zeta: 0.45, pitchScale: 1.12,
+    swayAmp: 0.012, swaySpeed: 1.7,
+    tag: 'forest-animals',
+  });
+
+  // 5) 实体折纸木桁架桥
+  buildPaperTimberBridge(scene, manager);
+
+  // 6) 河心八角纸艺木平台 + 手绘十字插接圣诞树 + 礼盒 + 守林小熊泰迪
+  const teddy = buildChristmasIsland(scene, manager);
+
+  // 7) 远景极光雪山 + 矮雪丘遮底 + 悬垂驯鹿雪橇 + 彩星烟花
+  const skyFX = buildAuroraAndSleigh(scene, manager);
+
+  return {
+    teddy,
+    skyFX,
+    cabin: {
+      ctrl: cabinCtrl,
+      entry: cabinEntry,
+      pos: new THREE.Vector3(cabinX, 0, cabinZ),
+      rotY: 0.42,
+    },
+  };
+}
