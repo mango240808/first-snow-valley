@@ -12,6 +12,7 @@ import {
 import { createInteractiveCutawayCabin } from './cabin-interior.js';
 import { buildRoute1Ridge } from './route1-ridge.js';
 import { buildRoute2IceCave } from './route2-ice-cave.js';
+import { buildRoute3ElfVillage } from './route3-elf-village.js';
 
 /**
  * 初雪山谷 3D 纸艺漫游世界 · 终极三层高密度绘本微缩地景
@@ -1049,11 +1050,15 @@ export function populateFullWorld(scene, manager) {
   // 9) 路线 2 支线：冰窟隧道书与水晶八音盒秘境（桥头冰面活页）
   const route2 = buildRoute2IceCave(scene, manager, pathCenterX);
 
+  // 10) 路线 3 支线：糖果拱桥与圣诞精灵工坊小镇（河心岛北侧延展）
+  const route3 = buildRoute3ElfVillage(scene, manager, pathCenterX);
+
   return {
     teddy,
     skyFX,
     route1,
     route2,
+    route3,
     exteriorProps: {
       campfire: { obj: camp, entry: campEntry, trigger: () => { campBoostT = 2.0; } },
       lanternCart: { obj: cart, entry: cartEntry, trigger: () => { cartRingT = 1.6; } },

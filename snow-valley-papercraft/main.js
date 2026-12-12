@@ -104,7 +104,7 @@ const traveler = createPaperTraveler();
 scene.add(traveler);
 
 const stageMgr = new PopUpStageManager(scene, foley);
-const { teddy, skyFX, cabin, exteriorProps, route1, route2 } = populateFullWorld(scene, stageMgr);
+const { teddy, skyFX, cabin, exteriorProps, route1, route2, route3 } = populateFullWorld(scene, stageMgr);
 cabin.ctrl.warmUpTextures(renderer);
 
 // 路线 1 · 北岭星穹缆车与观星台状态机（INACTIVE / BOARDING / EXPLORE / RETURNING）
@@ -126,7 +126,7 @@ const _r1TargetBg = new THREE.Color(0x28385c);
 function syncRoute1UI() {
   const onRidge = route1FSM.state !== 'INACTIVE';
   if (ridgeBarEl) ridgeBarEl.classList.toggle('is-hidden', route1FSM.state !== 'EXPLORE');
-  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) {
+  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route2FSM.state === 'INACTIVE' && route3FSM.state === 'INACTIVE') {
     bottomBarEl.classList.toggle('is-cabin-hidden', onRidge);
   }
   if (btnRoute1Enter) btnRoute1Enter.classList.toggle('is-active', onRidge);
@@ -144,6 +144,7 @@ function enterRoute1({ instant = false } = {}) {
   if (!route1) return;
   if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
   if (route2FSM.state !== 'INACTIVE') exitRoute2({ instant: true });
+  if (route3FSM.state !== 'INACTIVE') exitRoute3({ instant: true });
   if (teddyDialogOpen) setTeddyDialog(false);
   autoWalk = false;
   holdForward = false;
@@ -276,7 +277,7 @@ const route2FSM = {
 function syncRoute2UI() {
   const inCave = route2FSM.state !== 'INACTIVE';
   if (caveBarEl) caveBarEl.classList.toggle('is-hidden', !inCave);
-  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE') {
+  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route3FSM.state === 'INACTIVE') {
     bottomBarEl.classList.toggle('is-cabin-hidden', inCave);
   }
   if (btnRoute2Enter) btnRoute2Enter.classList.toggle('is-active', inCave);
@@ -306,6 +307,7 @@ function enterRoute2({ instant = false } = {}) {
   if (!route2) return;
   if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
   if (route1FSM.state !== 'INACTIVE') exitRoute1({ instant: true });
+  if (route3FSM.state !== 'INACTIVE') exitRoute3({ instant: true });
   if (teddyDialogOpen) setTeddyDialog(false);
   autoWalk = false;
   holdForward = false;
@@ -378,6 +380,140 @@ btnR2Melody?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute
 btnR2Fox?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute2Action('fox-owl'); });
 btnR2Lantern?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute2Action('launch-lantern'); });
 btnR2Return?.addEventListener('click', (e) => { e.stopPropagation(); exitRoute2(); });
+
+// 路线 3 · 糖果拱桥与圣诞精灵工坊小镇状态机（INACTIVE / EXPLORE）
+const villageBarEl = document.getElementById('village-bar');
+const btnRoute3Enter = document.getElementById('btn-route3-enter');
+const btnR3Conveyor = document.getElementById('btn-r3-conveyor');
+const btnR3Nutcracker = document.getElementById('btn-r3-nutcracker');
+const btnR3Jack = document.getElementById('btn-r3-jack');
+const btnR3Plane = document.getElementById('btn-r3-plane');
+const btnR3Reindeer = document.getElementById('btn-r3-reindeer');
+const btnR3Return = document.getElementById('btn-r3-return');
+
+const route3FSM = {
+  state: 'INACTIVE', // 'INACTIVE' | 'EXPLORE'
+  parallaxX: 0,
+  parallaxY: 0,
+};
+
+function syncRoute3UI() {
+  const inVillage = route3FSM.state !== 'INACTIVE';
+  if (villageBarEl) villageBarEl.classList.toggle('is-hidden', !inVillage);
+  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route2FSM.state === 'INACTIVE') {
+    bottomBarEl.classList.toggle('is-cabin-hidden', inVillage);
+  }
+  if (btnRoute3Enter) btnRoute3Enter.classList.toggle('is-active', inVillage);
+  if (inVillage && zoneSubEl) {
+    zoneSubEl.textContent = '支线 3 · 糖果拱桥与圣诞精灵工坊小镇';
+  }
+}
+
+function syncRoute3Camera(instant = false, dt = 0.016) {
+  if (!route3) return;
+  const k = instant ? 1 : 1 - Math.exp(-dt * 4.8);
+  const vo = route3.villageOrigin;
+  const tx = vo.x + route3FSM.parallaxX * 2.2;
+  const ty = vo.y + 3.4 + route3FSM.parallaxY * 0.85;
+  const tz = vo.z + 1.0;
+  camCurX = THREE.MathUtils.lerp(camCurX, tx, k);
+  camCurY = THREE.MathUtils.lerp(camCurY, ty, k);
+  camCurZ = THREE.MathUtils.lerp(camCurZ, tz, k);
+  camera.position.set(vo.x + route3FSM.parallaxX * 3.4, vo.y + 12.2 + route3FSM.parallaxY * 1.1, vo.z + 30.5);
+  camera.lookAt(camCurX, camCurY, camCurZ);
+  keyLight.position.set(vo.x + 12, 26, vo.z + 20);
+  keyLight.target.position.set(vo.x, 2.2, vo.z);
+  keyLight.target.updateMatrixWorld();
+}
+
+function enterRoute3({ instant = false } = {}) {
+  if (!route3) return;
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
+  if (route1FSM.state !== 'INACTIVE') exitRoute1({ instant: true });
+  if (route2FSM.state !== 'INACTIVE') exitRoute2({ instant: true });
+  if (teddyDialogOpen) setTeddyDialog(false);
+  autoWalk = false;
+  holdForward = false;
+  player.targetZ = null;
+  btnAutoWalk.classList.remove('is-on');
+  btnAutoWalk.textContent = '自动漫步';
+
+  route3FSM.state = 'EXPLORE';
+  _r1TargetBg.setHex(0x1f3052);
+  foley.playCreaseFold(true);
+  syncRoute3Camera(instant, 0.016);
+  if (!instant) {
+    showCabinNote('🎁 糖果拱桥 · 圣诞精灵工坊小镇', '跨过红白拐杖糖拱桥，剖面玩具工坊、北极星纸艺邮局与驯鹿暖棚齐齐在极光下展开！');
+  }
+  syncRoute3UI();
+}
+
+function exitRoute3({ instant = false } = {}) {
+  if (route3FSM.state === 'INACTIVE') return;
+  hideCabinNote();
+  route3FSM.state = 'INACTIVE';
+  player.z = -84.0;
+  player.lat = 2.0;
+  player.x = pathCenterX(player.z) + player.lat;
+  player.y = getWalkSurfaceY(player.z);
+  traveler.position.set(player.x, player.y, player.z);
+  _r1TargetBg.setHex(0x28385c);
+  if (!instant) foley.playCreaseFold(false);
+  syncCameraAndLight(true);
+  syncRoute3UI();
+}
+
+function handleRoute3Action(actionId) {
+  if (!route3) return null;
+  if (actionId === 'enter-route3') {
+    if (route3FSM.state === 'INACTIVE') enterRoute3();
+    else exitRoute3();
+    return route3.getState();
+  }
+  if (actionId === 'conveyor') {
+    const cnt = route3.pullConveyor();
+    foley.playPullTabSlide(1.4);
+    showCabinNote('⚙️ 精灵工坊 · 礼物传送带', '拉动右侧纸条拉手，红绿金圣诞礼盒沿着传送带叮当疾驰打包！');
+    return cnt;
+  }
+  if (actionId === 'nutcracker') {
+    const cnt = route3.spinNutcracker();
+    foley.playDetentClick(2);
+    showCabinNote('💂 胡桃夹子装配台', '鎏金转盘飞快旋转，纸艺胡桃夹子士兵挺起胸膛向你行了个圣诞礼！');
+    return cnt;
+  }
+  if (actionId === 'jack-in-box') {
+    const popped = route3.toggleJackInBox();
+    foley.playPopUp(popped ? 1.3 : 0.8);
+    showCabinNote(
+      popped ? '🤡 跳跳小丑发条礼盒 · 弹出！' : '📦 跳跳小丑礼盒 · 收回',
+      popped ? '“啪嗒！”发条盒盖弹开，戴小红帽的折纸小丑摇摇晃晃蹦了出来！' : '轻轻合上盒盖，小丑乖乖缩回等待下一次惊喜。',
+    );
+    return popped;
+  }
+  if (actionId === 'paper-plane') {
+    const cnt = route3.launchPaperPlane();
+    foley.playWindmillWhoosh();
+    showCabinNote('✈️ 北极星邮局 · 发光折纸飞机', '一架泛着暖金微光的折纸飞机从红邮筒腾空而起，绕着极光雪山小镇滑翔了一大圈！');
+    return cnt;
+  }
+  if (actionId === 'feed-reindeer') {
+    const cnt = route3.feedReindeer();
+    foley.playChime(true);
+    skyFX.triggerSleighFlyby?.();
+    showCabinNote('🦌 驯鹿暖棚 · 红鼻子点亮！', '投喂一束金黄纸艺干草，领头驯鹿的红鼻子瞬间亮起暖光，远处的圣诞雪橇也联动起飞欢呼！');
+    return cnt;
+  }
+  return null;
+}
+
+btnRoute3Enter?.addEventListener('click', (e) => { e.stopPropagation(); enterRoute3(); });
+btnR3Conveyor?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute3Action('conveyor'); });
+btnR3Nutcracker?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute3Action('nutcracker'); });
+btnR3Jack?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute3Action('jack-in-box'); });
+btnR3Plane?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute3Action('paper-plane'); });
+btnR3Reindeer?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute3Action('feed-reindeer'); });
+btnR3Return?.addEventListener('click', (e) => { e.stopPropagation(); exitRoute3(); });
 
 // 立体书外景新增可交互机关控制（营火/花环路灯/森林小动物/圣诞树礼盒/圣诞雪橇）
 let exteriorInteractCount = 0;
@@ -905,6 +1041,12 @@ window.addEventListener('keydown', (e) => {
       exitRoute2();
       return;
     }
+    if (route3FSM.state !== 'INACTIVE') {
+      e.preventDefault();
+      e.stopPropagation();
+      exitRoute3();
+      return;
+    }
     if (teddyDialogOpen) { setTeddyDialog(false); return; }
     closeWorld();
     return;
@@ -1021,6 +1163,12 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
+  if (route3FSM.state === 'EXPLORE') {
+    route3FSM.parallaxX = THREE.MathUtils.clamp(nx, -1, 1);
+    route3FSM.parallaxY = THREE.MathUtils.clamp(ny, -1, 1);
+    return;
+  }
+
   if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && cabin.entry.spring.x > 0.15) {
     ndc.set(nx, ny);
     raycaster.setFromCamera(ndc, camera);
@@ -1081,6 +1229,19 @@ canvas.addEventListener('click', (e) => {
       const payload = r2Hits[0].object.userData?.route2Payload ?? null;
       if (act && act !== 'enter-route2') {
         handleRoute2Action(act, payload);
+        return;
+      }
+    }
+    return;
+  }
+
+  // 路线 3 圣诞精灵工坊小镇模式下点击传送带 / 胡桃夹子 / 小丑盒 / 北极星邮局 / 驯鹿暖棚直接互动
+  if (route3FSM.state === 'EXPLORE' && route3) {
+    const r3Hits = raycaster.intersectObjects(route3.interactiveMeshes, false);
+    if (r3Hits.length > 0) {
+      const act = r3Hits[0].object.userData?.route3Action;
+      if (act && act !== 'enter-route3') {
+        handleRoute3Action(act);
         return;
       }
     }
@@ -1234,7 +1395,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
-  const inExterior = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route2FSM.state === 'INACTIVE';
+  const inExterior = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route2FSM.state === 'INACTIVE' && route3FSM.state === 'INACTIVE';
 
   let fwd = 0;
   let strafe = 0;
@@ -1353,6 +1514,18 @@ function animate() {
     route2.update(dt, elapsed);
     if (route2FSM.state === 'EXPLORE') {
       syncRoute2Camera(false, dt);
+      if (cabinFSM.noteTimer > 0) {
+        cabinFSM.noteTimer -= dt;
+        if (cabinFSM.noteTimer <= 0) hideCabinNote();
+      }
+    }
+  }
+
+  // 推进路线 3 · 糖果拱桥与圣诞精灵工坊小镇
+  if (route3) {
+    route3.update(dt, elapsed);
+    if (route3FSM.state === 'EXPLORE') {
+      syncRoute3Camera(false, dt);
       if (cabinFSM.noteTimer > 0) {
         cabinFSM.noteTimer -= dt;
         if (cabinFSM.noteTimer <= 0) hideCabinNote();
@@ -1539,6 +1712,20 @@ window.__paperRoute2 = {
   getState: () => ({
     state: route2FSM.state,
     ...(route2 ? route2.getState() : {}),
+  }),
+};
+
+window.__paperRoute3 = {
+  enter: (opts = {}) => { enterRoute3(opts); return window.__paperRoute3.getState(); },
+  exit: (opts = {}) => { exitRoute3(opts); return window.__paperRoute3.getState(); },
+  pullConveyor: () => handleRoute3Action('conveyor'),
+  spinNutcracker: () => handleRoute3Action('nutcracker'),
+  toggleJack: () => handleRoute3Action('jack-in-box'),
+  launchPlane: () => handleRoute3Action('paper-plane'),
+  feedReindeer: () => handleRoute3Action('feed-reindeer'),
+  getState: () => ({
+    state: route3FSM.state,
+    ...(route3 ? route3.getState() : {}),
   }),
 };
 
