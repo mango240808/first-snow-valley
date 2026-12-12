@@ -39,7 +39,7 @@ const FLOWER_COUNT = 0;
 const DEW_COUNT    = 0;
 const MOTE_COUNT   = 0;
 const INSECT_COUNT = 0;
-const MIST_COUNT   = 36;
+const MIST_COUNT   = 14;
 const PLUME_COUNT  = 0;
 const CABIN_SITE   = { x: -55, z: 115 };
 
@@ -866,11 +866,12 @@ async function init(){
   }
   const mrng = mulberry32(777);
   scene.add(mistField(MIST_COUNT, (i, c, p) => {
-    const x = CAM.x - 200 + Math.pow(mrng(), 0.7)*1900;
+    // 避开河心岛与木屋 185m 视线走廊，仅在远谷深处轻柔漂浮，彻底消除小岛望远景发糊
+    const x = ISL.x + 190 + Math.pow(mrng(), 0.78) * 1650;
     const m = meanderC(x);
-    c[i*3]=x; c[i*3+1]=2.0+mrng()*9.0; c[i*3+2]=m+(mrng()-0.5)*150;
-    p[i*4]=50+mrng()*130; p[i*4+1]=8+mrng()*18; p[i*4+2]=mrng()*10; p[i*4+3]=1.2+mrng()*2.2;
-  }, 0.10, CAM.x-260, 2100));
+    c[i*3]=x; c[i*3+1]=3.5+mrng()*11.0; c[i*3+2]=m+(mrng()-0.5)*160;
+    p[i*4]=65+mrng()*120; p[i*4+1]=9+mrng()*16; p[i*4+2]=mrng()*10; p[i*4+3]=1.0+mrng()*1.8;
+  }, 0.055, ISL.x + 175, 1850));
   // wind-blown snow plumes along high ridges
   {
     const peaks = [];
@@ -2089,12 +2090,12 @@ async function init(){
   const aoPass = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
   try {
     const cfg = aoPass.configuration;
-    cfg.intensity = 1.55;
-    cfg.aoRadius = 1.8;
-    cfg.distanceFalloff = 1.2;
+    cfg.intensity = 1.45;
+    cfg.aoRadius = 1.45;
+    cfg.distanceFalloff = 1.6;
     cfg.aoSamples = 16;
     cfg.denoiseSamples = 4;
-    cfg.halfRes = true;
+    cfg.halfRes = false;
     cfg.screenSpaceRadius = false;
   } catch (e) { /* configuration shape differs between n8ao versions */ }
   aoPass.setDepthTexture?.(null);
@@ -2108,7 +2109,7 @@ async function init(){
   composer.addPass(volumetricPass);
 
   const gradeEffect = new GradeEffect();
-  const bloomEffect = new BloomEffect({ mipmapBlur: true, intensity: 0.18, luminanceThreshold: 1.25, luminanceSmoothing: 0.28, radius: 0.66 });
+  const bloomEffect = new BloomEffect({ mipmapBlur: true, intensity: 0.15, luminanceThreshold: 1.38, luminanceSmoothing: 0.24, radius: 0.48 });
   // 消除 MSAA 4 + SMAA 双重抗锯齿冗余：保留 WebGL2 硬件 MSAA 4，单次 AgX + Linear->sRGB 输出
   const finalEffectPass = new EffectPass(camera, bloomEffect, gradeEffect);
   composer.addPass(finalEffectPass);
@@ -3491,6 +3492,7 @@ async function init(){
 
   function syncPhase5Passes(isIn, tSec) {
     ssrPass.setIndoor(isIn);
+    ssrPass.setTime?.(tSec);
     ssrPass.setFallbackSky(U.uSkyZenith.value, U.uHorizonCold.value);
     volumetricPass.setIndoor(isIn);
     const st = window.__merged?.getState?.() || {};
@@ -3524,7 +3526,7 @@ async function init(){
     ssrPass.setIndoor(isIn);
     volumetricPass.setIndoor(isIn);
     try {
-      aoPass.configuration.aoRadius = isIn ? 1.15 : 2.1;
+      aoPass.configuration.aoRadius = isIn ? 1.15 : 1.45;
     } catch (_) {}
   }
 

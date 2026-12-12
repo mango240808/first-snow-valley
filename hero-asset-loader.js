@@ -139,6 +139,27 @@ export function calibrateHeroGLB(sceneRoot, {
         outMat.metalness = Math.min(0.65, outMat.metalness ?? 0.08);
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
         outMat.envMapIntensity = 0.72;
+      } else if (preset === 'antique_brass_wood') {
+        outMat.roughness = Math.max(0.22, Math.min(0.78, outMat.roughness ?? 0.42));
+        outMat.metalness = Math.min(0.92, outMat.metalness ?? 0.15);
+        if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
+        outMat.envMapIntensity = 0.88;
+      } else if (preset === 'wrought_iron') {
+        outMat.roughness = Math.max(0.30, Math.min(0.72, outMat.roughness ?? 0.46));
+        outMat.metalness = Math.min(0.90, Math.max(0.25, outMat.metalness ?? 0.75));
+        if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
+        outMat.envMapIntensity = 0.76;
+      } else if (preset === 'foliage_festive') {
+        outMat = upgradeToPhysicalWithSheen(src, {
+          sheen: 0.45,
+          sheenRoughness: 0.72,
+          sheenColor: 0xd8a898,
+          minRoughness: 0.52,
+          maxMetalness: 0.85,
+          envMap: isIndoor ? indoorEnvMap : null,
+          envMapIntensity: 0.56,
+        });
+        src.dispose?.();
       } else if (preset === 'sleigh_hero') {
         // High-altitude night sky sleigh: disable fog + warm moon/lantern self-illumination so it reads clearly in telescope
         outMat.fog = false;
@@ -242,7 +263,13 @@ export async function createHeroAssetSystem({
         const root = gltf.scene || gltf.scenes?.[0];
         if (!root) throw new Error('Empty GLTF scene');
 
-        const isIndoor = slotId === 'fireplace_cat' || slotId === 'nordic_armchair' || slotId === 'nutcracker';
+        const isIndoor = slotId === 'fireplace_cat'
+          || slotId === 'nordic_armchair'
+          || slotId === 'nutcracker'
+          || slotId === 'nordic_sofa'
+          || slotId === 'vintage_gramophone'
+          || slotId === 'mantel_clock'
+          || slotId === 'hearth_kettle';
         const castShadow = slotId !== 'santa_sleigh';
         const receiveShadow = slotId !== 'santa_sleigh';
 

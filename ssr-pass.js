@@ -14,7 +14,7 @@ void main() {
 }
 `;
 
-// ── 1a. 室外冰封河面选择性 G-Buffer 着色器（RG: octViewNormal, B: roughness, A: mask）──
+// ── 1a. 室外流动冰川河水选择性 G-Buffer 着色器（RG: octViewNormal, B: roughness, A: mask）──
 const ICE_REFLECTOR_VERT = /* glsl */ `
 varying vec3 vWp;
 void main() {
@@ -31,6 +31,7 @@ uniform sampler2D uPbrIceNormal;
 uniform sampler2D uPbrIceOrm;
 uniform sampler2D uSceneDepth;
 uniform vec2 uReflectorSize;
+uniform float uTime;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -46,14 +47,12 @@ float vnoise(vec2 p) {
     u.y
   );
 }
-float fbm(vec2 p) {
-  float a = 0.0, w = 0.5;
-  for (int i = 0; i < 4; i++) {
-    a += w * vnoise(p);
-    p = p * 2.03 + vec2(17.3, 9.1);
-    w *= 0.5;
-  }
-  return a;
+float waterWaveH(vec2 p, float t) {
+  float h = 0.0;
+  h += vnoise(p * vec2(1.0, 2.4) + vec2(-t * 1.25, t * 0.16)) * 0.026;
+  h += vnoise(p * vec2(2.4, 5.4) + vec2(-t * 2.10, -t * 0.28)) * 0.012;
+  h += vnoise(p * 0.42 + vec2(-t * 0.48, 0.0)) * 0.032;
+  return h;
 }
 vec2 octEncode(vec3 n) {
   n /= (abs(n.x) + abs(n.y) + abs(n.z) + 1e-5);
@@ -67,25 +66,22 @@ vec2 octEncode(vec3 n) {
 void main() {
   vec2 suv = clamp(gl_FragCoord.xy / max(uReflectorSize, vec2(1.0)), vec2(0.001), vec2(0.999));
   float sceneD = texture2D(uSceneDepth, suv).r;
-  // 像素级精确遮挡剔除：被木桥、桥墩、雪岸遮挡的冰面像素直接丢弃，无需重绘遮挡物
+  // 像素级精确遮挡剔除：被木桥、桥墩、雪岸遮挡的水面像素直接丢弃，无需重绘遮挡物
   if (gl_FragCoord.z > sceneD + 0.00055) discard;
 
   vec2 p = vWp.xz;
-  vec2 iceUV = p * 0.16;
-  vec3 iceNor = texture2D(uPbrIceNormal, iceUV).rgb * 2.0 - 1.0;
-  vec3 iceOrm = texture2D(uPbrIceOrm, iceUV).rgb;
-
   float dist = length(vWp - cameraPosition);
-  float distFade = smoothstep(240.0, 12.0, dist);
-  // 融合细腻冰面微裂纹法线（~1.7° 柔和扰动）：既呈现真实黑冰水波裂纹荡漾感，又完整保持心形/五角星烟花与圣诞树倒影轮廓
-  vec3 worldN = normalize(vec3(iceNor.x * 0.030 * distFade, 1.0, -iceNor.y * 0.030 * distFade));
+  float distFade = smoothstep(260.0, 10.0, dist);
+  float eps = 0.08;
+  float h0 = waterWaveH(p, uTime);
+  float hx = waterWaveH(p + vec2(eps, 0.0), uTime);
+  float hz = waterWaveH(p + vec2(0.0, eps), uTime);
+  // 轻柔流动水波法线：保持清晰荡漾的雪山/极光/圣诞树/烟花倒影，零静态冰霜斑块
+  vec3 worldN = normalize(vec3(-(hx - h0) / eps * 0.22 * distFade, 1.0, -(hz - h0) / eps * 0.22 * distFade));
   vec3 viewN = normalize(mat3(viewMatrix) * worldN);
 
-  float frostNoise = fbm(p * 0.095 + vec2(2.1, -1.7)) + (iceOrm.g - 0.45) * 0.42;
-  // 让主冰道约 74% 保持深冷镜面冻冰（roughness 0.04..0.12），26% 保留哑光霜雪斑块形成鲜明质感对比
-  float frostPatch = smoothstep(0.58, 0.84, frostNoise);
-  float rough = clamp(mix(min(iceOrm.g * 0.22, 0.11), 0.88, frostPatch), 0.04, 0.90);
-  float mask = clamp((1.0 - frostPatch * 0.88) * smoothstep(280.0, 22.0, dist), 0.0, 1.0);
+  float rough = mix(0.055, 0.11, clamp(dist / 220.0, 0.0, 1.0));
+  float mask = clamp(smoothstep(320.0, 18.0, dist), 0.0, 1.0);
   gl_FragColor = vec4(octEncode(viewN), rough, mask);
 }
 `;
@@ -698,6 +694,7 @@ export class SSRPass extends Pass {
         uPbrIceOrm: { value: pbrSuite?.ice?.orm || flatOrm },
         uSceneDepth: { value: null },
         uReflectorSize: { value: new THREE.Vector2(w, h) },
+        uTime: { value: 0.0 },
       },
       depthTest: true,
       depthWrite: true,
@@ -805,6 +802,12 @@ export class SSRPass extends Pass {
 
   setIndoor(indoor) {
     this.isIndoor = !!indoor;
+  }
+
+  setTime(tSec) {
+    if (this.iceReflectorMat?.uniforms?.uTime) {
+      this.iceReflectorMat.uniforms.uTime.value = tSec || 0.0;
+    }
   }
 
   setFallbackSky(zenithColor, horizonColor) {

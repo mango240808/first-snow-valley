@@ -2120,7 +2120,7 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     }
     group.rotation.y = spin.angle;
 
-    // 星云完全展开且未进入单张照片聚焦时，保留三层体积星云云团与星芒（具象态自动降暗 35% 烘托背景），仅隐退散落礼盒/挂件与中心拍立得
+    // 星云完全展开时：全程保留所有彩球/拐杖糖/小星星挂件、12 个蝴蝶结礼盒与树顶大金星，编入三层倾斜星环优雅环绕星云主体
     const pureNebulaStage = form < 0.38 && focusDimBlend < 0.05;
     foliage.visible = form > 0.16;
     nebulaMorphPoints.visible = form < 0.85;
@@ -2128,8 +2128,8 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     nebulaSparkles.visible = form < 0.96;
     lights.visible = form >= 0.35;
     spiral.visible = form >= 0.35;
-    for (const m of ornaments.meshes) m.visible = !pureNebulaStage;
-    gifts.group.visible = !pureNebulaStage;
+    for (const m of ornaments.meshes) m.visible = true;
+    gifts.group.visible = true;
     photoGroup.visible = !pureNebulaStage || focusDimBlend >= 0.05 || focusedIndex >= 0;
     for (const mat of [foliage.material, nebula.material, nebulaSparkles.material, lights.material]) {
       mat.uniforms.uForm.value = form;
@@ -2186,13 +2186,33 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
       photoGroup.worldToLocal(_focusTargetLocal);
     }
 
+    const eSmooth = form * form * (3 - 2 * form);
+    const orbitBlend = 1 - eSmooth;
     for (const it of ornaments.items) {
-      const e = morphCPU(pv, it.tp, it.sp, it.delay, form, time);
-      // 具象形态雕塑展示时，柔和外推挂件至外环，让 5.2 万粒子雕塑清透醒目
-      if (sculptVis > 0.02 && e < 0.5) {
-        pv.x *= 1 + sculptVis * 0.55;
-        pv.z *= 1 + sculptVis * 0.55;
-      }
+      // 三层错角倾斜行星光环轨道（彩球/拐杖糖/小金星/礼盒在星云模式保留并优雅环绕星云主体）
+      const ringLayer = it.kind === 'gift' ? 2 : ((it.kind === 'cane' || it.kind === 'star') ? 1 : (it.index % 3));
+      const baseRingR = ringLayer === 0 ? (6.4 + it.delay * 2.0) : (ringLayer === 1 ? (8.3 + it.delay * 2.2) : (10.2 + it.delay * 2.6));
+      const ringTilt = ringLayer === 0 ? 0.25 : (ringLayer === 1 ? -0.22 : 0.17);
+      const ringSpd = ringLayer === 0 ? 0.28 : (ringLayer === 1 ? -0.21 : 0.16);
+      const orbAng = it.rotY + it.delay * Math.PI * 2 + time * ringSpd;
+      const expandR = baseRingR * (1 + sculptVis * orbitBlend * 0.30);
+      const ox = Math.cos(orbAng) * expandR;
+      const oz = Math.sin(orbAng) * expandR;
+      const oy = Math.max(
+        2.1,
+        (ringLayer === 0 ? 5.8 : (ringLayer === 1 ? 7.6 : 6.6))
+          + Math.sin(orbAng + ringLayer * 1.35) * expandR * Math.sin(ringTilt)
+          + Math.sin(time * 0.85 + it.delay * 18.0) * 0.42
+      );
+      const swirlArc = Math.sin(eSmooth * Math.PI) * 1.15;
+      const rT = Math.hypot(it.tp.x, it.tp.z), aT = Math.atan2(it.tp.z, it.tp.x);
+      let dAng = aT - orbAng + Math.PI;
+      dAng = dAng - Math.floor(dAng / (Math.PI * 2)) * Math.PI * 2 - Math.PI;
+      const curA = orbAng + dAng * eSmooth + (1 - eSmooth) * eSmooth * 2.2;
+      const curR = expandR + (rT - expandR) * eSmooth;
+      pv.set(Math.cos(curA) * curR, oy + (it.tp.y - oy) * eSmooth + swirlArc, Math.sin(curA) * curR);
+      const e = eSmooth;
+
       if (camera && focusDimBlend > 0.02 && e < 0.5) {
         _repelVec.copy(pv).sub(_focusTargetLocal);
         const d = _repelVec.length();
@@ -2203,14 +2223,17 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
         }
       }
       if (it.kind === 'ball' && !it.extra) {
-        q.setFromAxisAngle(yAxis, it.rotY);
+        q.setFromAxisAngle(yAxis, it.rotY + time * 0.35 * orbitBlend);
       } else {
-        tumble.set(time * 0.7 + it.delay * 9, it.rotY + time * 0.5, time * 0.4);
+        tumble.set(time * 0.65 + it.delay * 9, it.rotY + time * 0.55, time * 0.38);
         qs.setFromEuler(tumble);
-        q.setFromAxisAngle(yAxis, it.rotY).slerp(qs, 1 - e);
+        q.setFromAxisAngle(yAxis, it.rotY).slerp(qs, orbitBlend);
       }
-      const focusShrink = (1 - focusDimBlend * (1 - e) * 0.26) * (1 - sculptVis * (1 - e) * 0.62);
-      sv.setScalar((it.extra ? Math.max(0.0001, it.scale * Math.pow(1 - e, 0.6)) : it.scale * (0.55 + 0.45 * e)) * focusShrink);
+      const focusShrink = (1 - focusDimBlend * orbitBlend * 0.22) * (1 - sculptVis * orbitBlend * 0.26);
+      const baseOrnScale = it.extra
+        ? Math.max(0.0001, it.scale * Math.pow(orbitBlend, 0.55) * 0.94)
+        : it.scale * (0.86 + 0.14 * e);
+      sv.setScalar(baseOrnScale * focusShrink);
       m4.compose(pv, q, sv);
       it.mesh.setMatrixAt(it.index, m4);
       if (it.also) it.also.setMatrixAt(it.index, m4);
@@ -2222,12 +2245,27 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     trunk.material.depthWrite = trunkK > 0.95;
     trunk.visible = trunkK > 0.005;
 
-    for (const gft of gifts.gifts) {
-      const e = morphCPU(pv, gft.tp, gft.sp, gft.delay, form, time);
-      if (sculptVis > 0.02 && e < 0.5) {
-        pv.x *= 1 + sculptVis * 0.55;
-        pv.z *= 1 + sculptVis * 0.55;
-      }
+    for (let gi = 0; gi < gifts.gifts.length; gi++) {
+      const gft = gifts.gifts[gi];
+      // 12 个树下精美礼盒在星云模式升空组成中低层倾斜光环，环绕星云缓慢自转
+      const gAng0 = (gi / gifts.gifts.length) * Math.PI * 2;
+      const gOrbAng = gAng0 + time * (0.22 + (gi % 2) * 0.04);
+      const gRingR = (7.2 + (gi % 3) * 1.15) * (1 + sculptVis * orbitBlend * 0.28);
+      const gOrbY = Math.max(
+        2.3,
+        4.6 + Math.sin(gOrbAng + 0.55) * 1.75 + Math.cos(time * 0.72 + gi * 1.35) * 0.38
+      );
+      const rT = Math.hypot(gft.tp.x, gft.tp.z), aT = Math.atan2(gft.tp.z, gft.tp.x);
+      let dAng = aT - gOrbAng + Math.PI;
+      dAng = dAng - Math.floor(dAng / (Math.PI * 2)) * Math.PI * 2 - Math.PI;
+      const curA = gOrbAng + dAng * eSmooth + (1 - eSmooth) * eSmooth * 2.1;
+      const curR = gRingR + (rT - gRingR) * eSmooth;
+      pv.set(
+        Math.cos(curA) * curR,
+        gOrbY + (gft.tp.y - gOrbY) * eSmooth + Math.sin(eSmooth * Math.PI) * 1.1,
+        Math.sin(curA) * curR,
+      );
+      const e = eSmooth;
       if (camera && focusDimBlend > 0.02 && e < 0.5) {
         _repelVec.copy(pv).sub(_focusTargetLocal);
         const d = _repelVec.length();
@@ -2238,10 +2276,10 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
         }
       }
       gft.g.position.copy(pv);
-      const tumbleK = 1 - e;
-      gft.ang.addScaledVector(gft.spin, dt * 0.9 * tumbleK);
+      const tumbleK = orbitBlend;
+      gft.ang.addScaledVector(gft.spin, dt * 0.75 * tumbleK);
       gft.g.rotation.set(gft.ang.x * tumbleK, gft.rotY + gft.ang.y * tumbleK, gft.ang.z * tumbleK);
-      gft.g.scale.setScalar((0.7 + 0.3 * e) * (1 - focusDimBlend * tumbleK * 0.32) * (1 - sculptVis * tumbleK * 0.55));
+      gft.g.scale.setScalar((0.90 + 0.10 * e) * (1 - focusDimBlend * tumbleK * 0.22) * (1 - sculptVis * tumbleK * 0.22));
       gft.shadow.material.opacity = 0.82 * Math.pow(e, 4);
     }
     gifts.treeShadow.material.opacity = 0.65 * THREE.MathUtils.smoothstep(form, 0.6, 1.0);
@@ -2251,7 +2289,7 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     nebula.material.uniforms.uDaylight.value = Math.min(1, daylight + focusDimBlend * 0.38 + sculptVis * 0.65);
     nebulaSparkles.material.uniforms.uDaylight.value = Math.min(1, daylight + focusDimBlend * 0.42 + sculptVis * 0.72);
     lights.material.uniforms.uDaylight.value = Math.min(1, daylight + focusDimBlend * 0.35 + sculptVis * 0.68);
-    topStar.group.visible = form >= 0.38;
+    topStar.group.visible = true;
 
     let focusedFrameRef = null;
     for (let i = 0; i < photoItems.length; i++) {
@@ -2324,12 +2362,18 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
       focusHalo.visible = false;
     }
 
-    // 树顶大星星始终面向相机 + 昼夜自发光校准防正午爆白（星云态压低点光防照白冰面与对岸松林）
+    // 树顶大星星始终保留：树态坐镇树冠，星云态升至星云冠顶轻盈环绕自转并保持柔和暖金星晕
     const nightBoost = 1.0 - daylight * 0.45;
     const starVisK = THREE.MathUtils.smoothstep(form, 0.35, 0.85);
-    topStar.star.rotation.y = Math.sin(time * 0.8) * 0.35;
-    topStar.haloMat.uniforms.uAmp.value = 0.42 * nightBoost * starVisK;
-    topStar.light.intensity = (6.5 * starVisK) * nightBoost;
+    const crownOrbitR = 1.55 * orbitBlend;
+    topStar.group.position.set(
+      Math.cos(time * 0.38) * crownOrbitR,
+      TREE.starY + (0.55 + Math.sin(time * 1.1) * 0.28) * orbitBlend,
+      Math.sin(time * 0.38) * crownOrbitR,
+    );
+    topStar.star.rotation.y = Math.sin(time * 0.8) * 0.35 + time * 0.55 * orbitBlend;
+    topStar.haloMat.uniforms.uAmp.value = 0.42 * nightBoost * (0.56 + 0.44 * starVisK);
+    topStar.light.intensity = (6.5 * starVisK + 2.0 * (1 - starVisK)) * nightBoost;
     topStar.light.color.copy(themeColors.star);
     topStar.mat.emissive.copy(themeColors.star);
     topStar.mat.emissiveIntensity = 1.35 * nightBoost;

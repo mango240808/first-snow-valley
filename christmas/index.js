@@ -1264,7 +1264,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     } else if (windInfo && windInfo.phaseKey) {
       lighting.setPhaseBlend?.(windInfo.phaseKey, windInfo.phaseKey, 1.0);
     }
-    if (windInfo && typeof windInfo.clockT === "number") {
+    if (windInfo && typeof windInfo.dayHours === "number") {
+      invoke(fireplace, "setTimeOfDay", windInfo.dayHours / 24);
+    } else if (windInfo && typeof windInfo.clockT === "number") {
       invoke(fireplace, "setTimeOfDay", windInfo.clockT);
     }
     invoke(fireplace, "update", dt, elapsed);

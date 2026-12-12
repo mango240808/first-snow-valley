@@ -13,8 +13,9 @@ const PHASES = [
     key: "night",
     name: "雪夜",
     time: "23:40",
+    hour: 23 + 40 / 60,
     copy: "风从山谷深处吹来，木屋还亮着一盏暖灯。",
-    t: 0.92,
+    t: 0.45,
     aurora: 1.0,
     exposure: 1.06,
     altitude: 1624,
@@ -26,6 +27,7 @@ const PHASES = [
     key: "dawn",
     name: "晨曦",
     time: "06:12",
+    hour: 6 + 12 / 60,
     copy: "第一束光落在山脊，雪谷像刚刚醒来。",
     t: 0.06,
     aurora: 0.15,
@@ -39,6 +41,7 @@ const PHASES = [
     key: "noon",
     name: "正午",
     time: "12:30",
+    hour: 12 + 30 / 60,
     copy: "风雪短暂停歇，整座山谷浸在冰蓝色的天光里。",
     t: 0.16,
     aurora: 0.0,
@@ -52,6 +55,7 @@ const PHASES = [
     key: "dusk",
     name: "暮色",
     time: "17:05",
+    hour: 17 + 5 / 60,
     copy: "暮色把雪照成淡紫，木屋的窗先亮了起来。",
     t: 0.38,
     aurora: 0.35,
@@ -1610,6 +1614,28 @@ export function setupSnowValley(ctx) {
     perfSnowScale = clamp(s, 0.35, 1.35);
   }
   let gust = 0;
+  // 严格均分四时段自动循环：每段 30s（20s 静谧停留 + 10s 丝滑正向过渡），一轮 120s（2 分钟），杜绝太阳倒放与忽快忽慢
+  const SEG_SECONDS = 30;
+  const HOLD_FRAC = 2 / 3;
+  const CYCLE_SECONDS = SEG_SECONDS * PHASES.length;
+  const DAY_SPAN = 0.5; // updateDayNight 内部以 0.5 为完整 24h 昼夜周期
+  function lerpForwardClockT(tFrom, tTo, blend) {
+    let delta = tTo - tFrom;
+    if (delta < 0) delta += DAY_SPAN;
+    return (tFrom + delta * blend) % DAY_SPAN;
+  }
+  function lerpForwardHours(hFrom, hTo, blend) {
+    let delta = hTo - hFrom;
+    if (delta < 0) delta += 24;
+    return (hFrom + delta * blend) % 24;
+  }
+  function formatClockHHMM(hours) {
+    const totalMin = Math.round((((hours % 24) + 24) % 24) * 60) % 1440;
+    const hh = String(Math.floor(totalMin / 60)).padStart(2, "0");
+    const mm = String(totalMin % 60).padStart(2, "0");
+    return `${hh}:${mm}`;
+  }
+
   let phaseOffset = 0;
   let currentElapsed = 0;
   let manualPhase = -1;
@@ -1619,31 +1645,36 @@ export function setupSnowValley(ctx) {
     const qs = new URLSearchParams(location.search);
     if (qs.has("phase")) {
       const idx = clamp(parseInt(qs.get("phase"), 10) - 1, 0, 3);
-      phaseOffset = idx * 8;
+      phaseOffset = idx * SEG_SECONDS;
       snowMode = "fine";
     }
   }
   let phaseKey = "";
   let clockT = PHASES[0].t;
+  let dayHours = PHASES[0].hour;
   let exposureFactor = 1;
 
-  const CYCLE_SECONDS = 32;
   function computePhase(elapsed) {
     const cycle = (((elapsed + phaseOffset) % CYCLE_SECONDS) + CYCLE_SECONDS) % CYCLE_SECONDS;
-    const seg = cycle / 8;
-    const from = Math.floor(seg) % 4;
-    const to = (from + 1) % 4;
+    const seg = cycle / SEG_SECONDS;
+    const from = Math.floor(seg) % PHASES.length;
+    const to = (from + 1) % PHASES.length;
     const local = seg - Math.floor(seg);
-    const blend = local < 0.68 ? 0 : smooth(0.68, 1, local);
+    const blend = local < HOLD_FRAC ? 0 : smooth(HOLD_FRAC, 1, local);
     return {
       from,
       to,
       blend,
-      t: lerp(PHASES[from].t, PHASES[to].t, blend),
+      t: lerpForwardClockT(PHASES[from].t, PHASES[to].t, blend),
+      hours: lerpForwardHours(PHASES[from].hour, PHASES[to].hour, blend),
       current: blend < 0.5 ? PHASES[from] : PHASES[to],
     };
   }
-  clockT = computePhase(0).t;
+  {
+    const p0 = computePhase(0);
+    clockT = p0.t;
+    dayHours = p0.hours;
+  }
 
   function setSnowMode(mode) {
     if (!SNOW_MODES[mode]) return;
@@ -1672,7 +1703,7 @@ export function setupSnowValley(ctx) {
     manualPhase = idx;
     autoCycle = false;
     lastPhaseIndex = idx;
-    phaseOffset = idx * 8 - (currentElapsed % CYCLE_SECONDS);
+    phaseOffset = idx * SEG_SECONDS - (currentElapsed % CYCLE_SECONDS);
     syncPhaseButtons(idx);
     toast(`时段：${PHASES[idx].name}`);
   }
@@ -1680,9 +1711,9 @@ export function setupSnowValley(ctx) {
   function setAutoCycle() {
     autoCycle = true;
     manualPhase = -1;
-    phaseOffset = lastPhaseIndex * 8 - (currentElapsed % CYCLE_SECONDS);
+    phaseOffset = lastPhaseIndex * SEG_SECONDS - (currentElapsed % CYCLE_SECONDS);
     syncPhaseButtons(lastPhaseIndex);
-    toast("时段：自动循环");
+    toast("时段：自动循环（2 分钟一轮）");
   }
 
   // ── camera bookmarks ───────────────────────────────────────────────────────
@@ -2005,10 +2036,12 @@ export function setupSnowValley(ctx) {
             to: manualPhase,
             blend: 0,
             t: PHASES[manualPhase].t,
+            hours: PHASES[manualPhase].hour,
             current: PHASES[manualPhase],
           }
         : computePhase(elapsed);
     clockT = phase.t;
+    dayHours = phase.hours;
     exposureFactor = lerp(PHASES[phase.from].exposure, PHASES[phase.to].exposure, phase.blend);
     const auroraInt = lerp(PHASES[phase.from].aurora, PHASES[phase.to].aurora, phase.blend);
     const scopeActive = !!(cabin.isInside() && cabin.getTelescopeState?.()?.active);
@@ -2028,8 +2061,8 @@ export function setupSnowValley(ctx) {
       if (autoCycle) syncPhaseButtons(lastPhaseIndex);
       el.phaseTitle.textContent = phase.current.name;
       el.phaseCopy.textContent = phase.current.copy;
-      el.clock.textContent = phase.current.time;
     }
+    el.clock.textContent = phase.blend > 0.001 ? formatClockHHMM(dayHours) : phase.current.time;
     const windBias = weather.wind * 0.08;
     el.altitude.textContent = `${Math.round(lerp(PHASES[phase.from].altitude, PHASES[phase.to].altitude, phase.blend)).toLocaleString("zh-CN")} m`;
     el.temperature.textContent = `${Math.round(lerp(PHASES[phase.from].temperature, PHASES[phase.to].temperature, phase.blend))} °C`;
@@ -2174,6 +2207,7 @@ export function setupSnowValley(ctx) {
       gust,
       daylight,
       clockT,
+      dayHours,
       phaseFrom: PHASES[phase.from].key,
       phaseTo: PHASES[phase.to].key,
       phaseBlend: phase.blend,
@@ -2239,6 +2273,9 @@ export function setupSnowValley(ctx) {
     getState: () => ({
       phase: phaseKey,
       clockT,
+      dayHours: +dayHours.toFixed(2),
+      cycleSeconds: CYCLE_SECONDS,
+      segSeconds: SEG_SECONDS,
       snowMode,
       manualPhase,
       autoCycle,

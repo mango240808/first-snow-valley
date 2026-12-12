@@ -63,8 +63,8 @@ void main() {
   // Henyey-Greenstein 前向散射（g = 0.68）：沿 U 形山口与低角度太阳方向劈开柔和体积天光
   float cosT = clamp(dot(worldDir, normalize(uSunDir)), -1.0, 1.0);
   float phase = hgPhase(cosT, 0.68);
-  // 距离光学厚度：近景微弱通透不遮挡视线，中远景山口处自然累积出纵深光幕
-  float distFactor = smoothstep(26.0, 260.0, linZ);
+  // 距离光学厚度：近中景 95m 内完全清透不糊远景，深远山口处柔和累积纵深光幕
+  float distFactor = smoothstep(95.0, 420.0, linZ);
   // 低空山谷约束：限制在山口与低空仰角，不污染高空天顶
   float elevMask = smoothstep(-0.12, 0.04, worldDir.y) * smoothstep(0.56, 0.08, worldDir.y);
   // 轻微低频流动雾纹
@@ -72,7 +72,7 @@ void main() {
 
   float snowBoost = 1.0 + uSnowIntensity * 0.35;
   vec3 godRay = uScatterColor * (phase * 0.55 + 0.05) * distFactor * elevMask * mist * snowBoost * uScatterStrength;
-  gl_FragColor = vec4(base.rgb + clamp(godRay, vec3(0.0), vec3(0.55)), base.a);
+  gl_FragColor = vec4(base.rgb + clamp(godRay, vec3(0.0), vec3(0.32)), base.a);
 }
 `;
 

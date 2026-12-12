@@ -1093,8 +1093,8 @@ export function createFireplace(materials, textures, heroAssets = null) {
       const pendFreq = 3.2 + Math.min(1, chimeBoost / 2) * 2.4;
       clock.pendulum.rotation.z = Math.sin(elapsed * pendFreq) * pendAmp;
       if (syncedClockT !== null) {
-        // 将 snowvalley clockT 映射到 24 小时表盘（clockT=0.05 对应午夜 23:40，0.28 晨曦 06:40，0.52 正午 12:30，0.76 暮色 18:20）
-        const hours = (syncedClockT * 24 + 22.47) % 24;
+        // 与室外 24 小时时钟精确同步（syncedClockT ∈ [0, 1) 对应 00:00..24:00）
+        const hours = (syncedClockT * 24) % 24;
         const mins = (hours - Math.floor(hours)) * 60;
         clock.hourHand.rotation.z = -((hours % 12) / 12) * Math.PI * 2;
         clock.minHand.rotation.z = -(mins / 60) * Math.PI * 2;

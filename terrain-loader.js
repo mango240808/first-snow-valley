@@ -93,7 +93,7 @@ export async function loadGlacierTerrain(basePath = './assets/terrain') {
   normalMacroTex.wrapT = THREE.ClampToEdgeWrapping;
   normalMacroTex.minFilter = THREE.LinearMipmapLinearFilter;
   normalMacroTex.magFilter = THREE.LinearFilter;
-  normalMacroTex.anisotropy = 4;
+  normalMacroTex.anisotropy = 16;
   normalMacroTex.generateMipmaps = true;
   normalMacroTex.needsUpdate = true;
 

@@ -288,10 +288,10 @@ vec3 applyAtmo(vec3 col, vec3 wp){
   float duskF  = (1.0 - nightF) * (1.0 - smoothstep(0.14, 0.36, uSunDir.y));
   float noonF  = smoothstep(0.24, 0.48, uSunDir.y);
 
-  // 指数距离大气透视（正午收轻 30% 保住远山岩雪锐度，雪夜与暮色保留深邃层次）
-  float distScale = mix(5.8e-5, 9.2e-5, duskF * 0.75 + nightF * 0.55);
-  distScale *= mix(1.0, 0.74, noonF);
-  float f = 1.0 - exp(-dist * distScale);
+  // 指数距离大气透视（收轻雾浓度并自 35m 后渐起，保障河心岛望远山与木屋轮廓锐利清透）
+  float distScale = mix(3.4e-5, 5.4e-5, duskF * 0.70 + nightF * 0.45);
+  distScale *= mix(1.0, 0.68, noonF);
+  float f = 1.0 - exp(-max(dist - 35.0, 0.0) * distScale);
 
   // 远景 U 形山口微弱极光背照：严格限于低海拔远山口薄雾，绝不涂绿高海拔雪山山顶！
   float altAboveWater = max(wp.y - uWaterY, 0.0);
@@ -306,15 +306,15 @@ vec3 applyAtmo(vec3 col, vec3 wp){
   hazeCol = mix(hazeCol, noonHaze, noonF * 0.52);
   hazeCol = mix(hazeCol, nightHaze, nightF);
 
-  // 解析式指数高度雾（Exponential Height Fog：谷底与山麓松林轻笼薄雾，正午中高海拔更清透不发蒙）
+  // 解析式指数高度雾（自 45m 后轻柔渐起，保留远谷纵深同时杜绝小岛望远景发蒙）
   float ha = max(cameraPosition.y - uWaterY, 0.0);
   float hb = max(wp.y - uWaterY, 0.0);
-  float fall = mix(0.032, 0.042, nightF + noonF * 0.35);
+  float fall = mix(0.036, 0.048, nightF + noonF * 0.35);
   float ea = exp(-ha * fall), eb = exp(-hb * fall);
   float denom = fall * (hb - ha);
   float avg = (abs(denom) < 1e-3) ? ea : (ea - eb) / denom;
-  float mistDensity = mix(0.00095, 0.00188, duskF * 0.85 + nightF * 0.52);
-  float mist = 1.0 - exp(-dist * avg * mistDensity);
+  float mistDensity = mix(0.00042, 0.00092, duskF * 0.80 + nightF * 0.42);
+  float mist = (1.0 - exp(-max(dist - 40.0, 0.0) * avg * mistDensity)) * smoothstep(45.0, 155.0, dist);
   float svm = sunVis(mix(cameraPosition.xz, wp.xz, 0.6));
 
   vec3 nightMist = vec3(0.026, 0.048, 0.102) + vec3(0.012, 0.040, 0.058) * uAurora * northFacing * 0.45;
@@ -326,8 +326,8 @@ vec3 applyAtmo(vec3 col, vec3 wp){
   mistCol = mix(mistCol, noonMist, noonF * 0.55);
   mistCol = mix(mistCol, nightMist, nightF);
 
-  col = mix(col, hazeCol, clamp(f, 0.0, 0.92));
-  col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.68, 0.82, duskF));
+  col = mix(col, hazeCol, clamp(f, 0.0, 0.68));
+  col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.42, 0.58, duskF));
   return col;
 }
 vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float rough, float ao){
@@ -507,8 +507,8 @@ void main(){
 
   vec2 uvw = vWp.xz;
   float nearW = 1.0 - smoothstep(4.0, 26.0, dist);
-  float snowNearW = 1.0 - smoothstep(10.0, 42.0, dist);
-  float rockDetailFade = smoothstep(540.0, 26.0, dist);
+  float snowNearW = 1.0 - smoothstep(12.0, 56.0, dist);
+  float rockDetailFade = smoothstep(980.0, 26.0, dist);
 
   // 近景微视差偏移（平坦向上的雪面/河岸）
   if (nearW > 0.01 && baseN.y > 0.65 && vd.y < -0.02){
@@ -618,7 +618,7 @@ void main(){
     N = blendWhiteoutY(N, driftDet);
 
     vec3 pbrSN = mix(pbrSnowNorMid * 0.55, pbrSnowNorNear, snowNearW);
-    float pbrSFade = smoothstep(140.0, 8.0, dist) * snowM * 0.58;
+    float pbrSFade = smoothstep(240.0, 8.0, dist) * snowM * 0.64;
     vec3 scanSnowDet = safeNorm(vec3(pbrSN.x * pbrSFade, 1.0, -pbrSN.y * pbrSFade));
     N = blendWhiteoutY(N, scanSnowDet);
   }
@@ -648,7 +648,7 @@ void main(){
   ao *= gullyCavity * erosionRelief * mix(0.78, 1.06, pbrAO);
 
   // ORM 物理粗糙度 + Geometric Specular AA 抗闪烁
-  float farAntiAlias = smoothstep(140.0, 760.0, dist);
+  float farAntiAlias = smoothstep(260.0, 1100.0, dist);
   float pbrRough = mix(pbrRockOrm.g, pbrSnowOrm.g, snowM);
   float specAmt = mix(0.04 + wetM * 0.44 + snowM * 0.045, 0.02, farAntiAlias * (1.0 - wetM));
   float rough = mix(pbrRough, 0.26, wetM * (1.0 - snowM * 0.7));
@@ -840,10 +840,10 @@ void main(){
   float foam = clamp(shore*(0.55 + 0.45*foamN)
              + streak*smoothstep(0.5, 0.15, depth0)*0.5
              + rapid*rapidN*0.9, 0.0, 1.0);
-  vec3 foamCol = vec3(0.9) * (uSunColor*0.12*sv + uSkyZenith*0.7);
-  // ── 写实冰封河面升级（Phase 4）：扫描 PBR ice + 双层视差冰裂纹 + Schlick Fresnel F0=0.02 + 实时 CSM 阴影 ──
+  vec3 foamCol = vec3(0.88, 0.93, 0.98) * (uSunColor * 0.12 * sv + uSkyZenith * 0.68 + vec3(0.055, 0.085, 0.145) * nightW);
+  // ── 冰川流动河水（方案 B：严格由 uIceOn 控制，默认保持清澈流动冰川河水 + 实时折射/焦散/涟漪/泡沫 + CSM 阴影）──
   float csmRiver = sampleCSM(vWp, vec3(0.0, 1.0, 0.0));
-  if (uIceOn > 0.5 || uWinter > 0.5){
+  if (uIceOn > 0.5){
     vec2 iceUV = p * 0.16;
     vec3 iceAlbTop = texture2D(uPbrIceAlbedo, iceUV).rgb;
     vec3 iceOrmTop = texture2D(uPbrIceOrm, iceUV).rgb;
@@ -917,7 +917,12 @@ void main(){
     col = mix(iceLit, iceRefl + iceAurora + nightWaterGlow * 0.75, reflWeight) + iceMoonRefl + clamp(iceSunSpec, vec3(0.0), vec3(2.8));
     col += vec3(0.09, 0.13, 0.19) * topCrackLum * (0.16 + 0.84 * iceSv + 0.45 * nightW) * (1.0 - frostPatch * 0.6);
   } else {
-    col = mix(col * mix(0.35, 1.0, csmRiver), foamCol, foam*0.85);
+    float dTreeW = length(p - uTreePos.xz);
+    float treeNightW = clamp((0.26 - uSunDir.y) * 3.8, 0.0, 1.0);
+    vec3 waterLit = col * mix(0.46, 1.0, csmRiver);
+    waterLit += uTreeGlowColor * exp(-dTreeW * 0.068) * uTreeGlow * treeNightW * (0.04 + 0.14 * fres);
+    waterLit += uFireworkFlash * (0.07 + 0.18 * fres);
+    col = mix(waterLit, foamCol, foam * 0.72);
   }
 
   col = applyAtmo(col, vWp);
@@ -1251,10 +1256,10 @@ void main(){
   float n = fbm(vUv*vec2(3.0, 2.0) + vSeed*17.0 + vec2(uTime*0.016, uTime*0.005));
   float alpha = radial * smoothstep(0.25, 0.75, n);
 
-  // heightfield-based soft clip so sheets never slice the terrain hard
+  // heightfield-based soft clip so sheets never slice the terrain hard (pushed far back from island sightline)
   float gh = groundH(vWp.xz);
   alpha *= smoothstep(0.0, 5.0, vWp.y - gh);
-  alpha *= smoothstep(8.0, 40.0, dist);
+  alpha *= smoothstep(110.0, 260.0, dist);
 
   float sv = sunVis(vWp.xz);
   float forward = pow(max(dot(vd, uSunDir), 0.0), 5.0);
