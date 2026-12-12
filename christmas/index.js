@@ -894,7 +894,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         break;
       case "roast-chestnuts":
         invoke(fireplace, "roastChestnuts");
-        audio.unlock().then((r) => r && audio.playFirewoodCrackle());
+        audio.unlock().then((r) => r && audio.playFireCrackle(1.25));
         showToast("🌰 炉边烤盘里的板栗泛起暖红微光，发出清脆“啪嗒”爆壳甜香！");
         break;
       case "stocking-surprise":
