@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 13,
-  "totalRawMB": 56.45,
-  "totalBytes": 5422556,
-  "totalKB": 5295.5,
-  "totalMB": 5.17,
+  "slotCount": 16,
+  "totalRawMB": 66.72,
+  "totalBytes": 8297136,
+  "totalKB": 8102.7,
+  "totalMB": 7.91,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -57,7 +57,7 @@
           ]
         }
       ],
-      "seconds": 24.73
+      "seconds": 24.56
     },
     "fireplace_cat": {
       "slot": "fireplace_cat",
@@ -157,7 +157,7 @@
           ]
         }
       ],
-      "seconds": 1.33
+      "seconds": 1.34
     },
     "nutcracker": {
       "slot": "nutcracker",
@@ -207,7 +207,7 @@
           ]
         }
       ],
-      "seconds": 0.58
+      "seconds": 0.57
     },
     "santa_sleigh": {
       "slot": "santa_sleigh",
@@ -257,7 +257,7 @@
           ]
         }
       ],
-      "seconds": 3.74
+      "seconds": 3.69
     },
     "nordic_sofa": {
       "slot": "nordic_sofa",
@@ -307,7 +307,7 @@
           ]
         }
       ],
-      "seconds": 1.51
+      "seconds": 1.53
     },
     "vintage_gramophone": {
       "slot": "vintage_gramophone",
@@ -357,7 +357,7 @@
           ]
         }
       ],
-      "seconds": 1.18
+      "seconds": 1.17
     },
     "mantel_clock": {
       "slot": "mantel_clock",
@@ -407,7 +407,7 @@
           ]
         }
       ],
-      "seconds": 0.46
+      "seconds": 0.48
     },
     "hearth_kettle": {
       "slot": "hearth_kettle",
@@ -507,7 +507,7 @@
           ]
         }
       ],
-      "seconds": 0.71
+      "seconds": 0.74
     },
     "island_snowman": {
       "slot": "island_snowman",
@@ -621,7 +621,7 @@
           ]
         }
       ],
-      "seconds": 1.34
+      "seconds": 1.37
     },
     "snowball_station": {
       "slot": "snowball_station",
@@ -671,7 +671,163 @@
           ]
         }
       ],
-      "seconds": 2.68
+      "seconds": 2.64
+    },
+    "wishing_lantern": {
+      "slot": "wishing_lantern",
+      "file": "wishing_lantern.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 35120,
+      "triangles": 14000,
+      "rawBytes": 4782408,
+      "bytes": 1409324,
+      "sizeKB": 1376.3,
+      "compressionRatio": 0.7053,
+      "targetHeight": 0.54,
+      "dimensionsXYZ": [
+        0.4066,
+        0.54,
+        0.3899
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "WishingLantern_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLantern_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLantern_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 3.13
+    },
+    "wishing_stand": {
+      "slot": "wishing_stand",
+      "file": "wishing_stand.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 14454,
+      "triangles": 14454,
+      "rawBytes": 2875872,
+      "bytes": 880248,
+      "sizeKB": 859.6,
+      "compressionRatio": 0.6939,
+      "targetHeight": 1.66,
+      "dimensionsXYZ": [
+        1.4571,
+        1.66,
+        1.093
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "WishingStand_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingStand_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingStand_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.86
+    },
+    "vinyl_record_crate": {
+      "slot": "vinyl_record_crate",
+      "file": "vinyl_record_crate.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Crate_Body",
+        "Record_Sleeve_0",
+        "Record_Sleeve_1",
+        "Record_Sleeve_2",
+        "Record_Sleeve_3"
+      ],
+      "rawTris": 9948,
+      "triangles": 9948,
+      "rawBytes": 3106240,
+      "bytes": 585008,
+      "sizeKB": 571.3,
+      "compressionRatio": 0.8117,
+      "targetHeight": 0.415,
+      "dimensionsXYZ": [
+        0.4249,
+        0.415,
+        0.4058
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "vinyl_crate_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "vinyl_crate_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "vinyl_crate_orm",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.7
     }
   }
 }

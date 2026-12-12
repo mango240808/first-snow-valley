@@ -11,6 +11,7 @@ import { createTeddyNPC } from './teddy-npc.js';
 import { createInteractiveSnowman } from './snowman-physics.js';
 import { buildBridgeToCabinPath } from './cabin-path.js';
 import { createSnowballGame } from './snowball-game.js';
+import { createWishingLanternSystem } from './wishing-lanterns.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -2304,7 +2305,7 @@ async function init(){
   const dragLook = { active: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: 0 };
 
   function canLockPointer() {
-    if (ridgeOrbit.active) return false;
+    if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen) return false;
     const sh = window.__christmas?.getSharedState?.();
     if (sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive)) return false;
     return true;
@@ -3210,6 +3211,25 @@ async function init(){
   outdoorNodes.push(cabinTrail.root);
   window.__cabinTrail = cabinTrail;
 
+  // ── 新玩法二：圣诞河岸许愿灯台 & 漂浮圣诞许愿河灯 (`wishing_stand.glb` + `wishing_lantern.glb`) ──
+  const wishingLanterns = createWishingLanternSystem({
+    scene,
+    camera,
+    heroAssets,
+    csm,
+    volumetricPass,
+    bridgeStart: bridgeStartWorld,
+    bridgeEnd: bridgeEndWorld,
+    islandCenter: ISL,
+    islandDeckInfo,
+    meanderC,
+    sampleGround: (x, z) => fine.sample(x, z),
+    waterY: WATER_Y,
+    onToast: notifyTree,
+  });
+  outdoorNodes.push(wishingLanterns.root);
+  window.__wishingLanterns = wishingLanterns;
+
   // ── 新玩法一：搓雪球投掷交互 & 北欧橡木雪球补给站 (`snowball_station.glb`) ──
   const snowballGame = createSnowballGame({
     scene,
@@ -3229,6 +3249,7 @@ async function init(){
     teddyNpc,
     islandTree,
     cabin,
+    onWaterSplash: (pos, power) => wishingLanterns.nudgeBySplash(pos, 7.8, 0.8 + power * 0.55),
     onToast: notifyTree,
   });
   outdoorNodes.push(snowballGame.root);
@@ -3461,7 +3482,7 @@ async function init(){
       return;
     }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (snowValley.indoor || window.__teddyDialogOpen || photoPreviewOpen) return;
+    if (snowValley.indoor || window.__teddyDialogOpen || window.__wishDialogOpen || photoPreviewOpen) return;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
     const nearIsland = treeNear || Math.hypot(player.x - ISL.x, player.z - ISL.z) < 22;
@@ -3518,12 +3539,12 @@ async function init(){
   const outdoorClickNDC = new THREE.Vector2();
   let outdoorDownXY = null;
   window.addEventListener('pointerdown', (e) => {
-    if (snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || photoPreviewOpen || e.button !== 0) return;
-    if (e.target?.closest?.('button, a, .control-dock, .topbar, .tree-photo-bar, .nebula-morph-bar, .gesture-panel, .teddy-dialog, .photo-preview-modal')) return;
+    if (snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || photoPreviewOpen || e.button !== 0) return;
+    if (e.target?.closest?.('button, a, .control-dock, .topbar, .tree-photo-bar, .nebula-morph-bar, .gesture-panel, .teddy-dialog, .photo-preview-modal, #wishing-lantern-modal')) return;
     outdoorDownXY = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener('pointerup', (e) => {
-    if (!outdoorDownXY || snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || photoPreviewOpen || e.button !== 0) {
+    if (!outdoorDownXY || snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || photoPreviewOpen || e.button !== 0) {
       outdoorDownXY = null;
       return;
     }
@@ -3576,6 +3597,14 @@ async function init(){
         return;
       }
     }
+    // 5) 检测河岸圣诞许愿灯台（左键点击打开圣诞放河灯许愿卡）
+    if (wishingLanterns && wishingLanterns.standHitMesh) {
+      const wHits = outdoorClickRay.intersectObject(wishingLanterns.standHitMesh, false);
+      if (wHits.length > 0 && wHits[0].distance < 6.2) {
+        wishingLanterns.openDialog();
+        return;
+      }
+    }
   });
   orbitEl.addEventListener('wheel', (e) => {
     if (ridgeOrbit.active || snowValley.indoor || !treeNear) return;
@@ -3609,10 +3638,11 @@ async function init(){
       ridgeActive: ridgeOrbit.active,
       dayFactor: dayF,
     });
-    // 更新 Phase 4 河心岛 8 部件真实物理雪人 + 木桥至木屋林间雪径风铃 + 新玩法一雪球投掷
+    // 更新 Phase 4 河心岛 8 部件真实物理雪人 + 木桥至木屋林间雪径风铃 + 新玩法一雪球 + 新玩法二圣诞许愿河灯
     islandSnowman.update(dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
     cabinTrail.update(t, snowValley.weather?.wind ?? 1.0);
     snowballGame.update(dt, t, { playerPos: player, indoor: isIn, windStrength: snowValley.weather?.wind ?? 0.5 });
+    wishingLanterns.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
 
     // 靠近圣诞树 (< 10.5m) + 准星瞄准检测与 HUD 提示（靠近泰迪或正在交谈时让位给小熊气泡）
     if (isIn || ridgeOrbit.active || teddyNpc.isDialogOpen()) {
@@ -3661,10 +3691,11 @@ async function init(){
     syncNebulaMorphUI();
 
     const snowmanNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && islandSnowman.isNear();
-    const stationNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && !snowmanNear && !!snowballGame.getNearStation();
+    const wishStandNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !wishingLanterns.isDialogOpen() && !snowmanNear && wishingLanterns.isNearStand();
+    const stationNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && !snowmanNear && !wishStandNear && !!snowballGame.getNearStation();
     const showPrompt = treeNear && treeAimed;
     if (treePromptEl) {
-      treePromptEl.classList.toggle('is-visible', snowmanNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      treePromptEl.classList.toggle('is-visible', snowmanNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
       if (hoveredPhotoObj) {
         treePromptEl.textContent = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
       } else if (snowmanNear) {
@@ -3672,6 +3703,8 @@ async function init(){
         treePromptEl.textContent = smSt === 'collapsed'
           ? '按 E / 左键 · 重新堆好雪人 ⛄'
           : '按 E / 左键 · 推倒雪人（或按住 F 扔雪球砸它！）⛄';
+      } else if (wishStandNear) {
+        treePromptEl.textContent = '🎄 圣诞河岸许愿灯台 · 按 E / 左键写下心愿，敲铃放一盏圣诞许愿河灯 🔔';
       } else if (stationNear) {
         treePromptEl.textContent = '❄️ 雪球补给站 · 按住 F 蓄力搓雪球抛掷（可砸雪人、河面、圣诞树或木屋）';
       } else if (showPrompt) {
@@ -3681,7 +3714,7 @@ async function init(){
       }
     }
     if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
-      crosshairEl.classList.toggle('is-hover', snowmanNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      crosshairEl.classList.toggle('is-hover', snowmanNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
     }
   }
 
@@ -3718,6 +3751,7 @@ async function init(){
       barVisible: !!photoBarEl?.classList.contains('is-visible'),
     }),
     tryHandleKeyE: () => {
+      if (wishingLanterns.tryHandleKeyE()) return true;
       if (teddyNpc.tryHandleKeyE()) return true;
       if (islandSnowman.isNear() && islandSnowman.toggleInteract(player)) return true;
       if (treeNear && (treeAimed || gestureActive)) {
@@ -4020,6 +4054,15 @@ async function init(){
     window.__merged.throwSnowball = (opts) => snowballGame.throwSnowball(opts);
     window.__merged.getSnowballState = () => snowballGame.getState();
     window.__merged.getSnowballStations = () => snowballGame.getStationPositions();
+    window.__merged.openWishDialog = () => wishingLanterns.openDialog();
+    window.__merged.launchWishingLantern = (wish, opts) => {
+      const it = wishingLanterns.launchLantern(wish, opts);
+      return { id: it.id, wish: it.wish, state: wishingLanterns.getState() };
+    };
+    window.__merged.getWishingState = () => wishingLanterns.getState();
+    window.__merged.selectVinylTrack = (idx) => window.__christmas?.selectGramophoneTrack?.(idx, { toggleIfSame: false });
+    window.__merged.stopVinylTrack = () => window.__christmas?.stopGramophone?.();
+    window.__merged.getGramophoneState = () => window.__christmas?.getGramophoneState?.() || null;
 
     window.__merged.setQuality = (tier, opts = {}) => {
       const preset = qualityManager.setQuality(tier, { persist: opts.persist !== false, silent: !!opts.silent });

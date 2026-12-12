@@ -26,7 +26,11 @@ const INTERACTION_PROMPTS = {
   "add-firewood": "左键 / E · 往壁炉添柴拨火",
   "window-frost": "按住左键 / 拖动 · 擦拭窗上的冰霜",
   "toggle-curtains": "左键 / E · 拉合深红丝绒窗帘",
-  "gramophone": "左键 / E · 留声机切换冬日黑胶曲目",
+  "gramophone": "左键 / E · 留声机切换/暂停圣诞黑胶唱片",
+  "vinyl-record-0": "左键 / E · 放入红盘《圣诞夜暖炉颂歌 · Julaftonsvisor》🔴",
+  "vinyl-record-1": "左键 / E · 放入绿盘《冬夜冷杉合唱 · Vinternatt》🟢",
+  "vinyl-record-2": "左键 / E · 放入蓝盘《极光星夜变奏 · Nordic Yule》🔵",
+  "vinyl-record-3": "左键 / E · 放入金盘《金色圣诞钟声 · Golden Bells》🟡",
   "carousel": "左键 / E · 启停迷你旋转木马音乐盒",
   "jack-in-box": "左键 / E · 摇动发条惊喜弹跳盒",
   "pet-cat": "左键 / E · 轻抚壁炉前酣睡的小橘猫",
@@ -640,31 +644,104 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     }
   }
 
+  // 室内黑胶正在播放徽章（点击唱片封套换碟时显示，可快捷下一张 / 抬针暂停）
+  let vinylHudEl = null;
+  let vinylHudTitleEl = null;
+  let vinylHudDotEl = null;
+  if (typeof document !== "undefined") {
+    vinylHudEl = document.createElement("div");
+    vinylHudEl.id = "vinyl-now-playing";
+    vinylHudEl.style.cssText = [
+      "position:fixed", "left:22px", "bottom:82px", "z-index:24",
+      "display:none", "align-items:center", "gap:10px",
+      "padding:8px 14px", "border-radius:999px",
+      "background:rgba(24,15,11,0.78)", "backdrop-filter:blur(10px)",
+      "border:1px solid rgba(242,196,120,0.42)",
+      "box-shadow:0 8px 24px rgba(0,0,0,0.36)", "color:#fff0d4", "font-size:12.5px",
+    ].join(";");
+    vinylHudEl.innerHTML =
+      '<span id="vinyl-hud-dot" style="width:10px;height:10px;border-radius:50%;background:#b82428;box-shadow:0 0 8px rgba(255,190,110,0.7);display:inline-block;"></span>' +
+      '<span id="vinyl-hud-title" style="font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
+      '<button type="button" id="vinyl-hud-next" style="background:rgba(255,216,148,0.16);border:1px solid rgba(255,216,148,0.35);color:#ffe9c2;border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer;">下一张</button>' +
+      '<button type="button" id="vinyl-hud-stop" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.22);color:#e8eef8;border-radius:999px;padding:2px 8px;font-size:11.5px;cursor:pointer;">抬针</button>';
+    document.body.appendChild(vinylHudEl);
+    vinylHudTitleEl = vinylHudEl.querySelector("#vinyl-hud-title");
+    vinylHudDotEl = vinylHudEl.querySelector("#vinyl-hud-dot");
+    vinylHudEl.querySelector("#vinyl-hud-next")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const metas = audio.getTrackMetadata();
+      const next = (sharedState.gramophoneTrack + 1) % metas.length;
+      selectGramophoneTrack(next);
+    });
+    vinylHudEl.querySelector("#vinyl-hud-stop")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      stopGramophone();
+    });
+  }
+
+  function syncVinylHud() {
+    if (!vinylHudEl) return;
+    const playing = root.visible && sharedState.gramophoneTrack >= 0 && state.musicBox;
+    vinylHudEl.style.display = playing ? "flex" : "none";
+    if (playing) {
+      const meta = audio.getTrackMetadata()[sharedState.gramophoneTrack];
+      if (meta) {
+        if (vinylHudTitleEl) vinylHudTitleEl.textContent = `🎵 ${meta.name} · ${meta.subtitle}`;
+        if (vinylHudDotEl) vinylHudDotEl.style.background = `#${meta.labelColor.toString(16).padStart(6, "0")}`;
+      }
+    }
+  }
+
+  function stopGramophone(silent = false) {
+    sharedState.gramophoneTrack = -1;
+    state.musicBox = false;
+    invoke(room, "setGramophonePlaying", false, null);
+    invoke(table, "setMusicBox", false);
+    audio.stopMusicBox();
+    syncVinylHud();
+    if (!silent) showToast("🎵 留声机已抬起唱针暂停播放");
+  }
+
+  function selectGramophoneTrack(trackIndex, { toggleIfSame = true, silent = false } = {}) {
+    const metas = audio.getTrackMetadata();
+    const idx = ((trackIndex % metas.length) + metas.length) % metas.length;
+    if (toggleIfSame && sharedState.gramophoneTrack === idx && state.musicBox) {
+      stopGramophone(silent);
+      return -1;
+    }
+    const meta = metas[idx];
+    sharedState.gramophoneTrack = idx;
+    state.musicBox = true;
+    invoke(room, "setGramophonePlaying", true, meta);
+    invoke(table, "setMusicBox", true);
+    audio.unlock().then((r) => {
+      if (!r) return;
+      audio.playNeedleDrop?.();
+      audio.startTrack(idx, true, true);
+    });
+    syncVinylHud();
+    if (!silent) {
+      showToast(`💿 已换上黑胶《${meta.name}》（${meta.subtitle}）`);
+    }
+    return idx;
+  }
+
   function cycleGramophone() {
-    const tracks = audio.getTrackNames();
+    const metas = audio.getTrackMetadata();
     const next = sharedState.gramophoneTrack + 1;
-    if (next >= tracks.length) {
-      sharedState.gramophoneTrack = -1;
-      state.musicBox = false;
-      invoke(room, "setGramophonePlaying", false);
-      invoke(table, "setMusicBox", false);
-      audio.stopMusicBox();
-      showToast("留声机已抬起唱针暂停播放");
+    if (next >= metas.length) {
+      stopGramophone(false);
     } else {
-      sharedState.gramophoneTrack = next;
-      state.musicBox = true;
-      invoke(room, "setGramophonePlaying", true);
-      invoke(table, "setMusicBox", true);
-      audio.unlock().then((r) => r && audio.startTrack(next, true));
-      showToast(`留声机正在播放：${tracks[next]}（${next + 1}/${tracks.length}）`);
+      selectGramophoneTrack(next, { toggleIfSame: false });
     }
   }
 
   audio.onMusicEnded = () => {
     state.musicBox = false;
     sharedState.gramophoneTrack = -1;
-    invoke(room, "setGramophonePlaying", false);
+    invoke(room, "setGramophonePlaying", false, null);
     invoke(table, "setMusicBox", false);
+    syncVinylHud();
   };
 
   function sparkle() {
@@ -757,6 +834,18 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         break;
       case "gramophone":
         cycleGramophone();
+        break;
+      case "vinyl-record-0":
+        selectGramophoneTrack(0);
+        break;
+      case "vinyl-record-1":
+        selectGramophoneTrack(1);
+        break;
+      case "vinyl-record-2":
+        selectGramophoneTrack(2);
+        break;
+      case "vinyl-record-3":
+        selectGramophoneTrack(3);
         break;
       case "telescope":
         setTelescopeActive(!telescopeState.active);
@@ -887,6 +976,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     savedEmissive.clear();
     hoveredRoot = null;
     hoveredAction = null;
+    invoke(room, "setHoveredVinyl", -1);
     if (crosshairEl) crosshairEl.classList.remove("is-hover");
     if (promptEl) promptEl.classList.remove("is-visible");
   }
@@ -896,6 +986,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     clearHoverHighlight();
     hoveredRoot = targetObj;
     hoveredAction = action;
+    if (typeof action === "string" && action.startsWith("vinyl-record-")) {
+      const vIdx = Number(action.slice("vinyl-record-".length));
+      if (Number.isInteger(vIdx)) invoke(room, "setHoveredVinyl", vIdx);
+    }
     if (targetObj && action !== "window-frost") {
       targetObj.traverse((node) => {
         if (!node.isMesh || !node.material || Array.isArray(node.material)) return;
@@ -1203,7 +1297,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       if (warmVigEl) warmVigEl.classList.remove("is-visible");
       isWipingFrost = false;
-      if (state.musicBox) setMusicBox(false);
+      if (state.musicBox) stopGramophone(true);
+      syncVinylHud();
       if (state.fireSound) {
         state.fireSound = false;
         lighting.setFireSound(false);
@@ -1321,6 +1416,15 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     toggleJackInBox: (immediate = false) => invoke(table, "toggleJackInBox", immediate),
     toggleCarousel: () => invoke(table, "toggleCarousel"),
     cycleTreeLights: () => invoke(tree, "cycleLightMode"),
+    selectGramophoneTrack,
+    stopGramophone,
+    getGramophoneState: () => ({
+      playing: !!(state.musicBox && sharedState.gramophoneTrack >= 0),
+      trackIndex: sharedState.gramophoneTrack,
+      track: sharedState.gramophoneTrack >= 0 ? audio.getTrackMetadata()[sharedState.gramophoneTrack] : null,
+      tracks: audio.getTrackMetadata(),
+      crate: invoke(room, "getVinylCrateState"),
+    }),
     getTelescopeState: () => telescopeState,
     setTelescopeActive,
     setTelescopeZoom,

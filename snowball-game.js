@@ -214,6 +214,7 @@ export function createSnowballGame({
   teddyNpc = null,
   islandTree = null,
   cabin = null,
+  onWaterSplash = null,
   onToast = null,
 }) {
   const root = new THREE.Group();
@@ -805,6 +806,9 @@ export function createSnowballGame({
           spawnRipple(b.pos.x, b.pos.z);
           spawnBurst(b.pos, 28, { speed: 2.8, colorHex: 0xbce6ff, upBoost: 3.3, scale: 0.85, life: 0.95 });
           playSnowballAudio('splash', 1.1);
+          if (typeof onWaterSplash === 'function') {
+            onWaterSplash(b.pos, b.power);
+          }
         } else if (b.pos.y <= gy + 0.06) {
           hit = true;
           stats.hits.ground += 1;

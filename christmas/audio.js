@@ -1,35 +1,63 @@
 const TRACKS = [
   {
-    name: "冬夜八音盒",
-    step: 0.285,
+    name: "圣诞夜暖炉颂歌",
+    subtitle: "Julaftonsvisor · 绯红经典盘",
+    labelColor: 0xb82428,
+    noteColor: 0xffc688,
+    step: 0.30,
     wave: "sine",
     overtone: "triangle",
+    // We Wish You a Merry Christmas / 暖炉圣诞颂歌经典主旋律（循环丰满和声）
     notes: [
-      72, 76, 79, 84, 79, 76, 74, 77, 81, 86, 81, 77,
-      72, 76, 79, 84, 88, 86, 84, 81, 79, 76, 74, 72,
-      74, 77, 81, 86, 84, 81, 79, 76, 77, 81, 84, 72,
+      67, 72, 72, 74, 72, 71, 69, 69, 69, 74, 74, 76,
+      74, 72, 71, 67, 67, 76, 76, 77, 76, 74, 72, 69,
+      67, 67, 69, 74, 71, 72, 76, 79, 76, 74, 72, 72,
     ],
   },
   {
-    name: "雪夜钢琴琶音",
-    step: 0.34,
+    name: "冬夜冷杉合唱",
+    subtitle: "Vinternatt · 松绿圆舞曲",
+    labelColor: 0x1d7a4a,
+    noteColor: 0xa8f2cc,
+    step: 0.36,
     wave: "triangle",
     overtone: "sine",
+    // Silent Night 风格舒缓 3/4 拍北欧冬夜圆舞曲
     notes: [
-      69, 72, 76, 81, 76, 72, 65, 69, 72, 77, 72, 69,
-      67, 71, 74, 79, 74, 71, 64, 67, 71, 76, 74, 71,
-      69, 72, 76, 81, 84, 81, 76, 72, 74, 76, 79, 69,
+      67, 69, 67, 64, 67, 69, 67, 64, 74, 74, 71, 72,
+      72, 67, 69, 69, 72, 71, 69, 67, 69, 67, 64, 69,
+      69, 72, 71, 69, 67, 69, 67, 64, 74, 77, 74, 72,
     ],
   },
   {
-    name: "炉火圣诞颂歌",
-    step: 0.31,
+    name: "极光星夜变奏",
+    subtitle: "Nordic Yule · 午夜星蓝盘",
+    labelColor: 0x25589c,
+    noteColor: 0x9cd8ff,
+    step: 0.27,
     wave: "sine",
     overtone: "sine",
+    // 晶莹极光八音盒琶音变奏
     notes: [
-      67, 71, 74, 79, 78, 74, 71, 67, 69, 72, 76, 81,
-      79, 76, 72, 69, 71, 74, 79, 83, 81, 79, 76, 74,
-      72, 71, 69, 71, 74, 76, 74, 71, 67, 71, 74, 79,
+      72, 76, 79, 84, 83, 79, 76, 72, 74, 77, 81, 86,
+      84, 81, 77, 74, 76, 79, 83, 88, 86, 83, 79, 76,
+      77, 81, 84, 88, 86, 84, 79, 76, 74, 77, 79, 72,
+    ],
+  },
+  {
+    name: "金色圣诞钟声",
+    subtitle: "Golden Bells · 暖金欢快盘",
+    labelColor: 0xd89d28,
+    noteColor: 0xffe47a,
+    step: 0.245,
+    wave: "triangle",
+    overtone: "triangle",
+    // Jingle Bells 欢快圣诞雪橇铃旋律
+    notes: [
+      76, 76, 76, 76, 76, 76, 76, 79, 72, 74, 76, 76,
+      77, 77, 77, 77, 77, 76, 76, 76, 76, 74, 74, 76,
+      74, 79, 76, 76, 76, 76, 76, 76, 76, 79, 72, 74,
+      76, 77, 77, 77, 77, 76, 76, 79, 79, 77, 74, 72,
     ],
   },
 ];
@@ -486,7 +514,53 @@ export class AudioEngine {
     return TRACKS.map((t) => t.name);
   }
 
-  async startTrack(trackIndex = 0, withVinyl = true) {
+  getTrackMetadata() {
+    return TRACKS.map((t, index) => ({
+      index,
+      name: t.name,
+      subtitle: t.subtitle,
+      labelColor: t.labelColor,
+      noteColor: t.noteColor,
+    }));
+  }
+
+  playNeedleDrop() {
+    if (!this.context || this.context.state !== "running") return;
+    const now = this.context.currentTime;
+    // 唱针轻落黑胶纹路的闷响与短暂胶片沙沙声
+    const osc = this.context.createOscillator();
+    const g = this.context.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.065);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.11, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.095);
+    if (this.noiseBuffer) {
+      const src = this.context.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.context.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1600, now);
+      bp.frequency.exponentialRampToValueAtTime(2600, now + 0.18);
+      bp.Q.value = 1.2;
+      const ng = this.context.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.exponentialRampToValueAtTime(0.045, now + 0.025);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.master);
+      src.start(now, Math.random() * 1.4, 0.24);
+      src.stop(now + 0.25);
+    }
+  }
+
+  async startTrack(trackIndex = 0, withVinyl = true, loop = true) {
     const unlocked = await this.unlock();
     if (!unlocked) return false;
     this.stopMusicBox(true);
@@ -496,7 +570,7 @@ export class AudioEngine {
     this.currentTrack = idx;
     this.musicGain = this.context.createGain();
     this.musicGain.gain.setValueAtTime(0.0001, this.context.currentTime);
-    this.musicGain.gain.exponentialRampToValueAtTime(0.21, this.context.currentTime + 0.08);
+    this.musicGain.gain.exponentialRampToValueAtTime(0.22, this.context.currentTime + 0.09);
     this.musicGain.connect(this.master);
     this.musicSources = [];
 
@@ -510,7 +584,7 @@ export class AudioEngine {
       vf.frequency.value = 1850;
       vf.Q.value = 0.7;
       const vg = this.context.createGain();
-      vg.gain.value = 0.009;
+      vg.gain.value = 0.0095;
       vs.connect(vf);
       vf.connect(vg);
       vg.connect(this.musicGain);
@@ -520,24 +594,41 @@ export class AudioEngine {
       this.musicSources.push(vs);
     }
 
-    const start = this.context.currentTime + 0.06;
-    const noteStep = track.step;
-    track.notes.forEach((midi, index) => {
-      const noteStart = start + index * noteStep;
-      const duration = index % 6 === 5 ? 0.78 : 0.52;
-      this.createMusicBoxNote(midiToFrequency(midi), noteStart, duration, 0.145, false, track.wave, track.overtone);
-      if (index % 3 === 1 || index % 7 === 4) {
-        this.createMusicBoxNote(midiToFrequency(midi - 12), noteStart + 0.02, 0.42, 0.11, true, "sine", "sine");
+    const schedulePhrase = (startOffsetSec = 0.06) => {
+      if (!this.musicOn || this.currentTrack !== idx || !this.context || !this.musicGain) return;
+      const start = this.context.currentTime + startOffsetSec;
+      const noteStep = track.step;
+      track.notes.forEach((midi, index) => {
+        const noteStart = start + index * noteStep;
+        const duration = index % 6 === 5 ? 0.82 : 0.54;
+        this.createMusicBoxNote(midiToFrequency(midi), noteStart, duration, 0.145, false, track.wave, track.overtone);
+        if (index % 3 === 1 || index % 7 === 4) {
+          this.createMusicBoxNote(midiToFrequency(midi - 12), noteStart + 0.02, 0.44, 0.11, true, "sine", "sine");
+        }
+      });
+      const phraseLen = track.notes.length * noteStep;
+      if (loop) {
+        this.musicTimer = window.setTimeout(() => {
+          if (this.musicOn && this.currentTrack === idx) {
+            // 清理已完成节点避免数组无限增长
+            if (this.musicSources.length > 260) {
+              this.musicSources = this.vinylSource ? [this.vinylSource] : [];
+            }
+            schedulePhrase(0.05);
+          }
+        }, Math.max(400, (phraseLen - 0.06) * 1000));
+      } else {
+        const tail = start + phraseLen + 0.9;
+        this.musicGain.gain.setValueAtTime(0.22, tail - 0.9);
+        this.musicGain.gain.exponentialRampToValueAtTime(0.0001, tail);
+        this.musicTimer = window.setTimeout(() => {
+          this.musicOn = false;
+          this.currentTrack = -1;
+          this.onMusicEnded?.();
+        }, (tail - this.context.currentTime + 0.1) * 1000);
       }
-    });
-    const tail = start + track.notes.length * noteStep + 0.9;
-    this.musicGain.gain.setValueAtTime(0.21, tail - 0.9);
-    this.musicGain.gain.exponentialRampToValueAtTime(0.0001, tail);
-    this.musicTimer = window.setTimeout(() => {
-      this.musicOn = false;
-      this.currentTrack = -1;
-      this.onMusicEnded?.();
-    }, (tail - this.context.currentTime + 0.1) * 1000);
+    };
+    schedulePhrase(withVinyl ? 0.16 : 0.06);
     return true;
   }
 
