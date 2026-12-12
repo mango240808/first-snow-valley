@@ -201,6 +201,13 @@ export class PopUpStageManager {
     this.scene = scene;
     this.foley = foley;
     this.items = [];
+    this.group = new THREE.Group();
+    this.group.name = 'papercraft-main-stage';
+    this.scene.add(this.group);
+  }
+
+  setVisible(visible) {
+    this.group.visible = !!visible;
   }
 
   add(obj, {
@@ -224,7 +231,7 @@ export class PopUpStageManager {
     hinge.position.set(x, y, z);
     hinge.rotation.y = rotY;
     hinge.add(obj);
-    this.scene.add(hinge);
+    this.group.add(hinge);
 
     const spring = new Spring({ value: 0, hz, zeta });
     const entry = {

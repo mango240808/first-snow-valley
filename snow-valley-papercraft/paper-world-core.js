@@ -912,6 +912,10 @@ export class TiltShiftPipeline {
   render(scene, camera) {
     this.renderer.setRenderTarget(this.rt);
     this.renderer.render(scene, camera);
+    this.lastSceneRender = {
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+    };
     this.renderer.setRenderTarget(null);
     this.renderer.render(this.postScene, this.orthoCam);
   }

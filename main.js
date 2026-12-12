@@ -3955,9 +3955,42 @@ async function init(){
     islandTree.nudgeSpin(Math.sign(e.deltaY) * 0.28);
   }, { passive: true });
 
+  let _lastIndoorTreeClean = false;
+  let _lastPromptVisible = false;
+  let _lastPromptText = '';
+  let _lastShowPhotoBar = false;
+  let _lastShowMorphBar = false;
+  let _lastPhotoSig = '';
   function updateIslandTreeSystem(dt, t) {
-    updateTreePxScale();
     const isIn = snowValley.indoor;
+    const scopeActive = !!(isIn && cabin.getTelescopeState?.()?.active);
+    // 室内非望远镜态：首帧清理全部室外 HUD/状态后进入休眠，彻底节省 5.2 万粒子与室外 7 套互动模块的 CPU 负担
+    if (isIn && !scopeActive) {
+      U.uTreeGlow.value = 0;
+      if (!_lastIndoorTreeClean) {
+        _lastIndoorTreeClean = true;
+        treeNear = false;
+        treeAimed = false;
+        hoveredPhotoObj = null;
+        teddyNpc.update(dt, t, player, camera, { indoor: true, ridgeActive: false, dayFactor: 0 });
+        islandSnowman.update(dt, t, player, false, true);
+        snowballGame.update(dt, t, { playerPos: player, indoor: true, windStrength: 0 });
+        wishingLanterns.update(dt, t, { playerPos: player, indoor: true, ridgeActive: false });
+        christmasPostbox.update(dt, t, { playerPos: player, indoor: true, ridgeActive: false });
+        fireworkStation.update(dt, t, { playerPos: player, indoor: true, ridgeActive: false });
+        snowCampfire.update(dt, t, { playerPos: player, indoor: true, ridgeActive: false });
+        if (photoBarEl) { photoBarEl.classList.remove('is-visible'); photoBarEl.setAttribute('aria-hidden', 'true'); }
+        if (nebulaMorphBarEl) { nebulaMorphBarEl.classList.remove('is-visible'); nebulaMorphBarEl.setAttribute('aria-hidden', 'true'); }
+        if (treePromptEl) treePromptEl.classList.remove('is-visible');
+        _lastPromptVisible = false;
+        _lastShowPhotoBar = false;
+        _lastShowMorphBar = false;
+        syncPhotoUI();
+      }
+      return;
+    }
+    _lastIndoorTreeClean = false;
+    updateTreePxScale();
     // 获取当前昼夜光照系数（雪夜 0 → 正午 1）防正午爆白
     const dayF = clamp((U.uSunDir.value.y - 0.02) * 3.2, 0, 1);
     islandTree.update(dt, t, camera, dayF);
@@ -4039,19 +4072,27 @@ async function init(){
     }
     islandTree.setHoveredPhoto(hoveredPhotoObj ? hoveredPhotoObj.id : null);
 
-    // 靠近圣诞树时显示醒目的「上传照片 & 星云相册导航」工具条 + 星云 7 态形态胶囊栏
+    // 靠近圣诞树时显示醒目的「上传照片 & 星云相册导航」工具条 + 星云 7 态形态胶囊栏（仅状态变化时操作 DOM）
     const showPhotoBar = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !photoPreviewOpen && treeNear;
-    if (photoBarEl) {
+    if (photoBarEl && showPhotoBar !== _lastShowPhotoBar) {
+      _lastShowPhotoBar = showPhotoBar;
       photoBarEl.classList.toggle('is-visible', showPhotoBar);
       photoBarEl.setAttribute('aria-hidden', showPhotoBar ? 'false' : 'true');
     }
-    if (nebulaMorphBarEl) {
-      const showMorphBar = showPhotoBar && islandTree.form < 0.45 && !islandTree.getFocusState().active;
+    const showMorphBar = showPhotoBar && islandTree.form < 0.45 && !islandTree.getFocusState().active;
+    if (nebulaMorphBarEl && showMorphBar !== _lastShowMorphBar) {
+      _lastShowMorphBar = showMorphBar;
       nebulaMorphBarEl.classList.toggle('is-visible', showMorphBar);
       nebulaMorphBarEl.setAttribute('aria-hidden', showMorphBar ? 'false' : 'true');
     }
-    syncPhotoUI();
-    syncNebulaMorphUI();
+    const fsNow = islandTree.getFocusState();
+    const nbNow = islandTree.getNebulaState();
+    const photoSig = `${islandTree.getPhotos().length}|${islandTree.form < 0.42 ? 1 : 0}|${fsNow.active ? fsNow.index : -1}|${fsNow.slideshow ? 1 : 0}|${photoPreviewOpen ? 1 : 0}|${ridgeOrbit.active ? 1 : 0}|${nbNow.targetShape}|${nbNow.autoCycle ? 1 : 0}`;
+    if (photoSig !== _lastPhotoSig) {
+      _lastPhotoSig = photoSig;
+      syncPhotoUI();
+      syncNebulaMorphUI();
+    }
 
     const anyOutdoorModal = teddyNpc.isDialogOpen() || wishingLanterns.isDialogOpen() || christmasPostbox.isDialogOpen() || fireworkStation.isDialogOpen();
     const snowmanNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && islandSnowman.isNear();
@@ -4061,33 +4102,44 @@ async function init(){
     const campfireNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && !fireworkNear && !wishStandNear && snowCampfire.isNear();
     const stationNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && !fireworkNear && !wishStandNear && !campfireNear && !!snowballGame.getNearStation();
     const showPrompt = treeNear && treeAimed && !anyOutdoorModal;
+    const nextPromptVis = snowmanNear || postboxNear || fireworkNear || wishStandNear || campfireNear || stationNear || showPrompt || !!hoveredPhotoObj;
     if (treePromptEl) {
-      treePromptEl.classList.toggle('is-visible', snowmanNear || postboxNear || fireworkNear || wishStandNear || campfireNear || stationNear || showPrompt || !!hoveredPhotoObj);
-      if (hoveredPhotoObj) {
-        treePromptEl.textContent = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
-      } else if (snowmanNear) {
-        const smSt = islandSnowman.getState().state;
-        treePromptEl.textContent = smSt === 'collapsed'
-          ? '按 E / 左键 · 重新堆好雪人并 DIY 换装 ⛄'
-          : '按 E / 左键 · 推倒打散雪人 · 按 C 切换 4 套 DIY 造型 ⛄';
-      } else if (postboxNear) {
-        treePromptEl.textContent = '📮 圣诞许愿邮筒 · 按 E / 左键抓拍雪谷风景制作圣诞明信片';
-      } else if (fireworkNear) {
-        treePromptEl.textContent = '🎆 圣诞烟花发射站 · 按 E / 左键装填礼花弹并点燃引信！🔥';
-      } else if (wishStandNear) {
-        treePromptEl.textContent = '🎄 圣诞河岸许愿灯台 · 按 E / 左键挑选 4 款圣诞河灯放流许愿 🔔';
-      } else if (campfireNear) {
-        treePromptEl.textContent = '🔥 雪地露营篝火 · 按 E / 左键添柴旺火并烤焦糖棉花糖 🍢';
-      } else if (stationNear) {
-        treePromptEl.textContent = '❄️ 雪球补给站 · 按住 F 蓄力搓雪球抛掷（可砸雪人、河面、圣诞树或木屋）';
-      } else if (showPrompt) {
-        treePromptEl.textContent = gestureActive
-          ? '按 E 关闭手势互动 · 握拳聚树 / 张掌散开 / 双手托举流星雨 / 挥手泰迪回应'
-          : '按 E 手势 · G 聚散 · T 配色 · P 挂照 · K 拍立得 · V 喊话回声 · F 抛雪球';
+      if (nextPromptVis !== _lastPromptVisible) {
+        _lastPromptVisible = nextPromptVis;
+        treePromptEl.classList.toggle('is-visible', nextPromptVis);
+      }
+      if (nextPromptVis) {
+        let nextPromptTxt = '';
+        if (hoveredPhotoObj) {
+          nextPromptTxt = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
+        } else if (snowmanNear) {
+          const smSt = islandSnowman.getState().state;
+          nextPromptTxt = smSt === 'collapsed'
+            ? '按 E / 左键 · 重新堆好雪人并 DIY 换装 ⛄'
+            : '按 E / 左键 · 推倒打散雪人 · 按 C 切换 4 套 DIY 造型 ⛄';
+        } else if (postboxNear) {
+          nextPromptTxt = '📮 圣诞许愿邮筒 · 按 E / 左键抓拍雪谷风景制作圣诞明信片';
+        } else if (fireworkNear) {
+          nextPromptTxt = '🎆 圣诞烟花发射站 · 按 E / 左键装填礼花弹并点燃引信！🔥';
+        } else if (wishStandNear) {
+          nextPromptTxt = '🎄 圣诞河岸许愿灯台 · 按 E / 左键挑选 4 款圣诞河灯放流许愿 🔔';
+        } else if (campfireNear) {
+          nextPromptTxt = '🔥 雪地露营篝火 · 按 E / 左键添柴旺火并烤焦糖棉花糖 🍢';
+        } else if (stationNear) {
+          nextPromptTxt = '❄️ 雪球补给站 · 按住 F 蓄力搓雪球抛掷（可砸雪人、河面、圣诞树或木屋）';
+        } else if (showPrompt) {
+          nextPromptTxt = gestureActive
+            ? '按 E 关闭手势互动 · 握拳聚树 / 张掌散开 / 双手托举流星雨 / 挥手泰迪回应'
+            : '按 E 手势 · G 聚散 · T 配色 · P 挂照 · K 拍立得 · V 喊话回声 · F 抛雪球';
+        }
+        if (nextPromptTxt && nextPromptTxt !== _lastPromptText) {
+          _lastPromptText = nextPromptTxt;
+          treePromptEl.textContent = nextPromptTxt;
+        }
       }
     }
     if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
-      crosshairEl.classList.toggle('is-hover', snowmanNear || postboxNear || fireworkNear || wishStandNear || campfireNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      crosshairEl.classList.toggle('is-hover', nextPromptVis);
     }
   }
 
@@ -4701,6 +4753,9 @@ async function init(){
   }
   window.__dbg.stepPlayerPhysics = stepPlayerPhysics;
 
+  const uiLayerEl = document.querySelector('.ui-layer');
+  const _scopeEyeW = new THREE.Vector3();
+  const _scopeTargetW = new THREE.Vector3();
   let frames = 0, fpsT = performance.now();
   const fpsProbe = qs.has('fps');
   const shotOnce = qs.has('shot');
@@ -4708,6 +4763,11 @@ async function init(){
   let bobPhase = 0, bobAmp = 0;
   renderer.setAnimationLoop(() => {
     if (shotOnce && shotFrames > 0) return;
+    // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
+    if ((window.__papercraftBookOpen || document.hidden) && !shotOnce) {
+      lastT = performance.now();
+      return;
+    }
     // 加载页展示且已完成 3 帧预热时暂停后台 3D 连续渲染，零 GPU 争抢
     if (loaderHolding) {
       if (!window.FirstSnowLoader?.isVisible?.()) {
@@ -4749,7 +4809,7 @@ async function init(){
     const showCrosshair = (pointerLocked || crosshairPreview) && !ridgeOrbit.active && !modalActive;
     if (crosshairEl) crosshairEl.classList.toggle('is-visible', showCrosshair);
     if (lockHintEl) {
-      const immersive = document.querySelector('.ui-layer')?.classList.contains('is-immersive');
+      const immersive = !!uiLayerEl?.classList.contains('is-immersive');
       lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modalActive && !immersive);
     }
 
@@ -4789,11 +4849,12 @@ async function init(){
       camera.getWorldDirection(fwd);
       moteCenterU.value.set(cx, Math.max(cy, 3.0), cz);
     } else if (scopeActive) {
-      // 望远镜实景眺望：动态精准对准天空圣诞老人驯鹿雪橇（含无级变焦 1.0×~8.0× ↔ FOV 42°~6° + 轻柔手持呼吸感）
-      const eyeW = cabin.root.localToWorld(new THREE.Vector3(1.85, 3.8, -3.4));
+      // 望远镜实景眺望：动态精准对准天空圣诞老人驯鹿雪橇（零每帧 GC 分配）
+      const eyeW = cabin.root.localToWorld(_scopeEyeW.set(1.85, 3.8, -3.4));
       const santaPos = window.__merged?.getSantaWorldPos?.();
-      const targetW = santaPos ? santaPos.clone().add(new THREE.Vector3(18, 2, 0)) : new THREE.Vector3(12, 378, -460);
-      const baseDir = targetW.sub(eyeW).normalize();
+      if (santaPos) _scopeTargetW.set(santaPos.x + 18, santaPos.y + 2, santaPos.z);
+      else _scopeTargetW.set(12, 378, -460);
+      const baseDir = _scopeTargetW.sub(eyeW).normalize();
       const zoomScale = 1.0 / Math.max(1.0, scope.zoom || 1.8);
       const baseYaw = Math.atan2(baseDir.z, baseDir.x) + scope.yawOffset * zoomScale + Math.sin(t * 0.65) * 0.0012 * zoomScale;
       const basePitch = Math.asin(clamp(baseDir.y, -0.78, 0.78)) + scope.pitchOffset * zoomScale + Math.cos(t * 0.52) * 0.0010 * zoomScale;

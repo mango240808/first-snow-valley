@@ -23,7 +23,7 @@ const btnSound = document.getElementById('btn-sound');
 const btnClose = document.getElementById('btn-close-book');
 const btnWalkHold = document.getElementById('btn-walk-hold');
 const btnAutoWalk = document.getElementById('btn-auto-walk');
-const stopBtns = [...document.querySelectorAll('.j-stop')];
+const stopBtns = [...document.querySelectorAll('.j-stop[data-z]')];
 
 const teddyHintEl = document.getElementById('teddy-hint');
 const teddyBubbleEl = document.getElementById('teddy-pop-bubble');
@@ -56,7 +56,7 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1094,6 +1094,12 @@ function enterCabin({ instant = false } = {}) {
     if (instant) setCabinOpenProgress(1.0);
     return;
   }
+  if (route1FSM.state !== 'INACTIVE') exitRoute1({ instant: true });
+  if (route2FSM.state !== 'INACTIVE') exitRoute2({ instant: true });
+  if (route3FSM.state !== 'INACTIVE') exitRoute3({ instant: true });
+  if (route4FSM.state !== 'INACTIVE') exitRoute4({ instant: true });
+  if (route5FSM.state !== 'INACTIVE') exitRoute5({ instant: true });
+  route5?.unlockStamp?.('cabin');
   if (teddyDialogOpen) setTeddyDialog(false);
   autoWalk = false;
   holdForward = false;
@@ -1339,7 +1345,7 @@ window.addEventListener('keydown', (e) => {
       exitCabin();
       return;
     }
-    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
+    if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM || route1FSM.state !== 'INACTIVE' || route2FSM.state !== 'INACTIVE' || route3FSM.state !== 'INACTIVE' || route4FSM.state !== 'INACTIVE' || route5FSM.state !== 'INACTIVE') return;
     if (teddyDialogOpen) { setTeddyDialog(false); return; }
     if (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1) { enterCabin(); return; }
     if (teddyNear) { setTeddyDialog(true); return; }
@@ -1382,6 +1388,11 @@ btnAutoWalk.addEventListener('click', () => {
 stopBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
+    if (route1FSM.state !== 'INACTIVE') exitRoute1({ instant: true });
+    if (route2FSM.state !== 'INACTIVE') exitRoute2({ instant: true });
+    if (route3FSM.state !== 'INACTIVE') exitRoute3({ instant: true });
+    if (route4FSM.state !== 'INACTIVE') exitRoute4({ instant: true });
+    if (route5FSM.state !== 'INACTIVE') exitRoute5({ instant: true });
     const tz = Number(btn.dataset.z);
     if (Number.isFinite(tz)) {
       player.targetZ = THREE.MathUtils.clamp(tz, WORLD_Z_END, WORLD_Z_START);
@@ -1718,8 +1729,57 @@ function updateTeddyBubblePos() {
 
 syncCameraAndLight(true);
 
+// ── 性能核心：按当前所处舞台动态剔除非可见支线与主谷（零画面妥协，Draw Call 减半）──
+function syncStageVisibility() {
+  const inIsolatedStage = route2FSM.state === 'EXPLORE' || route3FSM.state === 'EXPLORE' || route5FSM.state === 'EXPLORE';
+  const showMainValley = !inIsolatedStage;
+  ground.visible = showMainValley;
+  stageMgr.setVisible(showMainValley);
+  traveler.visible = showMainValley;
+  snowPoints.visible = showMainValley || route3FSM.state === 'EXPLORE';
+  if (route1) route1.root.visible = showMainValley;
+  if (route2) {
+    if (route2.flapWrap) route2.flapWrap.visible = showMainValley;
+    if (route2.caveGroup) route2.caveGroup.visible = route2FSM.state === 'EXPLORE';
+  }
+  if (route3) route3.root.visible = route3FSM.state === 'EXPLORE';
+  if (route4) route4.root.visible = showMainValley;
+  if (route5) route5.root.visible = route5FSM.state === 'EXPLORE';
+}
+syncStageVisibility();
+
+// ── 性能核心：合上立体书或切后台标签页时彻底暂停 WebGL rAF 循环，不与主 3D 场景抢显卡 ──
+let bookRenderPaused = false;
+let rafHandle = 0;
+function setBookRenderPaused(paused) {
+  const next = !!paused;
+  if (next === bookRenderPaused) return;
+  bookRenderPaused = next;
+  if (bookRenderPaused) {
+    if (rafHandle) {
+      cancelAnimationFrame(rafHandle);
+      rafHandle = 0;
+    }
+    foley.setFireplaceCrackle(false);
+  } else {
+    clock.getDelta();
+    if (!rafHandle) rafHandle = requestAnimationFrame(animate);
+  }
+}
+window.addEventListener('message', (e) => {
+  if (e?.data?.type === 'papercraft-visibility') {
+    setBookRenderPaused(!e.data.visible);
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  setBookRenderPaused(document.hidden);
+});
+
 function animate() {
-  requestAnimationFrame(animate);
+  rafHandle = 0;
+  if (bookRenderPaused) return;
+  rafHandle = requestAnimationFrame(animate);
+  syncStageVisibility();
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
   const inExterior = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route2FSM.state === 'INACTIVE' && route3FSM.state === 'INACTIVE' && route4FSM.state === 'INACTIVE' && route5FSM.state === 'INACTIVE';
@@ -1786,12 +1846,12 @@ function animate() {
     pv.scale.lerp(_tmpScaleOne, 1 - Math.exp(-dt * 10));
   }
 
-  // 推进路线 1 · 北岭星穹缆车与观星台状态机
+  // 推进路线 1 · 北岭星穹缆车与观星台状态机（仅主谷或路线 1 可见时推进动画）
   if (route1) {
-    route1.update(dt, elapsed);
     _r1SkyBgColor.lerp(_r1TargetBg, Math.min(1, dt * 2.4));
     scene.background.copy(_r1SkyBgColor);
     scene.fog.color.copy(_r1SkyBgColor);
+    if (route1.root.visible) route1.update(dt, elapsed);
 
     if (route1FSM.state === 'BOARDING') {
       route1FSM.rideT = Math.min(0.94, route1FSM.rideT + dt * 0.32);
@@ -1836,32 +1896,28 @@ function animate() {
     }
   }
 
-  // 推进路线 2 · 冰窟隧道书与水晶八音盒
-  if (route2) {
+  // 推进路线 2 · 冰窟隧道书与水晶八音盒（仅进入冰窟时跑全套动画，平时 0 开销）
+  if (route2 && route2FSM.state === 'EXPLORE') {
     route2.update(dt, elapsed);
-    if (route2FSM.state === 'EXPLORE') {
-      syncRoute2Camera(false, dt);
-      if (cabinFSM.noteTimer > 0) {
-        cabinFSM.noteTimer -= dt;
-        if (cabinFSM.noteTimer <= 0) hideCabinNote();
-      }
+    syncRoute2Camera(false, dt);
+    if (cabinFSM.noteTimer > 0) {
+      cabinFSM.noteTimer -= dt;
+      if (cabinFSM.noteTimer <= 0) hideCabinNote();
     }
   }
 
-  // 推进路线 3 · 糖果拱桥与圣诞精灵工坊小镇
-  if (route3) {
+  // 推进路线 3 · 糖果拱桥与圣诞精灵工坊小镇（仅进入小镇时更新）
+  if (route3 && route3FSM.state === 'EXPLORE') {
     route3.update(dt, elapsed);
-    if (route3FSM.state === 'EXPLORE') {
-      syncRoute3Camera(false, dt);
-      if (cabinFSM.noteTimer > 0) {
-        cabinFSM.noteTimer -= dt;
-        if (cabinFSM.noteTimer <= 0) hideCabinNote();
-      }
+    syncRoute3Camera(false, dt);
+    if (cabinFSM.noteTimer > 0) {
+      cabinFSM.noteTimer -= dt;
+      if (cabinFSM.noteTimer <= 0) hideCabinNote();
     }
   }
 
-  // 推进路线 4 · 折纸小船冰河环岛漂流
-  if (route4) {
+  // 推进路线 4 · 折纸小船冰河环岛漂流（仅主谷可见时更新）
+  if (route4 && route4.root.visible) {
     const boatActive = route4FSM.state === 'EXPLORE';
     let steerDir = 0;
     if (boatActive) {
@@ -1880,15 +1936,13 @@ function animate() {
     }
   }
 
-  // 推进路线 5 · 书页背面烫金藏书票星图
-  if (route5) {
+  // 推进路线 5 · 书页背面烫金藏书票星图（仅翻到书背时更新）
+  if (route5 && route5FSM.state === 'EXPLORE') {
     route5.update(dt, elapsed);
-    if (route5FSM.state === 'EXPLORE') {
-      syncRoute5Camera(false, dt);
-      if (cabinFSM.noteTimer > 0) {
-        cabinFSM.noteTimer -= dt;
-        if (cabinFSM.noteTimer <= 0) hideCabinNote();
-      }
+    syncRoute5Camera(false, dt);
+    if (cabinFSM.noteTimer > 0) {
+      cabinFSM.noteTimer -= dt;
+      if (cabinFSM.noteTimer <= 0) hideCabinNote();
     }
   }
 
@@ -1897,8 +1951,10 @@ function animate() {
     if (player.z < -48 && player.z > -69) route5.unlockStamp('bridge');
   }
 
-  stageMgr.update(dt, elapsed, route4FSM.state === 'EXPLORE' ? -74 : (route1FSM.state === 'INACTIVE' ? player.z : -26));
-  skyFX.updateFireworks(dt);
+  if (stageMgr.group.visible) {
+    stageMgr.update(dt, elapsed, route4FSM.state === 'EXPLORE' ? -74 : (route1FSM.state === 'INACTIVE' ? player.z : -26));
+    skyFX.updateFireworks(dt);
+  }
 
   // 推进木屋 5 态机械剖面 FSM 与微视差运镜
   if (cabinFSM.state === CABIN_STATES.OPENING_FACADE && !cabinFSM.manualFreeze) {
@@ -1939,33 +1995,34 @@ function animate() {
     applyCabinCameraBlend(cabinFSM.openT);
   }
 
-  if (snowBoostTimer > 0) snowBoostTimer = Math.max(0, snowBoostTimer - dt);
-  const snowMul = snowBoostTimer > 0 ? 2.1 : 1.0;
-  const sp = snowGeo.attributes.position;
-  for (let i = 0; i < snowCount; i++) {
-    let sy = sp.getY(i) - snowSpeed[i] * snowMul * dt;
-    if (sy < 0.2) sy = 16.2;
-    sp.setY(i, sy);
-    sp.setX(i, sp.getX(i) + Math.sin(elapsed * 0.9 + i) * 0.014 * snowMul);
-  }
-  sp.needsUpdate = true;
-  snowPoints.position.set(camCurX, 0, camCurZ);
-
-  const zi = getZoneIdx(player.z);
-  if (zi !== lastZoneIdx) {
-    lastZoneIdx = zi;
-    zoneSubEl.textContent = getZoneLabel(player.z);
-    stopBtns.forEach((b, i) => b.classList.toggle('is-active', i === zi));
+  if (snowPoints.visible) {
+    if (snowBoostTimer > 0) snowBoostTimer = Math.max(0, snowBoostTimer - dt);
+    const snowMul = snowBoostTimer > 0 ? 2.1 : 1.0;
+    const sp = snowGeo.attributes.position;
+    for (let i = 0; i < snowCount; i++) {
+      let sy = sp.getY(i) - snowSpeed[i] * snowMul * dt;
+      if (sy < 0.2) sy = 16.2;
+      sp.setY(i, sy);
+      sp.setX(i, sp.getX(i) + Math.sin(elapsed * 0.9 + i) * 0.014 * snowMul);
+    }
+    sp.needsUpdate = true;
+    snowPoints.position.set(camCurX, 0, camCurZ);
   }
 
   if (inExterior) {
+    const zi = getZoneIdx(player.z);
+    if (zi !== lastZoneIdx) {
+      lastZoneIdx = zi;
+      zoneSubEl.textContent = getZoneLabel(player.z);
+      stopBtns.forEach((b, i) => b.classList.toggle('is-active', i === zi));
+    }
     syncCameraAndLight(false, dt);
     if (cabinFSM.noteTimer > 0) {
       cabinFSM.noteTimer -= dt;
       if (cabinFSM.noteTimer <= 0) hideCabinNote();
     }
+    updateTeddyBubblePos();
   }
-  updateTeddyBubblePos();
   tiltShift.render(scene, camera);
 }
 
@@ -2020,8 +2077,8 @@ window.__papercraftCabin = {
       textures: renderer.info.memory.textures,
     },
     render: {
-      calls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
+      calls: tiltShift.lastSceneRender?.calls ?? renderer.info.render.calls,
+      triangles: tiltShift.lastSceneRender?.triangles ?? renderer.info.render.triangles,
     },
   }),
 };

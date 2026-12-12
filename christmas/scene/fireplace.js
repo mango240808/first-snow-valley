@@ -1082,6 +1082,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
   const fPos = new THREE.Vector3();
   const fQuat = new THREE.Quaternion();
   const fScl = new THREE.Vector3();
+  const fEuler = new THREE.Euler();
   const initGlobeY = globe.group.rotation.y;
 
   function updateGlobe(elapsed) {
@@ -1315,7 +1316,8 @@ export function createFireplace(materials, textures, heroAssets = null) {
           cArr[i * 3] = px; cArr[i * 3 + 1] = py; cArr[i * 3 + 2] = pz;
           if (i < stockingConfetti.paperCount) {
             fPos.set(px, py, pz);
-            fQuat.setFromEuler(new THREE.Euler(t * 9.5 + i, t * 7.2 + ph * 6, t * 8.1));
+            fEuler.set(t * 9.5 + i, t * 7.2 + ph * 6, t * 8.1);
+            fQuat.setFromEuler(fEuler);
             fScl.setScalar(fadeS * (0.85 + ph * 0.5));
             fMat.compose(fPos, fQuat, fScl);
             stockingConfetti.papers.setMatrixAt(i, fMat);

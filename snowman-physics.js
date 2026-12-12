@@ -891,6 +891,7 @@ export function createInteractiveSnowman({
   // ── 6. 每帧更新（仅推倒/复原期运行物理与粒子，平时零消耗）──
   const _tmpV = new THREE.Vector3();
   const _tmpQ = new THREE.Quaternion();
+  const _tmpPushDir = new THREE.Vector3();
   const _playerPrev = new THREE.Vector3();
   let _hasPrevPlayer = false;
 
@@ -908,8 +909,8 @@ export function createInteractiveSnowman({
         const moveSpd = Math.hypot(moveDx, moveDz) / Math.max(dtC, 0.008);
         const hitRadius = isSprinting ? 1.25 : 0.96;
         if (dist < hitRadius && moveSpd > 1.8) {
-          const pushDir = new THREE.Vector3(position.x - playerPos.x, 0, position.z - playerPos.z);
-          knockOver(pushDir, isSprinting ? 1.32 : 0.95);
+          _tmpPushDir.set(position.x - playerPos.x, 0, position.z - playerPos.z);
+          knockOver(_tmpPushDir, isSprinting ? 1.32 : 0.95);
         }
       }
       _playerPrev.set(playerPos.x, playerPos.y, playerPos.z);

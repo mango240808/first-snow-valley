@@ -2224,6 +2224,14 @@ export function setupSnowValley(ctx) {
   });
 
   // ── update loop ────────────────────────────────────────────────────────────
+  let hudTick = 1.0;
+  const hudCache = { clock: "", alt: "", temp: "", wind: "", vis: "" };
+  const setHudText = (node, key, val) => {
+    if (node && hudCache[key] !== val) {
+      hudCache[key] = val;
+      node.textContent = val;
+    }
+  };
   function update(dt, elapsed, now) {
     lockWinter();
     currentElapsed = elapsed;
@@ -2260,12 +2268,16 @@ export function setupSnowValley(ctx) {
       el.phaseTitle.textContent = phase.current.name;
       el.phaseCopy.textContent = phase.current.copy;
     }
-    el.clock.textContent = phase.blend > 0.001 ? formatClockHHMM(dayHours) : phase.current.time;
-    const windBias = weather.wind * 0.08;
-    el.altitude.textContent = `${Math.round(lerp(PHASES[phase.from].altitude, PHASES[phase.to].altitude, phase.blend)).toLocaleString("zh-CN")} m`;
-    el.temperature.textContent = `${Math.round(lerp(PHASES[phase.from].temperature, PHASES[phase.to].temperature, phase.blend))} °C`;
-    el.wind.textContent = `${(lerp(PHASES[phase.from].wind, PHASES[phase.to].wind, phase.blend) + windBias + gust * 0.5).toFixed(1)} m/s`;
-    el.visibility.textContent = `${Math.max(0.8, lerp(PHASES[phase.from].visibility, PHASES[phase.to].visibility, phase.blend) / (0.9 + weather.density * 0.22 + gust * 0.2)).toFixed(1)} km`;
+    hudTick += dt;
+    if (hudTick >= 0.25 || phase.current.key !== phaseKey) {
+      hudTick = 0;
+      const windBias = weather.wind * 0.08;
+      setHudText(el.clock, "clock", phase.blend > 0.001 ? formatClockHHMM(dayHours) : phase.current.time);
+      setHudText(el.altitude, "alt", `${Math.round(lerp(PHASES[phase.from].altitude, PHASES[phase.to].altitude, phase.blend)).toLocaleString("zh-CN")} m`);
+      setHudText(el.temperature, "temp", `${Math.round(lerp(PHASES[phase.from].temperature, PHASES[phase.to].temperature, phase.blend))} °C`);
+      setHudText(el.wind, "wind", `${(lerp(PHASES[phase.from].wind, PHASES[phase.to].wind, phase.blend) + windBias + gust * 0.5).toFixed(1)} m/s`);
+      setHudText(el.visibility, "vis", `${Math.max(0.8, lerp(PHASES[phase.from].visibility, PHASES[phase.to].visibility, phase.blend) / (0.9 + weather.density * 0.22 + gust * 0.2)).toFixed(1)} km`);
+    }
 
     // weather easing
     const target = SNOW_MODES[snowMode];
@@ -2289,7 +2301,8 @@ export function setupSnowValley(ctx) {
     snow.uniforms.uPixelRatio.value = renderer.getPixelRatio();
     snow.uniforms.uCamPos.value.copy(camera.position);
     if (snow.uniforms.uWarmLightPos) {
-      snow.uniforms.uWarmLightPos.value.copy(cabin.doorWorld()).add(new THREE.Vector3(0, 1.8, 0));
+      snow.uniforms.uWarmLightPos.value.copy(cabin.doorWorld());
+      snow.uniforms.uWarmLightPos.value.y += 1.8;
       if (ctx.islandPos) {
         snow.uniforms.uWarmLightPos2.value.set(ctx.islandPos.x, (ctx.islandDeckY ?? 3.2) + 3.2, ctx.islandPos.z);
       }
@@ -2310,19 +2323,26 @@ export function setupSnowValley(ctx) {
     }
     snow.geometry.setDrawRange(0, Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * perfSnowScale))));
 
-    const linePos = snow.lineGeo.attributes.position.array;
-    snow.base.forEach((flake, i) => {
-      const o = i * 6;
-      const x = ((flake.x + elapsed * (3 + weather.wind * 5)) % 240 + 240) % 240 - 120;
-      const y = ((flake.y - elapsed * flake.speed) % 120 + 120) % 120;
-      linePos[o] = camera.position.x + x;
-      linePos[o + 1] = camera.position.y + 2 + y;
-      linePos[o + 2] = camera.position.z + flake.z;
-      linePos[o + 3] = camera.position.x + x - flake.length * (0.2 + weather.wind * 0.25);
-      linePos[o + 4] = camera.position.y + 2 + y - flake.length * 0.86;
-      linePos[o + 5] = camera.position.z + flake.z + flake.length * 0.14;
-    });
-    snow.lineGeo.attributes.position.needsUpdate = true;
+    if (!cabin.isInside() || scopeActive) {
+      const linePos = snow.lineGeo.attributes.position.array;
+      const baseList = snow.base;
+      const camX = camera.position.x, camY = camera.position.y + 2, camZ = camera.position.z;
+      const windX = elapsed * (3 + weather.wind * 5);
+      const streakSlope = 0.2 + weather.wind * 0.25;
+      for (let i = 0; i < baseList.length; i++) {
+        const flake = baseList[i];
+        const o = i * 6;
+        const x = ((flake.x + windX) % 240 + 240) % 240 - 120;
+        const y = ((flake.y - elapsed * flake.speed) % 120 + 120) % 120;
+        linePos[o] = camX + x;
+        linePos[o + 1] = camY + y;
+        linePos[o + 2] = camZ + flake.z;
+        linePos[o + 3] = camX + x - flake.length * streakSlope;
+        linePos[o + 4] = camY + y - flake.length * 0.86;
+        linePos[o + 5] = camZ + flake.z + flake.length * 0.14;
+      }
+      snow.lineGeo.attributes.position.needsUpdate = true;
+    }
     snow.lineUniforms.uOpacity.value = weather.streak;
     snow.lines.visible = weather.streak > 0.005;
 

@@ -634,6 +634,8 @@ export function buildRoute2IceCave(scene, manager, pathCenterX) {
 
   return {
     root,
+    caveGroup,
+    flapWrap,
     caveOrigin,
     flapPos: new THREE.Vector3(flapX, 0, flapZ),
     interactiveMeshes,

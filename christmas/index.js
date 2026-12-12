@@ -480,8 +480,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261212a";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261212g";
           papercraftIframeEl.setAttribute("src", targetSrc);
+        } else {
+          try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
         }
         // 加载看门狗：iframe 若 12s 内仍未就绪（或加载失败），给出可见提示与兜底入口
         if (papercraftHintEl) papercraftHintEl.hidden = false;
@@ -510,6 +512,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         papercraftHintTimer = null;
       }
       if (papercraftHintEl) papercraftHintEl.hidden = true;
+      try { papercraftIframeEl?.contentWindow?.postMessage({ type: "papercraft-visibility", visible: false }, "*"); } catch (_) {}
       invoke(table, "flipDiaryPage");
     }
   }
