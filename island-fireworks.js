@@ -99,6 +99,19 @@ export function createIslandFireworks({ pxScale, anchor, deckY = 3.2, forwardDir
     const p0 = v(i), p1 = v((i + 1) % 10);
     return [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f];
   }
+  function treePoint(t) {
+    // 圣诞冷杉树轮廓（对称三层树冠 + 树干）
+    const verts = [
+      [0.0, 1.05], [0.36, 0.56], [0.18, 0.56], [0.58, 0.08], [0.28, 0.08],
+      [0.82, -0.46], [0.16, -0.46], [0.16, -0.86], [-0.16, -0.86], [-0.16, -0.46],
+      [-0.82, -0.46], [-0.28, 0.08], [-0.58, 0.08], [-0.18, 0.56], [-0.36, 0.56],
+    ];
+    const segs = verts.length;
+    const k = ((t / (Math.PI * 2)) % 1 + 1) % 1 * segs;
+    const i = Math.floor(k) % segs, f = k - Math.floor(k);
+    const p0 = verts[i], p1 = verts[(i + 1) % segs];
+    return [p0[0] + (p1[0] - p0[0]) * f, p0[1] + (p1[1] - p0[1]) * f];
+  }
 
   function explode(r) {
     const type = r.type;
@@ -107,7 +120,35 @@ export function createIslandFireworks({ pxScale, anchor, deckY = 3.2, forwardDir
     const setColor = (src, mul) => c.setRGB(src[0] * mul, src[1] * mul, src[2] * mul);
     if (onExplode) onExplode(type);
 
-    if (type === 'heart' || type === 'star') {
+    if (type === 'tree') {
+      const n = 280, speed = 18.5;
+      for (let k = 0; k < n; k++) {
+        const t = (k / n) * Math.PI * 2;
+        const [lx, ly] = treePoint(t);
+        const sp = speed * (0.96 + Math.random() * 0.08);
+        const vx = right.x * lx * sp;
+        const vz = right.y * lx * sp;
+        // 树干暖棕金，树冠翠绿点缀彩灯
+        if (ly < -0.48 && Math.abs(lx) < 0.22) {
+          c.setRGB(1.9, 1.15, 0.45);
+        } else if (k % 11 === 0) {
+          c.setRGB(2.4, 0.32, 0.28);
+        } else if (k % 13 === 0) {
+          c.setRGB(2.4, 2.0, 0.42);
+        } else {
+          c.setRGB(0.28, 2.25, 0.68);
+        }
+        spawn(r.x, r.y, r.z, vx, ly * sp, vz, c, 2.05 + Math.random() * 0.45, 0.46, 1, 1.5, 2.4);
+      }
+      // 树顶伯利恒金星闪耀点缀
+      for (let k = 0; k < 56; k++) {
+        const a = (k / 56) * Math.PI * 2;
+        const sp = 3.2 + (k % 2 === 0 ? 3.0 : 1.0);
+        c.setRGB(2.5, 2.1, 0.55);
+        spawn(r.x, r.y + 1.12 * 10.5, r.z, right.x * Math.cos(a) * sp, Math.sin(a) * sp, right.y * Math.cos(a) * sp, c, 1.65, 0.42, 3, 1.2, 2.4);
+      }
+      flashes.push({ color: new THREE.Color(0.35, 1.2, 0.55), t: 0 });
+    } else if (type === 'heart' || type === 'star') {
       // 图案平面面向河心小岛与木桥观看方向（沿 right 轴横向展开）
       const tilt = (Math.random() - 0.5) * 0.45, roll = (Math.random() - 0.5) * 0.35;
       const cr = Math.cos(roll), sr = Math.sin(roll);
@@ -197,11 +238,27 @@ export function createIslandFireworks({ pxScale, anchor, deckY = 3.2, forwardDir
     }
   }
 
-  const TYPES = ['peony', 'chrys', 'willow', 'double', 'palm', 'crossette', 'heart', 'star'];
+  const TYPES = ['peony', 'chrys', 'willow', 'double', 'palm', 'crossette', 'heart', 'star', 'tree'];
 
   return {
     points,
     flash,
+    launchFromOrigin({ origin, type = 'tree', delay = 0.05, latSpread = 0 } = {}) {
+      const ox = origin?.x ?? ax;
+      const oy = origin?.y ?? (deckY + 1.2);
+      const oz = origin?.z ?? az;
+      // 从炮筒倾斜飞向河心岛前方高空极光区（约 1.15s 后在高空绽放，视野完美居中）
+      const vx = fwd.x * 18.0 + right.x * latSpread;
+      const vz = fwd.y * 18.0 + right.y * latSpread;
+      rockets.push({
+        x: ox, y: oy, z: oz,
+        vx, vy: 36 + Math.random() * 5, vz,
+        fuse: 1.08 + Math.random() * 0.20,
+        delay,
+        launchedSound: false,
+        type: type || 'tree',
+      });
+    },
     launch(count = 3, forceType) {
       for (let k = 0; k < count; k++) {
         // 从河心小岛后方开阔水岸升空，在雪山前方、极光下方的高空炸开

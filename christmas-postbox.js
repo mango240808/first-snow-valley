@@ -1,0 +1,649 @@
+import * as THREE from 'three';
+
+/**
+ * 候选 B：河心岛 3A 北欧圣诞许愿邮筒 & 圣诞明信片工作室 (`christmas_postbox.glb`)
+ * - 替换河心岛原有简陋邮筒为精雕落漆深红铸铁圣诞邮筒（含暖光马车挂灯与松枝花环红结）
+ * - 靠近按 E 或左键点击打开「圣诞明信片工作室」，实时抓拍当前 3D 雪谷画面合成复古圣诞明信片
+ * - 点击「📮 投递并打开微信」：播放投信铃声与信封落入动画 + 本地保存高清 PNG 明信片 + 直接通过 `weixin://` 打开微信（仅打开微信，不自动发送任何消息）
+ */
+
+function playPostboxAudio(kind = 'post') {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!window.__postboxAudioCtx) window.__postboxAudioCtx = new AC();
+    const ctx = window.__postboxAudioCtx;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+
+    if (kind === 'post') {
+      // 1) 黄铜投信口轻叩金属“咔嗒”声
+      const clack = ctx.createOscillator();
+      const cg = ctx.createGain();
+      clack.type = 'triangle';
+      clack.frequency.setValueAtTime(320, now);
+      clack.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+      cg.gain.setValueAtTime(0.001, now);
+      cg.gain.linearRampToValueAtTime(0.10, now + 0.01);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      clack.connect(cg);
+      cg.connect(ctx.destination);
+      clack.start(now);
+      clack.stop(now + 0.12);
+
+      // 2) 温暖圣诞邮铃四音和弦
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        const t0 = now + 0.09 + idx * 0.075;
+        osc.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.linearRampToValueAtTime(0.068, t0 + 0.016);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.55);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.58);
+      });
+    } else if (kind === 'shutter') {
+      const len = Math.floor(ctx.sampleRate * 0.08);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 1800;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.09, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(ctx.destination);
+      src.start(now);
+    }
+  } catch (_) {}
+}
+
+/** 程序化北欧圣诞邮筒兜底（用于 procedural A/B 热切换） */
+function buildProceduralPostbox(csm) {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x452d1d, roughness: 0.86 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0x9b181b, roughness: 0.44, metalness: 0.22 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a844, roughness: 0.30, metalness: 0.88 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xedf4ff, roughness: 0.88 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xffe6a6,
+    emissive: 0xffa434,
+    emissiveIntensity: 3.0,
+    roughness: 0.25,
+  });
+  if (csm) {
+    for (const m of [woodMat, redMat, brassMat, snowMat]) {
+      try { csm.setupMaterial(m); } catch (_) {}
+    }
+  }
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.82, 0.15), woodMat);
+  post.position.y = 0.41;
+  post.castShadow = true;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.32), redMat);
+  box.position.y = 1.10;
+  box.castShadow = true;
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.36, 12, 1, false, 0, Math.PI), redMat);
+  roof.rotation.z = Math.PI / 2;
+  roof.rotation.y = Math.PI / 2;
+  roof.position.y = 1.38;
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.03), brassMat);
+  slot.position.set(0, 1.28, 0.17);
+  const snow = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.36), snowMat);
+  snow.position.y = 1.54;
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.09), glowMat);
+  lamp.position.set(0.38, 1.14, 0);
+  g.add(post, box, roof, slot, snow, lamp);
+  return g;
+}
+
+/** 将抓拍到的 3D 场景画面合成复古北欧圣诞明信片 PNG（1200 x 800） */
+function renderPostcardCanvas(targetCanvas, photoImg, { toText, msgText, fromText, dateStr }) {
+  const W = 1200, H = 800;
+  targetCanvas.width = W;
+  targetCanvas.height = H;
+  const ctx = targetCanvas.getContext('2d');
+
+  // 1. 复古羊皮卡纸底色 + 细腻纹理噪点
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, '#f8f0df');
+  bgGrad.addColorStop(1, '#ede0c6');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // 红绿双色复古航空信封斜纹边框
+  const stripeW = 24;
+  ctx.save();
+  for (let i = -H; i < W + H; i += stripeW * 2) {
+    ctx.fillStyle = ((i / (stripeW * 2)) % 2 === 0) ? '#9e1f24' : '#1f5938';
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + stripeW, 0);
+    ctx.lineTo(i + stripeW - 18, 16);
+    ctx.lineTo(i - 18, 16);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(i, H);
+    ctx.lineTo(i + stripeW, H);
+    ctx.lineTo(i + stripeW + 18, H - 16);
+    ctx.lineTo(i + 18, H - 16);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 内框烫金双线
+  ctx.strokeStyle = '#c49844';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(28, 28, W - 56, H - 56);
+  ctx.strokeStyle = 'rgba(196,152,68,0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(36, 36, W - 72, H - 72);
+
+  // 2. 左侧实时 3D 雪谷明信片风景照（680 x 540）
+  const px = 58, py = 64, pw = 680, ph = 540;
+  ctx.save();
+  ctx.fillStyle = '#152236';
+  ctx.shadowColor = 'rgba(28,18,8,0.22)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 6;
+  ctx.fillRect(px - 8, py - 8, pw + 16, ph + 16);
+  ctx.restore();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(px - 8, py - 8, pw + 16, ph + 16);
+
+  if (photoImg && photoImg.width > 0 && photoImg.height > 0) {
+    // Cover-fit 裁剪
+    const srcRatio = photoImg.width / photoImg.height;
+    const dstRatio = pw / ph;
+    let sx = 0, sy = 0, sw = photoImg.width, sh = photoImg.height;
+    if (srcRatio > dstRatio) {
+      sw = photoImg.height * dstRatio;
+      sx = (photoImg.width - sw) * 0.5;
+    } else {
+      sh = photoImg.width / dstRatio;
+      sy = (photoImg.height - sh) * 0.5;
+    }
+    ctx.drawImage(photoImg, sx, sy, sw, sh, px, py, pw, ph);
+  } else {
+    const sky = ctx.createLinearGradient(px, py, px, py + ph);
+    sky.addColorStop(0, '#0e1d36');
+    sky.addColorStop(0.55, '#1d3c5c');
+    sky.addColorStop(1, '#d8e6f4');
+    ctx.fillStyle = sky;
+    ctx.fillRect(px, py, pw, ph);
+  }
+
+  // 照片底部复古手写题记
+  ctx.fillStyle = '#5c4128';
+  ctx.font = 'italic 24px Georgia, "Songti SC", serif';
+  ctx.fillText('Greetings from First Snow Valley · 初雪山谷冬至纪念', px, py + ph + 54);
+  ctx.fillStyle = '#8b6d4c';
+  ctx.font = '18px Georgia, sans-serif';
+  ctx.fillText(`POSTMARKED ${dateStr} · 68°N AURORA VALLEY`, px, py + ph + 86);
+
+  // 3. 右侧复古明信片邮票、邮戳与书信区
+  const rx = 776;
+  // 分隔竖线
+  ctx.strokeStyle = 'rgba(138,104,64,0.32)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(758, 62);
+  ctx.lineTo(758, H - 62);
+  ctx.stroke();
+
+  // 右上角圣诞邮票
+  const sx0 = W - 168, sy0 = 62, sw0 = 108, sh0 = 126;
+  ctx.fillStyle = '#fff9ee';
+  ctx.fillRect(sx0, sy0, sw0, sh0);
+  ctx.strokeStyle = '#b48a42';
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sx0, sy0, sw0, sh0);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#8d191e';
+  ctx.fillRect(sx0 + 10, sy0 + 10, sw0 - 20, sh0 - 20);
+  ctx.fillStyle = '#f8dea0';
+  ctx.font = 'bold 34px serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🎄', sx0 + sw0 * 0.5, sy0 + 66);
+  ctx.font = 'bold 13px Georgia, serif';
+  ctx.fillText('NORTH POLE', sx0 + sw0 * 0.5, sy0 + 96);
+  ctx.font = '11px Georgia, serif';
+  ctx.fillText('25¢ XMAS', sx0 + sw0 * 0.5, sy0 + 112);
+
+  // 圆形复古邮戳（跨过邮票左沿）
+  ctx.save();
+  ctx.translate(sx0 - 26, sy0 + 68);
+  ctx.rotate(-0.18);
+  ctx.strokeStyle = 'rgba(130,36,36,0.62)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(130,36,36,0.72)';
+  ctx.font = 'bold 11px Georgia, serif';
+  ctx.fillText('SNOW VALLEY', 0, -10);
+  ctx.fillText('MERRY XMAS', 0, 5);
+  ctx.font = '10px Georgia, serif';
+  ctx.fillText(dateStr, 0, 20);
+  ctx.restore();
+
+  // 书信文本区
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#7d5b3a';
+  ctx.font = 'bold 20px Georgia, "Microsoft YaHei", sans-serif';
+  ctx.fillText('POSTCARD · 圣诞明信片', rx, 98);
+
+  ctx.fillStyle = '#3b2414';
+  ctx.font = 'bold 24px "Microsoft YaHei", Georgia, serif';
+  ctx.fillText(`致：${(toText || '亲爱的朋友').trim()}`, rx, 232);
+
+  // 复古书写横线
+  ctx.strokeStyle = 'rgba(146,112,72,0.28)';
+  ctx.lineWidth = 1.5;
+  for (let l = 0; l < 7; l++) {
+    const ly = 286 + l * 54;
+    ctx.beginPath();
+    ctx.moveTo(rx, ly);
+    ctx.lineTo(W - 60, ly);
+    ctx.stroke();
+  }
+
+  // 自动换行书写正文（每行最多 ~15 个中文字符宽）
+  ctx.fillStyle = '#2d1c10';
+  ctx.font = '23px "Microsoft YaHei", "PingFang SC", serif';
+  const msg = (msgText || '愿初雪山谷的极光与暖灯，照亮你的整个圣诞冬夜！').trim();
+  const maxW = W - 62 - rx;
+  let line = '';
+  let lineIdx = 0;
+  for (const ch of msg) {
+    if (ch === '\n') {
+      ctx.fillText(line, rx, 276 + lineIdx * 54);
+      line = '';
+      lineIdx++;
+      if (lineIdx >= 6) break;
+      continue;
+    }
+    const test = line + ch;
+    if (ctx.measureText(test).width > maxW && line.length > 0) {
+      ctx.fillText(line, rx, 276 + lineIdx * 54);
+      line = ch;
+      lineIdx++;
+      if (lineIdx >= 6) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && lineIdx < 6) {
+    ctx.fillText(line, rx, 276 + lineIdx * 54);
+  }
+
+  // 右下角署名
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#5a3922';
+  ctx.font = 'bold 22px "Microsoft YaHei", Georgia, serif';
+  ctx.fillText(`—— ${(fromText || '初雪山谷旅人').trim()}`, W - 62, H - 84);
+  ctx.textAlign = 'left';
+}
+
+export function createChristmasPostbox({
+  scene,
+  renderer,
+  composer = null,
+  heroAssets = null,
+  csm = null,
+  volumetricPass = null,
+  position,
+  yaw = 0,
+  onToast = null,
+}) {
+  const root = new THREE.Group();
+  root.name = 'christmas-postbox-root';
+  root.position.set(position.x, position.y, position.z);
+  root.rotation.y = yaw;
+  scene.add(root);
+
+  const glbGroup = new THREE.Group();
+  glbGroup.name = 'christmas-postbox-glb';
+  const procGroup = new THREE.Group();
+  procGroup.name = 'christmas-postbox-proc';
+  root.add(glbGroup, procGroup);
+
+  const slotRec = heroAssets?.getSlot?.('christmas_postbox') || null;
+  const hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
+  if (hasGlb) {
+    glbGroup.add(slotRec.root.clone(true));
+  }
+  procGroup.add(buildProceduralPostbox(csm));
+
+  if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+    heroAssets.bindSlot('christmas_postbox', {
+      proceduralGroup: procGroup,
+      glbGroup,
+      attachRoot: false,
+    });
+  } else {
+    glbGroup.visible = hasGlb;
+    procGroup.visible = !hasGlb;
+  }
+
+  const hitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 1.72, 0.85),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hitMesh.position.set(0, 0.86, 0);
+  hitMesh.name = 'christmas-postbox-hit';
+  root.add(hitMesh);
+
+  // 邮筒右侧暖光马车挂灯光源 + 体积光锥
+  const lampLight = new THREE.PointLight(0xffac48, 3.8, 10.5, 1.55);
+  lampLight.position.set(0.40, 1.15, 0.04);
+  root.add(lampLight);
+
+  if (volumetricPass && typeof volumetricPass.addOutdoorLightCone === 'function') {
+    root.updateMatrixWorld(true);
+    const lampWorld = new THREE.Vector3(0.40, 1.24, 0.04).applyMatrix4(root.matrixWorld);
+    volumetricPass.addOutdoorLightCone({
+      worldPos: lampWorld,
+      height: 1.15,
+      topRadius: 0.08,
+      bottomRadius: 0.62,
+      color: 0xffba64,
+      intensity: 0.20,
+      softRadius: 0.56,
+    });
+  }
+
+  // 投信瞬间发光小信封动画网格（投入邮筒口）
+  const envMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.012, 0.12),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff3dc,
+      emissive: 0xffc668,
+      emissiveIntensity: 1.4,
+      roughness: 0.6,
+    }),
+  );
+  envMesh.visible = false;
+  root.add(envMesh);
+  let envAnimT = 1.0;
+
+  // ── 圣诞明信片工作室 Modal UI ──
+  let dialogOpen = false;
+  let nearPostbox = false;
+  let postedCount = 0;
+  let wechatOpenCount = 0;
+  let lastWechatUrl = null;
+  let capturedPhotoImg = null;
+
+  const modalEl = document.createElement('div');
+  modalEl.id = 'christmas-postbox-modal';
+  modalEl.style.cssText = [
+    'position:fixed', 'inset:0', 'z-index:46', 'display:none', 'align-items:center', 'justify-content:center',
+    'background:rgba(6,12,24,0.62)', 'backdrop-filter:blur(7px)', 'padding:14px',
+  ].join(';');
+  modalEl.innerHTML = `
+    <div style="width:min(820px,95vw);max-height:92vh;overflow-y:auto;padding:20px 22px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <div style="font-size:17.5px;font-weight:700;letter-spacing:0.4px;">📮 初雪山谷 · 圣诞许愿邮筒明信片</div>
+        <button type="button" id="postbox-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:21px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start;">
+        <div>
+          <canvas id="postbox-preview-canvas" width="1200" height="800" style="width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,220,158,0.35);box-shadow:0 10px 28px rgba(0,0,0,0.42);display:block;"></canvas>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+            <span style="font-size:12px;color:rgba(255,232,196,0.72);">实时定格当前雪谷实景 · 高清 1200×800 复古明信片</span>
+            <button type="button" id="postbox-retake-btn" style="padding:5px 11px;border-radius:999px;border:1px solid rgba(245,198,118,0.42);background:rgba(245,198,118,0.14);color:#ffefd2;font-size:12px;cursor:pointer;">📷 重拍风景</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label style="display:block;font-size:12px;color:rgba(255,222,168,0.86);margin-bottom:4px;">收件人</label>
+            <input id="postbox-to-input" type="text" maxlength="16" value="亲爱的你"
+              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;outline:none;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;color:rgba(255,222,168,0.86);margin-bottom:4px;">圣诞祝福语</label>
+            <textarea id="postbox-msg-input" rows="4" maxlength="86"
+              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;line-height:1.5;resize:none;outline:none;">在初雪山谷的河心岛寄出一缕极光和炉火暖意，愿你这个冬天平安喜乐、圣诞快乐！</textarea>
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;color:rgba(255,222,168,0.86);margin-bottom:4px;">落款署名</label>
+            <input id="postbox-from-input" type="text" maxlength="16" value="初雪山谷旅人"
+              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;outline:none;" />
+          </div>
+          <div style="font-size:11.5px;line-height:1.5;color:rgba(255,228,186,0.72);padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.05);">
+            点击「寄出并打开微信」后将保存高清明信片并仅为你唤起微信客户端，不会自动发送任何内容。
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:2px;">
+            <button type="button" id="postbox-save-btn" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#eef4fc;font-size:13px;cursor:pointer;">💾 仅保存图片</button>
+            <button type="button" id="postbox-wechat-btn" style="padding:9px 16px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(7,168,85,0.38);">📮 寄出并打开微信</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modalEl);
+
+  const previewCanvas = modalEl.querySelector('#postbox-preview-canvas');
+  const toInput = modalEl.querySelector('#postbox-to-input');
+  const msgInput = modalEl.querySelector('#postbox-msg-input');
+  const fromInput = modalEl.querySelector('#postbox-from-input');
+  const closeBtn = modalEl.querySelector('#postbox-close-btn');
+  const retakeBtn = modalEl.querySelector('#postbox-retake-btn');
+  const saveBtn = modalEl.querySelector('#postbox-save-btn');
+  const wechatBtn = modalEl.querySelector('#postbox-wechat-btn');
+
+  function getTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function redrawPreview() {
+    renderPostcardCanvas(previewCanvas, capturedPhotoImg, {
+      toText: toInput?.value,
+      msgText: msgInput?.value,
+      fromText: fromInput?.value,
+      dateStr: getTodayStr(),
+    });
+  }
+
+  function captureSceneSnapshot() {
+    try {
+      // 强制渲染一帧最新 WebGL 缓冲，确保 toDataURL 不为黑屏
+      if (composer && typeof composer.render === 'function') {
+        composer.render();
+      }
+      const dataUrl = renderer?.domElement?.toDataURL?.('image/jpeg', 0.90);
+      if (dataUrl && dataUrl.length > 100) {
+        const img = new Image();
+        img.onload = () => {
+          capturedPhotoImg = img;
+          redrawPreview();
+        };
+        img.src = dataUrl;
+      } else {
+        redrawPreview();
+      }
+    } catch (_) {
+      redrawPreview();
+    }
+  }
+
+  function downloadPostcardPng() {
+    redrawPreview();
+    try {
+      const url = previewCanvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `初雪山谷-圣诞明信片-${Date.now().toString().slice(-4)}.png`;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 400);
+      return url;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** 仅唤起本地微信客户端（weixin://），不触发任何自动发送动作 */
+  function openWeChatAppOnly() {
+    const schemeUrl = 'weixin://';
+    wechatOpenCount += 1;
+    lastWechatUrl = schemeUrl;
+    if (typeof window.__onWeChatOpenAttempt === 'function') {
+      // 允许自动化测试钩子拦截校验协议而不弹窗阻塞
+      window.__onWeChatOpenAttempt(schemeUrl);
+      return schemeUrl;
+    }
+    try {
+      const a = document.createElement('a');
+      a.href = schemeUrl;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 500);
+    } catch (_) {}
+    return schemeUrl;
+  }
+
+  function postAndOpenWeChat({ silent = false } = {}) {
+    downloadPostcardPng();
+    postedCount += 1;
+    envAnimT = 0.0;
+    envMesh.visible = true;
+    setDialogOpen(false);
+    if (!silent) playPostboxAudio('post');
+    openWeChatAppOnly();
+    if (!silent && typeof onToast === 'function') {
+      onToast('📮 圣诞明信片已投入邮筒并保存至本地，正在为你打开微信（仅打开，不会自动发送）');
+    }
+    return { postedCount, wechatUrl: lastWechatUrl };
+  }
+
+  function setDialogOpen(open) {
+    const next = !!open;
+    if (next === dialogOpen) return;
+    dialogOpen = next;
+    window.__postboxDialogOpen = dialogOpen;
+    modalEl.style.display = dialogOpen ? 'flex' : 'none';
+    if (dialogOpen) {
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      captureSceneSnapshot();
+      redrawPreview();
+    }
+  }
+
+  toInput?.addEventListener('input', redrawPreview);
+  msgInput?.addEventListener('input', redrawPreview);
+  fromInput?.addEventListener('input', redrawPreview);
+  closeBtn?.addEventListener('click', () => setDialogOpen(false));
+  modalEl.addEventListener('click', (e) => { if (e.target === modalEl) setDialogOpen(false); });
+  retakeBtn?.addEventListener('click', () => {
+    playPostboxAudio('shutter');
+    const prev = modalEl.style.display;
+    modalEl.style.display = 'none';
+    requestAnimationFrame(() => {
+      captureSceneSnapshot();
+      modalEl.style.display = prev;
+    });
+  });
+  saveBtn?.addEventListener('click', () => {
+    downloadPostcardPng();
+    playPostboxAudio('post');
+    postedCount += 1;
+    envAnimT = 0.0;
+    envMesh.visible = true;
+    setDialogOpen(false);
+    if (typeof onToast === 'function') {
+      onToast('💾 圣诞明信片已保存为高清图片，并投入了河心岛圣诞邮筒！');
+    }
+  });
+  wechatBtn?.addEventListener('click', () => postAndOpenWeChat());
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && dialogOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDialogOpen(false);
+    }
+  }, true);
+
+  function update(dt, elapsed, { playerPos, indoor = false, ridgeActive = false } = {}) {
+    const dtC = Math.min(dt, 0.05);
+    lampLight.intensity = 3.5 + 0.48 * Math.sin(elapsed * 5.2 + 0.8) + 0.22 * Math.sin(elapsed * 11.4);
+
+    if (indoor) {
+      nearPostbox = false;
+      if (dialogOpen) setDialogOpen(false);
+      return;
+    }
+
+    nearPostbox = !!(playerPos && !ridgeActive && Math.hypot(playerPos.x - position.x, playerPos.z - position.z) < 2.65);
+
+    // 投递信封滑入邮筒槽口动画
+    if (envAnimT < 1.0) {
+      envAnimT = Math.min(1.0, envAnimT + dtC * 1.45);
+      const ease = 1 - Math.pow(1 - envAnimT, 3);
+      envMesh.position.set(0, 1.32 + Math.sin(envAnimT * Math.PI) * 0.06, 0.42 - ease * 0.34);
+      envMesh.rotation.x = -0.18 + ease * 0.25;
+      if (envAnimT >= 1.0) envMesh.visible = false;
+    }
+  }
+
+  return {
+    root,
+    hitMesh,
+    position: root.position,
+    openDialog: () => setDialogOpen(true),
+    closeDialog: () => setDialogOpen(false),
+    isDialogOpen: () => dialogOpen,
+    isNear: () => nearPostbox,
+    postAndOpenWeChat,
+    getPreviewDataUrl: () => {
+      redrawPreview();
+      return previewCanvas.toDataURL('image/png');
+    },
+    tryHandleKeyE: () => {
+      if (dialogOpen) {
+        setDialogOpen(false);
+        return true;
+      }
+      if (nearPostbox) {
+        setDialogOpen(true);
+        return true;
+      }
+      return false;
+    },
+    update,
+    getState: () => ({
+      pos: [+position.x.toFixed(2), +position.y.toFixed(2), +position.z.toFixed(2)],
+      hasGlb,
+      nearPostbox,
+      dialogOpen,
+      postedCount,
+      wechatOpenCount,
+      lastWechatUrl,
+    }),
+  };
+}

@@ -943,10 +943,10 @@ export function createTeddyNPC({
     }
 
     const dist = Math.hypot(player.x - root.position.x, player.z - root.position.z);
-    isNear = dist < 4.0 && !ridgeActive;
+    isNear = dist < 2.25 && !ridgeActive;
 
-    // 1) 玩家走近 (< 6.8m) 时圆滚滚转向玩家；远处温柔面向河心圣诞树入口方向
-    const targetYaw = dist < 6.8
+    // 1) 玩家走近 (< 4.6m) 时圆滚滚转向玩家；远处温柔面向河心圣诞树入口方向
+    const targetYaw = dist < 4.6
       ? Math.atan2(camera.position.x - root.position.x, camera.position.z - root.position.z)
       : Math.atan2(-root.position.x + 25, -root.position.z + 130);
     let diff = targetYaw - currentYaw;

@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 16,
-  "totalRawMB": 66.72,
-  "totalBytes": 8297136,
-  "totalKB": 8102.7,
-  "totalMB": 7.91,
+  "slotCount": 21,
+  "totalRawMB": 78.05,
+  "totalBytes": 11779128,
+  "totalKB": 11503.1,
+  "totalMB": 11.23,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -57,7 +57,7 @@
           ]
         }
       ],
-      "seconds": 24.56
+      "seconds": 26.18
     },
     "fireplace_cat": {
       "slot": "fireplace_cat",
@@ -107,7 +107,7 @@
           ]
         }
       ],
-      "seconds": 1.78
+      "seconds": 1.74
     },
     "nordic_armchair": {
       "slot": "nordic_armchair",
@@ -157,7 +157,7 @@
           ]
         }
       ],
-      "seconds": 1.34
+      "seconds": 1.26
     },
     "nutcracker": {
       "slot": "nutcracker",
@@ -207,7 +207,7 @@
           ]
         }
       ],
-      "seconds": 0.57
+      "seconds": 0.56
     },
     "santa_sleigh": {
       "slot": "santa_sleigh",
@@ -257,7 +257,7 @@
           ]
         }
       ],
-      "seconds": 3.69
+      "seconds": 3.87
     },
     "nordic_sofa": {
       "slot": "nordic_sofa",
@@ -357,7 +357,7 @@
           ]
         }
       ],
-      "seconds": 1.17
+      "seconds": 1.13
     },
     "mantel_clock": {
       "slot": "mantel_clock",
@@ -407,7 +407,7 @@
           ]
         }
       ],
-      "seconds": 0.48
+      "seconds": 0.46
     },
     "hearth_kettle": {
       "slot": "hearth_kettle",
@@ -457,7 +457,7 @@
           ]
         }
       ],
-      "seconds": 0.45
+      "seconds": 0.43
     },
     "cabin_wreath": {
       "slot": "cabin_wreath",
@@ -507,7 +507,7 @@
           ]
         }
       ],
-      "seconds": 0.74
+      "seconds": 0.7
     },
     "island_snowman": {
       "slot": "island_snowman",
@@ -566,7 +566,7 @@
           ]
         }
       ],
-      "seconds": 1.59
+      "seconds": 1.53
     },
     "bridge_module_kit": {
       "slot": "bridge_module_kit",
@@ -621,7 +621,7 @@
           ]
         }
       ],
-      "seconds": 1.37
+      "seconds": 1.35
     },
     "snowball_station": {
       "slot": "snowball_station",
@@ -671,7 +671,7 @@
           ]
         }
       ],
-      "seconds": 2.64
+      "seconds": 2.76
     },
     "wishing_lantern": {
       "slot": "wishing_lantern",
@@ -771,7 +771,7 @@
           ]
         }
       ],
-      "seconds": 1.86
+      "seconds": 1.81
     },
     "vinyl_record_crate": {
       "slot": "vinyl_record_crate",
@@ -827,7 +827,257 @@
           ]
         }
       ],
-      "seconds": 1.7
+      "seconds": 1.6
+    },
+    "wishing_lantern_lotus": {
+      "slot": "wishing_lantern_lotus",
+      "file": "wishing_lantern_lotus.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 11940,
+      "triangles": 11940,
+      "rawBytes": 2370696,
+      "bytes": 733396,
+      "sizeKB": 716.2,
+      "compressionRatio": 0.6906,
+      "targetHeight": 0.42,
+      "dimensionsXYZ": [
+        0.7886,
+        0.42,
+        0.7871
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "WishingLanternLotus_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLanternLotus_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLanternLotus_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.85
+    },
+    "wishing_lantern_chalet": {
+      "slot": "wishing_lantern_chalet",
+      "file": "wishing_lantern_chalet.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 10040,
+      "triangles": 10040,
+      "rawBytes": 2450516,
+      "bytes": 737668,
+      "sizeKB": 720.4,
+      "compressionRatio": 0.699,
+      "targetHeight": 0.48,
+      "dimensionsXYZ": [
+        0.5459,
+        0.48,
+        0.5452
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "WishingLanternChalet_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLanternChalet_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLanternChalet_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.6
+    },
+    "wishing_lantern_dome": {
+      "slot": "wishing_lantern_dome",
+      "file": "wishing_lantern_dome.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 6108,
+      "triangles": 6108,
+      "rawBytes": 2007008,
+      "bytes": 544544,
+      "sizeKB": 531.8,
+      "compressionRatio": 0.7287,
+      "targetHeight": 0.52,
+      "dimensionsXYZ": [
+        0.4738,
+        0.52,
+        0.4688
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "WishingLanternDome_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLanternDome_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "WishingLanternDome_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.38
+    },
+    "christmas_postbox": {
+      "slot": "christmas_postbox",
+      "file": "christmas_postbox.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 10714,
+      "triangles": 10714,
+      "rawBytes": 2318544,
+      "bytes": 662072,
+      "sizeKB": 646.6,
+      "compressionRatio": 0.7144,
+      "targetHeight": 1.58,
+      "dimensionsXYZ": [
+        0.7384,
+        1.58,
+        0.5481
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "ChristmasPostbox_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "ChristmasPostbox_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "ChristmasPostbox_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.54
+    },
+    "firework_launcher": {
+      "slot": "firework_launcher",
+      "file": "firework_launcher.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 14744,
+      "triangles": 14744,
+      "rawBytes": 2733096,
+      "bytes": 804312,
+      "sizeKB": 785.5,
+      "compressionRatio": 0.7057,
+      "targetHeight": 1.36,
+      "dimensionsXYZ": [
+        1.9495,
+        1.36,
+        0.7392
+      ],
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
+      "textures": [
+        {
+          "name": "FireworkLauncher_albedo",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "FireworkLauncher_normal",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "FireworkLauncher_rough",
+          "size": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "seconds": 1.72
     }
   }
 }

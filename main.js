@@ -12,6 +12,8 @@ import { createInteractiveSnowman } from './snowman-physics.js';
 import { buildBridgeToCabinPath } from './cabin-path.js';
 import { createSnowballGame } from './snowball-game.js';
 import { createWishingLanternSystem } from './wishing-lanterns.js';
+import { createChristmasPostbox } from './christmas-postbox.js';
+import { createFireworkStation } from './firework-station.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -2137,10 +2139,11 @@ async function init(){
       pushG(ironGeos, new THREE.BoxGeometry(0.08, 0.46, 0.42), bnX + Math.cos(bnYaw) * lx, DECK_Y + 0.23, bnZ - Math.sin(bnYaw) * lx, 0, bnYaw, 0);
     }
     const mbX = bnX + Math.cos(bnYaw) * 1.15, mbZ = bnZ - Math.sin(bnYaw) * 1.15;
-    pushG(ironGeos, new THREE.CylinderGeometry(0.055, 0.07, 0.95, 8), mbX, DECK_Y + 0.475, mbZ);
-    pushG(redGeos, new THREE.BoxGeometry(0.32, 0.42, 0.44), mbX, DECK_Y + 1.10, mbZ, 0, bnYaw, 0);
-    pushG(redGeos, new THREE.CylinderGeometry(0.16, 0.16, 0.44, 10, 1, false, 0, Math.PI), mbX, DECK_Y + 1.31, mbZ, Math.PI / 2, bnYaw, 0);
-    pushG(snowGeos, new THREE.SphereGeometry(0.24, 8, 6), mbX, DECK_Y + 1.44, mbZ, 0, bnYaw, 0, 1.0, 0.42, 1.3);
+    // 候选 B：原简易红木盒邮筒已升级为 3A 独立交互圣诞许愿邮筒 (`christmas_postbox.glb`)
+    islandDeckInfo.postboxAnchor = { x: mbX, z: mbZ, yaw: bnYaw + Math.PI };
+    // 候选 C：北欧圣诞烟花发射站锚点（河心岛东侧开阔水岸边，无穿模正对极光夜空）
+    const fwX = iX + 4.95, fwZ = iZ - 1.15;
+    islandDeckInfo.fireworkAnchor = { x: fwX, z: fwZ, yaw: Math.atan2(fwX - iX, fwZ - iZ) };
 
     const addMergedProp = (geos, mat, cast = true) => {
       if (!geos.length) return;
@@ -2305,7 +2308,7 @@ async function init(){
   const dragLook = { active: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: 0 };
 
   function canLockPointer() {
-    if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen) return false;
+    if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen) return false;
     const sh = window.__christmas?.getSharedState?.();
     if (sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive)) return false;
     return true;
@@ -3255,6 +3258,37 @@ async function init(){
   outdoorNodes.push(snowballGame.root);
   window.__snowballGame = snowballGame;
 
+  // ── 候选 B：河心岛 3A 北欧圣诞许愿邮筒 & 圣诞明信片工作室 (`christmas_postbox.glb`) ──
+  const pbAnc = islandDeckInfo.postboxAnchor || { x: ISL.x + 1.75, z: ISL.z + 5.2, yaw: Math.PI };
+  const christmasPostbox = createChristmasPostbox({
+    scene,
+    renderer,
+    composer,
+    heroAssets,
+    csm,
+    volumetricPass,
+    position: { x: pbAnc.x, y: islandDeckInfo.deckY, z: pbAnc.z },
+    yaw: pbAnc.yaw,
+    onToast: notifyTree,
+  });
+  outdoorNodes.push(christmasPostbox.root);
+  window.__christmasPostbox = christmasPostbox;
+
+  // ── 候选 C：河心岛 3A 北欧冬日圣诞烟花发射站 (`firework_launcher.glb`) ──
+  const fwAnc = islandDeckInfo.fireworkAnchor || { x: ISL.x + 4.95, z: ISL.z - 1.15, yaw: 1.4 };
+  const fireworkStation = createFireworkStation({
+    scene,
+    heroAssets,
+    csm,
+    volumetricPass,
+    islandFireworks,
+    position: { x: fwAnc.x, y: islandDeckInfo.deckY, z: fwAnc.z },
+    yaw: fwAnc.yaw,
+    onToast: notifyTree,
+  });
+  outdoorNodes.push(fireworkStation.root);
+  window.__fireworkStation = fireworkStation;
+
   // ── 本地导入照片挂上圣诞树 + 拍立得高清预览 + 室外左键点击相框/3D泰迪射线交互 ──
   const photoBarEl = document.getElementById('tree-photo-bar');
   const photoPrevBtn = document.getElementById('tree-photo-prev-btn');
@@ -3482,7 +3516,7 @@ async function init(){
       return;
     }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (snowValley.indoor || window.__teddyDialogOpen || window.__wishDialogOpen || photoPreviewOpen) return;
+    if (snowValley.indoor || window.__teddyDialogOpen || window.__wishDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || photoPreviewOpen) return;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
     const nearIsland = treeNear || Math.hypot(player.x - ISL.x, player.z - ISL.z) < 22;
@@ -3539,12 +3573,12 @@ async function init(){
   const outdoorClickNDC = new THREE.Vector2();
   let outdoorDownXY = null;
   window.addEventListener('pointerdown', (e) => {
-    if (snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || photoPreviewOpen || e.button !== 0) return;
-    if (e.target?.closest?.('button, a, .control-dock, .topbar, .tree-photo-bar, .nebula-morph-bar, .gesture-panel, .teddy-dialog, .photo-preview-modal, #wishing-lantern-modal')) return;
+    if (snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || photoPreviewOpen || e.button !== 0) return;
+    if (e.target?.closest?.('button, a, .control-dock, .topbar, .tree-photo-bar, .nebula-morph-bar, .gesture-panel, .teddy-dialog, .photo-preview-modal, #wishing-lantern-modal, #christmas-postbox-modal, #firework-station-modal')) return;
     outdoorDownXY = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener('pointerup', (e) => {
-    if (!outdoorDownXY || snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || photoPreviewOpen || e.button !== 0) {
+    if (!outdoorDownXY || snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || photoPreviewOpen || e.button !== 0) {
       outdoorDownXY = null;
       return;
     }
@@ -3575,9 +3609,9 @@ async function init(){
         }
       }
     }
-    // 2) 检测河心小岛 3D 泰迪熊 NPC（距离 < 4.5m 左键点击直接交谈）
+    // 2) 检测河心小岛 3D 泰迪熊 NPC（距离 < 2.85m 左键点击直接交谈）
     const tHits = outdoorClickRay.intersectObject(teddyNpc.hitMesh, false);
-    if (tHits.length > 0 && tHits[0].distance < 4.8) {
+    if (tHits.length > 0 && tHits[0].distance < 2.85) {
       teddyNpc.openDialog();
       return;
     }
@@ -3602,6 +3636,22 @@ async function init(){
       const wHits = outdoorClickRay.intersectObject(wishingLanterns.standHitMesh, false);
       if (wHits.length > 0 && wHits[0].distance < 6.2) {
         wishingLanterns.openDialog();
+        return;
+      }
+    }
+    // 6) 检测河心岛圣诞许愿邮筒（左键点击打开圣诞明信片工作室）
+    if (christmasPostbox && christmasPostbox.hitMesh) {
+      const pbHits = outdoorClickRay.intersectObject(christmasPostbox.hitMesh, false);
+      if (pbHits.length > 0 && pbHits[0].distance < 4.5) {
+        christmasPostbox.openDialog();
+        return;
+      }
+    }
+    // 7) 检测河心岛圣诞烟花发射站（左键点击打开烟花点火面板）
+    if (fireworkStation && fireworkStation.hitMesh) {
+      const fwHits = outdoorClickRay.intersectObject(fireworkStation.hitMesh, false);
+      if (fwHits.length > 0 && fwHits[0].distance < 5.0) {
+        fireworkStation.openDialog();
         return;
       }
     }
@@ -3638,11 +3688,13 @@ async function init(){
       ridgeActive: ridgeOrbit.active,
       dayFactor: dayF,
     });
-    // 更新 Phase 4 河心岛 8 部件真实物理雪人 + 木桥至木屋林间雪径风铃 + 新玩法一雪球 + 新玩法二圣诞许愿河灯
+    // 更新 Phase 4 物理雪人 + 雪径风铃 + 雪球 + 圣诞许愿河灯 + 圣诞邮筒 + 圣诞烟花发射站
     islandSnowman.update(dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
     cabinTrail.update(t, snowValley.weather?.wind ?? 1.0);
     snowballGame.update(dt, t, { playerPos: player, indoor: isIn, windStrength: snowValley.weather?.wind ?? 0.5 });
     wishingLanterns.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+    christmasPostbox.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+    fireworkStation.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
 
     // 靠近圣诞树 (< 10.5m) + 准星瞄准检测与 HUD 提示（靠近泰迪或正在交谈时让位给小熊气泡）
     if (isIn || ridgeOrbit.active || teddyNpc.isDialogOpen()) {
@@ -3690,12 +3742,15 @@ async function init(){
     syncPhotoUI();
     syncNebulaMorphUI();
 
-    const snowmanNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && islandSnowman.isNear();
-    const wishStandNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !wishingLanterns.isDialogOpen() && !snowmanNear && wishingLanterns.isNearStand();
-    const stationNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && !snowmanNear && !wishStandNear && !!snowballGame.getNearStation();
-    const showPrompt = treeNear && treeAimed;
+    const anyOutdoorModal = teddyNpc.isDialogOpen() || wishingLanterns.isDialogOpen() || christmasPostbox.isDialogOpen() || fireworkStation.isDialogOpen();
+    const snowmanNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && islandSnowman.isNear();
+    const postboxNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && christmasPostbox.isNear();
+    const fireworkNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && fireworkStation.isNear();
+    const wishStandNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !snowmanNear && !postboxNear && !fireworkNear && wishingLanterns.isNearStand();
+    const stationNear = !isIn && !ridgeOrbit.active && !anyOutdoorModal && !teddyNpc.isNear() && !snowmanNear && !postboxNear && !fireworkNear && !wishStandNear && !!snowballGame.getNearStation();
+    const showPrompt = treeNear && treeAimed && !anyOutdoorModal;
     if (treePromptEl) {
-      treePromptEl.classList.toggle('is-visible', snowmanNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      treePromptEl.classList.toggle('is-visible', snowmanNear || postboxNear || fireworkNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
       if (hoveredPhotoObj) {
         treePromptEl.textContent = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
       } else if (snowmanNear) {
@@ -3703,8 +3758,12 @@ async function init(){
         treePromptEl.textContent = smSt === 'collapsed'
           ? '按 E / 左键 · 重新堆好雪人 ⛄'
           : '按 E / 左键 · 推倒雪人（或按住 F 扔雪球砸它！）⛄';
+      } else if (postboxNear) {
+        treePromptEl.textContent = '📮 圣诞许愿邮筒 · 按 E / 左键抓拍雪谷风景制作圣诞明信片';
+      } else if (fireworkNear) {
+        treePromptEl.textContent = '🎆 圣诞烟花发射站 · 按 E / 左键装填礼花弹并点燃引信！🔥';
       } else if (wishStandNear) {
-        treePromptEl.textContent = '🎄 圣诞河岸许愿灯台 · 按 E / 左键写下心愿，敲铃放一盏圣诞许愿河灯 🔔';
+        treePromptEl.textContent = '🎄 圣诞河岸许愿灯台 · 按 E / 左键挑选 4 款圣诞河灯放流许愿 🔔';
       } else if (stationNear) {
         treePromptEl.textContent = '❄️ 雪球补给站 · 按住 F 蓄力搓雪球抛掷（可砸雪人、河面、圣诞树或木屋）';
       } else if (showPrompt) {
@@ -3714,7 +3773,7 @@ async function init(){
       }
     }
     if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
-      crosshairEl.classList.toggle('is-hover', snowmanNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
+      crosshairEl.classList.toggle('is-hover', snowmanNear || postboxNear || fireworkNear || wishStandNear || stationNear || showPrompt || !!hoveredPhotoObj);
     }
   }
 
@@ -3751,6 +3810,8 @@ async function init(){
       barVisible: !!photoBarEl?.classList.contains('is-visible'),
     }),
     tryHandleKeyE: () => {
+      if (christmasPostbox.tryHandleKeyE()) return true;
+      if (fireworkStation.tryHandleKeyE()) return true;
       if (wishingLanterns.tryHandleKeyE()) return true;
       if (teddyNpc.tryHandleKeyE()) return true;
       if (islandSnowman.isNear() && islandSnowman.toggleInteract(player)) return true;
@@ -4063,6 +4124,11 @@ async function init(){
     window.__merged.selectVinylTrack = (idx) => window.__christmas?.selectGramophoneTrack?.(idx, { toggleIfSame: false });
     window.__merged.stopVinylTrack = () => window.__christmas?.stopGramophone?.();
     window.__merged.getGramophoneState = () => window.__christmas?.getGramophoneState?.() || null;
+    window.__merged.openPostboxDialog = () => christmasPostbox.openDialog();
+    window.__merged.getPostboxState = () => christmasPostbox.getState();
+    window.__merged.openFireworkDialog = () => fireworkStation.openDialog();
+    window.__merged.igniteFirework = (pattern) => fireworkStation.ignitePattern(pattern);
+    window.__merged.getFireworkStationState = () => fireworkStation.getState();
 
     window.__merged.setQuality = (tier, opts = {}) => {
       const preset = qualityManager.setQuality(tier, { persist: opts.persist !== false, silent: !!opts.silent });
