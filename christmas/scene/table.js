@@ -464,10 +464,16 @@ function createCoffeeTableBase(materials) {
   album2.rotation.y = -0.08;
   tbl.add(album1, album2);
 
-  // 倒角厚实木台面（中心 0.432, 厚 0.046 → 顶面精确 0.455）
+  // 倒角厚实木台面（中心 0.432, 厚 0.046 → 顶面精确 0.455）+ 两侧面包板端头拼接条 + 四角黄铜嵌片
   const top = bevelBox(w, topH, d, 0.008, materials.woodFloor, 0, 0.432, 0);
   top.receiveShadow = true;
   tbl.add(top);
+  for (const sx of [-1, 1]) {
+    tbl.add(bevelBox(0.065, topH + 0.002, d + 0.006, 0.006, materials.darkOak, sx * (w / 2 - 0.032), 0.432, 0, { cast: false }));
+    for (const sz of [-1, 1]) {
+      tbl.add(bevelBox(0.038, 0.004, 0.038, 0.001, materials.brass, sx * (w / 2 - 0.055), 0.454, sz * (d / 2 - 0.055), { cast: false }));
+    }
+  }
   return tbl;
 }
 
@@ -1057,12 +1063,28 @@ function createStarlight(textures) {
 export function createTable(materials, textures, opts = {}) {
   const lounge = group("lounge-and-table");
 
-  // 1. 北欧实木框架双人沙发（精确落在 7 mm 地毯顶面）+ 接地接触阴影
+  // 1. 北欧实木框架双人沙发（Phase 3 双容器 Hero GLB 热替换，精确落在 7 mm 地毯顶面）+ 接地接触阴影
+  const sofaSlot = group("nordic-sofa-slot");
+  sofaSlot.userData.noBatch = true;
+  sofaSlot.userData.noLightmap = true;
+  sofaSlot.position.set(0.05, ROOM_SPEC.RUG_TOP_Y, 1.18);
+  sofaSlot.rotation.y = Math.PI; // 面向壁炉
   const sofa = createNordicSofa(materials);
-  sofa.position.set(0.05, ROOM_SPEC.RUG_TOP_Y, 1.18);
-  sofa.rotation.y = Math.PI; // 面向壁炉
-  lounge.add(sofa);
-  snapToLocalY(sofa, ROOM_SPEC.RUG_TOP_Y, lounge);
+  sofa.userData.noBatch = true;
+  sofaSlot.add(sofa);
+  snapToLocalY(sofa, 0, sofaSlot);
+  const sofaGlb = group("nordic-sofa-glb");
+  sofaGlb.userData.noBatch = true;
+  sofaGlb.userData.noLightmap = true;
+  sofaGlb.visible = false;
+  sofaSlot.add(sofaGlb);
+  if (opts.heroAssets && typeof opts.heroAssets.bindSlot === "function") {
+    opts.heroAssets.bindSlot("nordic_sofa", {
+      proceduralGroup: sofa,
+      glbGroup: sofaGlb,
+    });
+  }
+  lounge.add(sofaSlot);
   lounge.add(contactShadowDecal(1.88, 0.96, materials.contactShadow, 0.05, 1.18, ROOM_SPEC.RUG_TOP_Y + 0.0014, 0.72));
 
   // 2. 北欧格子布艺单人扶手椅（Phase 3 双容器热替换槽位）+ 翻毛皮家居拖鞋 + 落地灯（右前侧阅读角）

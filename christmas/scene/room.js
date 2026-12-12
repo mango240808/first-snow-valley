@@ -251,36 +251,68 @@ function createWallSconce(materials, textures) {
   return s;
 }
 
-// 复古黑胶留声机 + 实木边柜 + 唱片封套 + 漂浮暖金音符粒子
-function createGramophoneCabinet(materials, textures) {
+// 复古黑胶留声机 + 实木边柜 + 唱片封套 + 漂浮暖金音符粒子（Phase 3 双容器 Hero GLB 热替换，完整保留黑胶旋转、唱臂落针与音符粒子）
+function createGramophoneCabinet(materials, textures, heroAssets = null) {
   const cab = group("gramophone-station");
+  cab.userData.noBatch = true;
+  cab.userData.noLightmap = true;
+  const procStatic = group("gramophone-procedural");
+  cab.add(procStatic);
+
   // 边柜（高 0.78m）
   for (const [lx, lz] of [[-0.26, -0.17], [0.26, -0.17], [-0.26, 0.17], [0.26, 0.17]]) {
-    cab.add(cylinder(0.022, 0.016, 0.16, materials.timberBeam, lx, 0.08, lz, 10));
+    procStatic.add(cylinder(0.022, 0.016, 0.16, materials.timberBeam, lx, 0.08, lz, 10));
   }
-  cab.add(bevelBox(0.62, 0.56, 0.42, 0.008, materials.darkOak, 0, 0.44, 0));
-  cab.add(bevelBox(0.66, 0.04, 0.46, 0.008, materials.woodFloor, 0, 0.74, 0));
+  procStatic.add(bevelBox(0.62, 0.56, 0.42, 0.008, materials.darkOak, 0, 0.44, 0));
+  procStatic.add(bevelBox(0.66, 0.04, 0.46, 0.008, materials.woodFloor, 0, 0.74, 0));
   // 柜门铜拉手
-  cab.add(sphere(0.015, materials.brass, -0.05, 0.46, 0.225));
-  cab.add(sphere(0.015, materials.brass, 0.05, 0.46, 0.225));
+  procStatic.add(sphere(0.015, materials.brass, -0.05, 0.46, 0.225));
+  procStatic.add(sphere(0.015, materials.brass, 0.05, 0.46, 0.225));
 
   // 复古黑胶唱片封套（斜靠边柜旁）
   const sleeveCols = [materials.crimsonFabric, materials.forestFabric, materials.linenCream];
   for (let i = 0; i < 3; i++) {
     const sl = bevelBox(0.30, 0.30, 0.010, 0.002, sleeveCols[i], -0.37 - i * 0.016, 0.15, -0.02 + i * 0.01);
     sl.rotation.z = -0.18 - i * 0.04;
-    cab.add(sl);
+    procStatic.add(sl);
   }
 
-  // 留声机本体（置于边柜顶面 y = 0.76）
+  // 留声机静态本体（置于边柜顶面 y = 0.76）
+  const gramoStatic = group("vintage-gramophone-static");
+  gramoStatic.position.set(0.02, 0.76, 0);
+  gramoStatic.add(bevelBox(0.32, 0.11, 0.32, 0.008, materials.timberBeam, 0, 0.055, 0));
+  // 黄铜弯曲大喇叭管与喇叭口 (Tube + Lathe)
+  gramoStatic.add(tube([[-0.11, 0.10, -0.11], [-0.14, 0.22, -0.14], [-0.08, 0.34, -0.10], [-0.01, 0.37, -0.02]], 0.016, materials.brass, 18, 10));
+  const horn = lathe(
+    [[0.016, 0], [0.028, 0.05], [0.062, 0.12], [0.125, 0.20], [0.165, 0.24]],
+    materials.gold, 24, { openEnded: true },
+  );
+  horn.material = materials.gold.clone();
+  horn.material.side = THREE.DoubleSide;
+  horn.position.set(-0.01, 0.37, -0.02);
+  horn.rotation.set(1.18, 0.15, -0.2);
+  gramoStatic.add(horn);
+  procStatic.add(gramoStatic);
+
+  // Phase 3 Hero GLB 精雕胡桃木边柜 + 10 瓣花纹黄铜喇叭留声机容器
+  const glbBody = group("gramophone-glb-hero");
+  glbBody.userData.noBatch = true;
+  glbBody.userData.noLightmap = true;
+  glbBody.visible = false;
+  cab.add(glbBody);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("vintage_gramophone", {
+      proceduralGroup: procStatic,
+      glbGroup: glbBody,
+    });
+  }
+
+  // 动态机构层（旋转黑胶盘 + 可摆动唱臂 + 音符粒子：在程序化与 GLB 模式下始终保留运行）
   const gramo = group("vintage-gramophone");
   gramo.position.set(0.02, 0.76, 0);
-  // 倒角木底座
-  gramo.add(bevelBox(0.32, 0.11, 0.32, 0.008, materials.timberBeam, 0, 0.055, 0));
-  // 旋转黑胶盘
   const platter = group("vinyl-platter");
   platter.userData.dynamic = true;
-  platter.position.set(0, 0.116, 0.01);
+  platter.position.set(0, 0.128, 0.01);
   platter.add(cylinder(0.135, 0.138, 0.012, materials.brass, 0, 0, 0, 28));
   const vinylMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.26, metalness: 0.25 });
   platter.add(cylinder(0.128, 0.128, 0.006, vinylMat, 0, 0.009, 0, 32));
@@ -291,23 +323,11 @@ function createGramophoneCabinet(materials, textures) {
   // 可摆动唱臂
   const toneArm = group("tone-arm");
   toneArm.userData.dynamic = true;
-  toneArm.position.set(0.13, 0.13, -0.11);
+  toneArm.position.set(0.13, 0.142, -0.11);
   toneArm.add(cylinder(0.016, 0.02, 0.055, materials.brass, 0, 0.015, 0, 12));
   toneArm.add(tube([[0, 0.04, 0], [-0.03, 0.045, 0.08], [-0.075, 0.025, 0.15]], 0.0045, materials.brass, 14, 6));
   toneArm.add(bevelBox(0.022, 0.016, 0.032, 0.003, materials.gold, -0.075, 0.018, 0.155));
   gramo.add(toneArm);
-
-  // 黄铜弯曲大喇叭管与喇叭口 (Tube + Lathe)
-  gramo.add(tube([[-0.11, 0.10, -0.11], [-0.14, 0.22, -0.14], [-0.08, 0.34, -0.10], [-0.01, 0.37, -0.02]], 0.016, materials.brass, 18, 10));
-  const horn = lathe(
-    [[0.016, 0], [0.028, 0.05], [0.062, 0.12], [0.125, 0.20], [0.165, 0.24]],
-    materials.gold, 24, { openEnded: true },
-  );
-  horn.material = materials.gold.clone();
-  horn.material.side = THREE.DoubleSide;
-  horn.position.set(-0.01, 0.37, -0.02);
-  horn.rotation.set(1.18, 0.15, -0.2);
-  gramo.add(horn);
 
   // 播放时飘出的微光音符粒子
   const noteCount = 16;
@@ -335,8 +355,8 @@ function createGramophoneCabinet(materials, textures) {
   notes.userData.noBatch = true;
   gramo.add(notes);
 
-  setInteractive(gramo, "gramophone");
   cab.add(gramo);
+  setInteractive(cab, "gramophone");
 
   return { group: cab, platter, toneArm, nGeo, notes, nSeeds };
 }
@@ -463,7 +483,7 @@ function createBuiltInBookcase(materials, textures) {
   return bc;
 }
 
-export function createRoom(materials, textures) {
+export function createRoom(materials, textures, heroAssets = null) {
   const { W, D, EAVE_H, RIDGE_H } = ROOM_SPEC;
   const hw = W / 2, hd = D / 2;
   const room = group("nordic-room");
@@ -573,9 +593,11 @@ export function createRoom(materials, textures) {
     const rafF = bevelBox(0.12, 0.13, slopeLen - 0.16, 0.008, materials.timberBeam, tx, roofMidY - 0.08, slopeRun / 2);
     rafF.rotation.x = slopeAngle;
     room.add(rafB, rafF);
-    // 桁架节点锻铁连接夹板与黄铜铆钉 + 双侧斜撑木（强化裸露木桁架建筑感）
+    // 桁架节点锻铁连接夹板、黄铜铆钉、垂直花篮螺栓拉杆与双侧斜撑木（3A 裸露木桁架建筑感）
     room.add(bevelBox(0.156, 0.19, 0.22, 0.004, materials.wroughtIron, tx, EAVE_H - 0.04, 0, { cast: false }));
     room.add(bevelBox(0.156, 0.16, 0.18, 0.004, materials.wroughtIron, tx, RIDGE_H - 0.12, 0, { cast: false }));
+    room.add(cylinder(0.011, 0.011, D - 0.36, materials.wroughtIron, tx, EAVE_H - 0.135, 0, 8, { cast: false }).rotateX(Math.PI / 2));
+    room.add(cylinder(0.022, 0.022, 0.16, materials.brass, tx, EAVE_H - 0.135, 0, 8, { cast: false }).rotateX(Math.PI / 2));
     for (const side of [-1, 1]) {
       const brace = bevelBox(0.085, 0.095, 0.72, 0.006, materials.timberBeam, tx, EAVE_H + 0.28, side * 0.44);
       brace.rotation.x = side * 0.72;
@@ -608,6 +630,15 @@ export function createRoom(materials, textures) {
   room.add(box(2.1, wainH, 0.026, materials.wainscotGreen, -1.78, wainH / 2, hd - 0.014, { cast: false }));
   room.add(box(2.1, wainH, 0.026, materials.wainscotGreen, 1.78, wainH / 2, hd - 0.014, { cast: false }));
   room.add(bevelBox(W - 0.28, 0.11, 0.032, 0.004, materials.timberBeam, 0, 0.055, -hd + 0.024, { cast: false }));
+  // 3A 护墙板立体实木压条分格（左右墙与后墙，增强近景护墙板凹凸层次）
+  for (let sx = -2.4; sx <= 2.45; sx += 0.60) {
+    if (Math.abs(sx + 0.35) < 0.96) continue;
+    room.add(bevelBox(0.032, wainH - 0.12, 0.016, 0.003, materials.darkOak, sx, wainH * 0.52, -hd + 0.028, { cast: false }));
+  }
+  for (let sz = -1.75; sz <= 1.80; sz += 0.58) {
+    room.add(bevelBox(0.016, wainH - 0.12, 0.032, 0.003, materials.darkOak, -hw + 0.028, wainH * 0.52, sz, { cast: false }));
+    room.add(bevelBox(0.016, wainH - 0.12, 0.032, 0.003, materials.darkOak, hw - 0.028, wainH * 0.52, sz, { cast: false }));
+  }
   room.add(bevelBox(0.032, 0.11, D - 0.28, 0.004, materials.timberBeam, -hw + 0.024, 0.055, 0, { cast: false }));
   room.add(bevelBox(0.032, 0.11, D - 0.28, 0.004, materials.timberBeam, hw - 0.024, 0.055, 0, { cast: false }));
   room.add(bevelBox(W - 0.28, 0.09, 0.07, 0.006, materials.timberBeam, 0, EAVE_H - 0.045, -hd + 0.035, { cast: false }));
@@ -666,11 +697,10 @@ export function createRoom(materials, textures) {
   snapToLocalY(bookcase, 0, room);
   room.add(contactShadowDecal(0.56, 1.82, materials.contactShadow, -hw + 0.22, 0.86, 0.0018, 0.72));
 
-  const gramophone = createGramophoneCabinet(materials, textures);
+  const gramophone = createGramophoneCabinet(materials, textures, heroAssets);
   gramophone.group.position.set(-hw + 0.34, 0, -0.32);
   gramophone.group.rotation.y = Math.PI / 2;
   room.add(gramophone.group);
-  snapToLocalY(gramophone.group, 0, room);
   room.add(contactShadowDecal(0.62, 0.84, materials.contactShadow, -hw + 0.34, -0.32, 0.0018, 0.74));
 
   const telescope = createBrassTelescope(materials);

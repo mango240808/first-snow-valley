@@ -87,7 +87,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   const materials = createMaterials(textures, envMap, pbrSuite);
 
   const audio = new AudioEngine();
-  const room = createRoom(materials, textures);
+  const room = createRoom(materials, textures, heroAssets);
   const outside = createOutside(materials, textures);
   const fireplace = createFireplace(materials, textures, heroAssets);
   const tree = createTree(materials, textures);

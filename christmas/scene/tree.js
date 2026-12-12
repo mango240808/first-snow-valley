@@ -229,6 +229,24 @@ export function createTree(materials, textures) {
     tree.add(mesh);
   }
 
+  // 6b. 垂坠鎏金珠链环绕挂饰（140 颗 InstancedMesh，零 Draw Call 负担增强 3A 层次）
+  const beadCount = 140;
+  const beadMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.0115, 7, 5), materials.gold, beadCount);
+  for (let i = 0; i < beadCount; i++) {
+    const t = i / (beadCount - 1);
+    const y = 0.36 + t * 1.72 + Math.sin(t * Math.PI * 14) * 0.045;
+    const ang = t * Math.PI * 12 + 0.85;
+    const r = 0.67 * Math.pow(1 - t * 0.86, 0.92) + 0.04;
+    p.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+    q.identity();
+    s.setScalar(0.95);
+    m4.compose(p, q, s);
+    beadMesh.setMatrixAt(i, m4);
+  }
+  beadMesh.instanceMatrix.needsUpdate = true;
+  beadMesh.computeBoundingBox();
+  tree.add(beadMesh);
+
   // 7. 树底堆成小山的 9 个彩纸礼盒（全部精确落在树裙顶面 y = 0.024 或下层礼盒顶面，零穿模）
   const giftSpecs = [
     [0.44, 0.40, 0.25, 0.17, 0.21, 0.25, materials.crimsonFabric, materials.gold, 0.024],

@@ -158,24 +158,40 @@ function createKnitStocking(fabricMat, cuffMat, sideSign = 1) {
   return st;
 }
 
-// 炉边锻铁吊架铸铁小水壶（炉火旺时壶嘴清晰冒出柔和白气）
-function createHearthKettle(materials) {
+// 炉边锻铁吊架铸铁小水壶（Phase 3 双容器 Hero GLB 热替换，完整保留炉壁弯臂与实时蒸汽 Shader）
+function createHearthKettle(materials, heroAssets = null) {
   const grp = group("hearth-cast-kettle");
+  grp.userData.noBatch = true;
+  grp.userData.noLightmap = true;
   // 锻铁侧壁弯臂支架
   grp.add(tube([[-0.28, 0.44, -0.06], [-0.20, 0.44, 0.02], [-0.10, 0.42, 0.06], [0.0, 0.36, 0.06]], 0.009, materials.wroughtIron, 16, 8));
   grp.add(cylinder(0.0045, 0.0045, 0.11, materials.wroughtIron, 0.0, 0.30, 0.06, 6, { cast: false }));
-  // 铸铁水壶本体
+  // 铸铁水壶本体容器
   const kt = group("cast-iron-kettle-body");
   kt.position.set(0.0, 0.09, 0.06);
-  kt.add(lathe(
+  const ktProc = group("kettle-procedural");
+  ktProc.add(lathe(
     [[0.064, 0], [0.090, 0.030], [0.094, 0.078], [0.072, 0.120], [0.048, 0.134]],
     materials.castIron, 20,
   ));
-  kt.add(lathe([[0.048, 0.132], [0.028, 0.148], [0.008, 0.158]], materials.castIron, 16));
-  kt.add(sphere(0.012, materials.brass, 0, 0.166, 0, { cast: false }));
+  ktProc.add(lathe([[0.048, 0.132], [0.028, 0.148], [0.008, 0.158]], materials.castIron, 16));
+  ktProc.add(sphere(0.012, materials.brass, 0, 0.166, 0, { cast: false }));
   // 弯曲壶嘴 + 拱形铁提梁
-  kt.add(tube([[0.078, 0.056, 0.01], [0.118, 0.082, 0.02], [0.136, 0.128, 0.025], [0.144, 0.142, 0.026]], 0.010, materials.castIron, 14, 8));
-  kt.add(tube([[-0.076, 0.114, 0], [-0.058, 0.195, 0], [0, 0.212, 0], [0.058, 0.195, 0], [0.076, 0.114, 0]], 0.006, materials.wroughtIron, 16, 6));
+  ktProc.add(tube([[0.078, 0.056, 0.01], [0.118, 0.082, 0.02], [0.136, 0.128, 0.025], [0.144, 0.142, 0.026]], 0.010, materials.castIron, 14, 8));
+  ktProc.add(tube([[-0.076, 0.114, 0], [-0.058, 0.195, 0], [0, 0.212, 0], [0.058, 0.195, 0], [0.076, 0.114, 0]], 0.006, materials.wroughtIron, 16, 6));
+  kt.add(ktProc);
+
+  const ktGlb = group("kettle-glb-hero");
+  ktGlb.userData.noBatch = true;
+  ktGlb.userData.noLightmap = true;
+  ktGlb.visible = false;
+  kt.add(ktGlb);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("hearth_kettle", {
+      proceduralGroup: ktProc,
+      glbGroup: ktGlb,
+    });
+  }
 
   // 壶嘴交叉三面 Shader 蒸汽片（宽大柔和，炉火旺时清晰可见白气袅袅）
   const steamMat = new THREE.ShaderMaterial({
@@ -488,41 +504,58 @@ function createBrassCandlesticks(materials, textures) {
   return { group: holder, flames };
 }
 
-function createVintageClock(materials) {
+function createVintageClock(materials, heroAssets = null) {
   const clk = group("mantle-clock");
+  clk.userData.noBatch = true;
+  clk.userData.noLightmap = true;
+  const clkProc = group("mantle-clock-procedural");
   // 带倒角胡桃木机械摆钟外壳 + 下方钟摆视窗
-  clk.add(bevelBox(0.24, 0.042, 0.13, 0.006, materials.darkOak, 0, 0.021, 0));
-  clk.add(bevelBox(0.20, 0.29, 0.105, 0.01, materials.timberBeam, 0, 0.185, 0));
-  clk.add(bevelBox(0.23, 0.026, 0.125, 0.006, materials.darkOak, 0, 0.34, 0));
+  clkProc.add(bevelBox(0.24, 0.042, 0.13, 0.006, materials.darkOak, 0, 0.021, 0));
+  clkProc.add(bevelBox(0.20, 0.29, 0.105, 0.01, materials.timberBeam, 0, 0.185, 0));
+  clkProc.add(bevelBox(0.23, 0.026, 0.125, 0.006, materials.darkOak, 0, 0.34, 0));
   // 钟盘与黄铜表圈
   const bezel = lathe([[0.064, 0], [0.068, 0.014], [0.058, 0.022]], materials.brass, 24);
   bezel.rotation.x = Math.PI / 2;
   bezel.position.set(0, 0.245, 0.052);
-  clk.add(bezel);
+  clkProc.add(bezel);
   const dial = cylinder(0.056, 0.056, 0.008, materials.linenCream, 0, 0.245, 0.058, 24, { cast: false });
   dial.rotation.x = Math.PI / 2;
-  clk.add(dial);
+  clkProc.add(dial);
+  clkProc.add(box(0.092, 0.115, 0.012, new THREE.MeshStandardMaterial({ color: 0x0e0a08, roughness: 0.92 }), 0, 0.112, 0.051, { cast: false }));
+  clkProc.add(bevelBox(0.105, 0.012, 0.018, 0.003, materials.brass, 0, 0.172, 0.055, { cast: false }));
+  clkProc.add(bevelBox(0.105, 0.012, 0.018, 0.003, materials.brass, 0, 0.052, 0.055, { cast: false }));
+  clk.add(clkProc);
+
+  // Phase 3 Hero GLB 复古雕花拱顶胡桃木壁炉座钟（保留实时同步时针/分针与摆动黄铜钟摆）
+  const clkGlb = group("mantle-clock-glb");
+  clkGlb.userData.noBatch = true;
+  clkGlb.userData.noLightmap = true;
+  clkGlb.visible = false;
+  clk.add(clkGlb);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("mantel_clock", {
+      proceduralGroup: clkProc,
+      glbGroup: clkGlb,
+    });
+  }
+
   const hourHand = group("clock-hour");
   hourHand.userData.dynamic = true;
-  hourHand.position.set(0, 0.245, 0.066);
-  hourHand.add(box(0.006, 0.032, 0.004, materials.wroughtIron, 0, 0.014, 0, { cast: false }));
+  hourHand.position.set(0, 0.205, 0.062);
+  hourHand.add(box(0.0055, 0.028, 0.004, materials.wroughtIron, 0, 0.012, 0, { cast: false }));
   hourHand.rotation.z = -0.65;
   const minHand = group("clock-min");
   minHand.userData.dynamic = true;
-  minHand.position.set(0, 0.245, 0.068);
-  minHand.add(box(0.0045, 0.044, 0.004, materials.wroughtIron, 0, 0.020, 0, { cast: false }));
+  minHand.position.set(0, 0.205, 0.064);
+  minHand.add(box(0.004, 0.038, 0.004, materials.wroughtIron, 0, 0.018, 0, { cast: false }));
   minHand.rotation.z = 1.15;
   clk.add(hourHand, minHand);
 
-  // 下方深凹钟摆盒 + 摆动黄铜钟摆
-  clk.add(box(0.092, 0.115, 0.012, new THREE.MeshStandardMaterial({ color: 0x0e0a08, roughness: 0.92 }), 0, 0.112, 0.051, { cast: false }));
-  clk.add(bevelBox(0.105, 0.012, 0.018, 0.003, materials.brass, 0, 0.172, 0.055, { cast: false }));
-  clk.add(bevelBox(0.105, 0.012, 0.018, 0.003, materials.brass, 0, 0.052, 0.055, { cast: false }));
   const pendulum = group("clock-pendulum");
   pendulum.userData.dynamic = true;
-  pendulum.position.set(0, 0.165, 0.059);
-  pendulum.add(cylinder(0.0025, 0.0025, 0.075, materials.brass, 0, -0.038, 0, 8, { cast: false }));
-  const bob = cylinder(0.017, 0.017, 0.008, materials.gold, 0, -0.078, 0, 16, { cast: false });
+  pendulum.position.set(0, 0.145, 0.054);
+  pendulum.add(cylinder(0.0022, 0.0022, 0.062, materials.brass, 0, -0.031, 0, 8, { cast: false }));
+  const bob = cylinder(0.014, 0.014, 0.007, materials.gold, 0, -0.065, 0, 16, { cast: false });
   bob.rotation.x = Math.PI / 2;
   pendulum.add(bob);
   clk.add(pendulum);
@@ -720,11 +753,26 @@ export function createFireplace(materials, textures, heroAssets = null) {
   );
   opening.position.set(0, hearthH + 0.01, 0.425);
   fp.add(opening);
-  // 炉口拱形复古红砖边饰与红砖炉台前缘
+  // 炉口拱形复古红砖边饰 + 9 块立体拱券锁心石 + 锻铁双火犬 (Andirons)
   const brickTrimMat = materials.stone.clone();
   brickTrimMat.color.setHex(0x7c3428);
   brickTrimMat.roughness = 0.92;
   fp.add(bevelBox(1.88, 0.032, 0.74, 0.008, brickTrimMat, 0, hearthH + 0.004, 0.36, { cast: false }));
+  for (let v = 0; v < 9; v++) {
+    const a = (v / 8) * Math.PI;
+    const isKey = v === 4;
+    const vr = 0.455;
+    const vx = Math.cos(a) * vr;
+    const vy = hearthH + 0.50 + Math.sin(a) * vr;
+    const vStone = bevelBox(isKey ? 0.13 : 0.11, isKey ? 0.16 : 0.125, isKey ? 0.095 : 0.075, 0.010, materials.stone, vx, vy, 0.435);
+    vStone.rotation.z = a - Math.PI / 2;
+    fp.add(vStone);
+  }
+  for (const ax of [-0.30, 0.30]) {
+    fp.add(cylinder(0.016, 0.022, 0.24, materials.wroughtIron, ax, hearthH + 0.12, 0.53, 10));
+    fp.add(sphere(0.028, materials.brass, ax, hearthH + 0.255, 0.53, { cast: false, ws: 12, hs: 8 }));
+    fp.add(bevelBox(0.055, 0.028, 0.14, 0.004, materials.wroughtIron, ax, hearthH + 0.018, 0.50, { cast: false }));
+  }
 
   // 锻铁格栅
   for (const gx of [-0.26, -0.09, 0.09, 0.26]) {
@@ -813,7 +861,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(sparks);
 
   // 炉口左侧锻铁吊架铸铁小水壶（完整可见，炉火旺时壶嘴冒出清晰柔和白气）
-  const hearthKettle = createHearthKettle(materials);
+  const hearthKettle = createHearthKettle(materials, heroAssets);
   hearthKettle.group.position.set(-0.26, hearthH + 0.13, 0.49);
   fp.add(hearthKettle.group);
 
@@ -917,7 +965,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
   frame.position.set(0, 2.15, 0.458);
   fp.add(frame);
 
-  const clock = createVintageClock(materials);
+  const clock = createVintageClock(materials, heroAssets);
   clock.group.position.set(-0.30, MANTLE_TOP_Y, 0.38);
   fp.add(clock.group);
   snapToLocalY(clock.group, MANTLE_TOP_Y, fp);

@@ -1525,11 +1525,15 @@ async function init(){
       addBeam(pLTop, pRBot, 0.065, brng()*9.0, 1);
       addBeam(pRTop, pLBot, 0.065, brng()*9.0, 1);
       const yawB = Math.atan2(right.x, right.z);
-      pushG(stoneGeos, new THREE.BoxGeometry(HALFW*2.4, 0.65, 0.78), c.x, WATER_Y + 0.02, c.z, 0, yawB, 0);
-      pushG(snowGeos, new THREE.BoxGeometry(HALFW*2.2, 0.12, 0.65), c.x, WATER_Y + 0.36, c.z, 0, yawB, 0);
+      // 3A 石砌桥墩 + 迎水面三角形破冰分水石尖 + 桥帽锻铁抱箍
+      pushG(stoneGeos, new THREE.BoxGeometry(HALFW*2.42, 0.72, 0.84), c.x, WATER_Y + 0.02, c.z, 0, yawB, 0);
+      pushG(stoneGeos, new THREE.CylinderGeometry(0.42, 0.52, 0.74, 3), c.x + right.x*(HALFW*1.32), WATER_Y + 0.02, c.z + right.z*(HALFW*1.32), 0, yawB + Math.PI/2, 0);
+      pushG(stoneGeos, new THREE.CylinderGeometry(0.36, 0.44, 0.66, 3), c.x - right.x*(HALFW*1.28), WATER_Y + 0.0, c.z - right.z*(HALFW*1.28), 0, yawB - Math.PI/2, 0);
+      pushG(snowGeos, new THREE.BoxGeometry(HALFW*2.22, 0.12, 0.68), c.x, WATER_Y + 0.40, c.z, 0, yawB, 0);
+      pushG(ironGeos, new THREE.BoxGeometry(HALFW*2.54, 0.06, 0.30), c.x, capY, c.z, 0, yawB, 0);
     }
 
-    // 3) 重型防滑铺装木板（两端顺滑贴地无陡坎）+ 桥面两侧积雪堆边
+    // 3) 重型防滑错落铺装木板（微幅 ±3mm 真实手工起伏 + 两侧压边木梁与锻铁螺栓头）+ 桥面两侧积雪堆边
     const NPLANK = Math.round(span / 0.34);
     for (let k=0;k<NPLANK;k++){
       const u = (k+0.5)/NPLANK;
@@ -1538,10 +1542,18 @@ async function init(){
       const fwd = tangentAt(s);
       const right = new V().crossVectors(new V(0,1,0), fwd).normalize();
       const up = new V().crossVectors(fwd, right).normalize();
-      addBox(new V(c.x, c.y, c.z),
+      const microH = (brng() - 0.5) * 0.006;
+      addBox(new V(c.x, c.y + microH, c.z),
         right.clone().multiplyScalar(HALFW + 0.10),
         up.clone().multiplyScalar(0.055),
         fwd.clone().multiplyScalar(0.145), brng()*9.0, 0);
+      if (k % 3 === 0 && u > 0.04 && u < 0.96) {
+        const plankYaw = Math.atan2(fwd.x, fwd.z);
+        for (const side of [-1, 1]) {
+          pushG(ironGeos, new THREE.CylinderGeometry(0.022, 0.022, 0.022, 6),
+            c.x + right.x * side * (HALFW - 0.06), c.y + 0.064, c.z + right.z * side * (HALFW - 0.06), 0, plankYaw, 0);
+        }
+      }
       // 沿护栏内沿铺设不规则连续贴边薄雪带（取代等距圆球雪包，自然过渡无人工感）
       if (k % 2 === 0 && u > 0.06 && u < 0.94) {
         for (const side of [-1, 1]) {
@@ -1573,8 +1585,9 @@ async function init(){
         const top = c.y + 1.06;
         const bot = c.y - 0.28;
         addBeam(new V(ex, bot, ez), new V(ex, top, ez), 0.075, brng()*9.0, 1);
-        pushG(ironGeos, new THREE.BoxGeometry(0.18, 0.08, 0.18), ex, c.y - 0.06, ez);
-        pushG(snowGeos, new THREE.SphereGeometry(0.105, 7, 5), ex, top + 0.04, ez, 0, 0, 0, 1.15, 0.55, 1.15);
+        pushG(ironGeos, new THREE.BoxGeometry(0.19, 0.09, 0.19), ex, c.y - 0.04, ez);
+        pushG(oakGeos, new THREE.ConeGeometry(0.10, 0.11, 4), ex, top + 0.045, ez, 0, Math.PI / 4, 0);
+        pushG(snowGeos, new THREE.SphereGeometry(0.10, 7, 5), ex, top + 0.09, ez, 0, 0, 0, 1.12, 0.45, 1.12);
         postTops[side].push(new V(ex, top - 0.08, ez));
         postMids[side].push(new V(ex, c.y + 0.52, ez));
         postBots[side].push(new V(ex, c.y + 0.12, ez));
@@ -1594,9 +1607,15 @@ async function init(){
     });
     const outdoorLanternPositions = [];
     const addWarmLantern = (px, py, pz, lightInt = 5.5) => {
-      pushG(ironGeos, new THREE.CylinderGeometry(0.10, 0.08, 0.06, 6), px, py + 0.14, pz);
-      pushG(ironGeos, new THREE.CylinderGeometry(0.08, 0.10, 0.06, 6), px, py - 0.14, pz);
-      const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.20, 8), lanternGlassMat);
+      // 3A 锻铁四柱保护笼 + 锥形防雪铜顶盖 + 底座
+      pushG(ironGeos, new THREE.ConeGeometry(0.15, 0.12, 6), px, py + 0.18, pz);
+      pushG(ironGeos, new THREE.CylinderGeometry(0.11, 0.09, 0.05, 6), px, py + 0.12, pz);
+      pushG(ironGeos, new THREE.CylinderGeometry(0.085, 0.11, 0.06, 6), px, py - 0.14, pz);
+      for (let b = 0; b < 4; b++) {
+        const ba = (b / 4) * Math.PI * 2 + Math.PI / 4;
+        pushG(ironGeos, new THREE.CylinderGeometry(0.008, 0.008, 0.24, 5), px + Math.cos(ba) * 0.082, py, pz + Math.sin(ba) * 0.082);
+      }
+      const lm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.20, 8), lanternGlassMat);
       lm.position.set(px, py, pz);
       scene.add(lm);
       outdoorLanternPositions.push(new THREE.Vector3(px, py, pz));
@@ -1731,17 +1750,25 @@ async function init(){
       pushG(snowGeos, new THREE.BoxGeometry(0.14, 0.06, eLen * 0.94), mx, DECK_Y + 1.10, mz, 0, eYaw, 0);
       pushG(oakGeos, new THREE.BoxGeometry(0.08, 0.08, eLen), mx, DECK_Y + 0.52, mz, 0, eYaw, 0);
       pushG(oakGeos, new THREE.BoxGeometry(0.08, 0.08, eLen), mx, DECK_Y + 0.18, mz, 0, eYaw, 0);
-      for (let g = 0; g <= 8; g++) {
-        const u = g / 8;
-        const droop = Math.sin(u * Math.PI * 2) * 0.06;
+      // 多层次松针簇花环（替代单圆球）+ 红丝绒蝴蝶结 + 暖金挂铃
+      for (let g = 0; g <= 10; g++) {
+        const u = g / 10;
+        const droop = Math.sin(u * Math.PI * 2) * 0.08;
         const gx = lerp(v0.x, v1.x, u), gz = lerp(v0.z, v1.z, u);
         const gy = DECK_Y + 0.88 - Math.abs(droop);
-        pushG(pineGeos, new THREE.SphereGeometry(0.11, 6, 5), gx, gy, gz, 0, 0, 0, 1.15, 0.85, 1.15);
+        pushG(pineGeos, new THREE.ConeGeometry(0.10, 0.22, 6), gx, gy, gz, 0.45, eYaw + g * 1.1, 0.5);
+        pushG(pineGeos, new THREE.ConeGeometry(0.09, 0.20, 6), gx, gy - 0.03, gz, -0.42, eYaw - g * 0.9, -0.45);
+        if (g === 5) {
+          pushG(redGeos, new THREE.TorusGeometry(0.065, 0.022, 6, 12), gx, gy - 0.02, gz, 0, eYaw, 0.4);
+          pushG(goldGeos, new THREE.SphereGeometry(0.035, 7, 5), gx, gy - 0.10, gz);
+        }
         if (g % 2 === 1) {
-          islBulbPos.push(gx, gy - 0.06, gz);
+          islBulbPos.push(gx, gy - 0.07, gz);
           islBulbCol.push(xmasCols[(k * 5 + g) % xmasCols.length]);
         }
       }
+      // 八角平台转角锻铁加固包角板
+      pushG(ironGeos, new THREE.BoxGeometry(0.24, 0.26, 0.24), v0.x, DECK_Y - 0.14, v0.z, 0, eYaw, 0);
       const cornerSnowX = v0.x + (iX - v0.x) * 0.12;
       const cornerSnowZ = v0.z + (iZ - v0.z) * 0.12;
       pushG(snowGeos, new THREE.SphereGeometry(0.68, 8, 6), cornerSnowX, DECK_Y + 0.05, cornerSnowZ, 0, k * 1.1, 0, 1.35, 0.24, 0.95);
@@ -1772,18 +1799,34 @@ async function init(){
       }
     }
     const archTopY = DECK_Y + archH;
-    pushG(oakGeos, new THREE.BoxGeometry(archHalfW * 2.25, 0.18, 0.22), archCenter.x, archTopY, archCenter.z, 0, archYaw, 0);
-    pushG(snowGeos, new THREE.BoxGeometry(archHalfW * 2.15, 0.12, 0.26), archCenter.x, archTopY + 0.13, archCenter.z, 0, archYaw, 0);
-    for (let k = 0; k <= 12; k++) {
-      const u = k / 12;
-      const lat = (u - 0.5) * archHalfW * 1.95;
-      const droop = Math.sin(u * Math.PI) * 0.26;
+    // 3A 迎宾双层雕花木拱门：双道厚横梁 + 45° 榫卯斜撑 + 锻铁抱角 + 挂牌 + 立体松针花环与红丝绒结
+    pushG(oakGeos, new THREE.BoxGeometry(archHalfW * 2.32, 0.18, 0.24), archCenter.x, archTopY, archCenter.z, 0, archYaw, 0);
+    pushG(oakGeos, new THREE.BoxGeometry(archHalfW * 2.04, 0.12, 0.18), archCenter.x, archTopY - 0.34, archCenter.z, 0, archYaw, 0);
+    pushG(oakGeos, new THREE.BoxGeometry(0.92, 0.28, 0.08), archCenter.x, archTopY - 0.16, archCenter.z, 0, archYaw, 0);
+    pushG(goldGeos, new THREE.BoxGeometry(0.84, 0.04, 0.095), archCenter.x, archTopY - 0.05, archCenter.z, 0, archYaw, 0);
+    pushG(goldGeos, new THREE.BoxGeometry(0.84, 0.04, 0.095), archCenter.x, archTopY - 0.27, archCenter.z, 0, archYaw, 0);
+    for (const side of [-1, 1]) {
+      const bx = archCenter.x + archRight.x * side * (archHalfW - 0.36);
+      const bz = archCenter.z + archRight.z * side * (archHalfW - 0.36);
+      pushG(oakGeos, new THREE.BoxGeometry(0.11, 0.82, 0.11), bx, archTopY - 0.56, bz, 0, archYaw, side * 0.76);
+      pushG(ironGeos, new THREE.BoxGeometry(0.28, 0.24, 0.28), archCenter.x + archRight.x * side * archHalfW, archTopY - 0.02, archCenter.z + archRight.z * side * archHalfW, 0, archYaw, 0);
+      addWarmLantern(archCenter.x + archRight.x * side * (archHalfW - 0.42), archTopY - 0.54, archCenter.z + archRight.z * side * (archHalfW - 0.42), 0);
+    }
+    pushG(snowGeos, new THREE.BoxGeometry(archHalfW * 2.24, 0.13, 0.28), archCenter.x, archTopY + 0.13, archCenter.z, 0, archYaw, 0);
+    for (let k = 0; k <= 14; k++) {
+      const u = k / 14;
+      const lat = (u - 0.5) * archHalfW * 1.98;
+      const droop = Math.sin(u * Math.PI) * 0.28;
       const gx = archCenter.x + archRight.x * lat;
       const gz = archCenter.z + archRight.z * lat;
       const gy = archTopY - 0.12 - droop;
-      pushG(pineGeos, new THREE.SphereGeometry(0.14, 7, 5), gx, gy, gz, 0, 0, 0, 1.15, 0.9, 1.15);
-      if (k % 3 === 0) pushG(redGeos, new THREE.SphereGeometry(0.065, 7, 5), gx, gy - 0.08, gz);
-      islBulbPos.push(gx, gy - 0.10, gz);
+      pushG(pineGeos, new THREE.ConeGeometry(0.12, 0.26, 6), gx, gy, gz, 0.5, archYaw + k * 0.9, 0.45);
+      pushG(pineGeos, new THREE.ConeGeometry(0.11, 0.24, 6), gx, gy - 0.04, gz, -0.45, archYaw - k * 0.8, -0.45);
+      if (k === 0 || k === 7 || k === 14) {
+        pushG(redGeos, new THREE.TorusGeometry(0.085, 0.028, 6, 12), gx, gy - 0.06, gz, 0, archYaw, 0.35);
+        pushG(goldGeos, new THREE.SphereGeometry(0.045, 7, 5), gx, gy - 0.15, gz);
+      }
+      islBulbPos.push(gx, gy - 0.12, gz);
       islBulbCol.push(xmasCols[k % xmasCols.length]);
     }
 

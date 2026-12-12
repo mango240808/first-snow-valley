@@ -1300,20 +1300,22 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     // ⑤ 门口编织踏雪门垫（0, DECK_Y + 0.008, 3.30）
     addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.016, 0.54), matExtMat), 0, DECK_Y + 0.008, 3.30, 0, 0, 0, false, true);
 
-    // ⑥ 正门外侧松枝圣诞花环 + 复古黄铜门把手（直接精确锚定于前门外墙面 Z=2.96, Y=1.78, X=0，避免受 GLB 内部 DoorPivot 偏移影响）
+    // ⑥ 正门外侧松枝圣诞花环（Phase 3 双容器 Hero GLB 热替换）+ 复古黄铜门把手（精确锚定前门外墙面 Z=2.96, Y=1.78, X=0）
     {
       const wreath = new THREE.Group();
       wreath.name = "door-christmas-wreath";
       wreath.position.set(0, 1.78, 2.965);
       wreath.userData.noBatch = true;
 
+      const wreathProc = new THREE.Group();
+      wreathProc.name = "door-wreath-procedural";
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.062, 10, 28), pineExtMat);
       ring.castShadow = true;
-      wreath.add(ring);
+      wreathProc.add(ring);
       // 立体松针层次外圈
       const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.042, 8, 22), pineExtMat);
       ring2.position.z = 0.022;
-      wreath.add(ring2);
+      wreathProc.add(ring2);
       // 红丝带蝴蝶结与垂带
       const bowL = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.019, 6, 14), redExtMat);
       bowL.position.set(-0.052, -0.24, 0.045);
@@ -1327,7 +1329,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       const tailR = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.13, 0.014), redExtMat);
       tailR.position.set(0.035, -0.33, 0.040);
       tailR.rotation.z = 0.18;
-      wreath.add(bowL, bowR, tailL, tailR);
+      wreathProc.add(bowL, bowR, tailL, tailR);
       // 金珠与冬青红果装饰（略带柔和自发光便于雪夜辨识）
       const berryGoldMat = brassExtMat.clone();
       berryGoldMat.emissive = new THREE.Color(0x5a3a10);
@@ -1336,15 +1338,68 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         const a = (b / 8) * Math.PI * 2 + 0.2;
         const berry = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), b % 2 ? berryGoldMat : redExtMat);
         berry.position.set(Math.cos(a) * 0.245, Math.sin(a) * 0.245, 0.062);
-        wreath.add(berry);
+        wreathProc.add(berry);
       }
-      // 门板右侧复古黄铜门把手与锁板
+      wreath.add(wreathProc);
+
+      // Phase 3 Hero GLB 花环容器（minY=0 底部对齐至 -0.35m，与门面精准贴合）
+      const wreathGlb = new THREE.Group();
+      wreathGlb.name = "door-wreath-glb";
+      wreathGlb.position.set(0, -0.36, 0.035);
+      wreathGlb.userData.noBatch = true;
+      wreathGlb.visible = false;
+      wreath.add(wreathGlb);
+      if (heroAssets && typeof heroAssets.bindSlot === "function") {
+        heroAssets.bindSlot("cabin_wreath", {
+          proceduralGroup: wreathProc,
+          glbGroup: wreathGlb,
+        });
+      }
+
+      // 门板右侧复古黄铜门把手与锁板（始终保留）
       const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.018), brassExtMat);
       lockPlate.position.set(0.36, -0.44, 0.012);
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.15, 10), brassExtMat);
       handle.position.set(0.36, -0.44, 0.042);
       wreath.add(lockPlate, handle);
       modelExterior.add(wreath);
+    }
+
+    // ⑥b 3A 建筑榫卯与锻铁细节升级（门廊柱脚锻铁靴 + 45° 榫卯斜撑 + 外露檐口椽尾 + 窗侧木百叶与铁合页 + 烟囱石压顶）
+    {
+      // 门廊 4 根立柱底部锻铁靴与顶部双向 45° 斜撑木
+      for (const px of [-3.12, -1.02, 1.02, 3.12]) {
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), ironExtMat), px, DECK_Y + 0.06, 3.56);
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.26), ironExtMat), px, DECK_Y + 2.02, 3.56);
+        for (const bx of [-1, 1]) {
+          if ((px < -3.0 && bx < 0) || (px > 3.0 && bx > 0)) continue;
+          addExt(
+            new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), oakExtMat),
+            px + bx * 0.22, DECK_Y + 1.84, 3.56,
+            0, 0, bx * 0.78,
+          );
+        }
+      }
+      // 门廊前檐外露木椽尾（13 根，勾勒北欧原木建筑立体阴影轮廓）
+      for (let r = 0; r < 13; r++) {
+        const rx = -3.18 + (r / 12) * 6.36;
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.11, 0.34), oakExtMat), rx, 2.51, 3.58, 0.22, 0, 0);
+      }
+      // 主屋正前两扇外窗左右深橡木百叶窗扇 + 锻铁长合页带 + 积雪窗台板
+      for (const wx of [-2.05, 2.05]) {
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.07, 0.16), oakExtMat), wx, 1.12, 2.96);
+        addExt(new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.05, 0.12), snowDriftExtMat), wx, 1.175, 2.98, 0, 0, 0, false, true);
+        for (const side of [-1, 1]) {
+          const sx = wx + side * 0.68;
+          addExt(new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.18, 0.042), oakExtMat), sx, 1.72, 2.94);
+          for (const hy of [-0.36, 0.36]) {
+            addExt(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.032, 0.052), ironExtMat), sx - side * 0.04, 1.72 + hy, 2.945);
+          }
+        }
+      }
+      // 烟囱石砌阶梯压顶与防火星锻铁护栏圈
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.09, 1.06), ironExtMat), chX, chTopY - 0.08, chZ);
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.84), ironExtMat), chX, chTopY + 0.18, chZ);
     }
 
     // ⑦ 浓郁圣诞盛装：屋檐/栏杆/立柱/窗台松枝花环 + 180 颗呼吸圣诞串灯 + 2.15m 户外圣诞树与礼盒 + 复古驯鹿雪橇
@@ -1544,38 +1599,39 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       }
     }
 
-    // 3f) 屋檐晶莹冰凌实例化群（精确对齐门廊前檐 Y=2.57, Z=3.66 与主屋后檐 Y=2.69, Z=-3.10）
-    const icicleCount = 52;
-    const icicleGeo = new THREE.ConeGeometry(0.025, 0.34, 6);
+    // 3f) 屋檐晶莹冰凌实例化群（76 根高低错落聚簇，精确对齐门廊前檐 Y=2.57, Z=3.66 与主屋后檐 Y=2.69, Z=-3.10）
+    const icicleCount = 76;
+    const icicleGeo = new THREE.ConeGeometry(0.024, 0.36, 7);
     icicleGeo.rotateX(Math.PI);
     const icicleMat = new THREE.MeshPhysicalMaterial({
       color: 0xe6f6ff,
       emissive: 0x3b5878,
       emissiveIntensity: 0.22,
-      roughness: 0.10,
-      metalness: 0.05,
+      roughness: 0.08,
+      metalness: 0.04,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.84,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
+      clearcoatRoughness: 0.05,
     });
     const icicles = new THREE.InstancedMesh(icicleGeo, icicleMat, icicleCount);
     icicles.name = "cabin-eave-icicles";
     const dummy = new THREE.Object3D();
     let irng = 41321;
     const rand = () => ((irng = (irng * 16807) % 2147483647) / 2147483647);
-    const frontN = 30;
+    const frontN = 46;
     for (let i = 0; i < icicleCount; i++) {
       const isFrontPorch = i < frontN;
       const u = isFrontPorch ? i / (frontN - 1) : (i - frontN) / (icicleCount - frontN - 1);
       const ix = isFrontPorch
-        ? (-3.15 + u * 6.30 + (rand() - 0.5) * 0.09)
-        : (-3.65 + u * 7.30 + (rand() - 0.5) * 0.09);
+        ? (-3.18 + u * 6.36 + (rand() - 0.5) * 0.08)
+        : (-3.68 + u * 7.36 + (rand() - 0.5) * 0.08);
       const iz = isFrontPorch ? 3.67 : -3.11;
       const baseY = isFrontPorch ? 2.57 : 2.69;
-      const lenS = 0.65 + rand() * 0.95;
-      dummy.position.set(ix, baseY - 0.16 * lenS, iz);
-      dummy.scale.set(0.75 + rand() * 0.55, lenS, 0.75 + rand() * 0.55);
+      const cluster = 0.72 + 0.42 * Math.abs(Math.sin(u * Math.PI * 5.0));
+      const lenS = (0.55 + rand() * 0.95) * cluster;
+      dummy.position.set(ix, baseY - 0.17 * lenS, iz);
+      dummy.scale.set(0.68 + rand() * 0.58, lenS, 0.68 + rand() * 0.58);
       dummy.rotation.set(0, rand() * Math.PI * 2, (rand() - 0.5) * 0.06);
       dummy.updateMatrix();
       icicles.setMatrixAt(i, dummy.matrix);
