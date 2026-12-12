@@ -2160,7 +2160,7 @@ export function setupSnowValley(ctx) {
         (cabin.isInside() ? 2.8 : 2.3);
       if (near) toggleDoor();
     }
-    if (e.code === "KeyF") {
+    if (e.code === "KeyF" && (e.shiftKey || cabin.isInside())) {
       const fs = document.getElementById("fullscreen-button");
       if (fs) fs.click();
     }

@@ -10,6 +10,7 @@ import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.
 import { createTeddyNPC } from './teddy-npc.js';
 import { createInteractiveSnowman } from './snowman-physics.js';
 import { buildBridgeToCabinPath } from './cabin-path.js';
+import { createSnowballGame } from './snowball-game.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -3209,6 +3210,30 @@ async function init(){
   outdoorNodes.push(cabinTrail.root);
   window.__cabinTrail = cabinTrail;
 
+  // ── 新玩法一：搓雪球投掷交互 & 北欧橡木雪球补给站 (`snowball_station.glb`) ──
+  const snowballGame = createSnowballGame({
+    scene,
+    camera,
+    heroAssets,
+    csm,
+    volumetricPass,
+    islandCenter: ISL,
+    islandDeckInfo,
+    bridgeStart: bridgeStartWorld,
+    bridgeEnd: bridgeEndWorld,
+    sampleGround: (x, z) => fine.sample(x, z),
+    bridgeSurfaceQuery,
+    islandDeckQuery,
+    waterY: WATER_Y,
+    islandSnowman,
+    teddyNpc,
+    islandTree,
+    cabin,
+    onToast: notifyTree,
+  });
+  outdoorNodes.push(snowballGame.root);
+  window.__snowballGame = snowballGame;
+
   // ── 本地导入照片挂上圣诞树 + 拍立得高清预览 + 室外左键点击相框/3D泰迪射线交互 ──
   const photoBarEl = document.getElementById('tree-photo-bar');
   const photoPrevBtn = document.getElementById('tree-photo-prev-btn');
@@ -3466,6 +3491,10 @@ async function init(){
       treeActions.nextTheme();
     } else if (e.code === 'KeyY') {
       treeActions.toggleFireworks();
+    } else if (e.code === 'KeyF' && !e.shiftKey && !ridgeOrbit.active) {
+      e.preventDefault();
+      e.stopPropagation();
+      snowballGame.startCharge();
     } else if (e.code === 'KeyP' && !e.shiftKey) {
       // 室外靠近小岛圣诞树时按 P 直接弹出上传本地照片挂上圣诞树
       if (nearIsland) {
@@ -3475,6 +3504,14 @@ async function init(){
       }
     }
   }, true);
+  addEventListener('keyup', (e) => {
+    if (e.code === 'KeyF' && snowballGame.isCharging()) {
+      e.preventDefault();
+      e.stopPropagation();
+      snowballGame.releaseCharge();
+    }
+  }, true);
+  addEventListener('blur', () => snowballGame.cancelCharge());
 
   // 室外左键点击交互：点击圣诞树 3D 照片相框放大欣赏 / 点击 3D 憨豆泰迪开启对话
   const outdoorClickRay = new THREE.Raycaster();
@@ -3531,6 +3568,14 @@ async function init(){
         return;
       }
     }
+    // 4) 检测北欧橡木雪球补给站（左键点击抓雪提示）
+    if (snowballGame && snowballGame.stationHitMeshes.length > 0) {
+      const bHits = outdoorClickRay.intersectObjects(snowballGame.stationHitMeshes, false);
+      if (bHits.length > 0 && bHits[0].distance < 5.5) {
+        snowballGame.interactStation();
+        return;
+      }
+    }
   });
   orbitEl.addEventListener('wheel', (e) => {
     if (ridgeOrbit.active || snowValley.indoor || !treeNear) return;
@@ -3564,9 +3609,10 @@ async function init(){
       ridgeActive: ridgeOrbit.active,
       dayFactor: dayF,
     });
-    // 更新 Phase 4 河心岛 8 部件真实物理雪人 + 木桥至木屋林间雪径风铃
+    // 更新 Phase 4 河心岛 8 部件真实物理雪人 + 木桥至木屋林间雪径风铃 + 新玩法一雪球投掷
     islandSnowman.update(dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
     cabinTrail.update(t, snowValley.weather?.wind ?? 1.0);
+    snowballGame.update(dt, t, { playerPos: player, indoor: isIn, windStrength: snowValley.weather?.wind ?? 0.5 });
 
     // 靠近圣诞树 (< 10.5m) + 准星瞄准检测与 HUD 提示（靠近泰迪或正在交谈时让位给小熊气泡）
     if (isIn || ridgeOrbit.active || teddyNpc.isDialogOpen()) {
@@ -3615,24 +3661,27 @@ async function init(){
     syncNebulaMorphUI();
 
     const snowmanNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && islandSnowman.isNear();
+    const stationNear = !isIn && !ridgeOrbit.active && !teddyNpc.isDialogOpen() && !teddyNpc.isNear() && !snowmanNear && !!snowballGame.getNearStation();
     const showPrompt = treeNear && treeAimed;
     if (treePromptEl) {
-      treePromptEl.classList.toggle('is-visible', snowmanNear || showPrompt || !!hoveredPhotoObj);
+      treePromptEl.classList.toggle('is-visible', snowmanNear || stationNear || showPrompt || !!hoveredPhotoObj);
       if (hoveredPhotoObj) {
         treePromptEl.textContent = `左键 · 放大欣赏挂件照片《${hoveredPhotoObj.name}》`;
       } else if (snowmanNear) {
         const smSt = islandSnowman.getState().state;
         treePromptEl.textContent = smSt === 'collapsed'
           ? '按 E / 左键 · 重新堆好雪人 ⛄'
-          : '按 E / 左键 · 推倒雪人（或 Shift 冲刺撞倒！）⛄';
+          : '按 E / 左键 · 推倒雪人（或按住 F 扔雪球砸它！）⛄';
+      } else if (stationNear) {
+        treePromptEl.textContent = '❄️ 雪球补给站 · 按住 F 蓄力搓雪球抛掷（可砸雪人、河面、圣诞树或木屋）';
       } else if (showPrompt) {
         treePromptEl.textContent = gestureActive
           ? '按 E 关闭手势互动 · 握拳聚树 / 张掌散开 / P 挂照片 / 1-2-3指切换特效'
-          : '按 E 开启手势互动 · 按 G 聚散星云 · 按 T 换配色 · 按 P 挂照片 · 按 Y 放烟花';
+          : '按 E 开启手势互动 · 按 G 聚散星云 · 按 T 换配色 · 按 P 挂照片 · 按 Y 放烟花 · 按住 F 抛雪球';
       }
     }
     if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
-      crosshairEl.classList.toggle('is-hover', snowmanNear || showPrompt || !!hoveredPhotoObj);
+      crosshairEl.classList.toggle('is-hover', snowmanNear || stationNear || showPrompt || !!hoveredPhotoObj);
     }
   }
 
@@ -3968,6 +4017,9 @@ async function init(){
       stoneCount: cabinTrail.stoneCount,
       lanternCount: cabinTrail.lanternCount,
     });
+    window.__merged.throwSnowball = (opts) => snowballGame.throwSnowball(opts);
+    window.__merged.getSnowballState = () => snowballGame.getState();
+    window.__merged.getSnowballStations = () => snowballGame.getStationPositions();
 
     window.__merged.setQuality = (tier, opts = {}) => {
       const preset = qualityManager.setQuality(tier, { persist: opts.persist !== false, silent: !!opts.silent });
