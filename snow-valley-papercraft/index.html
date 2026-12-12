@@ -82,6 +82,24 @@
     <span class="cib-tip">拖拽壁炉纸条无级调火 · 点击挂钟/圣诞袜/茶几发现彩蛋</span>
   </div>
 
+  <!-- 路线 1 · 北岭星穹缆车与观星台底部机关栏 -->
+  <div id="ridge-bar" class="cabin-interior-bar is-hidden" aria-label="北岭星穹观星台机关控制">
+    <button type="button" class="cib-btn" id="btn-r1-windmill">🌬️ 拨动纸风车</button>
+    <button type="button" class="cib-btn" id="btn-r1-volvelle">🔭 星空转盘：翠绿极光夜</button>
+    <button type="button" class="cib-btn" id="btn-r1-bell">🔔 敲响回声铜钟</button>
+    <button type="button" class="cib-btn" id="btn-r1-return">↙ 乘缆车回山谷 (Esc)</button>
+    <span class="cib-tip">A/D 沿北岭漫步 · 直接点击风车/星盘/铜钟触发立体纸艺机关</span>
+  </div>
+
+  <!-- 路线 2 · 冰窟隧道书与水晶八音盒底部机关栏 -->
+  <div id="cave-bar" class="cabin-interior-bar is-hidden" aria-label="冰窟隧道书机关控制">
+    <button type="button" class="cib-btn" id="btn-r2-melody">🎵 冰棱演奏《Jingle Bells》</button>
+    <button type="button" class="cib-btn" id="btn-r2-fox">🦊 轻抚北极狐与雪鸮</button>
+    <button type="button" class="cib-btn" id="btn-r2-lantern">🏮 暗河放纸折河灯</button>
+    <button type="button" class="cib-btn" id="btn-r2-return">↗ 合上冰面活页 (Esc)</button>
+    <span class="cib-tip">点击 8 根冰棱柱自由奏乐 · 点击暗河水面放灯漂向洞口暖光</span>
+  </div>
+
   <!-- 底部漫步控制栏与 5 段旅程进度条 -->
   <footer class="bottom-bar">
     <div class="journey-strip">
@@ -91,6 +109,8 @@
         <button type="button" class="j-stop" data-z="-56">3. 实体木桥</button>
         <button type="button" class="j-stop" data-z="-78">4. 河心泰迪</button>
         <button type="button" class="j-stop" data-z="-92">5. 极光雪橇</button>
+        <button type="button" class="j-stop" id="btn-route1-enter">🚡 支线1·北岭缆车</button>
+        <button type="button" class="j-stop" id="btn-route2-enter">🧊 支线2·冰窟秘境</button>
       </div>
       <div class="journey-controls">
         <button id="btn-walk-hold" class="walk-btn" type="button">▶ 向前漫步</button>
@@ -98,11 +118,11 @@
         <button id="btn-paper-sleigh" class="walk-btn ghost" type="button">🛷 召唤雪橇</button>
         <button id="btn-paper-fw" class="walk-btn ghost" type="button">🎆 纸艺烟花</button>
         <button id="btn-paper-snow" class="walk-btn ghost" type="button">❄️ 漫天飘雪</button>
-        <span class="walk-tip">WASD 行走 · 点击营火/动物/圣诞树/礼盒/雪橇/木屋触发立体纸艺机关</span>
+        <span class="walk-tip">WASD 行走 · 点击路牌登北岭 · 点击桥头冰页进冰窟 · 点击各景触发纸艺机关</span>
       </div>
     </div>
   </footer>
 
-  <script type="module" src="./main.js?v=20261212c"></script>
+  <script type="module" src="./main.js?v=20261212e"></script>
 </body>
 </html>

@@ -104,8 +104,280 @@ const traveler = createPaperTraveler();
 scene.add(traveler);
 
 const stageMgr = new PopUpStageManager(scene, foley);
-const { teddy, skyFX, cabin, exteriorProps } = populateFullWorld(scene, stageMgr);
+const { teddy, skyFX, cabin, exteriorProps, route1, route2 } = populateFullWorld(scene, stageMgr);
 cabin.ctrl.warmUpTextures(renderer);
+
+// 路线 1 · 北岭星穹缆车与观星台状态机（INACTIVE / BOARDING / EXPLORE / RETURNING）
+const ridgeBarEl = document.getElementById('ridge-bar');
+const btnRoute1Enter = document.getElementById('btn-route1-enter');
+const btnR1Windmill = document.getElementById('btn-r1-windmill');
+const btnR1Volvelle = document.getElementById('btn-r1-volvelle');
+const btnR1Bell = document.getElementById('btn-r1-bell');
+const btnR1Return = document.getElementById('btn-r1-return');
+
+const route1FSM = {
+  state: 'INACTIVE', // 'INACTIVE' | 'BOARDING' | 'EXPLORE' | 'RETURNING'
+  rideT: 0.14,
+  walkU: 0.35, // 0..1 沿山脊雪道（风车塔 <-> 观星台 <-> 回声铜钟亭）
+};
+const _r1SkyBgColor = new THREE.Color(0x28385c);
+const _r1TargetBg = new THREE.Color(0x28385c);
+
+function syncRoute1UI() {
+  const onRidge = route1FSM.state !== 'INACTIVE';
+  if (ridgeBarEl) ridgeBarEl.classList.toggle('is-hidden', route1FSM.state !== 'EXPLORE');
+  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) {
+    bottomBarEl.classList.toggle('is-cabin-hidden', onRidge);
+  }
+  if (btnRoute1Enter) btnRoute1Enter.classList.toggle('is-active', onRidge);
+  if (btnR1Volvelle && route1) {
+    btnR1Volvelle.textContent = `🔭 星空转盘：${route1.getCurrentSkyMode().label}`;
+  }
+  if (onRidge && zoneSubEl) {
+    zoneSubEl.textContent = route1FSM.state === 'BOARDING'
+      ? '支线 1 · 乘红金折纸缆车登上北岭'
+      : `支线 1 · 北岭星穹观星台（${route1.getCurrentSkyMode().label}）`;
+  }
+}
+
+function enterRoute1({ instant = false } = {}) {
+  if (!route1) return;
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
+  if (route2FSM.state !== 'INACTIVE') exitRoute2({ instant: true });
+  if (teddyDialogOpen) setTeddyDialog(false);
+  autoWalk = false;
+  holdForward = false;
+  player.targetZ = null;
+  btnAutoWalk.classList.remove('is-on');
+  btnAutoWalk.textContent = '自动漫步';
+
+  route1.forceOpenRidgeLandmarks();
+  foley.playCablePulley();
+  if (instant) {
+    route1FSM.state = 'EXPLORE';
+    route1FSM.rideT = 0.94;
+    route1.setCableT(0.94);
+    route1FSM.walkU = 0.42;
+    const p = route1.ridgePathCurve.getPointAt(route1FSM.walkU);
+    player.x = p.x; player.y = p.y; player.z = p.z;
+    traveler.position.copy(p);
+    stageMgr.update(0.016, clock.elapsedTime, -26, { instant: true, silent: true });
+    syncRoute1Camera(true, 0.016);
+  } else {
+    route1FSM.state = 'BOARDING';
+    route1FSM.rideT = 0.14;
+    route1.setCableT(0.14);
+    showCabinNote('🚡 北岭星穹缆车启程', '红金折纸吊厢顺着麻绳缓缓攀升，前方旋转风车与星空观星台正从折痕弹起！');
+  }
+  syncRoute1UI();
+}
+
+function exitRoute1({ instant = false } = {}) {
+  if (route1FSM.state === 'INACTIVE') return;
+  hideCabinNote();
+  if (instant) {
+    route1FSM.state = 'INACTIVE';
+    route1FSM.rideT = 0.14;
+    route1.setCableT(0.14);
+    player.z = -25.2;
+    player.lat = 0;
+    player.x = pathCenterX(player.z);
+    player.y = getWalkSurfaceY(player.z);
+    traveler.position.set(player.x, player.y, player.z);
+    _r1TargetBg.setHex(0x28385c);
+    syncCameraAndLight(true);
+  } else {
+    route1FSM.state = 'RETURNING';
+    foley.playCablePulley();
+    showCabinNote('🚡 乘缆车返回初雪主谷', '顺着麻绳索道滑降，回到温暖的圣诞木屋雪径…');
+  }
+  syncRoute1UI();
+}
+
+function handleRoute1Action(actionId) {
+  if (!route1) return null;
+  if (actionId === 'enter-route1') {
+    if (route1FSM.state === 'INACTIVE') enterRoute1();
+    else if (route1FSM.state === 'EXPLORE') exitRoute1();
+    return route1.getState();
+  }
+  if (actionId === 'windmill') {
+    const cnt = route1.triggerWindmill();
+    foley.playWindmillWhoosh();
+    snowBoostTimer = Math.max(snowBoostTimer, 3.8);
+    showCabinNote('🌬️ 旋转木格纸风车塔', '轻拨四叶镂空纸翼，风车呼啸提速，顺着山风吹落一阵细密纸艺雪花！');
+    return cnt;
+  }
+  if (actionId === 'observatory') {
+    const mode = route1.triggerSkyVolvelle();
+    foley.playDetentClick(2);
+    foley.playChime(mode.id === 'meteor');
+    _r1TargetBg.setHex(mode.bgHex);
+    syncRoute1UI();
+    showCabinNote(`🔭 星空转盘 · ${mode.label}`, mode.note);
+    return mode;
+  }
+  if (actionId === 'bell') {
+    const cnt = route1.triggerEchoBell();
+    foley.playEchoBell();
+    showCabinNote('🔔 雪顶回声铜钟亭', '古铜钟轻荡，三层烫金纸艺声波在山谷间逐层荡开，传来悠远空谷回声…');
+    return cnt;
+  }
+  return null;
+}
+
+function syncRoute1Camera(instant = false, dt = 0.016) {
+  const k = instant ? 1 : 1 - Math.exp(-dt * 4.5);
+  let targetX = 24.5, targetY = 4.6, targetZ = -31.5;
+  let camOffX = -3.5, camOffY = 14.8, camOffZ = 28.5;
+  if (route1FSM.state === 'BOARDING' || route1FSM.state === 'RETURNING') {
+    const gp = route1.getGondolaPos();
+    targetX = THREE.MathUtils.lerp(gp.x + 2.5, 22.0, 0.35);
+    targetY = gp.y - 0.3;
+    targetZ = gp.z - 2.0;
+    camOffX = -2.0; camOffY = 12.2; camOffZ = 25.0;
+  } else {
+    const rp = route1.ridgePathCurve.getPointAt(route1FSM.walkU);
+    targetX = THREE.MathUtils.lerp(24.8, rp.x, 0.45);
+    targetY = rp.y + 1.0;
+    targetZ = THREE.MathUtils.lerp(-32.2, rp.z - 1.5, 0.35);
+    camOffX = -2.8; camOffY = 15.6; camOffZ = 31.5;
+  }
+  camCurX = THREE.MathUtils.lerp(camCurX, targetX, k);
+  camCurY = THREE.MathUtils.lerp(camCurY, targetY, k);
+  camCurZ = THREE.MathUtils.lerp(camCurZ, targetZ, k);
+  camera.position.set(camCurX + camOffX, camCurY + camOffY, camCurZ + camOffZ);
+  camera.lookAt(camCurX, camCurY + 0.8, camCurZ - 1.8);
+  keyLight.position.set(camCurX + 14, 30, camCurZ + 16);
+  keyLight.target.position.set(camCurX, 3.0, camCurZ - 2);
+  keyLight.target.updateMatrixWorld();
+}
+
+btnRoute1Enter?.addEventListener('click', (e) => { e.stopPropagation(); enterRoute1(); });
+btnR1Windmill?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute1Action('windmill'); });
+btnR1Volvelle?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute1Action('observatory'); });
+btnR1Bell?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute1Action('bell'); });
+btnR1Return?.addEventListener('click', (e) => { e.stopPropagation(); exitRoute1(); });
+
+// 路线 2 · 冰窟隧道书与水晶八音盒秘境状态机（INACTIVE / EXPLORE）
+const caveBarEl = document.getElementById('cave-bar');
+const btnRoute2Enter = document.getElementById('btn-route2-enter');
+const btnR2Melody = document.getElementById('btn-r2-melody');
+const btnR2Fox = document.getElementById('btn-r2-fox');
+const btnR2Lantern = document.getElementById('btn-r2-lantern');
+const btnR2Return = document.getElementById('btn-r2-return');
+
+const route2FSM = {
+  state: 'INACTIVE', // 'INACTIVE' | 'EXPLORE'
+  parallaxX: 0,
+  parallaxY: 0,
+};
+
+function syncRoute2UI() {
+  const inCave = route2FSM.state !== 'INACTIVE';
+  if (caveBarEl) caveBarEl.classList.toggle('is-hidden', !inCave);
+  if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE') {
+    bottomBarEl.classList.toggle('is-cabin-hidden', inCave);
+  }
+  if (btnRoute2Enter) btnRoute2Enter.classList.toggle('is-active', inCave);
+  if (inCave && zoneSubEl) {
+    zoneSubEl.textContent = '支线 2 · 冰窟隧道书与水晶八音盒秘境';
+  }
+}
+
+function syncRoute2Camera(instant = false, dt = 0.016) {
+  if (!route2) return;
+  const k = instant ? 1 : 1 - Math.exp(-dt * 5.0);
+  const co = route2.caveOrigin;
+  const tx = co.x + route2FSM.parallaxX * 1.4;
+  const ty = co.y + 3.6 + route2FSM.parallaxY * 0.65;
+  const tz = co.z - 8.5;
+  camCurX = THREE.MathUtils.lerp(camCurX, tx, k);
+  camCurY = THREE.MathUtils.lerp(camCurY, ty, k);
+  camCurZ = THREE.MathUtils.lerp(camCurZ, tz, k);
+  camera.position.set(co.x + route2FSM.parallaxX * 2.2, co.y + 4.8 + route2FSM.parallaxY * 0.9, co.z + 13.8);
+  camera.lookAt(camCurX, camCurY, camCurZ);
+  keyLight.position.set(co.x + 8, 22, co.z + 12);
+  keyLight.target.position.set(co.x, 2.5, co.z - 6);
+  keyLight.target.updateMatrixWorld();
+}
+
+function enterRoute2({ instant = false } = {}) {
+  if (!route2) return;
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
+  if (route1FSM.state !== 'INACTIVE') exitRoute1({ instant: true });
+  if (teddyDialogOpen) setTeddyDialog(false);
+  autoWalk = false;
+  holdForward = false;
+  player.targetZ = null;
+  btnAutoWalk.classList.remove('is-on');
+  btnAutoWalk.textContent = '自动漫步';
+
+  route2FSM.state = 'EXPLORE';
+  route2.setFlapOpen(true);
+  _r1TargetBg.setHex(0x192944);
+  foley.playCreaseFold(true);
+  syncRoute2Camera(instant, 0.016);
+  if (!instant) {
+    showCabinNote('🧊 冰面活页掀开 · 冰窟隧道书', '六层蓝白剪纸冰拱层层展开，试着轻点洞顶 8 根冰棱柱奏响水晶八音盒吧！');
+  }
+  syncRoute2UI();
+}
+
+function exitRoute2({ instant = false } = {}) {
+  if (route2FSM.state === 'INACTIVE') return;
+  hideCabinNote();
+  route2FSM.state = 'INACTIVE';
+  route2.setFlapOpen(false);
+  player.z = -45.0;
+  player.lat = 0;
+  player.x = pathCenterX(player.z);
+  player.y = getWalkSurfaceY(player.z);
+  traveler.position.set(player.x, player.y, player.z);
+  _r1TargetBg.setHex(0x28385c);
+  if (!instant) foley.playCreaseFold(false);
+  syncCameraAndLight(true);
+  syncRoute2UI();
+}
+
+function handleRoute2Action(actionId, payload = null) {
+  if (!route2) return null;
+  if (actionId === 'enter-route2') {
+    if (route2FSM.state === 'INACTIVE') enterRoute2();
+    else exitRoute2();
+    return route2.getState();
+  }
+  if (actionId === 'icicle') {
+    const note = route2.strikeIcicle(Number(payload) || 0);
+    foley.playIcicleNote(note.freq);
+    showCabinNote(`🧊 水晶冰棱 · ${note.name}`, '半透明折纸冰棱清脆震颤，折射出淡金色水晶八音盒光晕！');
+    return note;
+  }
+  if (actionId === 'melody') {
+    route2.playJingleBells((note) => foley.playIcicleNote(note.freq));
+    showCabinNote('🎵 冰窟水晶八音盒 ·《Jingle Bells》', '八根冰棱柱自动依次鸣响，整座六层冰窟被柔和翠绿极光折射点亮！');
+    return true;
+  }
+  if (actionId === 'fox-owl') {
+    const cnt = route2.wakeFoxAndOwl();
+    foley.playChime(false);
+    showCabinNote('🦊 树根暖窝 · 北极狐与雪鸮', '蜷睡的雪白北极狐被轻轻唤醒，晃动蓬松大尾巴，一旁的雪鸮也歪头眨眼致意！');
+    return cnt;
+  }
+  if (actionId === 'launch-lantern') {
+    const cnt = route2.launchCaveLantern();
+    foley.playWaterPlop();
+    showCabinNote('🏮 地下暗河放纸灯', '一盏暖光纸折许愿河灯落入冰川暗河，顺着蜿蜒水波漂向远方洞口暖光！');
+    return cnt;
+  }
+  return null;
+}
+
+btnRoute2Enter?.addEventListener('click', (e) => { e.stopPropagation(); enterRoute2(); });
+btnR2Melody?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute2Action('melody'); });
+btnR2Fox?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute2Action('fox-owl'); });
+btnR2Lantern?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute2Action('launch-lantern'); });
+btnR2Return?.addEventListener('click', (e) => { e.stopPropagation(); exitRoute2(); });
 
 // 立体书外景新增可交互机关控制（营火/花环路灯/森林小动物/圣诞树礼盒/圣诞雪橇）
 let exteriorInteractCount = 0;
@@ -614,11 +886,23 @@ btnHangingLantern?.addEventListener('click', (e) => { e.stopPropagation(); handl
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    // 分层 Esc：1) 木屋剖面内景打开时优先合上木屋，绝不误关整本立体书
+    // 分层 Esc：1) 木屋剖面内景优先合上 2) 路线 1 北岭山脊返回主山谷 3) 关闭整本立体书
     if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) {
       e.preventDefault();
       e.stopPropagation();
       exitCabin();
+      return;
+    }
+    if (route1FSM.state !== 'INACTIVE') {
+      e.preventDefault();
+      e.stopPropagation();
+      exitRoute1();
+      return;
+    }
+    if (route2FSM.state !== 'INACTIVE') {
+      e.preventDefault();
+      e.stopPropagation();
+      exitRoute2();
       return;
     }
     if (teddyDialogOpen) { setTeddyDialog(false); return; }
@@ -731,6 +1015,12 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
+  if (route2FSM.state === 'EXPLORE') {
+    route2FSM.parallaxX = THREE.MathUtils.clamp(nx, -1, 1);
+    route2FSM.parallaxY = THREE.MathUtils.clamp(ny, -1, 1);
+    return;
+  }
+
   if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && cabin.entry.spring.x > 0.15) {
     ndc.set(nx, ny);
     raycaster.setFromCamera(ndc, camera);
@@ -768,6 +1058,53 @@ canvas.addEventListener('click', (e) => {
     return;
   }
   if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
+
+  // 路线 1 北岭山脊模式下点击 3D 风车 / 观星台 / 回声铜钟 / 缆车直接互动
+  if (route1FSM.state === 'EXPLORE' && route1) {
+    const r1Hits = raycaster.intersectObjects(route1.interactiveMeshes, false);
+    if (r1Hits.length > 0) {
+      const act = r1Hits[0].object.userData?.route1Action;
+      if (act) {
+        handleRoute1Action(act);
+        return;
+      }
+    }
+    return;
+  }
+  if (route1FSM.state !== 'INACTIVE') return;
+
+  // 路线 2 冰窟隧道书模式下点击 8 根冰棱柱 / 北极狐树洞 / 地下暗河水面直接互动
+  if (route2FSM.state === 'EXPLORE' && route2) {
+    const r2Hits = raycaster.intersectObjects(route2.interactiveMeshes, false);
+    if (r2Hits.length > 0) {
+      const act = r2Hits[0].object.userData?.route2Action;
+      const payload = r2Hits[0].object.userData?.route2Payload ?? null;
+      if (act && act !== 'enter-route2') {
+        handleRoute2Action(act, payload);
+        return;
+      }
+    }
+    return;
+  }
+
+  // 外部漫游点击：0) 路线 1 北岭岔路指路牌 / 缆车站 + 路线 2 桥头冰面活页
+  if (route1) {
+    const r1EntryHits = raycaster.intersectObjects(route1.interactiveMeshes, false);
+    if (r1EntryHits.length > 0) {
+      const act = r1EntryHits[0].object.userData?.route1Action;
+      if (act === 'enter-route1') {
+        enterRoute1();
+        return;
+      }
+    }
+  }
+  if (route2) {
+    const r2EntryHits = raycaster.intersectObjects(route2.interactiveMeshes, false);
+    if (r2EntryHits.length > 0 && r2EntryHits[0].object.userData?.route2Action === 'enter-route2') {
+      enterRoute2();
+      return;
+    }
+  }
 
   // 外部漫游点击：1) 守林小熊泰迪 2) 圣诞老人雪橇 3) 河心圣诞树与礼盒 4) 营火/礼品车/森林小动物 5) 圣诞木屋 6) 雪地行走
   const teddyHits = raycaster.intersectObject(teddy.card, true);
@@ -897,7 +1234,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
-  const inExterior = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM;
+  const inExterior = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route2FSM.state === 'INACTIVE';
 
   let fwd = 0;
   let strafe = 0;
@@ -961,7 +1298,69 @@ function animate() {
     pv.scale.lerp(_tmpScaleOne, 1 - Math.exp(-dt * 10));
   }
 
-  stageMgr.update(dt, elapsed, player.z);
+  // 推进路线 1 · 北岭星穹缆车与观星台状态机
+  if (route1) {
+    route1.update(dt, elapsed);
+    _r1SkyBgColor.lerp(_r1TargetBg, Math.min(1, dt * 2.4));
+    scene.background.copy(_r1SkyBgColor);
+    scene.fog.color.copy(_r1SkyBgColor);
+
+    if (route1FSM.state === 'BOARDING') {
+      route1FSM.rideT = Math.min(0.94, route1FSM.rideT + dt * 0.32);
+      route1.setCableT(route1FSM.rideT);
+      const gp = route1.getGondolaPos();
+      traveler.position.set(gp.x, gp.y - 1.55, gp.z);
+      syncRoute1Camera(false, dt);
+      if (route1FSM.rideT >= 0.939) {
+        route1FSM.state = 'EXPLORE';
+        route1FSM.walkU = 0.25;
+        syncRoute1UI();
+      }
+    } else if (route1FSM.state === 'EXPLORE') {
+      let ridgeMove = 0;
+      if (keys.has('KeyD') || keys.has('ArrowRight') || keys.has('KeyW') || keys.has('ArrowUp')) ridgeMove += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft') || keys.has('KeyS') || keys.has('ArrowDown')) ridgeMove -= 1;
+      if (ridgeMove !== 0) {
+        route1FSM.walkU = THREE.MathUtils.clamp(route1FSM.walkU + ridgeMove * dt * 0.34, 0.02, 0.98);
+        player.walkPhase += dt * 11.2;
+      }
+      const rp = route1.ridgePathCurve.getPointAt(route1FSM.walkU);
+      traveler.position.copy(rp);
+      if (ridgeMove !== 0) {
+        const hop = Math.pow(Math.abs(Math.sin(player.walkPhase)), 0.82);
+        pv.position.y = hop * 0.24;
+        pv.rotation.z = Math.sin(player.walkPhase) * 0.10;
+      }
+      syncRoute1Camera(false, dt);
+      if (cabinFSM.noteTimer > 0) {
+        cabinFSM.noteTimer -= dt;
+        if (cabinFSM.noteTimer <= 0) hideCabinNote();
+      }
+    } else if (route1FSM.state === 'RETURNING') {
+      route1FSM.rideT = Math.max(0.14, route1FSM.rideT - dt * 0.42);
+      route1.setCableT(route1FSM.rideT);
+      const gp = route1.getGondolaPos();
+      traveler.position.set(gp.x, gp.y - 1.55, gp.z);
+      syncRoute1Camera(false, dt);
+      if (route1FSM.rideT <= 0.142) {
+        exitRoute1({ instant: true });
+      }
+    }
+  }
+
+  // 推进路线 2 · 冰窟隧道书与水晶八音盒
+  if (route2) {
+    route2.update(dt, elapsed);
+    if (route2FSM.state === 'EXPLORE') {
+      syncRoute2Camera(false, dt);
+      if (cabinFSM.noteTimer > 0) {
+        cabinFSM.noteTimer -= dt;
+        if (cabinFSM.noteTimer <= 0) hideCabinNote();
+      }
+    }
+  }
+
+  stageMgr.update(dt, elapsed, route1FSM.state === 'INACTIVE' ? player.z : -26);
   skyFX.updateFireworks(dt);
 
   // 推进木屋 5 态机械剖面 FSM 与微视差运镜
@@ -1108,6 +1507,40 @@ document.getElementById('btn-paper-snow')?.addEventListener('click', (e) => {
   e.stopPropagation();
   triggerExteriorProp('snow-burst');
 });
+
+window.__paperRoute1 = {
+  enter: (opts = {}) => { enterRoute1(opts); return window.__paperRoute1.getState(); },
+  exit: (opts = {}) => { exitRoute1(opts); return window.__paperRoute1.getState(); },
+  setProgress: (u) => {
+    if (route1FSM.state !== 'EXPLORE') enterRoute1({ instant: true });
+    route1FSM.walkU = THREE.MathUtils.clamp(Number(u) || 0, 0.02, 0.98);
+    const rp = route1.ridgePathCurve.getPointAt(route1FSM.walkU);
+    traveler.position.copy(rp);
+    syncRoute1Camera(true, 0.016);
+    return window.__paperRoute1.getState();
+  },
+  spinWindmill: () => handleRoute1Action('windmill'),
+  cycleSky: () => handleRoute1Action('observatory'),
+  ringBell: () => handleRoute1Action('bell'),
+  getState: () => ({
+    state: route1FSM.state,
+    walkU: +route1FSM.walkU.toFixed(2),
+    ...(route1 ? route1.getState() : {}),
+  }),
+};
+
+window.__paperRoute2 = {
+  enter: (opts = {}) => { enterRoute2(opts); return window.__paperRoute2.getState(); },
+  exit: (opts = {}) => { exitRoute2(opts); return window.__paperRoute2.getState(); },
+  strikeIcicle: (i = 0) => handleRoute2Action('icicle', i),
+  playMelody: () => handleRoute2Action('melody'),
+  wakeFox: () => handleRoute2Action('fox-owl'),
+  launchLantern: () => handleRoute2Action('launch-lantern'),
+  getState: () => ({
+    state: route2FSM.state,
+    ...(route2 ? route2.getState() : {}),
+  }),
+};
 
 window.__paperWorld = {
   setZ: (z, { instant = false, lat = null } = {}) => {

@@ -10,6 +10,8 @@ import {
   makeSnowHillCutout,
 } from './paper-world-core.js';
 import { createInteractiveCutawayCabin } from './cabin-interior.js';
+import { buildRoute1Ridge } from './route1-ridge.js';
+import { buildRoute2IceCave } from './route2-ice-cave.js';
 
 /**
  * 初雪山谷 3D 纸艺漫游世界 · 终极三层高密度绘本微缩地景
@@ -1041,9 +1043,17 @@ export function populateFullWorld(scene, manager) {
   // 7) 远景极光雪山 + 矮雪丘遮底 + 悬垂驯鹿雪橇 + 彩星烟花
   const skyFX = buildAuroraAndSleigh(scene, manager);
 
+  // 8) 路线 1 支线：北岭星穹缆车与观星台线（木屋右侧折页岔路）
+  const route1 = buildRoute1Ridge(scene, manager, pathCenterX);
+
+  // 9) 路线 2 支线：冰窟隧道书与水晶八音盒秘境（桥头冰面活页）
+  const route2 = buildRoute2IceCave(scene, manager, pathCenterX);
+
   return {
     teddy,
     skyFX,
+    route1,
+    route2,
     exteriorProps: {
       campfire: { obj: camp, entry: campEntry, trigger: () => { campBoostT = 2.0; } },
       lanternCart: { obj: cart, entry: cartEntry, trigger: () => { cartRingT = 1.6; } },

@@ -1175,4 +1175,115 @@ export class PaperFoley {
     src.start(now);
     src.stop(now + dur + 0.01);
   }
+
+  // 麻绳索道木滑轮轻柔咔嗒滚轮声（Route 1 缆车启程）
+  playCablePulley() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (let i = 0; i < 6; i++) {
+      const t = now + i * 0.16;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(210 + i * 24, t);
+      osc.frequency.exponentialRampToValueAtTime(140, t + 0.09);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.12);
+    }
+  }
+
+  // 纸格风车翼呼啸破风声（Route 1 旋转风车）
+  playWindmillWhoosh() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 0.72;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const u = i / len;
+      const env = Math.sin(u * Math.PI) * (0.65 + 0.35 * Math.sin(u * Math.PI * 6));
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(340, now);
+    bp.frequency.exponentialRampToValueAtTime(760, now + 0.36);
+    bp.frequency.exponentialRampToValueAtTime(280, now + dur);
+    bp.Q.value = 1.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+    src.start(now); src.stop(now + dur + 0.02);
+  }
+
+  // 山脊铜钟三段衰减空谷回声（Route 1 回声铜钟亭）
+  playEchoBell() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const echoes = [
+      { dt: 0.0, amp: 0.085, dur: 1.35 },
+      { dt: 0.46, amp: 0.044, dur: 1.05 },
+      { dt: 0.96, amp: 0.022, dur: 0.85 },
+    ];
+    for (const ec of echoes) {
+      const t = now + ec.dt;
+      for (const [ratio, mul] of [[1.0, 1.0], [2.01, 0.36], [2.98, 0.14]]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = ratio === 1.0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(440 * ratio, t);
+        g.gain.setValueAtTime(0.0006, t);
+        g.gain.linearRampToValueAtTime(ec.amp * mul, t + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + ec.dur);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(t); osc.stop(t + ec.dur + 0.04);
+      }
+    }
+  }
+
+  // 水晶冰棱柱八音盒清脆音阶（Route 2 冰窟八音盒）
+  playIcicleNote(freq = 659.25) {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    for (const [ratio, mul] of [[1.0, 1.0], [2.0, 0.28], [3.01, 0.10]]) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = ratio === 1.0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq * ratio, now);
+      g.gain.setValueAtTime(0.0005, now);
+      g.gain.linearRampToValueAtTime(0.068 * mul, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.78);
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(now); osc.stop(now + 0.82);
+    }
+  }
+
+  // 地下暗河放纸灯柔和入水轻响（Route 2 放河灯）
+  playWaterPlop() {
+    const ctx = this._ctx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.11);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.065, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.18);
+  }
 }
