@@ -1746,12 +1746,10 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     modelExterior.add(windowSpillLight);
   }
 
-  // —— 北欧写实木屋室内（1:1 真实物理净空，低配首屏延迟构建：进场 3.5s 空闲或靠近木屋 <22m / 进屋时瞬间挂载）——
+  // —— 北欧写实木屋室内（1:1 真实物理净空，全档位按需懒构建：仅靠近木屋 <24m 或进屋时瞬间挂载，彻底消除首屏耗时与 3.5s 空闲脉冲）——
   let christmas = null;
-  let indoorIdleTimer = null;
   function ensureChristmasInterior() {
     if (christmas) return christmas;
-    if (indoorIdleTimer) { clearTimeout(indoorIdleTimer); indoorIdleTimer = null; }
     christmas = createChristmasInterior({
       THREE,
       parent: root,
@@ -1767,17 +1765,6 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       try { onIndoorReady(christmas); } catch (_) {}
     }
     return christmas;
-  }
-  if (!lowSpec) {
-    ensureChristmasInterior();
-  } else {
-    indoorIdleTimer = setTimeout(() => {
-      if (typeof requestIdleCallback === "function") {
-        requestIdleCallback(() => ensureChristmasInterior(), { timeout: 2200 });
-      } else {
-        ensureChristmasInterior();
-      }
-    }, 3500);
   }
   interior.visible = false;
 
@@ -1801,7 +1788,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     state.doorAngle += (state.doorTarget - state.doorAngle) * Math.min(dt * 5, 1);
     doorPivot.rotation.y = state.doorAngle;
     if (modelDoorPivot) modelDoorPivot.rotation.y = state.doorAngle;
-    if (!christmas && player && Math.hypot(player.x - x, player.z - z) < 22) {
+    if (!christmas && player && Math.hypot(player.x - x, player.z - z) < 24) {
       ensureChristmasInterior();
     }
     christmas?.updateOutdoorAudio?.(dt, windInfo);

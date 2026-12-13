@@ -3706,6 +3706,7 @@ async function init(){
       syncPhotoUI();
     },
     onPinToCabinWall: (dataUrl) => {
+      cabin.ensureInterior?.();
       window.__christmas?.pinWallPolaroid?.(dataUrl);
     },
     onToast: notifyTree,
@@ -3762,6 +3763,172 @@ async function init(){
     }
     return spawned;
   }
+
+  // ── 第三刀（3A 前向渲染点光源池）：将室外全部动态/静态 PointLight 统一池化为固定 4 盏物理槽位 ──
+  // 彻底砍掉全部 PBR 材质片元着色器里 ~30 次点光源循环（NUM_POINT_LIGHTS 恒定 = 4，0 次 WebGLProgram 重编译！）
+  const OUTDOOR_LIGHT_POOL_SIZE = 4;
+  function createOutdoorLightPool() {
+    const virtualLights = [];
+    const indoorRoot = window.__christmas?.root || null;
+    const isUnderIndoor = (obj) => {
+      let cur = obj;
+      while (cur) {
+        if (cur === indoorRoot || cur === cabin.interior || cur.name === 'ChristmasInterior') return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    const toCollect = [];
+    scene.traverse((obj) => {
+      if (obj.isPointLight && obj.parent && !isUnderIndoor(obj)) {
+        toCollect.push(obj);
+      }
+    });
+    scene.updateMatrixWorld(true);
+    for (const pl of toCollect) {
+      const parent = pl.parent;
+      const worldPos = new THREE.Vector3();
+      pl.getWorldPosition(worldPos);
+      parent.remove(pl); // 从场景图摘除，保留原对象引用供各子模块继续读写 position/intensity/color/visible
+      virtualLights.push({
+        light: pl,
+        parent,
+        worldPos,
+        score: 0,
+        assignedSlot: -1,
+      });
+    }
+
+    const poolGroup = new THREE.Group();
+    poolGroup.name = 'outdoor-pointlight-pool';
+    const slots = [];
+    for (let i = 0; i < OUTDOOR_LIGHT_POOL_SIZE; i++) {
+      const pl = new THREE.PointLight(0xffb060, 0, 18, 1.5);
+      pl.name = `outdoor-pool-slot-${i}`;
+      pl.castShadow = false;
+      poolGroup.add(pl);
+      slots.push({ light: pl, owner: null, fade: 0 });
+    }
+    scene.add(poolGroup);
+    outdoorNodes.push(poolGroup);
+
+    const _toL = new THREE.Vector3();
+    const _candidates = [];
+    let lastActiveCount = 0;
+
+    function isParentChainVisible(parent) {
+      let cur = parent;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    }
+
+    function update(focusPos, viewDir, dt = 0.016) {
+      if (!poolGroup.visible) return;
+      _candidates.length = 0;
+      for (let i = 0; i < virtualLights.length; i++) {
+        const vl = virtualLights[i];
+        const src = vl.light;
+        if (!src.visible || src.intensity <= 0.01 || !isParentChainVisible(vl.parent)) {
+          vl.score = 0;
+          continue;
+        }
+        vl.worldPos.copy(src.position).applyMatrix4(vl.parent.matrixWorld);
+        _toL.subVectors(vl.worldPos, focusPos);
+        const distSq = _toL.lengthSq();
+        const dist = Math.sqrt(distSq);
+        const effR = Math.max(src.distance || 14, 6);
+        // 超出有效照距 + 35m 的远灯直接忽略（仍保留其自发光灯罩与体积光锥）
+        if (dist > effR + 42) {
+          vl.score = 0;
+          continue;
+        }
+        let viewBias = 1.0;
+        if (viewDir && dist > 1.0) {
+          const dot = (_toL.x * viewDir.x + _toL.y * viewDir.y + _toL.z * viewDir.z) / dist;
+          viewBias = dot > 0.05 ? 1.28 : 0.84;
+        }
+        const normD = dist / effR;
+        let score = (src.intensity * viewBias) / (1.0 + normD * normD * 3.2 + dist * 0.08);
+        if (vl.assignedSlot >= 0) score *= 1.14; // 滞回加权防等距边界来回跳变
+        vl.score = score;
+        _candidates.push(vl);
+      }
+
+      _candidates.sort((a, b) => b.score - a.score);
+      const topN = Math.min(OUTDOOR_LIGHT_POOL_SIZE, _candidates.length);
+      const chosenSet = new Set();
+      for (let i = 0; i < topN; i++) chosenSet.add(_candidates[i]);
+
+      // 先释放不再入选的旧槽位
+      for (let s = 0; s < OUTDOOR_LIGHT_POOL_SIZE; s++) {
+        const slot = slots[s];
+        if (slot.owner && !chosenSet.has(slot.owner)) {
+          slot.owner.assignedSlot = -1;
+          slot.owner = null;
+          slot.fade = 0;
+        }
+      }
+      // 为新入选虚拟灯分配空闲槽位，已占用槽位的灯原地复用防闪烁
+      for (let i = 0; i < topN; i++) {
+        const vl = _candidates[i];
+        if (vl.assignedSlot >= 0) continue;
+        for (let s = 0; s < OUTDOOR_LIGHT_POOL_SIZE; s++) {
+          if (!slots[s].owner) {
+            slots[s].owner = vl;
+            slots[s].fade = dt >= 0.5 ? 1.0 : 0.15;
+            vl.assignedSlot = s;
+            break;
+          }
+        }
+      }
+
+      const fadeStep = dt >= 0.5 ? 1.0 : Math.min(1.0, dt * 6.5);
+      let active = 0;
+      for (let s = 0; s < OUTDOOR_LIGHT_POOL_SIZE; s++) {
+        const slot = slots[s];
+        const pl = slot.light;
+        if (slot.owner) {
+          const src = slot.owner.light;
+          slot.fade = Math.min(1.0, slot.fade + fadeStep);
+          pl.position.copy(slot.owner.worldPos);
+          pl.color.copy(src.color);
+          pl.distance = src.distance;
+          pl.decay = src.decay;
+          pl.intensity = src.intensity * slot.fade;
+          active++;
+        } else {
+          // 保持 visible=true 且 intensity=0，确保 NUM_POINT_LIGHTS 恒定为 4，绝不触发 Shader 重编译
+          pl.intensity = 0;
+        }
+      }
+      lastActiveCount = active;
+    }
+
+    return {
+      group: poolGroup,
+      update,
+      getStats: () => ({
+        pooledVirtualCount: virtualLights.length,
+        physicalSlots: OUTDOOR_LIGHT_POOL_SIZE,
+        activeSlots: lastActiveCount,
+        scenePointLightsVisible: (() => {
+          let c = 0;
+          scene.traverse((o) => {
+            if (!o.isPointLight) return;
+            let v = true, cur = o;
+            while (cur) { if (!cur.visible) { v = false; break; } cur = cur.parent; }
+            if (v) c++;
+          });
+          return c;
+        })(),
+      }),
+    };
+  }
+  const outdoorLightPool = createOutdoorLightPool();
+  window.__dbg.outdoorLightPool = outdoorLightPool;
 
   function triggerEchoShout() {
     echoCount += 1;
@@ -4937,6 +5104,7 @@ async function init(){
     camera.updateMatrixWorld(true);
     updateDayNight(snowValley.clockT * CYCLE);
     syncIndoorCulling(false);
+    outdoorLightPool.update(camera.position, fwd, 1.0);
     for (let wf = 0; wf < targetWarmupFrames; wf++) {
       if (activeUseRefraction) {
         const prevShadowAuto = renderer.shadowMap.autoUpdate;
@@ -5311,6 +5479,7 @@ async function init(){
 
     // pass 1: refraction source (临时挂起 shadowMap 更新避免重复渲染 3 级 CSM 阴影)
     syncIndoorCulling(useIndoorRender);
+    if (!useIndoorRender) outdoorLightPool.update(camera.position, fwd, dt);
     cabin.root.visible = !scopeActive;
     if (!noRender && !window.__papercraftBookOpen){
       const frameT0 = performance.now();
@@ -5486,6 +5655,7 @@ async function init(){
       }
     }
     syncIndoorCulling(useIn);
+    if (!useIn) outdoorLightPool.update(camera.position, fwd, 1.0);
     cabin.root.visible = !scOn;
     const targetExp = useIn ? 0.74 : exposureBase * snowValley.exposureFactor;
     gradeEffect.uniforms.get('uExposure').value = targetExp;
