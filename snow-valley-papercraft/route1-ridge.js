@@ -377,14 +377,49 @@ function makeCableStation() {
     r.castShadow = true; r.receiveShadow = true;
     g.add(r);
   }
-  // 石烟囱 + 登车木廊台阶
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.15, 0.46), createPaperMat({ color: 0x86827f }));
-  chimney.position.set(-0.85, H + GH * 0.72, -0.25);
+  // 石烟囱（带石砌顶帽与厚雪盖）+ 带雨棚与双柱扶手的登车木廊
+  const stoneMat = createPaperMat({ color: 0x86827f });
+  const goldMat = createPaperMat({ color: 0xe6be68, emissive: 0x3a280a, emissiveIntensity: 0.22 });
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.22, 0.48), stoneMat);
+  chimney.position.set(-0.88, H + GH * 0.72, -0.25);
   chimney.castShadow = true;
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(W + 0.18, 0.2, 0.92), woodMat);
-  porch.position.set(0, 0.1, D * 0.5 + 0.45);
+  const chimCap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.62), darkWoodMat);
+  chimCap.position.set(-0.88, H + GH * 0.72 + 0.64, -0.25);
+  const chimSnow = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.66), snowMat);
+  chimSnow.position.set(-0.88, H + GH * 0.72 + 0.73, -0.25);
+
+  // 四角深木包边立柱与山墙人字装饰桁架
+  for (const sx of [-W * 0.5, W * 0.5]) {
+    for (const sz of [-D * 0.5, D * 0.5]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.15, H + 0.04, 0.15), darkWoodMat);
+      col.position.set(sx, H * 0.5, sz);
+      g.add(col);
+    }
+  }
+  const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, D + 0.80), snowMat);
+  ridgeCap.position.set(0, H + GH + 0.08, 0);
+  const gableTrim = new THREE.Mesh(new THREE.BoxGeometry(W + 0.24, 0.10, 0.12), darkWoodMat);
+  gableTrim.position.set(0, H, D * 0.5 + 0.02);
+
+  // 登车木廊平台 + 雨棚双柱 + 覆雪门廊小顶 + 门廊铜钟
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(W + 0.26, 0.22, 1.05), woodMat);
+  porch.position.set(0, 0.11, D * 0.5 + 0.52);
   porch.receiveShadow = true;
-  g.add(chimney, porch);
+  const porchStep = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 0.42), darkWoodMat);
+  porchStep.position.set(0, 0.06, D * 0.5 + 1.18);
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(W + 0.34, 0.12, 1.15), snowMat);
+  awning.position.set(0, 1.88, D * 0.5 + 0.52);
+  awning.rotation.x = 0.22;
+  awning.castShadow = true;
+  for (const px of [-W * 0.46, W * 0.46]) {
+    const pPost = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.66, 0.11), darkWoodMat);
+    pPost.position.set(px, 0.96, D * 0.5 + 0.94);
+    pPost.castShadow = true;
+    g.add(pPost);
+  }
+  const stationBell = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.18, 10), goldMat);
+  stationBell.position.set(W * 0.46 - 0.24, 1.56, D * 0.5 + 0.94);
+  g.add(chimney, chimCap, chimSnow, ridgeCap, gableTrim, porch, porchStep, awning, stationBell);
 
   // 柔和窗光晕 + 地面暖贴花（0 刺眼点光）
   const halo1 = makeSoftGlowHalo(1.5, 0xffd076, 0.48);
@@ -399,28 +434,63 @@ function makeCableStation() {
 
 function makeOrigamiCableCar() {
   const pivot = new THREE.Group(); // 原点在顶部滑轮槽中心，直接挂到麻绳上！
-  const ironMat = createPaperMat({ color: 0x4b4e5a });
+  const ironMat = createPaperMat({ color: 0x454956 });
   const redMat = createPaperMat({ color: 0xb9342d });
-  const goldMat = createPaperMat({ color: 0xe6be68 });
-  const sideMat = createPaperMat({ map: makeGondolaSideTex(), emissive: 0x322214, emissiveIntensity: 0.26 });
+  const darkRedMat = createPaperMat({ color: 0x8a221d });
+  const goldMat = createPaperMat({ color: 0xe8c26c, emissive: 0x422d0c, emissiveIntensity: 0.22 });
+  const snowMat = createPaperMat({ color: 0xf8f6f0 });
+  const sideMat = createPaperMat({ map: makeGondolaSideTex(), emissive: 0x362414, emissiveIntensity: 0.30 });
 
-  // 顶部滑轮 + 折纸吊臂
-  const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), ironMat);
-  pulley.rotation.x = Math.PI * 0.5;
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.78, 0.08), ironMat);
-  arm.position.y = -0.39;
-  const roofBar = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.10, 0.88), goldMat);
-  roofBar.position.y = -0.82;
-  // 折纸红金吊厢（6 扇暖光车窗）
+  // 双滑轮铸铁轮组 + 倒 V 型折纸吊臂
+  for (const px of [-0.22, 0.22]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 12), ironMat);
+    wheel.rotation.x = Math.PI * 0.5;
+    wheel.position.set(px, 0, 0);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.11, 8), goldMat);
+    hub.rotation.x = Math.PI * 0.5;
+    hub.position.set(px, 0, 0);
+    pivot.add(wheel, hub);
+  }
+  const bogieBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 0.10), ironMat);
+  bogieBar.position.y = -0.10;
+  for (const side of [-1, 1]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.72, 0.075), ironMat);
+    strut.position.set(side * 0.20, -0.44, 0);
+    strut.rotation.z = side * 0.24;
+    pivot.add(strut);
+  }
+  // 折纸双坡覆雪金边车顶 + 顶灯
+  const roofBase = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.11, 1.02), goldMat);
+  roofBase.position.y = -0.82;
+  const roofCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.78, 0.22, 4), snowMat);
+  roofCrown.rotation.y = Math.PI * 0.25;
+  roofCrown.scale.set(1.38, 1.0, 0.88);
+  roofCrown.position.y = -0.71;
+  const topLamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), createPaperMat({ color: 0xffe49c, emissive: 0xffb84c, emissiveIntensity: 1.1 }));
+  topLamp.position.set(0.76, -0.86, 0);
+
+  // 折纸红金吊厢主体 + 四角金饰立柱 + 底部鎏金护杠与折边底座
   const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(1.48, 0.94, 0.92),
-    [redMat, redMat, goldMat, redMat, sideMat, sideMat],
+    new THREE.BoxGeometry(1.50, 0.96, 0.94),
+    [redMat, redMat, goldMat, darkRedMat, sideMat, sideMat],
   );
-  cabin.position.y = -1.32;
+  cabin.position.y = -1.34;
   cabin.castShadow = true;
-  const glow = makeSoftGlowHalo(1.9, 0xffd682, 0.46);
-  glow.position.set(0, -1.28, 0.54);
-  pivot.add(pulley, arm, roofBar, cabin, glow);
+  for (const sx of [-0.74, 0.74]) {
+    for (const sz of [-0.46, 0.46]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.98, 0.06), goldMat);
+      pillar.position.set(sx, -1.34, sz);
+      pivot.add(pillar);
+    }
+  }
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.08, 1.04), goldMat);
+  bumper.position.y = -1.80;
+  const keel = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.12, 0.80), darkRedMat);
+  keel.position.y = -1.88;
+
+  const glow = makeSoftGlowHalo(2.1, 0xffd682, 0.50);
+  glow.position.set(0, -1.30, 0.56);
+  pivot.add(bogieBar, roofBase, roofCrown, topLamp, cabin, bumper, keel, glow);
   return pivot;
 }
 
@@ -644,16 +714,30 @@ function makeEchoBellPavilion() {
     g.add(r);
   }
 
-  // 悬吊古铜钟（原点在顶梁挂环，敲响时单摆晃动）
+  // 悬吊古铜钟（真实 LatheGeometry 收腰钟身 + 浮雕金环 + 钟耳，原点在顶梁挂环，敲响时单摆晃动）
   const bellPivot = new THREE.Group();
   bellPivot.position.set(0, 0.28 + H - 0.06, 0);
-  const bellBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.44, 0.68, 14), bronzeMat);
-  bellBody.position.y = -0.46; bellBody.castShadow = true;
-  const bellCrown = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), bronzeMat);
-  bellCrown.position.y = -0.14;
+  const bellProfile = [
+    new THREE.Vector2(0.01, 0.0),
+    new THREE.Vector2(0.18, -0.05),
+    new THREE.Vector2(0.24, -0.18),
+    new THREE.Vector2(0.27, -0.44),
+    new THREE.Vector2(0.36, -0.66),
+    new THREE.Vector2(0.46, -0.78),
+    new THREE.Vector2(0.43, -0.80),
+  ];
+  const bellBody = new THREE.Mesh(new THREE.LatheGeometry(bellProfile, 16), bronzeMat);
+  bellBody.castShadow = true;
+  const bellRing = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.028, 6, 16), createPaperMat({ color: 0xe6be68, emissive: 0x45300c, emissiveIntensity: 0.28 }));
+  bellRing.rotation.x = Math.PI * 0.5;
+  bellRing.position.y = -0.66;
   const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6), createPaperMat({ color: 0x5c3e18 }));
-  clapper.position.y = -0.82;
-  bellPivot.add(bellBody, bellCrown, clapper);
+  clapper.position.y = -0.84;
+  // 屋脊鎏金宝顶与四角木斜撑
+  const ridgeFinial = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), createPaperMat({ color: 0xe6be68, emissive: 0x45300c, emissiveIntensity: 0.28 }));
+  ridgeFinial.position.set(0, 0.28 + H + 1.06, 0);
+  g.add(ridgeFinial);
+  bellPivot.add(bellBody, bellRing, clapper);
   g.add(bellPivot);
 
   // 两侧 3 层浮空烫金纸艺声波弧（还原定型图标志性声波效果！）
@@ -758,10 +842,20 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
     );
     rock.position.y = tr.y * 0.5;
     rock.castShadow = true; rock.receiveShadow = true;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(tr.rTop + 0.14, tr.rTop + 0.22, 0.22, 7), snowTopMat);
+    // 二层错角切面卡纸岩脊 + 双层厚雪檐，告别单调光面圆柱
+    const facet = new THREE.Mesh(
+      new THREE.CylinderGeometry(tr.rTop * 0.94, tr.rBot * 1.04, tr.y * 0.68, 7),
+      idx % 2 === 0 ? cliffShadeMat : cliffFaceMat,
+    );
+    facet.position.y = tr.y * 0.34;
+    facet.rotation.y = Math.PI / 7;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(tr.rTop + 0.16, tr.rTop + 0.26, 0.24, 7), snowTopMat);
     cap.position.y = tr.y;
     cap.receiveShadow = true;
-    tGrp.add(rock, cap);
+    const snowRim = new THREE.Mesh(new THREE.CylinderGeometry(tr.rTop + 0.28, tr.rTop + 0.14, 0.16, 7), snowTopMat);
+    snowRim.position.y = tr.y - 0.14;
+    snowRim.rotation.y = Math.PI / 7;
+    tGrp.add(rock, facet, cap, snowRim);
     tGrp.position.set(tr.x, 0, tr.z);
     root.add(tGrp);
   });

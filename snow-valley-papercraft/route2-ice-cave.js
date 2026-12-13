@@ -308,22 +308,34 @@ function makeCaveBackdropTex() {
 
 function makeIceCrystalCluster(scale = 1.0) {
   const g = new THREE.Group();
-  const mat = createPaperMat({
-    color: 0xd4eefc,
-    emissive: 0x3b78b0,
-    emissiveIntensity: 0.35,
-  });
+  const matMain = createPaperMat({ color: 0xd4eefc, emissive: 0x3b78b0, emissiveIntensity: 0.38 });
+  const matDeep = createPaperMat({ color: 0x9cd4f5, emissive: 0x265e96, emissiveIntensity: 0.45 });
+  const snowMat = createPaperMat({ color: 0xf6f8fc });
+  // 底部霜雪底座 + 5 根六棱削尖水晶柱（棱柱身 + 锥尖顶）
+  const mound = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.62, 0.18, 7), snowMat);
+  mound.position.y = 0.09;
+  g.add(mound);
   const specs = [
-    [0, 0, 0.26, 1.45, 0.05],
-    [-0.36, 0.12, 0.20, 0.98, 0.28],
-    [0.34, -0.08, 0.22, 1.12, -0.24],
+    [0, 0, 0.22, 1.38, 0.04, 0.02, matMain],
+    [-0.32, 0.12, 0.16, 0.98, 0.28, 0.08, matDeep],
+    [0.30, -0.08, 0.18, 1.12, -0.24, -0.06, matMain],
+    [-0.12, -0.26, 0.13, 0.74, 0.14, -0.26, matDeep],
+    [0.18, 0.24, 0.12, 0.66, -0.18, 0.22, matMain],
   ];
-  for (const [x, z, r, h, tilt] of specs) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), mat);
-    m.position.set(x, h * 0.5, z);
-    m.rotation.z = tilt;
-    m.castShadow = true;
-    g.add(m);
+  for (const [x, z, r, h, tiltZ, tiltX, mMat] of specs) {
+    const shard = new THREE.Group();
+    const shaftH = h * 0.72;
+    const tipH = h * 0.28;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r, shaftH, 6), mMat);
+    shaft.position.y = shaftH * 0.5;
+    shaft.castShadow = true;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(r * 0.88, tipH, 6), mMat);
+    tip.position.y = shaftH + tipH * 0.5;
+    tip.castShadow = true;
+    shard.add(shaft, tip);
+    shard.position.set(x, 0.06, z);
+    shard.rotation.set(tiltX, 0, tiltZ);
+    g.add(shard);
   }
   g.scale.setScalar(scale);
   return g;
@@ -331,22 +343,41 @@ function makeIceCrystalCluster(scale = 1.0) {
 
 function makeOrigamiLantern() {
   const g = new THREE.Group();
-  const baseMat = createPaperMat({ color: 0xc2925a });
-  const petalMat = createPaperMat({ color: 0xfff0c2, emissive: 0xffb848, emissiveIntensity: 1.15, side: THREE.DoubleSide });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.62), baseMat);
+  const baseMat = createPaperMat({ color: 0xb8824a });
+  const outerPetalMat = createPaperMat({ color: 0xfff4d6, emissive: 0xffb848, emissiveIntensity: 0.95, side: THREE.DoubleSide });
+  const innerPetalMat = createPaperMat({ color: 0xffdf94, emissive: 0xff9e32, emissiveIntensity: 1.35, side: THREE.DoubleSide });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.44, 0.07, 8), baseMat);
   base.position.y = 0.035;
   g.add(base);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), petalMat);
-    wall.position.set(Math.sin(a) * 0.21, 0.26, Math.cos(a) * 0.21);
-    wall.rotation.y = a;
-    wall.rotation.x = -0.14;
-    g.add(wall);
+  // 双层错角八瓣折纸莲花河灯
+  const petalShape = new THREE.Shape();
+  petalShape.moveTo(0, 0);
+  petalShape.lineTo(0.16, 0.16);
+  petalShape.lineTo(0, 0.42);
+  petalShape.lineTo(-0.16, 0.16);
+  petalShape.closePath();
+  const petalGeo = new THREE.ShapeGeometry(petalShape);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const outer = new THREE.Mesh(petalGeo, outerPetalMat);
+    outer.position.set(Math.sin(a) * 0.22, 0.07, Math.cos(a) * 0.22);
+    outer.rotation.y = a;
+    outer.rotation.x = 0.48;
+    g.add(outer);
+
+    const a2 = a + Math.PI / 6;
+    const inner = new THREE.Mesh(petalGeo, innerPetalMat);
+    inner.scale.setScalar(0.76);
+    inner.position.set(Math.sin(a2) * 0.14, 0.09, Math.cos(a2) * 0.14);
+    inner.rotation.y = a2;
+    inner.rotation.x = 0.22;
+    g.add(inner);
   }
-  const halo = makeSoftGlowHalo(1.45, 0xffd27a, 0.62);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.10, 0), innerPetalMat);
+  core.position.y = 0.20;
+  const halo = makeSoftGlowHalo(1.55, 0xffd27a, 0.65);
   halo.position.y = 0.34;
-  g.add(halo);
+  g.add(core, halo);
   return g;
 }
 

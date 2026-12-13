@@ -167,75 +167,98 @@ function makeReedsStandeeTex() {
 function makeOrigamiBoat() {
   const g = new THREE.Group();
   const hullMat = createPaperMat({ color: 0xf8f3e6, emissive: 0x26221c, emissiveIntensity: 0.22, side: THREE.DoubleSide });
+  const deckMat = createPaperMat({ color: 0x9c6e46 });
   const goldMat = createPaperMat({ color: 0xe6bc62, emissive: 0x45320e, emissiveIntensity: 0.26 });
-  const sailMat = createPaperMat({ map: makeOrigamiSailTex(), emissive: 0x262018, emissiveIntensity: 0.22, side: THREE.DoubleSide });
+  const redTrimMat = createPaperMat({ color: 0xb9342d });
+  const sailMat = createPaperMat({ map: makeOrigamiSailTex(), emissive: 0x262018, emissiveIntensity: 0.24, side: THREE.DoubleSide });
 
-  // 折纸船体（尖头菱形底 + 外扩折边）
+  // 双层折纸船壳（外折船底 + 镂空船舷围边 + 内嵌木甲板与坐凳，告别实心方块）
   const hullShape = new THREE.Shape();
-  hullShape.moveTo(0, 1.48);
-  hullShape.lineTo(0.76, 0.28);
-  hullShape.lineTo(0.62, -1.18);
-  hullShape.lineTo(0, -1.42);
-  hullShape.lineTo(-0.62, -1.18);
-  hullShape.lineTo(-0.76, 0.28);
+  hullShape.moveTo(0, 1.56);
+  hullShape.lineTo(0.80, 0.30);
+  hullShape.lineTo(0.64, -1.22);
+  hullShape.lineTo(0, -1.48);
+  hullShape.lineTo(-0.64, -1.22);
+  hullShape.lineTo(-0.80, 0.30);
   hullShape.closePath();
 
-  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.44, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1 });
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.26, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.06, bevelSegments: 1 });
   hullGeo.rotateX(Math.PI * 0.5);
-  hullGeo.translate(0, 0.44, 0);
+  hullGeo.translate(0, 0.28, 0);
   const hull = new THREE.Mesh(hullGeo, hullMat);
   hull.castShadow = true;
   hull.receiveShadow = true;
   g.add(hull);
 
-  // 烫金船舷压边条
+  // 抬高折纸船舷（外高内凹）+ 内嵌木甲板与两条木坐凳
   const rimPts = [
-    new THREE.Vector3(0, 0.48, 1.50),
-    new THREE.Vector3(0.78, 0.48, 0.28),
-    new THREE.Vector3(0.64, 0.48, -1.20),
-    new THREE.Vector3(0, 0.48, -1.44),
-    new THREE.Vector3(-0.64, 0.48, -1.20),
-    new THREE.Vector3(-0.78, 0.48, 0.28),
+    new THREE.Vector3(0, 0.54, 1.58),
+    new THREE.Vector3(0.82, 0.48, 0.30),
+    new THREE.Vector3(0.66, 0.50, -1.24),
+    new THREE.Vector3(0, 0.56, -1.50),
+    new THREE.Vector3(-0.66, 0.50, -1.24),
+    new THREE.Vector3(-0.82, 0.48, 0.30),
   ];
   const rimCurve = new THREE.CatmullRomCurve3(rimPts, true);
-  const rim = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 28, 0.038, 6, true), goldMat);
-  g.add(rim);
+  const rim = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 30, 0.048, 6, true), goldMat);
+  const redBand = new THREE.Mesh(new THREE.TubeGeometry(rimCurve, 30, 0.032, 6, true), redTrimMat);
+  redBand.position.y = -0.10;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.06, 2.05), deckMat);
+  deck.position.set(0, 0.32, -0.10);
+  for (const bz of [-0.62, 0.52]) {
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.26), deckMat);
+    bench.position.set(0, 0.42, bz);
+    g.add(bench);
+  }
+  // 船尾木舵 + 船头鎏金小提灯
+  const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.36), deckMat);
+  rudder.position.set(0, 0.24, -1.56);
+  const bowLamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), createPaperMat({ color: 0xffe6a0, emissive: 0xffb346, emissiveIntensity: 1.25 }));
+  bowLamp.position.set(0, 0.68, 1.52);
+  g.add(rim, redBand, deck, rudder, bowLamp);
 
-  // 中央折纸桅杆 + 三角大主帆 + 小前帆 + 金三角旗
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 2.35, 8), createPaperMat({ color: 0x7c5534 }));
-  mast.position.set(0, 1.42, 0.10);
+  // 中央折纸桅杆 + 水平帆桁 + 鼓风微弧折纸主帆/前帆 + 纤细斜拉索 + 金三角旗
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.048, 2.48, 8), createPaperMat({ color: 0x7c5534 }));
+  mast.position.set(0, 1.48, 0.10);
   mast.castShadow = true;
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.28, 6), createPaperMat({ color: 0x7c5534 }));
+  boom.rotation.x = Math.PI * 0.5;
+  boom.position.set(0.02, 0.62, -0.52);
 
   const mainSailShape = new THREE.Shape();
   mainSailShape.moveTo(0, 0);
-  mainSailShape.lineTo(1.18, 0);
-  mainSailShape.lineTo(0, 1.92);
+  mainSailShape.lineTo(1.22, 0);
+  mainSailShape.quadraticCurveTo(0.76, 1.05, 0, 2.02);
   mainSailShape.closePath();
-  const mainSailGeo = new THREE.ShapeGeometry(mainSailShape);
+  const mainSailGeo = new THREE.ShapeGeometry(mainSailShape, 8);
   mainSailGeo.rotateY(Math.PI * 0.5);
   const mainSail = new THREE.Mesh(mainSailGeo, sailMat);
-  mainSail.position.set(0.03, 0.62, 0.06);
+  mainSail.position.set(0.04, 0.62, 0.08);
   mainSail.castShadow = true;
 
   const jibShape = new THREE.Shape();
   jibShape.moveTo(0, 0);
-  jibShape.lineTo(-0.96, 0);
-  jibShape.lineTo(0, 1.48);
+  jibShape.lineTo(-1.02, 0);
+  jibShape.quadraticCurveTo(-0.52, 0.85, 0, 1.56);
   jibShape.closePath();
-  const jibGeo = new THREE.ShapeGeometry(jibShape);
+  const jibGeo = new THREE.ShapeGeometry(jibShape, 8);
   jibGeo.rotateY(Math.PI * 0.5);
   const jibSail = new THREE.Mesh(jibGeo, sailMat);
-  jibSail.position.set(-0.02, 0.65, 0.14);
+  jibSail.position.set(-0.02, 0.66, 0.14);
   jibSail.castShadow = true;
 
-  const flag = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.36, 3), goldMat);
+  const stayRope = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(0, 2.56, 0.10), new THREE.Vector3(0, 0.56, 1.52)), 4, 0.014, 5, false),
+    goldMat,
+  );
+  const flag = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 3), goldMat);
   flag.rotation.x = -Math.PI * 0.5;
-  flag.position.set(0, 2.55, -0.06);
+  flag.position.set(0, 2.68, -0.08);
 
-  const bowGlow = makeSoftGlowHalo(1.6, 0xffe08a, 0.52);
-  bowGlow.position.set(0, 0.72, 1.32);
+  const bowGlow = makeSoftGlowHalo(1.75, 0xffe08a, 0.56);
+  bowGlow.position.set(0, 0.72, 1.42);
 
-  g.add(mast, mainSail, jibSail, flag, bowGlow);
+  g.add(mast, boom, mainSail, jibSail, stayRope, flag, bowGlow);
   return g;
 }
 
@@ -243,18 +266,21 @@ function makeWaterLantern() {
   const g = new THREE.Group();
   const baseMat = createPaperMat({ color: 0xc2925a });
   const wallMat = createPaperMat({ color: 0xfff0c2, emissive: 0xffb848, emissiveIntensity: 1.2, side: THREE.DoubleSide });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.56), baseMat);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.40, 0.06, 8), baseMat);
   base.position.y = 0.03;
   g.add(base);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.38), wallMat);
-    p.position.set(Math.sin(a) * 0.19, 0.24, Math.cos(a) * 0.19);
+  const pShape = new THREE.Shape();
+  pShape.moveTo(0, 0); pShape.lineTo(0.14, 0.14); pShape.lineTo(0, 0.36); pShape.lineTo(-0.14, 0.14); pShape.closePath();
+  const pGeo = new THREE.ShapeGeometry(pShape);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const p = new THREE.Mesh(pGeo, wallMat);
+    p.position.set(Math.sin(a) * 0.20, 0.06, Math.cos(a) * 0.20);
     p.rotation.y = a;
-    p.rotation.x = -0.14;
+    p.rotation.x = 0.42;
     g.add(p);
   }
-  const halo = makeSoftGlowHalo(1.35, 0xffd27a, 0.60);
+  const halo = makeSoftGlowHalo(1.45, 0xffd27a, 0.62);
   halo.position.y = 0.30;
   g.add(halo);
   return g;

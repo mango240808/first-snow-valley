@@ -456,31 +456,60 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   const floorWood = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.24, 6.4), createPaperMat({ color: 0x8d5e3b }));
   floorWood.position.set(0, 0.12, 0);
 
-  const roofL = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.24, 7.2), roofMat);
-  roofL.position.set(-2.75, 7.25, 0);
+  const roofL = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.26, 7.4), roofMat);
+  roofL.position.set(-2.78, 7.25, 0);
   roofL.rotation.z = 0.42;
-  const roofR = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.24, 7.2), roofMat);
-  roofR.position.set(2.75, 7.25, 0);
+  const roofR = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.26, 7.4), roofMat);
+  roofR.position.set(2.78, 7.25, 0);
   roofR.rotation.z = -0.42;
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.75, 0.92), createPaperMat({ color: 0x996552 }));
+  // 工坊屋脊梁 + 糖果红金檐口装饰 + 山墙复古大挂钟 + 砖帽覆雪烟囱 + 四角拐杖糖柱
+  const goldTrimMat = createPaperMat({ color: 0xe6be63, emissive: 0x3a280a, emissiveIntensity: 0.25 });
+  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 7.6), createPaperMat({ color: 0xb9342d }));
+  ridgeBeam.position.set(0, 8.58, 0);
+  const clockDial = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 16), createPaperMat({ color: 0xfff4dc, emissive: 0x453216, emissiveIntensity: 0.32 }));
+  clockDial.rotation.x = Math.PI * 0.5;
+  clockDial.position.set(0, 7.42, 3.32);
+  const clockRim = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.08, 6, 18), goldTrimMat);
+  clockRim.position.set(0, 7.42, 3.36);
+  const clockHandH = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.06), createPaperMat({ color: 0x2a1d14 }));
+  clockHandH.position.set(0.10, 7.52, 3.42);
+  clockHandH.rotation.z = -0.55;
+  const clockHandM = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.06), createPaperMat({ color: 0xb9342d }));
+  clockHandM.position.set(-0.14, 7.56, 3.43);
+  clockHandM.rotation.z = 0.72;
+  for (const sx of [-5.28, 5.28]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 6.2, 10), candyMat);
+    col.position.set(sx, 3.1, 3.18);
+    workshop.add(col);
+  }
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.85, 0.96), createPaperMat({ color: 0x996552 }));
   chimney.position.set(-2.4, 8.2, -1.4);
+  const chimSnow = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 1.18), roofMat);
+  chimSnow.position.set(-2.4, 9.18, -1.4);
   const wsHalo = makeSoftGlowHalo(7.8, 0xffcc75, 0.50);
   wsHalo.position.set(0, 3.3, -1.0);
-  workshop.add(backWall, leftWall, rightWall, floorWood, roofL, roofR, chimney, wsHalo);
+  workshop.add(backWall, leftWall, rightWall, floorWood, roofL, roofR, ridgeBeam, clockDial, clockRim, clockHandH, clockHandM, chimney, chimSnow, wsHalo);
 
-  // B1. 拉条驱动的礼物传送带
+  // B1. 拉条驱动的礼物传送带（增加木质侧护板、双滚轴与十字蝴蝶结礼盒）
   const conveyorGroup = new THREE.Group();
   conveyorGroup.position.set(-2.1, 0.95, 0.55);
   const beltBase = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.26, 1.38), createPaperMat({ color: 0x3b4858 }));
-  conveyorGroup.add(beltBase);
+  const beltRailF = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.16, 0.10), sideWoodMat);
+  beltRailF.position.set(0, 0.12, 0.72);
+  const beltRailB = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.16, 0.10), sideWoodMat);
+  beltRailB.position.set(0, 0.12, -0.72);
+  conveyorGroup.add(beltBase, beltRailF, beltRailB);
   const giftColors = [0xd6413a, 0x3c7d52, 0xe8b94f, 0x4d7cb8];
   const beltGifts = [];
+  const ribMat = createPaperMat({ color: 0xf8e29c });
   for (let i = 0; i < 4; i++) {
     const gift = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.68, 0.72), createPaperMat({ color: giftColors[i] }));
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.18), createPaperMat({ color: 0xf8e29c }));
-    ribbon.position.y = 0.34;
-    gift.add(box, ribbon);
+    const ribA = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.71, 0.14), ribMat);
+    const ribB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.71, 0.76), ribMat);
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.04, 5, 10), ribMat);
+    bow.position.y = 0.42;
+    gift.add(box, ribA, ribB, bow);
     gift.position.y = 0.48;
     conveyorGroup.add(gift);
     beltGifts.push({ mesh: gift, u: i / 4 });
@@ -491,21 +520,43 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   registerHit(conveyorGroup, 'conveyor');
   workshop.add(conveyorGroup);
 
-  // B2. 旋转胡桃夹子装配台
+  // B2. 旋转胡桃夹子装配台（精细分件胡桃夹子士兵：黑靴、军装、肩章、白须与金徽礼帽）
   const nutcrackerTable = new THREE.Group();
   nutcrackerTable.position.set(2.55, 0.24, -0.55);
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 0.78, 12), createPaperMat({ color: 0x804b31 }));
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.28, 0.78, 12), createPaperMat({ color: 0x804b31 }));
   pedestal.position.y = 0.39;
   const turntable = new THREE.Group();
   turntable.position.y = 0.82;
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 0.12, 16), createPaperMat({ color: 0xe6be63 }));
-  const ncBody = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.12, 10), createPaperMat({ color: 0xc93834 }));
-  ncBody.position.y = 0.62;
-  const ncHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), createPaperMat({ color: 0xf3d4b4 }));
-  ncHead.position.y = 1.38;
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.04, 0.12, 16), goldTrimMat);
+  const bootMat = createPaperMat({ color: 0x1d2028 });
+  const ncCoatMat = createPaperMat({ color: 0xc93834 });
+  const ncWhiteMat = createPaperMat({ color: 0xf7f4ec });
+  for (const sx of [-0.15, 0.15]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.46, 8), bootMat);
+    leg.position.set(sx, 0.28, 0);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.56, 8), ncCoatMat);
+    arm.position.set(sx * 2.5, 0.84, 0);
+    arm.rotation.z = sx > 0 ? -0.18 : 0.18;
+    const ep = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6), goldTrimMat);
+    ep.position.set(sx * 2.35, 1.12, 0);
+    turntable.add(leg, arm, ep);
+  }
+  const ncBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.72, 10), ncCoatMat);
+  ncBody.position.y = 0.84;
+  const ncBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.32, 0.11, 10), bootMat);
+  ncBelt.position.y = 0.64;
+  const ncBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.08), goldTrimMat);
+  ncBuckle.position.set(0, 0.64, 0.30);
+  const ncHead = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 10), createPaperMat({ color: 0xf3d4b4 }));
+  ncHead.position.y = 1.40;
+  const ncBeard = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 8), ncWhiteMat);
+  ncBeard.rotation.x = Math.PI;
+  ncBeard.position.set(0, 1.20, 0.20);
   const ncHat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.48, 10), createPaperMat({ color: 0x24334d }));
-  ncHat.position.y = 1.76;
-  turntable.add(disc, ncBody, ncHead, ncHat);
+  ncHat.position.y = 1.80;
+  const ncHatBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), goldTrimMat);
+  ncHatBadge.position.set(0, 1.82, 0.27);
+  turntable.add(disc, ncBody, ncBelt, ncBuckle, ncHead, ncBeard, ncHat, ncHatBadge);
   nutcrackerTable.add(pedestal, turntable);
   registerHit(nutcrackerTable, 'nutcracker');
   workshop.add(nutcrackerTable);
