@@ -36,7 +36,7 @@ function createGiftBox(materials, w, h, d, bodyMat, ribbonMat) {
   return g;
 }
 
-export function createTree(materials, textures) {
+export function createTree(materials, textures, heroAssets = null) {
   const tree = group("christmas-tree");
   // 精准安放于木屋左后角（防穿模审计校准：与壁炉劈柴篮及左墙留声机各留 >= 8cm 洁净通道，树底严格贴地 y >= 0）
   tree.position.set(-2.22, 0.032, -1.52);
@@ -249,26 +249,77 @@ export function createTree(materials, textures) {
   beadMesh.computeBoundingBox();
   tree.add(beadMesh);
 
-  // 7. 树底堆成小山的 9 个彩纸礼盒（全部精确落在树裙顶面 y = 0.024 或下层礼盒顶面，零穿模）
+  // 7. 树底堆成小山的 9 个北欧写实礼盒（优先使用 P0 Blender 5 款精模 InstancedMesh 合批：45 Draw Calls -> 5）
   const giftSpecs = [
-    [0.44, 0.40, 0.25, 0.17, 0.21, 0.25, materials.crimsonFabric, materials.gold, 0.024],
-    [0.06, 0.56, 0.22, 0.15, 0.19, -0.18, materials.linenCream, materials.crimsonFabric, 0.024],
-    [-0.38, 0.46, 0.24, 0.20, 0.20, 0.42, materials.forestFabric, materials.gold, 0.024],
-    [0.56, 0.06, 0.19, 0.14, 0.17, -0.32, materials.leather, materials.gold, 0.024],
-    [-0.18, 0.62, 0.16, 0.12, 0.15, 0.15, materials.plaid, materials.gold, 0.024],
-    [0.26, 0.58, 0.15, 0.13, 0.15, -0.40, materials.forestFabric, materials.crimsonFabric, 0.024],
-    [0.50, -0.24, 0.20, 0.16, 0.18, 0.30, materials.crimsonFabric, materials.creamWool, 0.024],
-    // 二层叠放小礼盒（精准落在底层礼盒顶面，形成丰盈小山层次）
-    [0.44, 0.40, 0.14, 0.11, 0.13, -0.22, materials.linenCream, materials.crimsonFabric, 0.024 + 0.17],
-    [-0.38, 0.46, 0.13, 0.11, 0.13, 0.12, materials.crimsonFabric, materials.gold, 0.024 + 0.20],
+    [0.44, 0.40, 0.25, 0.17, 0.21, 0.25, materials.crimsonFabric, materials.gold, 0.024, 1], // 宽方松绿麻绳（底层承托）
+    [0.06, 0.56, 0.22, 0.15, 0.19, -0.18, materials.linenCream, materials.crimsonFabric, 0.024, 2], // 北欧格纹吊牌
+    [-0.38, 0.46, 0.24, 0.20, 0.20, 0.42, materials.forestFabric, materials.gold, 0.024, 4], // 扁平牛皮纸（底层承托）
+    [0.56, 0.06, 0.19, 0.14, 0.17, -0.32, materials.leather, materials.gold, 0.024, 0], // 高挺酒红金缎
+    [-0.18, 0.62, 0.16, 0.12, 0.15, 0.15, materials.plaid, materials.gold, 0.024, 3], // 藏蓝星纹圆盒
+    [0.26, 0.58, 0.15, 0.13, 0.15, -0.40, materials.forestFabric, materials.crimsonFabric, 0.024, 0], // 酒红金缎小盒
+    [0.50, -0.24, 0.20, 0.16, 0.18, 0.30, materials.crimsonFabric, materials.creamWool, 0.024, 2], // 北欧格纹
+    // 二层叠放小礼盒（精准落在底层礼盒盒顶，形成丰盈小山层次）
+    [0.43, 0.39, 0.14, 0.11, 0.13, -0.22, materials.linenCream, materials.crimsonFabric, 0.024 + 0.17, 3, 0],
+    [-0.37, 0.45, 0.13, 0.11, 0.13, 0.12, materials.crimsonFabric, materials.gold, 0.024 + 0.20, 2, 2],
   ];
-  for (const [gx, gz, w, h, d, ry, bm, rm, baseY] of giftSpecs) {
-    const gb = createGiftBox(materials, w, h, d, bm, rm);
-    gb.position.set(gx, baseY, gz);
-    gb.rotation.y = ry;
-    setInteractive(gb, "table-gift");
-    tree.add(gb);
-    snapToLocalY(gb, baseY, tree);
+  const nordicKit = heroAssets?.getNordicGiftKit?.({ indoor: true, withSnow: false });
+  if (nordicKit && nordicKit.material && nordicKit.variants?.length >= 5) {
+    const giftCluster = group("tree-gift");
+    const counts = new Array(5).fill(0);
+    for (const sp of giftSpecs) counts[sp[9] % 5]++;
+    const cursors = new Array(5).fill(0);
+    const instList = [];
+    for (let vi = 0; vi < 5; vi++) {
+      const v = nordicKit.variants[vi];
+      const im = new THREE.InstancedMesh(v.geometry, nordicKit.material, Math.max(1, counts[vi]));
+      im.name = `indoor-nordic-gift-${vi + 1}`;
+      im.count = counts[vi];
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.userData.noBatch = true;
+      im.userData.noLightmap = true;
+      giftCluster.add(im);
+      instList.push(im);
+    }
+    const baseTopY = new Array(giftSpecs.length).fill(0.024);
+    const gm4 = new THREE.Matrix4();
+    const gpos = new THREE.Vector3();
+    const gq = new THREE.Quaternion();
+    const gs = new THREE.Vector3();
+    const geul = new THREE.Euler();
+
+    for (let i = 0; i < giftSpecs.length; i++) {
+      const [gx, gz, w, h, d, ry, _bm, _rm, baseY, variantIdx, stackOnIdx] = giftSpecs[i];
+      const vi = variantIdx % 5;
+      const v = nordicKit.variants[vi];
+      const foot = (w + d) * 0.5;
+      const srcFoot = Math.max(0.24, (v.size.x + v.size.z) * 0.5);
+      const uScale = Math.max(0.32, Math.min(0.68, (foot / srcFoot) * 0.96));
+      const yPos = typeof stackOnIdx === "number" ? baseTopY[stackOnIdx] : baseY;
+      baseTopY[i] = yPos + v.bodyHeight * uScale;
+      gpos.set(gx, yPos, gz);
+      geul.set(0, ry, 0);
+      gq.setFromEuler(geul);
+      gs.setScalar(uScale);
+      gm4.compose(gpos, gq, gs);
+      instList[vi].setMatrixAt(cursors[vi]++, gm4);
+    }
+    for (const im of instList) {
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingBox();
+      im.computeBoundingSphere();
+    }
+    setInteractive(giftCluster, "table-gift");
+    tree.add(giftCluster);
+  } else {
+    for (const [gx, gz, w, h, d, ry, bm, rm, baseY] of giftSpecs) {
+      const gb = createGiftBox(materials, w, h, d, bm, rm);
+      gb.position.set(gx, baseY, gz);
+      gb.rotation.y = ry;
+      setInteractive(gb, "table-gift");
+      tree.add(gb);
+      snapToLocalY(gb, baseY, tree);
+    }
   }
 
   // 8. 树顶倒角金属星（可点击 tree-star）

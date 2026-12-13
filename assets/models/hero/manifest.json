@@ -1228,6 +1228,126 @@
         }
       ],
       "seconds": 1.8
+    },
+    "gift_boxes_nordic_set": {
+      "slot": "gift_boxes_nordic_set",
+      "file": "gift-boxes-nordic-set.glb",
+      "enabled": true,
+      "preset": "gift_wrap",
+      "source": "blender_sculpt_nordic_p0",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "GiftBox_01_BurgundyGold",
+        "GiftBox_02_PineTwine",
+        "GiftBox_03_NordicPlaid",
+        "GiftBox_04_NavyStarRound",
+        "GiftBox_05_KraftGrosgrain",
+        "GiftSnow_01",
+        "GiftSnow_02",
+        "GiftSnow_03",
+        "GiftSnow_04",
+        "GiftSnow_05"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 1814.4,
+      "sizeKB": 403.0,
+      "triangles": 8574,
+      "parts": {
+        "GiftBox_01_BurgundyGold": {
+          "tris": 1088,
+          "size": [
+            0.349,
+            0.289,
+            0.516
+          ],
+          "minZ": 0.0
+        },
+        "GiftBox_02_PineTwine": {
+          "tris": 874,
+          "size": [
+            0.44,
+            0.422,
+            0.339
+          ],
+          "minZ": 0.0
+        },
+        "GiftBox_03_NordicPlaid": {
+          "tris": 1168,
+          "size": [
+            0.37,
+            0.357,
+            0.394
+          ],
+          "minZ": 0.0
+        },
+        "GiftBox_04_NavyStarRound": {
+          "tris": 1344,
+          "size": [
+            0.338,
+            0.338,
+            0.336
+          ],
+          "minZ": 0.0
+        },
+        "GiftBox_05_KraftGrosgrain": {
+          "tris": 1100,
+          "size": [
+            0.409,
+            0.349,
+            0.26
+          ],
+          "minZ": 0.0
+        },
+        "GiftSnow_01": {
+          "tris": 600,
+          "size": [
+            0.325,
+            0.272,
+            0.018
+          ],
+          "minZ": 0.4216
+        },
+        "GiftSnow_02": {
+          "tris": 600,
+          "size": [
+            0.394,
+            0.388,
+            0.022
+          ],
+          "minZ": 0.2915
+        },
+        "GiftSnow_03": {
+          "tris": 600,
+          "size": [
+            0.332,
+            0.33,
+            0.02
+          ],
+          "minZ": 0.3016
+        },
+        "GiftSnow_04": {
+          "tris": 600,
+          "size": [
+            0.302,
+            0.284,
+            0.02
+          ],
+          "minZ": 0.2566
+        },
+        "GiftSnow_05": {
+          "tris": 600,
+          "size": [
+            0.388,
+            0.328,
+            0.022
+          ],
+          "minZ": 0.1816
+        }
+      },
+      "buildSec": 51.12
     }
-  }
+  },
+  "generatedAt": "2026-12-13 13:57:03"
 }

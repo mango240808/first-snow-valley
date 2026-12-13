@@ -98,7 +98,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   const room = createRoom(materials, textures, heroAssets);
   const outside = createOutside(materials, textures);
   const fireplace = createFireplace(materials, textures, heroAssets);
-  const tree = createTree(materials, textures);
+  const tree = createTree(materials, textures, heroAssets);
   let onShredTreeStateProxy = () => {};
   const table = createTable(materials, textures, {
     audio,

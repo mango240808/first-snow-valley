@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 /**
  * Phase 3: Offline Zero-CORS Hero GLB Asset Loader, AgX/PBR Material Calibrator
@@ -176,6 +177,14 @@ export function calibrateHeroGLB(sceneRoot, {
         outMat.roughness = Math.max(0.34, Math.min(0.92, outMat.roughness ?? 0.72));
         outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
         outMat.envMapIntensity = 0.58;
+      } else if (preset === 'gift_wrap') {
+        // Cycles-baked 1K WebP PBR atlas: keep maps authoritative (matte paper 0.80-0.92 vs satin ribbon 0.28-0.34 & gold foil stars 0.85 metal)
+        outMat.roughness = 1.0;
+        outMat.metalness = 1.0;
+        outMat.aoMapIntensity = 0.72;
+        if (outMat.normalScale) outMat.normalScale.set(0.92, 0.92);
+        if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
+        outMat.envMapIntensity = isIndoor ? 0.65 : 0.78;
       } else if (preset === 'sleigh_hero') {
         // High-altitude night sky sleigh: disable fog + warm moon/lantern self-illumination so it reads clearly in telescope
         outMat.fog = false;
@@ -393,6 +402,130 @@ export async function createHeroAssetSystem({
     return cloned;
   }
 
+  // P0 室内外共用北欧写实圣诞礼盒套装缓存（5 款盒体 + 可选室外薄雪顶，全部共享唯一 1K WebP PBR 图集材质）
+  let _nordicGiftCache = null;
+  function getNordicGiftKit({ indoor = false, withSnow = false } = {}) {
+    const rec = slotData.gift_boxes_nordic_set;
+    if (!rec || !rec.loaded || !rec.root) return null;
+    if (!_nordicGiftCache) {
+      const PAIRS = [
+        { key: 'burgundy_gold', boxName: 'GiftBox_01_BurgundyGold', snowName: 'GiftSnow_01', bodyHeight: 0.42 },
+        { key: 'pine_twine', boxName: 'GiftBox_02_PineTwine', snowName: 'GiftSnow_02', bodyHeight: 0.29 },
+        { key: 'nordic_plaid', boxName: 'GiftBox_03_NordicPlaid', snowName: 'GiftSnow_03', bodyHeight: 0.30 },
+        { key: 'navy_star_round', boxName: 'GiftBox_04_NavyStarRound', snowName: 'GiftSnow_04', bodyHeight: 0.255 },
+        { key: 'kraft_grosgrain', boxName: 'GiftBox_05_KraftGrosgrain', snowName: 'GiftSnow_05', bodyHeight: 0.18 },
+      ];
+      const findMesh = (name) => {
+        const node = rec.root.getObjectByName(name);
+        if (!node) return null;
+        if (node.isMesh) return node;
+        let hit = null;
+        node.traverse((c) => { if (!hit && c.isMesh) hit = c; });
+        return hit;
+      };
+      const normalizeGeo = (srcGeo) => {
+        const g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) {
+          g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        for (const k of Object.keys(g.attributes)) {
+          if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+        }
+        return g;
+      };
+
+      let outdoorMat = null;
+      const cleanVariants = [];
+      const snowVariants = [];
+      const tmpBox = new THREE.Box3();
+      const tmpSize = new THREE.Vector3();
+
+      for (const p of PAIRS) {
+        const bMesh = findMesh(p.boxName);
+        if (!bMesh || !bMesh.geometry) continue;
+        if (!outdoorMat) outdoorMat = Array.isArray(bMesh.material) ? bMesh.material[0] : bMesh.material;
+        const cleanGeo = bMesh.geometry.clone();
+        cleanGeo.computeBoundingBox();
+        tmpBox.copy(cleanGeo.boundingBox);
+        tmpBox.getSize(tmpSize);
+        const minY = tmpBox.min.y;
+        if (Math.abs(minY) > 1e-4) {
+          cleanGeo.translate(0, -minY, 0);
+          cleanGeo.computeBoundingBox();
+        }
+        cleanGeo.computeBoundingSphere();
+        const sizeVec = tmpSize.clone();
+        cleanVariants.push({
+          key: p.key,
+          name: p.boxName,
+          geometry: cleanGeo,
+          size: sizeVec,
+          bodyHeight: p.bodyHeight,
+        });
+
+        // Build snow-dusted merged geometry (box + snow cap share the exact same single atlas material -> 1 draw call!)
+        const sMesh = findMesh(p.snowName);
+        let mergedSnowGeo = cleanGeo;
+        if (sMesh && sMesh.geometry) {
+          const g1 = normalizeGeo(cleanGeo);
+          const g2 = normalizeGeo(sMesh.geometry);
+          if (Math.abs(minY) > 1e-4) g2.translate(0, -minY, 0);
+          const mGeo = mergeGeometries([g1, g2], false);
+          g1.dispose();
+          g2.dispose();
+          if (mGeo) {
+            mGeo.computeBoundingBox();
+            mGeo.computeBoundingSphere();
+            mergedSnowGeo = mGeo;
+          }
+        }
+        snowVariants.push({
+          key: p.key,
+          name: `${p.boxName}_Snow`,
+          geometry: mergedSnowGeo,
+          size: sizeVec,
+          bodyHeight: p.bodyHeight,
+        });
+      }
+
+      // Clean indoor material sharing exact same textures + indoorEnvMap, without outdoor CSM hook
+      const indoorMat = outdoorMat
+        ? new THREE.MeshStandardMaterial({
+            name: 'GiftBoxSet_IndoorPBR',
+            color: outdoorMat.color ? outdoorMat.color.clone() : new THREE.Color(0xffffff),
+            map: outdoorMat.map || null,
+            normalMap: outdoorMat.normalMap || null,
+            normalScale: new THREE.Vector2(0.92, 0.92),
+            roughnessMap: outdoorMat.roughnessMap || null,
+            metalnessMap: outdoorMat.metalnessMap || null,
+            aoMap: outdoorMat.aoMap || null,
+            aoMapIntensity: 0.72,
+            roughness: 1.0,
+            metalness: 1.0,
+            envMap: indoorEnvMap || null,
+            envMapIntensity: 0.68,
+            side: THREE.DoubleSide,
+          })
+        : null;
+
+      _nordicGiftCache = { outdoorMat, indoorMat, cleanVariants, snowVariants };
+      if (!registeredSlots.has('gift_boxes_nordic_set')) {
+        registeredSlots.set('gift_boxes_nordic_set', {
+          slotId: 'gift_boxes_nordic_set',
+          proceduralGroup: null,
+          glbGroup: null,
+          hasGlb: true,
+          attachRoot: false,
+        });
+      }
+    }
+    return {
+      material: indoor ? _nordicGiftCache.indoorMat : _nordicGiftCache.outdoorMat,
+      variants: withSnow ? _nordicGiftCache.snowVariants : _nordicGiftCache.cleanVariants,
+    };
+  }
+
   function applySlotMode(entry) {
     const useGlb = currentMode === 'glb' && entry.hasGlb;
     if (entry.proceduralGroup) entry.proceduralGroup.visible = !useGlb;
@@ -467,6 +600,7 @@ export async function createHeroAssetSystem({
   return {
     bindSlot,
     clonePart,
+    getNordicGiftKit,
     setMode,
     getMode: () => currentMode,
     getSlot: (id) => slotData[id] || null,

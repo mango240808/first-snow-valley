@@ -1215,18 +1215,35 @@ export function createTable(materials, textures, opts = {}) {
   tableGrp.add(kettle);
   snapToLocalY(kettle, 0.156, tableGrp);
 
-  // 桌角小礼盒（可点击 table-gift，盖子可弹跳）
+  // 桌角小礼盒（优先采用 P0 北欧格纹丝绒吊牌精模，6 Draw Calls -> 1，点击弹跳绽放星光）
   const smallGift = group("table-gift");
-  smallGift.add(bevelBox(0.105, 0.068, 0.105, 0.004, materials.forestFabric, 0, 0.034, 0));
-  smallGift.add(box(0.017, 0.070, 0.109, materials.gold, 0, 0.035, 0, { cast: false }));
-  smallGift.add(box(0.109, 0.070, 0.017, materials.gold, 0, 0.035, 0, { cast: false }));
   const giftLid = group("table-gift-lid");
   giftLid.userData.dynamic = true;
-  giftLid.position.set(0, 0.070, 0);
-  giftLid.add(bevelBox(0.112, 0.016, 0.112, 0.003, materials.forestFabric, 0, 0.008, 0));
-  giftLid.add(box(0.018, 0.018, 0.116, materials.gold, 0, 0.009, 0, { cast: false }));
-  giftLid.add(box(0.116, 0.018, 0.018, materials.gold, 0, 0.009, 0, { cast: false }));
-  smallGift.add(giftLid);
+  let tableGiftBaseY = 0.070;
+  const tableGiftKit = opts.heroAssets?.getNordicGiftKit?.({ indoor: true, withSnow: false });
+  if (tableGiftKit && tableGiftKit.material && tableGiftKit.variants?.[2]) {
+    const tv = tableGiftKit.variants[2]; // 03 号红白北欧格纹 + 丝绒结 + 牛皮吊牌
+    const gMesh = new THREE.Mesh(tv.geometry, tableGiftKit.material);
+    gMesh.name = "table-nordic-gift-mesh";
+    gMesh.scale.setScalar(0.32);
+    gMesh.castShadow = false;
+    gMesh.receiveShadow = true;
+    gMesh.userData.noBatch = true;
+    gMesh.userData.noLightmap = true;
+    tableGiftBaseY = 0.0;
+    giftLid.position.set(0, 0, 0);
+    giftLid.add(gMesh);
+    smallGift.add(giftLid);
+  } else {
+    smallGift.add(bevelBox(0.105, 0.068, 0.105, 0.004, materials.forestFabric, 0, 0.034, 0));
+    smallGift.add(box(0.017, 0.070, 0.109, materials.gold, 0, 0.035, 0, { cast: false }));
+    smallGift.add(box(0.109, 0.070, 0.017, materials.gold, 0, 0.035, 0, { cast: false }));
+    giftLid.position.set(0, 0.070, 0);
+    giftLid.add(bevelBox(0.112, 0.016, 0.112, 0.003, materials.forestFabric, 0, 0.008, 0));
+    giftLid.add(box(0.018, 0.018, 0.116, materials.gold, 0, 0.009, 0, { cast: false }));
+    giftLid.add(box(0.116, 0.018, 0.018, materials.gold, 0, 0.009, 0, { cast: false }));
+    smallGift.add(giftLid);
+  }
   smallGift.position.set(0.36, TABLE_TOP_Y, 0.25);
   smallGift.rotation.y = 0.24;
   setInteractive(smallGift, "table-gift");
@@ -1463,17 +1480,17 @@ export function createTable(materials, textures, opts = {}) {
         }
       }
 
-      // 6) 星光粒子爆发 + 礼盒盖弹开
+      // 6) 星光粒子爆发 + 礼盒盖弹开 / 精模欢快轻跃
       if (state.starActive) {
         state.starProgress += dt / 1.5;
         starlight.mat.uniforms.uProgress.value = state.starProgress;
         const lidLift = Math.sin(Math.min(1, state.starProgress * 1.35) * Math.PI);
-        giftLid.position.y = 0.070 + lidLift * 0.048;
-        giftLid.rotation.x = -lidLift * 0.35;
+        giftLid.position.y = tableGiftBaseY + lidLift * 0.044;
+        giftLid.rotation.x = -lidLift * (tableGiftBaseY > 0 ? 0.35 : 0.18);
         if (state.starProgress >= 1) {
           state.starActive = false;
           starlight.pts.visible = false;
-          giftLid.position.y = 0.070;
+          giftLid.position.y = tableGiftBaseY;
           giftLid.rotation.x = 0;
         }
       }

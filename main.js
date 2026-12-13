@@ -3101,6 +3101,7 @@ async function init(){
     deckY: islandDeckInfo.deckY,
     scale: 0.54,
     planterR: islandDeckInfo.planterR,
+    heroAssets,
   });
   scene.add(islandTree.root);
   outdoorNodes.push(islandTree.root);

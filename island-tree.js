@@ -1331,24 +1331,23 @@ function bowGeometry() {
   return merged;
 }
 
-// 12 个带蝴蝶结与接触阴影的树下礼盒：全部精准绕开中央泥土树池围边，严密平贴木制平台甲板（y = 0，0 浮空、0 穿模）
-function createGifts(rand, scale, planterR, envMap) {
+// 12 个带蝴蝶结、室外薄雪顶与接触阴影的树下礼盒（优先使用 P0 Blender 5 款精模 InstancedMesh 合批：60 Draw Calls -> 6）
+function createGifts(rand, scale, planterR, envMap, heroAssets = null) {
   const group = new THREE.Group();
   const specs = [
-    { box: '#8f1520', acc: '#b52a33', pat: 'stripe', ribbon: '#d8b45c', w: 1.4, h: 1.00, d: 1.2, x: 2.9, z: 2.4 },
-    { box: '#123f2a', acc: '#d7c07a', pat: 'stars', ribbon: '#b71f2a', w: 1.1, h: 0.82, d: 1.1, x: 4.3, z: 0.4 },
-    { box: '#e9e2d4', acc: '#b9283a', pat: 'dots', ribbon: '#a51c26', w: 1.0, h: 1.28, d: 1.0, x: -3.2, z: 2.3 },
-    { box: '#1b2850', acc: '#d7b866', pat: 'stars', ribbon: '#d8b45c', w: 1.5, h: 0.72, d: 1.1, x: -1.1, z: 4.0 },
-    { box: '#c99a43', acc: '#e7c878', pat: 'plaid', ribbon: '#8f1520', w: 0.8, h: 0.68, d: 0.8, x: 1.1, z: 4.2 },
-    { box: '#6d1329', acc: '#2b5c3f', pat: 'plaid', ribbon: '#efe7d6', w: 1.15, h: 0.90, d: 1.1, x: -4.4, z: 0.2 },
-    { box: '#234f3e', acc: '#c2343c', pat: 'stripe', ribbon: '#e6c66f', w: 0.9, h: 0.60, d: 1.3, x: 1.8, z: -3.8 },
-    { box: '#a8202a', acc: '#f0e6d2', pat: 'dots', ribbon: '#efe7d6', w: 1.25, h: 0.95, d: 1.0, x: -2.4, z: -3.5 },
-    { box: '#efe9dc', acc: '#1f5a3a', pat: 'stripe', ribbon: '#1f5a3a', w: 0.75, h: 0.55, d: 0.75, x: 5.0, z: 2.2 },
-    { box: '#5a1d6b', acc: '#e2c46e', pat: 'stars', ribbon: '#e2c46e', w: 0.95, h: 0.75, d: 0.85, x: -4.9, z: 2.5 },
-    { box: '#0f3a5c', acc: '#efe7d6', pat: 'dots', ribbon: '#c8323a', w: 0.78, h: 1.08, d: 0.78, x: 3.9, z: -2.4 },
-    { box: '#b8862f', acc: '#8f1520', pat: 'plaid', ribbon: '#8f1520', w: 0.70, h: 0.52, d: 0.90, x: -0.2, z: 5.1 },
+    { box: '#8f1520', acc: '#b52a33', pat: 'stripe', ribbon: '#d8b45c', w: 1.4, h: 1.00, d: 1.2, x: 2.9, z: 2.4, variant: 0 },
+    { box: '#123f2a', acc: '#d7c07a', pat: 'stars', ribbon: '#b71f2a', w: 1.1, h: 0.82, d: 1.1, x: 4.3, z: 0.4, variant: 1 },
+    { box: '#e9e2d4', acc: '#b9283a', pat: 'dots', ribbon: '#a51c26', w: 1.0, h: 1.28, d: 1.0, x: -3.2, z: 2.3, variant: 2 },
+    { box: '#1b2850', acc: '#d7b866', pat: 'stars', ribbon: '#d8b45c', w: 1.5, h: 0.72, d: 1.1, x: -1.1, z: 4.0, variant: 3 },
+    { box: '#c99a43', acc: '#e7c878', pat: 'plaid', ribbon: '#8f1520', w: 0.8, h: 0.68, d: 0.8, x: 1.1, z: 4.2, variant: 4 },
+    { box: '#6d1329', acc: '#2b5c3f', pat: 'plaid', ribbon: '#efe7d6', w: 1.15, h: 0.90, d: 1.1, x: -4.4, z: 0.2, variant: 2 },
+    { box: '#234f3e', acc: '#c2343c', pat: 'stripe', ribbon: '#e6c66f', w: 0.9, h: 0.60, d: 1.3, x: 1.8, z: -3.8, variant: 1 },
+    { box: '#a8202a', acc: '#f0e6d2', pat: 'dots', ribbon: '#efe7d6', w: 1.25, h: 0.95, d: 1.0, x: -2.4, z: -3.5, variant: 0 },
+    { box: '#efe9dc', acc: '#1f5a3a', pat: 'stripe', ribbon: '#1f5a3a', w: 0.75, h: 0.55, d: 0.75, x: 5.0, z: 2.2, variant: 3 },
+    { box: '#5a1d6b', acc: '#e2c46e', pat: 'stars', ribbon: '#e2c46e', w: 0.95, h: 0.75, d: 0.85, x: -4.9, z: 2.5, variant: 4 },
+    { box: '#0f3a5c', acc: '#efe7d6', pat: 'dots', ribbon: '#c8323a', w: 0.78, h: 1.08, d: 0.78, x: 3.9, z: -2.4, variant: 0 },
+    { box: '#b8862f', acc: '#8f1520', pat: 'plaid', ribbon: '#8f1520', w: 0.70, h: 0.52, d: 0.90, x: -0.2, z: 5.1, variant: 1 },
   ];
-  const bow = bowGeometry();
   const shadowTex = contactShadowTexture();
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, color: '#000000', opacity: 0.85 });
   shadowMat.polygonOffset = true;
@@ -1356,70 +1355,150 @@ function createGifts(rand, scale, planterR, envMap) {
   const gifts = [];
   const minLocalR = (planterR + 0.52) / scale; // 确保所有 12 个礼盒位于条石树池外圈的平整木甲板上
   const maxLocalR = 5.95 / scale;
+  const deckLocalY = -0.04 / scale;
 
-  for (const s of specs) {
-    let gx = s.x, gz = s.z;
-    const dist = Math.hypot(gx, gz) || 1;
-    const boxPad = Math.hypot(s.w, s.d) * 0.52;
-    const targetMin = minLocalR + boxPad;
-    const targetMax = maxLocalR - boxPad;
-    if (dist < targetMin) {
-      gx = (gx / dist) * targetMin;
-      gz = (gz / dist) * targetMin;
-    } else if (dist > targetMax) {
-      gx = (gx / dist) * targetMax;
-      gz = (gz / dist) * targetMax;
+  const nordicKit = heroAssets?.getNordicGiftKit?.({ indoor: false, withSnow: true });
+  const useNordicGlb = !!(nordicKit && nordicKit.material && nordicKit.variants?.length >= 5);
+  const instMeshes = [];
+  let sharedShadowMat = null;
+
+  if (useNordicGlb) {
+    // 5 款北欧写实精模（盒体 + 立体结 + 室外薄雪顶共享 1K WebP PBR 图集）实例化合批
+    const counts = new Array(5).fill(0);
+    for (const s of specs) counts[s.variant % 5]++;
+    const cursors = new Array(5).fill(0);
+    for (let vi = 0; vi < 5; vi++) {
+      const v = nordicKit.variants[vi];
+      const im = new THREE.InstancedMesh(v.geometry, nordicKit.material, Math.max(1, counts[vi]));
+      im.name = `island-nordic-gift-${vi + 1}`;
+      im.count = counts[vi];
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.frustumCulled = false;
+      im.userData.noRefr = true;
+      group.add(im);
+      instMeshes.push(im);
     }
 
-    const g = new THREE.Group();
-    const paper = giftPaper(s.box, s.acc, s.pat);
-    paper.repeat.set(Math.max(1, s.w), Math.max(1, s.h));
-    const boxMat = new THREE.MeshPhysicalMaterial({ map: paper, roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.5, envMap, envMapIntensity: 0.65 });
-    const ribMat = new THREE.MeshPhysicalMaterial({ color: s.ribbon, roughness: 0.32, metalness: 0.18, sheen: 1, sheenColor: new THREE.Color(s.ribbon), sheenRoughness: 0.3, clearcoat: 0.6, envMap, envMapIntensity: 1.0 });
-    const box = new THREE.Mesh(createRoundedBoxGeometry(s.w, s.h, s.d, 2, 0.035), boxMat);
-    box.position.y = s.h / 2;
-    box.castShadow = true;
-    box.receiveShadow = true;
-    g.add(box);
-    const r1 = new THREE.Mesh(createRoundedBoxGeometry(s.w + 0.025, s.h + 0.025, 0.15, 1, 0.01), ribMat);
-    r1.position.y = s.h / 2;
-    const r2 = new THREE.Mesh(createRoundedBoxGeometry(0.15, s.h + 0.025, s.d + 0.025, 1, 0.01), ribMat);
-    r2.position.y = s.h / 2;
-    g.add(r1, r2);
-    const b = new THREE.Mesh(bow, ribMat);
-    b.position.y = s.h + 0.02;
-    b.scale.setScalar(Math.min(1.25, 0.8 + s.w * 0.25));
-    b.rotation.y = rand() * 0.6 - 0.3;
-    g.add(b);
-    group.add(g);
+    // 12 个礼盒接触阴影合批为 1 个 InstancedMesh（12 Draw Calls -> 1）
+    sharedShadowMat = shadowMat.clone();
+    const shGeo = new THREE.PlaneGeometry(1, 1);
+    shGeo.rotateX(-Math.PI / 2);
+    const shadowInst = new THREE.InstancedMesh(shGeo, sharedShadowMat, specs.length);
+    shadowInst.name = 'island-gifts-contact-shadows';
+    shadowInst.frustumCulled = false;
+    const sm4 = new THREE.Matrix4();
+    const spos = new THREE.Vector3();
+    const squat = new THREE.Quaternion();
+    const sscale = new THREE.Vector3();
 
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat.clone());
-    shadow.rotation.x = -Math.PI / 2;
-    // 严格贴平木平台甲板（本地 y = -0.04/scale + 0.008/scale），0 浮空、0 共面闪烁
-    const deckLocalY = -0.04 / scale;
-    shadow.position.set(gx, deckLocalY + 0.012 / scale, gz);
-    shadow.scale.set(s.w * 1.85, s.d * 1.85, 1);
-    group.add(shadow);
+    for (let si = 0; si < specs.length; si++) {
+      const s = specs[si];
+      let gx = s.x, gz = s.z;
+      const dist = Math.hypot(gx, gz) || 1;
+      const boxPad = Math.hypot(s.w, s.d) * 0.52;
+      const targetMin = minLocalR + boxPad;
+      const targetMax = maxLocalR - boxPad;
+      if (dist < targetMin) {
+        gx = (gx / dist) * targetMin;
+        gz = (gz / dist) * targetMin;
+      } else if (dist > targetMax) {
+        gx = (gx / dist) * targetMax;
+        gz = (gz / dist) * targetMax;
+      }
 
-    const rotY = rand() * Math.PI;
-    gifts.push({
-      g, shadow,
-      tp: new THREE.Vector3(gx, deckLocalY, gz),
-      sp: scatterPoint(rand, new THREE.Vector3(), 15),
-      delay: rand() * 0.25,
-      rotY,
-      spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5),
-      ang: new THREE.Vector3(),
-    });
+      const vi = s.variant % 5;
+      const v = nordicKit.variants[vi];
+      const instIdx = cursors[vi]++;
+      // 等比缩放保留立体蝴蝶结与圆筒盒真实比例（无压扁拉伸畸变）
+      const targetFoot = (s.w + s.d) * 0.5;
+      const srcFoot = Math.max(0.24, (v.size.x + v.size.z) * 0.5);
+      const baseScale = THREE.MathUtils.clamp((targetFoot / srcFoot) * 0.94, 1.95, 3.35);
+
+      spos.set(gx, deckLocalY + 0.012 / scale, gz);
+      sscale.set(v.size.x * baseScale * 1.65, 1, v.size.z * baseScale * 1.65);
+      sm4.compose(spos, squat, sscale);
+      shadowInst.setMatrixAt(si, sm4);
+
+      const rotY = rand() * Math.PI * 2;
+      gifts.push({
+        instMesh: instMeshes[vi],
+        instIdx,
+        baseScale,
+        tp: new THREE.Vector3(gx, deckLocalY, gz),
+        sp: scatterPoint(rand, new THREE.Vector3(), 15),
+        delay: rand() * 0.25,
+        rotY,
+        spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5),
+        ang: new THREE.Vector3(),
+      });
+    }
+    shadowInst.instanceMatrix.needsUpdate = true;
+    group.add(shadowInst);
+  } else {
+    const bow = bowGeometry();
+    for (const s of specs) {
+      let gx = s.x, gz = s.z;
+      const dist = Math.hypot(gx, gz) || 1;
+      const boxPad = Math.hypot(s.w, s.d) * 0.52;
+      const targetMin = minLocalR + boxPad;
+      const targetMax = maxLocalR - boxPad;
+      if (dist < targetMin) {
+        gx = (gx / dist) * targetMin;
+        gz = (gz / dist) * targetMin;
+      } else if (dist > targetMax) {
+        gx = (gx / dist) * targetMax;
+        gz = (gz / dist) * targetMax;
+      }
+
+      const g = new THREE.Group();
+      const paper = giftPaper(s.box, s.acc, s.pat);
+      paper.repeat.set(Math.max(1, s.w), Math.max(1, s.h));
+      const boxMat = new THREE.MeshPhysicalMaterial({ map: paper, roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.5, envMap, envMapIntensity: 0.65 });
+      const ribMat = new THREE.MeshPhysicalMaterial({ color: s.ribbon, roughness: 0.32, metalness: 0.18, sheen: 1, sheenColor: new THREE.Color(s.ribbon), sheenRoughness: 0.3, clearcoat: 0.6, envMap, envMapIntensity: 1.0 });
+      const box = new THREE.Mesh(createRoundedBoxGeometry(s.w, s.h, s.d, 2, 0.035), boxMat);
+      box.position.y = s.h / 2;
+      box.castShadow = true;
+      box.receiveShadow = true;
+      g.add(box);
+      const r1 = new THREE.Mesh(createRoundedBoxGeometry(s.w + 0.025, s.h + 0.025, 0.15, 1, 0.01), ribMat);
+      r1.position.y = s.h / 2;
+      const r2 = new THREE.Mesh(createRoundedBoxGeometry(0.15, s.h + 0.025, s.d + 0.025, 1, 0.01), ribMat);
+      r2.position.y = s.h / 2;
+      g.add(r1, r2);
+      const b = new THREE.Mesh(bow, ribMat);
+      b.position.y = s.h + 0.02;
+      b.scale.setScalar(Math.min(1.25, 0.8 + s.w * 0.25));
+      b.rotation.y = rand() * 0.6 - 0.3;
+      g.add(b);
+      group.add(g);
+
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat.clone());
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(gx, deckLocalY + 0.012 / scale, gz);
+      shadow.scale.set(s.w * 1.85, s.d * 1.85, 1);
+      group.add(shadow);
+
+      const rotY = rand() * Math.PI;
+      gifts.push({
+        g, shadow,
+        tp: new THREE.Vector3(gx, deckLocalY, gz),
+        sp: scatterPoint(rand, new THREE.Vector3(), 15),
+        delay: rand() * 0.25,
+        rotY,
+        spin: new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5),
+        ang: new THREE.Vector3(),
+      });
+    }
   }
 
   // 树底柔和接触阴影（落在木平台与树池周边）
   const treeShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat.clone());
   treeShadow.rotation.x = -Math.PI / 2;
-  treeShadow.position.y = -0.04 / scale + 0.008 / scale;
+  treeShadow.position.y = deckLocalY + 0.008 / scale;
   treeShadow.scale.set(11.5, 11.5, 1);
   group.add(treeShadow);
-  return { group, gifts, treeShadow };
+  return { group, gifts, treeShadow, instMeshes, sharedShadowMat, usingNordicGlb: useNordicGlb };
 }
 
 function createTrunk() {
@@ -1463,7 +1542,7 @@ function createTreeEnvMap(renderer) {
   return tex;
 }
 
-export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0.58, planterR = 2.35 }) {
+export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0.58, planterR = 2.35, heroAssets = null }) {
   const rand = createRandom(2024);
   const envMap = createTreeEnvMap(renderer);
   const root = new THREE.Group();
@@ -1486,7 +1565,7 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
   const spiral = createSpiral(rand, pxScale, scale);
   const topStar = createTopStar(envMap);
   const ornaments = createOrnaments(rand, branches, envMap);
-  const gifts = createGifts(rand, scale, planterR, envMap);
+  const gifts = createGifts(rand, scale, planterR, envMap, heroAssets);
   const trunk = createTrunk();
   const innerGlow = new THREE.PointLight('#ffb35c', 18, 22, 1.4);
   innerGlow.position.set(0, 5.0, 0);
@@ -2286,12 +2365,25 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
           pv.addScaledVector(_repelVec, (6.0 - d) * 1.35 * focusDimBlend);
         }
       }
-      gft.g.position.copy(pv);
       const tumbleK = orbitBlend;
       gft.ang.addScaledVector(gft.spin, dt * 0.75 * tumbleK);
-      gft.g.rotation.set(gft.ang.x * tumbleK, gft.rotY + gft.ang.y * tumbleK, gft.ang.z * tumbleK);
-      gft.g.scale.setScalar((0.90 + 0.10 * e) * (1 - focusDimBlend * tumbleK * 0.22) * (1 - sculptVis * tumbleK * 0.22));
-      gft.shadow.material.opacity = 0.82 * Math.pow(e, 4);
+      const animScale = (0.90 + 0.10 * e) * (1 - focusDimBlend * tumbleK * 0.22) * (1 - sculptVis * tumbleK * 0.22);
+      if (gft.instMesh) {
+        tumble.set(gft.ang.x * tumbleK, gft.rotY + gft.ang.y * tumbleK, gft.ang.z * tumbleK);
+        q.setFromEuler(tumble);
+        sv.setScalar(gft.baseScale * animScale);
+        m4.compose(pv, q, sv);
+        gft.instMesh.setMatrixAt(gft.instIdx, m4);
+      } else {
+        gft.g.position.copy(pv);
+        gft.g.rotation.set(gft.ang.x * tumbleK, gft.rotY + gft.ang.y * tumbleK, gft.ang.z * tumbleK);
+        gft.g.scale.setScalar(animScale);
+        gft.shadow.material.opacity = 0.82 * Math.pow(e, 4);
+      }
+    }
+    if (gifts.instMeshes?.length) {
+      for (const im of gifts.instMeshes) im.instanceMatrix.needsUpdate = true;
+      if (gifts.sharedShadowMat) gifts.sharedShadowMat.opacity = 0.82 * Math.pow(eSmooth, 4);
     }
     gifts.treeShadow.material.opacity = 0.65 * THREE.MathUtils.smoothstep(form, 0.6, 1.0);
 
