@@ -74,10 +74,18 @@ function getPaperLightsBeginChunk() {
   return patchedLightsBegin;
 }
 
+let paperLowSpec = false;
+export function setPaperLowSpec(flag) {
+  paperLowSpec = !!flag;
+}
+export function isPaperLowSpec() {
+  return paperLowSpec;
+}
+
 let sharedPaperFibre = null;
 export function getPaperFibreTextures() {
   if (sharedPaperFibre) return sharedPaperFibre;
-  const size = 256;
+  const size = paperLowSpec ? 128 : 256;
   const c = document.createElement('canvas');
   c.width = size; c.height = size;
   const ctx = c.getContext('2d');
@@ -168,6 +176,9 @@ export function createPaperMat({
   opacity = 1,
   isBackPaper = false,
 } = {}) {
+  if (map && paperLowSpec && map.anisotropy > 1) {
+    map.anisotropy = 1;
+  }
   const { normalMap } = getPaperFibreTextures();
   const mat = new THREE.MeshLambertMaterial({
     color,
@@ -343,7 +354,7 @@ export function loadCutoutTex(url) {
   placeholder.width = 4; placeholder.height = 4;
   const tex = new THREE.Texture(placeholder);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = paperLowSpec ? 1 : 8;
   textureCache.set(url, tex);
 
   let attempts = 0;

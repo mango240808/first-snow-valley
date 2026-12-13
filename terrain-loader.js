@@ -35,6 +35,43 @@ function extractSplatAlpha(image, expectedRes) {
   }
 }
 
+function loadImageOptional(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function extractShadowRG(image, expectedRes) {
+  if (!image) return null;
+  try {
+    const w = image.naturalWidth || image.width || 0;
+    const h = image.naturalHeight || image.height || 0;
+    if (w !== expectedRes || h !== expectedRes) return null;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0, w, h);
+    const rgba = ctx.getImageData(0, 0, w, h).data;
+    const n = w * h;
+    const inv = 1.0 / 255.0;
+    const visM = new Float32Array(n);
+    const visE = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      visM[i] = rgba[o] * inv;
+      visE[i] = rgba[o + 1] * inv;
+    }
+    return { visM, visE };
+  } catch (_) {
+    return null;
+  }
+}
+
 /**
  * Gaea-Interchangeable 16-bit Glacial Terrain Loader
  * Strictly unpacks Little-Endian Uint16 heightmap via DataView (zero 8-bit Canvas quantization).
@@ -47,13 +84,15 @@ export async function loadGlacierTerrain(basePath = './assets/terrain') {
   const binUrl = `${basePath}/heightmap.bin`;
   const normUrl = injected?.normalMacroUrl || `${basePath}/normal_macro.png`;
   const splatUrl = injected?.splatMapUrl || `${basePath}/splatmap.png`;
+  const shadowCoarseUrl = injected?.shadowCoarseUrl || `${basePath}/shadow_coarse.png`;
+  const shadowFineUrl = injected?.shadowFineUrl || `${basePath}/shadow_fine.png`;
 
   const texLoader = new THREE.TextureLoader();
   const loadTex = (url) => new Promise((resolve, reject) => {
     texLoader.load(url, resolve, undefined, reject);
   });
 
-  const [meta, binBuf, normalMacroTex, splatMapTex] = await Promise.all([
+  const [meta, binBuf, normalMacroTex, splatMapTex, shadowCoarseImg, shadowFineImg] = await Promise.all([
     injected?.meta
       ? Promise.resolve(injected.meta)
       : fetch(metaUrl).then((r) => {
@@ -68,6 +107,8 @@ export async function loadGlacierTerrain(basePath = './assets/terrain') {
         }),
     loadTex(normUrl),
     loadTex(splatUrl),
+    loadImageOptional(shadowCoarseUrl),
+    loadImageOptional(shadowFineUrl),
   ]);
 
   const res = meta.res | 0;
@@ -157,12 +198,24 @@ export async function loadGlacierTerrain(basePath = './assets/terrain') {
     return lerp(a0, a1, tz) * (1.0 / 255.0);
   }
 
+  const coarseShadowRG = extractShadowRG(shadowCoarseImg, res);
+  const fineShadowRG = extractShadowRG(shadowFineImg, res);
+  const bakedShadows = (coarseShadowRG && fineShadowRG)
+    ? {
+        coarseVisM: coarseShadowRG.visM,
+        coarseVisE: coarseShadowRG.visE,
+        fineVisM: fineShadowRG.visM,
+        fineVisE: fineShadowRG.visE,
+      }
+    : null;
+
   return {
     meta,
     res,
     heights,
     normalMacroTex,
     splatMapTex,
+    bakedShadows,
     sampleHeight,
     sampleForestDensity,
   };

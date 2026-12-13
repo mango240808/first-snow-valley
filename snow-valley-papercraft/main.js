@@ -3,6 +3,7 @@ import {
   TiltShiftPipeline,
   PaperFoley,
   getCutoutLoadStatus,
+  setPaperLowSpec,
 } from './paper-world-core.js';
 import {
   WORLD_Z_START,
@@ -67,6 +68,12 @@ function detectPapercraftLowSpec() {
   return isMobile || cores <= 4 || memGB <= 4;
 }
 const isLowSpec = detectPapercraftLowSpec();
+setPaperLowSpec(isLowSpec);
+
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  tiltShift?.setMode?.('bypass');
+}, false);
 
 const renderer = new THREE.WebGLRenderer({
   canvas,

@@ -321,10 +321,14 @@ async function init(){
 
   const coarseHalf = bakedTerrain.meta.worldSizeX * 0.5;
   const coarse = makeGrid(COARSE_RES, bakedTerrain.meta.originX, bakedTerrain.meta.originZ, coarseHalf, 1);
-  await coarse.fill(0.05, 0.09, '正在展开远山冰川高度场…');
+  if (bakedTerrain.res === COARSE_RES && bakedTerrain.heights?.length === coarse.h.length) {
+    coarse.h.set(bakedTerrain.heights);
+  } else {
+    await coarse.fill(0.05, 0.09, '正在展开远山冰川高度场…');
+  }
   coarse.sample = bakedTerrain.sampleHeight;
   const fine = makeGrid(FINE_RES, 0, 60, FINE_HALF, 0);
-  await fine.fill(0.09, 0.12, '正在校准峡谷微地形…');
+  await fine.fill(0.09, 0.14, '正在校准峡谷微地形…');
   fine.sample = bakedTerrain.sampleHeight;
   markStage('heightGrids');
 
@@ -369,10 +373,21 @@ async function init(){
     boulders.push({ x, z, y, s, yaw: rng()*Math.PI*2, seed: rng()*100, flat: 0.55+rng()*0.5 });
   }
 
-  const coarseVisM = await bakeShadowsAsync(coarse, SUN_MORN, 0.12, 0.19, '正在烘焙雪山清晨光影…');
-  const fineVisM   = await bakeShadowsAsync(fine,   SUN_MORN, 0.19, 0.26, '正在烘焙峡谷清晨光影…');
-  const coarseVisE = await bakeShadowsAsync(coarse, SUN_EVE,  0.26, 0.32, '正在烘焙远峰暮色光影…');
-  const fineVisE   = await bakeShadowsAsync(fine,   SUN_EVE,  0.32, 0.38, '正在烘焙河谷暮色光影…');
+  let coarseVisM, fineVisM, coarseVisE, fineVisE;
+  let shadowBakeMode = 'runtime';
+  if (bakedTerrain.bakedShadows) {
+    coarseVisM = bakedTerrain.bakedShadows.coarseVisM;
+    coarseVisE = bakedTerrain.bakedShadows.coarseVisE;
+    fineVisM = bakedTerrain.bakedShadows.fineVisM;
+    fineVisE = bakedTerrain.bakedShadows.fineVisE;
+    shadowBakeMode = 'prebaked';
+    await tick('已秒载离线烘焙雪山光影贴图…', 0.36, { forceYield: false });
+  } else {
+    coarseVisM = await bakeShadowsAsync(coarse, SUN_MORN, 0.14, 0.20, '正在烘焙雪山清晨光影…');
+    fineVisM   = await bakeShadowsAsync(fine,   SUN_MORN, 0.20, 0.26, '正在烘焙峡谷清晨光影…');
+    coarseVisE = await bakeShadowsAsync(coarse, SUN_EVE,  0.26, 0.32, '正在烘焙远峰暮色光影…');
+    fineVisE   = await bakeShadowsAsync(fine,   SUN_EVE,  0.32, 0.38, '正在烘焙河谷暮色光影…');
+  }
   markStage('shadowBake');
 
   const texCoarse = gridTexture(coarse, coarseVisM, coarseVisE);
@@ -529,8 +544,9 @@ async function init(){
   let terrainMat = null;
   let terrain = null;
   let terrainVertexCount = 0;
+  const activeTerrainSeg = initialResolvedTier === 'performance' ? 400 : TERRAIN_SEG;
   {
-    const N = TERRAIN_SEG, V = N+1;
+    const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
     const pos = new Float32Array(V*V*3);
     const xs = new Float32Array(V), zs = new Float32Array(V);
@@ -4561,6 +4577,11 @@ async function init(){
         volumetricEnabled: volumetricPass.enabled,
         treeDensity: preset.treeDensity ?? 1.0,
         csmUpdateSkip: activeCsmSkip,
+        terrainSegments: activeTerrainSeg,
+        terrainVertices: terrainVertexCount,
+        shadowBakeMode,
+        idleThrottled: isIdleThrottled,
+        contextLostCount,
         isSafari: !!hwDetect.isSafari,
         frameMs: computeFramePercentiles(),
         longTasks: { ...longTaskStats },
@@ -4744,6 +4765,9 @@ async function init(){
     window.__merged.getStartupTelemetry = () => ({
       totalLoadMs: startupTimings.totalLoadMs,
       stagesMs: { ...startupTimings.stages },
+      shadowBakeMode,
+      terrainSegments: activeTerrainSeg,
+      terrainVertices: terrainVertexCount,
       warmupFramesDone,
       targetWarmupFrames,
       detectedHardware: { ...hwDetect },
@@ -4854,6 +4878,31 @@ async function init(){
     return lastFrameStats;
   }
 
+  // ── 静止节能降频（低配无操作 > 3s 平滑降 30fps 控温防降频）+ WebGL 上下文丢失自救 ──
+  let lastUserInputAt = performance.now();
+  let isIdleThrottled = false;
+  let idleFrameToggle = false;
+  let contextLostCount = 0;
+  const markUserActive = () => {
+    lastUserInputAt = performance.now();
+    isIdleThrottled = false;
+  };
+  for (const evName of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) {
+    window.addEventListener(evName, markUserActive, { passive: true, capture: true });
+  }
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    contextLostCount += 1;
+    if (qualityManager.getTier() !== 'performance') {
+      qualityManager.setQuality('performance', { persist: false, silent: true });
+    }
+    resScale = Math.min(resScale, 0.72);
+  }, false);
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    syncRenderTargets();
+    window.__merged?.toast?.('显卡上下文已恢复，已自动切换流畅低载模式以保稳定');
+  }, false);
+
   const _lastShadowCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
   let _lastShadowYaw = 999;
   const drsState = { samples: 0, dtSum: 0, cooldown: 0, severeLowSec: 0 };
@@ -4880,6 +4929,19 @@ async function init(){
         lastT = performance.now();
         return;
       }
+    }
+    // 静止节能降频：流畅档且超过 3 秒无交互/移动/过场动画时跳过偶数帧，降至 ~30fps 控温防发热降频
+    const nowPre = performance.now();
+    const canIdlePace = !shotOnce && !fpsProbe && !watchdog.active
+      && qualityManager.getTier() === 'performance'
+      && (nowPre - lastUserInputAt) > 3000
+      && !keys.KeyW && !keys.KeyS && !keys.KeyA && !keys.KeyD && !keys.ArrowUp && !keys.ArrowDown && !keys.ArrowLeft && !keys.ArrowRight;
+    if (canIdlePace) {
+      isIdleThrottled = true;
+      idleFrameToggle = !idleFrameToggle;
+      if (idleFrameToggle) return;
+    } else {
+      isIdleThrottled = false;
     }
     shotFrames++;
     if (fpsProbe && ++frames % 120 === 0){
