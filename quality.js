@@ -10,8 +10,10 @@ export const QUALITY_PRESETS = {
   performance: {
     id: 'performance',
     label: '流畅',
-    toastText: '画质切换：流畅模式（低配极速 · 轻阴影 · 零 AO 过载）',
+    toastText: '画质切换：流畅模式（低配极速 · 轻阴影 · 零折射/AO 过载）',
     dprCap: 1.0,
+    maxPixels: 1100000,
+    useRefraction: false,
     ssr: {
       enabled: false,
       scale: 0.5,
@@ -22,6 +24,7 @@ export const QUALITY_PRESETS = {
     },
     volumetrics: {
       enabled: true,
+      outdoorEnabled: false,
       mode: 'lite',
       conesEnabled: false,
       valleyScatter: 0.0,
@@ -46,12 +49,17 @@ export const QUALITY_PRESETS = {
     refractionSkip: 4,
     treeDensity: 0.55,
     snowScale: 0.50,
+    snowMaxPointPx: 14.0,
+    snowDriftMaxPx: 20.0,
+    snowStreaks: false,
   },
   high: {
     id: 'high',
     label: '高画质',
     toastText: '画质切换：高画质（半分辨率 AO/SSR · 体积光 · 3 级 CSM）',
     dprCap: 1.25,
+    maxPixels: 2100000,
+    useRefraction: true,
     ssr: {
       enabled: true,
       scale: 0.5,
@@ -62,6 +70,7 @@ export const QUALITY_PRESETS = {
     },
     volumetrics: {
       enabled: true,
+      outdoorEnabled: true,
       mode: 'full',
       conesEnabled: true,
       valleyScatter: 0.28,
@@ -86,12 +95,17 @@ export const QUALITY_PRESETS = {
     refractionSkip: 2,
     treeDensity: 0.88,
     snowScale: 1.0,
+    snowMaxPointPx: 26.0,
+    snowDriftMaxPx: 34.0,
+    snowStreaks: true,
   },
   cinematic: {
     id: 'cinematic',
     label: '电影级',
     toastText: '画质切换：电影级（0.75x 精细 SSR · 全效体积光 · 全分辨率 AO）',
     dprCap: 2.0,
+    maxPixels: 3700000,
+    useRefraction: true,
     ssr: {
       enabled: true,
       scale: 0.75,
@@ -102,6 +116,7 @@ export const QUALITY_PRESETS = {
     },
     volumetrics: {
       enabled: true,
+      outdoorEnabled: true,
       mode: 'cinematic',
       conesEnabled: true,
       valleyScatter: 0.55,
@@ -126,6 +141,9 @@ export const QUALITY_PRESETS = {
     refractionSkip: 1,
     treeDensity: 1.0,
     snowScale: 1.15,
+    snowMaxPointPx: 38.0,
+    snowDriftMaxPx: 44.0,
+    snowStreaks: true,
   },
 };
 
@@ -157,6 +175,7 @@ export function detectHardwareQualityTier(gl = null) {
   const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 4) : 4;
   const memGB = typeof navigator !== 'undefined' ? (navigator.deviceMemory || 8) : 8;
   const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+  const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(ua);
   const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua)
     || (typeof window !== 'undefined' && Math.min(window.innerWidth || 1280, window.innerHeight || 720) < 640);
 
@@ -172,29 +191,31 @@ export function detectHardwareQualityTier(gl = null) {
   } catch (_) {}
 
   if (isMobile) {
-    return { tier: 'performance', reason: 'mobile', gpu, cores, dpr };
+    return { tier: 'performance', reason: 'mobile', gpu, cores, memGB, dpr, isSafari };
   }
   if (/SwiftShader|llvmpipe|Software|Microsoft Basic Render|Subzero/i.test(gpu)) {
-    return { tier: 'performance', reason: 'software-renderer', gpu, cores, dpr };
+    return { tier: 'performance', reason: 'software-renderer', gpu, cores, memGB, dpr, isSafari };
   }
-  // 中高端独立显卡 / Apple Silicon M 系列高性能版 -> 默认 high
+  // 中高端独立显卡 / Apple Silicon M 系列高性能版 -> 默认 high（Safari 显存敏感默认稳妥进 performance）
   const isStrongDiscrete =
     /\bRTX\b|GTX\s*(16|107|108|20)|RX\s*(5[6-9]\d\d|6[6-9]\d\d|7[6-9]\d\d|8\d\d\d|9\d\d\d)|Radeon\s+Pro|Quadro|RTX\s*A\d|Arc\s*[AB][57]|Apple\s+M[1-9]\s*(Pro|Max|Ultra)|Apple\s+M[3-9]/i.test(gpu);
-  if (isStrongDiscrete) {
-    return { tier: 'high', reason: 'discrete-gpu', gpu, cores, dpr };
+  if (isStrongDiscrete && !isSafari) {
+    return { tier: 'high', reason: 'discrete-gpu', gpu, cores, memGB, dpr, isSafari };
   }
-  // 常见核显 / 轻薄本 / 老旧显卡 / 低内存或低核数设备 -> 默认 performance，保证低配首屏流畅
+  // 常见核显 / 轻薄本 / 老旧显卡 / 低内存或低核数设备 / Safari -> 默认 performance，保证低配首屏流畅
   const isIntegrated =
     /Intel|UHD|Iris|HD Graphics|Radeon\(TM\) Graphics|Vega\s*[3-8]|MX\s*\d{3}|GT\s*[6789]\d\d|GT\s*1030|GTX\s*(6|7|9|1050)|Mali|Adreno|PowerVR|Apple\s+M[12]\b|Apple GPU/i.test(gpu);
-  if (isIntegrated || cores <= 4 || memGB <= 4) {
-    return { tier: 'performance', reason: isIntegrated ? 'integrated-gpu' : (memGB <= 4 ? 'low-memory' : 'low-cores'), gpu, cores, memGB, dpr };
+  if (isSafari || isIntegrated || cores <= 4 || memGB <= 4) {
+    return { tier: 'performance', reason: isSafari ? 'safari-guard' : (isIntegrated ? 'integrated-gpu' : (memGB <= 4 ? 'low-memory' : 'low-cores')), gpu, cores, memGB, dpr, isSafari };
   }
   return {
-    tier: cores >= 8 ? 'high' : 'performance',
-    reason: cores >= 8 ? 'high-core-fallback' : 'balanced-fallback',
+    tier: 'performance',
+    reason: 'conservative-default',
     gpu,
     cores,
+    memGB,
     dpr,
+    isSafari,
   };
 }
 

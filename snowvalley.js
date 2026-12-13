@@ -306,6 +306,7 @@ function buildSnow(THREE, snowScene) {
     uOpacity: { value: 0.8 },
     uPixelRatio: { value: 1 },
     uSize: { value: 0.9 },
+    uMaxPointPx: { value: 38.0 },
     uCamPos: { value: new THREE.Vector3() },
     uWarmLightPos: { value: new THREE.Vector3(-52, 2.5, 118) },
     uWarmLightPos2: { value: new THREE.Vector3(0, 6.0, 95) },
@@ -330,6 +331,7 @@ function buildSnow(THREE, snowScene) {
       uniform float uGust;
       uniform float uPixelRatio;
       uniform float uSize;
+      uniform float uMaxPointPx;
       uniform vec3 uCamPos;
       uniform vec3 uWarmLightPos;
       uniform vec3 uWarmLightPos2;
@@ -378,7 +380,7 @@ function buildSnow(THREE, snowScene) {
         // 近镜头柔焦 Bokeh 散景：距镜头 1.1~5.2m 的雪片柔和放大并羽化，极具电影临场纵深
         vBokeh = aLayer < 0.5 ? (1.0 - smoothstep(1.2, 5.8, dist)) : 0.0;
         float sizeMul = aLayer < 0.5 ? (225.0 + vBokeh * 95.0) : (aLayer < 1.5 ? 172.0 : 138.0);
-        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.0, (28.0 + vBokeh * 10.0) * uPixelRatio);
+        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.0, min(28.0 + vBokeh * 10.0, uMaxPointPx) * uPixelRatio);
         float nearFade = aLayer < 0.5 ? smoothstep(0.75, 2.4, dist) : smoothstep(3.2, 15.0, dist);
         float farFade = aLayer < 0.5 ? (1.0 - smoothstep(24.0, 36.0, dist)) : (1.0 - smoothstep(180.0, 280.0, dist));
         float layerAlpha = aLayer < 0.5 ? mix(0.88, 0.52, vBokeh) : (aLayer < 1.5 ? 0.76 : 0.42);
@@ -473,6 +475,7 @@ function buildSnow(THREE, snowScene) {
     uGust: uniforms.uGust,
     uOpacity: uniforms.uOpacity,
     uPixelRatio: uniforms.uPixelRatio,
+    uMaxDriftPx: { value: 44.0 },
     uCamPos: uniforms.uCamPos,
     uGroundY: { value: 0.5 },
     uWarmLightPos: uniforms.uWarmLightPos,
@@ -493,6 +496,7 @@ function buildSnow(THREE, snowScene) {
       uniform float uWind;
       uniform float uGust;
       uniform float uPixelRatio;
+      uniform float uMaxDriftPx;
       uniform vec3 uCamPos;
       uniform float uGroundY;
       uniform vec3 uWarmLightPos;
@@ -514,7 +518,7 @@ function buildSnow(THREE, snowScene) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float dist = max(-mv.z, 1.5);
         vEyeDepth = -mv.z;
-        gl_PointSize = clamp((24.0 + aSeed * 26.0) * uPixelRatio * (18.0 / dist), 3.0, 44.0 * uPixelRatio);
+        gl_PointSize = clamp((24.0 + aSeed * 26.0) * uPixelRatio * (18.0 / dist), 3.0, uMaxDriftPx * uPixelRatio);
         float edgeFade = smoothstep(2.2, 7.0, dist) * (1.0 - smoothstep(26.0, 42.0, dist));
         vAlpha = edgeFade * (0.14 + clamp(uWind + uGust, 0.0, 1.5) * 0.14);
         gl_Position = projectionMatrix * mv;
@@ -1808,8 +1812,21 @@ export function setupSnowValley(ctx) {
   };
   let snowMode = "fine";
   let perfSnowScale = 1.0;
-  function setPerfScale(s) {
-    perfSnowScale = clamp(s, 0.35, 1.35);
+  let snowStreaksEnabled = true;
+  function setPerfScale(s, opts = null) {
+    perfSnowScale = clamp(s, 0.30, 1.35);
+    if (opts && typeof opts === "object") {
+      if (typeof opts.maxPointPx === "number" && snow.uniforms.uMaxPointPx) {
+        snow.uniforms.uMaxPointPx.value = clamp(opts.maxPointPx, 8.0, 42.0);
+      }
+      if (typeof opts.maxDriftPx === "number" && snow.driftUniforms?.uMaxDriftPx) {
+        snow.driftUniforms.uMaxDriftPx.value = clamp(opts.maxDriftPx, 10.0, 48.0);
+      }
+      if (typeof opts.streaksEnabled === "boolean") {
+        snowStreaksEnabled = opts.streaksEnabled;
+        if (snow.lines) snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
+      }
+    }
   }
   let gust = 0;
   // 严格均分四时段自动循环：每段 30s（20s 静谧停留 + 10s 丝滑正向过渡），一轮 120s（2 分钟），杜绝太阳倒放与忽快忽慢
@@ -2323,7 +2340,7 @@ export function setupSnowValley(ctx) {
     }
     snow.geometry.setDrawRange(0, Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * perfSnowScale))));
 
-    if (!cabin.isInside() || scopeActive) {
+    if (snowStreaksEnabled && (!cabin.isInside() || scopeActive)) {
       const linePos = snow.lineGeo.attributes.position.array;
       const baseList = snow.base;
       const camX = camera.position.x, camY = camera.position.y + 2, camZ = camera.position.z;
@@ -2344,7 +2361,7 @@ export function setupSnowValley(ctx) {
       snow.lineGeo.attributes.position.needsUpdate = true;
     }
     snow.lineUniforms.uOpacity.value = weather.streak;
-    snow.lines.visible = weather.streak > 0.005;
+    snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
 
     // footprints（1cm 级左右交替靴印 + 跳跃落地双深坑 + 踩雪音效与碎雪飞溅 + 四档雪势联动回雪）
     const justLanded = !wasGrounded && rig.player.grounded && !cabin.isInside() && !tween;

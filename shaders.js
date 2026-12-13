@@ -731,6 +731,7 @@ uniform sampler2D tRefr;
 uniform vec2 uResolution;
 uniform vec2 uInvResolution;
 uniform float uIceOn;
+uniform float uUseRefraction;
 
 float wH(vec2 p, float t){
   float h = 0.0;
@@ -772,14 +773,21 @@ void main(){
   vec3 fN = safeNorm(vec3(-(fx - f0)/fE*0.6, 1.0, -(fz - f0)/fE*0.6));
   N = safeNorm(N + (fN - vec3(0.0, 1.0, 0.0)) * (0.5/(1.0 + dist*0.03)));
 
-  // screen-space refraction of the real riverbed（严格对齐 drawingBuffer 分辨率并清洗采样值）
-  vec2 invRes = (uInvResolution.x > 0.0 && uInvResolution.y > 0.0)
-    ? uInvResolution
-    : (1.0 / max(uResolution, vec2(1.0)));
-  vec2 suv = clamp(gl_FragCoord.xy * invRes, vec2(0.002), vec2(0.998));
-  vec2 ruv = suv + N.xz * 0.055 * clamp(depth0*2.0, 0.08, 1.0) / (1.0 + dist*0.06);
-  ruv = clamp(ruv, vec2(0.002), vec2(0.998));
-  vec3 refr = sanitizeColor(texture2D(tRefr, ruv).rgb, 6.0);
+  // screen-space refraction of the real riverbed（流畅档走无折射冰川菲涅尔近似，省去全场景折射 Pass）
+  vec3 refr;
+  if (uUseRefraction > 0.5) {
+    vec2 invRes = (uInvResolution.x > 0.0 && uInvResolution.y > 0.0)
+      ? uInvResolution
+      : (1.0 / max(uResolution, vec2(1.0)));
+    vec2 suv = clamp(gl_FragCoord.xy * invRes, vec2(0.002), vec2(0.998));
+    vec2 ruv = suv + N.xz * 0.055 * clamp(depth0*2.0, 0.08, 1.0) / (1.0 + dist*0.06);
+    ruv = clamp(ruv, vec2(0.002), vec2(0.998));
+    refr = sanitizeColor(texture2D(tRefr, ruv).rgb, 6.0);
+  } else {
+    float shallow = clamp(1.0 - depth0 * 0.42, 0.0, 1.0);
+    vec3 bedTint = mix(vec3(0.06, 0.16, 0.23), vec3(0.18, 0.30, 0.36), shallow);
+    refr = bedTint * (0.45 + uSkyZenith * 0.72 + uSunColor * 0.24 * sv);
+  }
 
   vec3 rdir = refract(vd, vec3(0.0, 1.0, 0.0), 0.752);
   if (dot(rdir, rdir) < 1e-4) rdir = vec3(0.0, -1.0, 0.0);

@@ -21,6 +21,7 @@ import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
 import {
   createQualityManager,
+  QUALITY_PRESETS,
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
@@ -598,6 +599,7 @@ async function init(){
       uResolution: { value: new THREE.Vector2(Math.max(1, initDB.x), Math.max(1, initDB.y)) },
       uInvResolution: { value: new THREE.Vector2(1 / Math.max(1, initDB.x), 1 / Math.max(1, initDB.y)) },
       uIceOn: { value: 0.0 },   // river stays liquid; ice branch kept for reference
+      uUseRefraction: { value: (QUALITY_PRESETS[initialResolvedTier]?.useRefraction === false) ? 0.0 : 1.0 },
     }),
     vertexShader: SH.waterVert, fragmentShader: SH.waterFrag(COMMON),
     transparent: false, depthTest: true, depthWrite: true,
@@ -2386,7 +2388,9 @@ async function init(){
       `, { uniforms: new Map([['uExposure', new THREE.Uniform(0.9)], ['uT', new THREE.Uniform(0)]]) });
     }
   }
-  const initMsaa = initialResolvedTier === 'cinematic' ? 4 : (initialResolvedTier === 'high' ? 2 : 0);
+  const initMsaa = hwDetect.isSafari
+    ? 0
+    : (initialResolvedTier === 'cinematic' ? 4 : (initialResolvedTier === 'high' ? 2 : 0));
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: initMsaa });
   const mainRenderPass = new RenderPass(scene, camera);
   composer.addPass(mainRenderPass);
@@ -4233,12 +4237,16 @@ async function init(){
     U.uCsmMat2.value = map2Light.shadow.matrix;
   }
 
+  let activeOutdoorVolumetric = QUALITY_PRESETS[initialResolvedTier]?.volumetrics?.outdoorEnabled !== false;
+  let activeWindowShafts = QUALITY_PRESETS[initialResolvedTier]?.volumetrics?.windowShafts !== false;
   function syncPhase5Passes(isIn, tSec) {
     ssrPass.setIndoor(isIn);
     ssrPass.setTime?.(tSec);
     ssrPass.setFallbackSky(U.uSkyZenith.value, U.uHorizonCold.value);
     snowOverlayPass.setIndoor(isIn);
+    volumetricPass.enabled = isIn ? activeWindowShafts : activeOutdoorVolumetric;
     volumetricPass.setIndoor(isIn);
+    if (!volumetricPass.enabled) return;
     const st = window.__merged?.getState?.() || {};
     const phaseKey = st.phase || 'night';
     const snowMode = st.snowMode || 'fine';
@@ -4305,18 +4313,26 @@ async function init(){
   const _savedVp = new THREE.Vector4();
   const _savedSc = new THREE.Vector4();
 
-  // 统一同步 renderer / composer / refrRT / waterMat 分辨率（composer.setSize 传 CSS 像素，绝不再重复乘 pr）
-  let activeRefrScale = initialResolvedTier === 'performance' ? 0.45 : (initialResolvedTier === 'high' ? 0.65 : 0.75);
-  let activeCsmSkip = initialResolvedTier === 'performance' ? 2 : 1;
+  // 统一同步 renderer / composer / refrRT / waterMat 分辨率（同时受 DPR 与总像素上限约束，防 4K/Retina 压垮核显）
+  const initPresetCfg = QUALITY_PRESETS[initialResolvedTier] || QUALITY_PRESETS.high;
+  let activeRefrScale = initPresetCfg.refrScale ?? 0.65;
+  let activeUseRefraction = initPresetCfg.useRefraction !== false;
+  let activeMaxPixels = initPresetCfg.maxPixels || 2100000;
+  let activeCsmSkip = initPresetCfg.csm?.updateSkip || 1;
   function syncRenderTargets() {
-    const pr = baseDpr * resScale;
+    const maxPx = hwDetect.isSafari ? Math.min(activeMaxPixels, 920000) : activeMaxPixels;
+    const cssPixels = Math.max(1, innerWidth * innerHeight);
+    const pixelCapPr = Math.sqrt(maxPx / cssPixels);
+    const pr = Math.max(0.5, Math.min(baseDpr * resScale, pixelCapPr));
     renderer.setPixelRatio(pr);
     renderer.setSize(innerWidth, innerHeight, false);
     composer.setSize(innerWidth, innerHeight, false);
     renderer.getDrawingBufferSize(_dbSize);
     const dbW = Math.max(1, _dbSize.x);
     const dbH = Math.max(1, _dbSize.y);
-    refrRT.setSize(Math.max(1, (dbW * activeRefrScale) | 0), Math.max(1, (dbH * activeRefrScale) | 0));
+    if (activeUseRefraction) {
+      refrRT.setSize(Math.max(1, (dbW * activeRefrScale) | 0), Math.max(1, (dbH * activeRefrScale) | 0));
+    }
     waterMat.uniforms.uResolution.value.set(dbW, dbH);
     waterMat.uniforms.uInvResolution.value.set(1 / dbW, 1 / dbH);
     updateTreePxScale();
@@ -4366,10 +4382,17 @@ async function init(){
     controlsRoot: document.getElementById('quality-controls'),
     onToast: (msg) => window.__merged?.toast?.(msg),
     onApply: (preset) => {
-      // 1. 动态调整 DPR 上限、折射 RT 比例与渲染尺寸（原地 resize RT，0 重建）
+      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（原地 resize RT，0 重建）
       baseDpr = Math.min(window.devicePixelRatio || 1, preset.dprCap);
+      activeMaxPixels = preset.maxPixels || 2100000;
+      activeUseRefraction = preset.useRefraction !== false;
       activeRefrScale = preset.refrScale || 0.75;
       activeCsmSkip = preset.csm?.updateSkip || 1;
+      activeOutdoorVolumetric = !!(preset.volumetrics?.enabled && preset.volumetrics?.outdoorEnabled !== false);
+      activeWindowShafts = !!(preset.volumetrics?.enabled && preset.volumetrics?.windowShafts !== false);
+      if (waterMat?.uniforms?.uUseRefraction) {
+        waterMat.uniforms.uUseRefraction.value = activeUseRefraction ? 1.0 : 0.0;
+      }
       resScale = 1.0;
       syncRenderTargets();
 
@@ -4391,8 +4414,12 @@ async function init(){
         cfg.denoiseSamples = preset.n8ao.denoiseSamples;
       } catch (_) {}
 
-      // 6. 飘雪密度倍率、5.2 万粒子圣诞树抽稀密度与室内空气微尘倍率
-      snowValley.setPerfScale?.(preset.snowScale);
+      // 6. 飘雪密度倍率、雪花限径与雪线开关、5.2 万粒子圣诞树抽稀密度与室内空气微尘倍率
+      snowValley.setPerfScale?.(preset.snowScale, {
+        maxPointPx: preset.snowMaxPointPx,
+        maxDriftPx: preset.snowDriftMaxPx,
+        streaksEnabled: preset.snowStreaks,
+      });
       islandTree.setParticleDensity?.(preset.treeDensity ?? 1.0);
       window.__christmas?.setDustScale?.(preset.volumetrics.dustScale);
 
@@ -4527,9 +4554,16 @@ async function init(){
         dpr: +renderer.getPixelRatio().toFixed(2),
         dprCap: preset.dprCap,
         resScale: +resScale.toFixed(2),
+        renderPixels: _dbSize.x * _dbSize.y,
+        maxPixels: hwDetect.isSafari ? Math.min(activeMaxPixels, 920000) : activeMaxPixels,
+        useRefraction: activeUseRefraction,
         refrScale: activeRefrScale,
+        volumetricEnabled: volumetricPass.enabled,
         treeDensity: preset.treeDensity ?? 1.0,
         csmUpdateSkip: activeCsmSkip,
+        isSafari: !!hwDetect.isSafari,
+        frameMs: computeFramePercentiles(),
+        longTasks: { ...longTaskStats },
         indoor: !!snowValley.indoor,
         passOrder: composer.passes.map((p) => ({ name: p.name, enabled: p.enabled })),
         ssrBeforeBloomAndAgx: (() => {
@@ -4650,10 +4684,12 @@ async function init(){
     updateDayNight(snowValley.clockT * CYCLE);
     syncIndoorCulling(false);
     for (let wf = 0; wf < targetWarmupFrames; wf++) {
-      const prevShadowAuto = renderer.shadowMap.autoUpdate;
-      renderer.shadowMap.autoUpdate = false;
-      renderRefractionPass();
-      renderer.shadowMap.autoUpdate = prevShadowAuto;
+      if (activeUseRefraction) {
+        const prevShadowAuto = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false;
+        renderRefractionPass();
+        renderer.shadowMap.autoUpdate = prevShadowAuto;
+      }
       syncCsmUniforms(false);
       syncPhase5Passes(false, 0.016 * wf);
       renderComposerWithStats();
@@ -4784,9 +4820,43 @@ async function init(){
   }
   window.__dbg.stepPlayerPhysics = stepPlayerPhysics;
 
+  // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测 ───────────
+  const FRAME_RING_LEN = 120;
+  const frameMsRing = new Float32Array(FRAME_RING_LEN);
+  const frameMsSorted = new Float32Array(FRAME_RING_LEN);
+  let frameRingIdx = 0;
+  let frameRingFilled = 0;
+  let lastFrameStats = { p50: 16.7, p95: 16.7, p99: 16.7 };
+  const longTaskStats = { count: 0, maxMs: 0 };
+  if (typeof PerformanceObserver !== 'undefined') {
+    try {
+      const ltObs = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          longTaskStats.count += 1;
+          if (entry.duration > longTaskStats.maxMs) longTaskStats.maxMs = +entry.duration.toFixed(1);
+        }
+      });
+      ltObs.observe({ type: 'longtask', buffered: true });
+    } catch (_) {}
+  }
+  function recordFrameTime(ms) {
+    frameMsRing[frameRingIdx] = ms;
+    frameRingIdx = (frameRingIdx + 1) % FRAME_RING_LEN;
+    if (frameRingFilled < FRAME_RING_LEN) frameRingFilled += 1;
+  }
+  function computeFramePercentiles() {
+    if (frameRingFilled < 5) return lastFrameStats;
+    const sub = frameMsSorted.subarray(0, frameRingFilled);
+    for (let i = 0; i < frameRingFilled; i++) sub[i] = frameMsRing[i];
+    sub.sort();
+    const pick = (q) => +sub[Math.min(frameRingFilled - 1, Math.floor(frameRingFilled * q))].toFixed(1);
+    lastFrameStats = { p50: pick(0.50), p95: pick(0.95), p99: pick(0.99) };
+    return lastFrameStats;
+  }
+
   const _lastShadowCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
   let _lastShadowYaw = 999;
-  const drsState = { samples: 0, dtSum: 0, cooldown: 0 };
+  const drsState = { samples: 0, dtSum: 0, cooldown: 0, severeLowSec: 0 };
   const uiLayerEl = document.querySelector('.ui-layer');
   const _scopeEyeW = new THREE.Vector3();
   const _scopeTargetW = new THREE.Vector3();
@@ -4950,13 +5020,15 @@ async function init(){
     if (!noRender && !window.__papercraftBookOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
-        // 按画质档位隔帧刷新水面折射（high 每 2 帧 / performance 每 3 帧），消除一半全场景重绘开销
-        const refrSkip = qualityManager.getPreset().refractionSkip || 1;
-        if (shotFrames % refrSkip === 0 || shotFrames <= 2) {
-          const prevShadowAuto = renderer.shadowMap.autoUpdate;
-          renderer.shadowMap.autoUpdate = false;
-          renderRefractionPass();
-          renderer.shadowMap.autoUpdate = prevShadowAuto;
+        // 流畅档彻底跳过折射 Pass（走水体冰川菲涅尔近似），高/电影档按档位隔帧刷新
+        if (activeUseRefraction) {
+          const refrSkip = qualityManager.getPreset().refractionSkip || 1;
+          if (shotFrames % refrSkip === 0 || shotFrames <= 2) {
+            const prevShadowAuto = renderer.shadowMap.autoUpdate;
+            renderer.shadowMap.autoUpdate = false;
+            renderRefractionPass();
+            renderer.shadowMap.autoUpdate = prevShadowAuto;
+          }
         }
         syncCsmUniforms(false);
       }
@@ -4986,6 +5058,7 @@ async function init(){
       const frameMs = performance.now() - frameT0;
 
       if (!shotOnce && dt > 0.001) {
+        recordFrameTime(dt * 1000);
         const instFps = 1 / Math.max(dt, 0.004);
         smoothFps += (instFps - smoothFps) * 0.08;
 
@@ -5018,27 +5091,42 @@ async function init(){
           } else if (sinceEnter > 5.5) {
             watchdog.active = false;
           }
-        } else if (!watchdog.active && !document.hidden && qualityManager.getTier() === 'performance' && !qs.has('noautoquality')) {
-          // 连续动态分辨率缩放（Continuous DRS）：低配设备全时段自动稳帧（HUD 保持 100% 锐利）
+        } else if (!watchdog.active && !document.hidden && !qs.has('noautoquality')) {
+          // 全档位连续动态分辨率缩放（Continuous DRS）+ 全程持续低帧自动跨档降级（可救回历史高画质）
           if (drsState.cooldown > 0) {
             drsState.cooldown = Math.max(0, drsState.cooldown - dt);
           } else {
             drsState.samples += 1;
             drsState.dtSum += dt;
-            if (drsState.dtSum >= 1.8 && drsState.samples >= 18) {
+            if (drsState.dtSum >= 1.8 && drsState.samples >= 16) {
               const avgFps = drsState.samples / Math.max(0.1, drsState.dtSum);
+              const winSec = drsState.dtSum;
               drsState.samples = 0;
               drsState.dtSum = 0;
-              const steps = [0.72, 0.85, 1.0];
-              let curIdx = resScale < 0.78 ? 0 : (resScale < 0.92 ? 1 : 2);
-              if (avgFps < 24 && curIdx > 0) {
+              const steps = [0.70, 0.85, 1.0];
+              const curIdx = resScale < 0.77 ? 0 : (resScale < 0.92 ? 1 : 2);
+              const curTier = qualityManager.getTier();
+              if (avgFps < 26 && curIdx > 0) {
                 resScale = steps[curIdx - 1];
                 syncRenderTargets();
                 drsState.cooldown = 3.0;
-              } else if (avgFps > 48 && curIdx < 2) {
+                drsState.severeLowSec = 0;
+              } else if (avgFps < 20 && curIdx === 0 && curTier !== 'performance') {
+                drsState.severeLowSec += winSec;
+                if (drsState.severeLowSec >= 3.6) {
+                  const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
+                  drsState.severeLowSec = 0;
+                  drsState.cooldown = 5.0;
+                  qualityManager.setQuality(nextTier, { persist: false, silent: true });
+                  window.__merged?.toast?.(`检测到持续低帧（${avgFps.toFixed(0)} FPS），已自动降为${QUALITY_PRESETS[nextTier].label}以保流畅`);
+                }
+              } else if (avgFps > 50 && curIdx < 2) {
                 resScale = steps[curIdx + 1];
                 syncRenderTargets();
                 drsState.cooldown = 4.0;
+                drsState.severeLowSec = 0;
+              } else if (avgFps >= 26) {
+                drsState.severeLowSec = 0;
               }
             }
           }
@@ -5050,10 +5138,12 @@ async function init(){
         if (perfHudTimer > 0.25) {
           perfHudTimer = 0;
           const qP = qualityManager.getPreset();
+          const fp = computeFramePercentiles();
+          const pxMP = ((_dbSize.x * _dbSize.y) / 1e6).toFixed(2);
           perfHud.textContent =
-            `FPS: ${smoothFps.toFixed(1)} (${frameMs.toFixed(1)} ms)\n` +
-            `Quality: ${qP.label} (${qP.id})\n` +
-            `Indoor: ${snowValley.indoor ? 'YES' : 'NO'} | DPR: ${renderer.getPixelRatio().toFixed(2)}`;
+            `FPS: ${smoothFps.toFixed(1)} | P50/95/99: ${fp.p50}/${fp.p95}/${fp.p99} ms\n` +
+            `Quality: ${qP.label} (${qP.id}) | DRS: ${Math.round(resScale * 100)}% | ${pxMP} MP\n` +
+            `Indoor: ${snowValley.indoor ? 'YES' : 'NO'} | DPR: ${renderer.getPixelRatio().toFixed(2)} | LT: ${longTaskStats.count}`;
         }
       }
     }
@@ -5106,10 +5196,12 @@ async function init(){
     const targetExp = useIn ? 0.74 : exposureBase * snowValley.exposureFactor;
     gradeEffect.uniforms.get('uExposure').value = targetExp;
     if (!useIn) {
-      const prevShadowAuto = renderer.shadowMap.autoUpdate;
-      renderer.shadowMap.autoUpdate = false;
-      renderRefractionPass();
-      renderer.shadowMap.autoUpdate = prevShadowAuto;
+      if (activeUseRefraction) {
+        const prevShadowAuto = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false;
+        renderRefractionPass();
+        renderer.shadowMap.autoUpdate = prevShadowAuto;
+      }
       syncCsmUniforms(false);
     }
     syncPhase5Passes(useIn, (performance.now() - t0) / 1000);
