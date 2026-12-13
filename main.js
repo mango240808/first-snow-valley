@@ -2592,6 +2592,11 @@ async function init(){
       super('GradeEffect', /* glsl */`
         uniform float uExposure;
         uniform float uT;
+        uniform float uCinematic;
+        uniform float uVignette;
+        uniform float uGrain;
+        uniform float uContrast;
+        uniform float uSat;
         float phash(vec2 p){
           vec3 p3 = fract(vec3(p.xyx) * 0.1031);
           p3 += dot(p3, p3.yzx + 33.33);
@@ -2630,11 +2635,15 @@ async function init(){
           color = agxDefaultContrastApprox(color);
           // AgX Punchy 微调：保持暗部立体对比与胶片自然饱和，高光柔和去饱和至洁白绝不偏黄
           vec3 slope = vec3(1.0);
-          vec3 power = vec3(1.16);
-          float sat = 1.08;
+          vec3 power = vec3(uContrast);
           color = pow(max(color * slope, vec3(0.0)), power);
           float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-          color = luma + sat * (color - luma);
+          color = luma + uSat * (color - luma);
+          // 电影级专属：暗部深邃冰川蓝 / 高光暖琥珀胶片分离调色 + 柔光立体反差（仅 cinematic 档激活）
+          vec3 shadowTint = vec3(0.90, 0.96, 1.12);
+          vec3 hiTint = vec3(1.10, 1.02, 0.91);
+          vec3 splitCol = color * mix(shadowTint, hiTint, smoothstep(0.16, 0.76, luma));
+          color = mix(color, splitCol, uCinematic * 0.90);
           color = AGX_OUTSET * color;
           color = pow(max(vec3(0.0), color), vec3(2.2));
           return clamp(color, 0.0, 1.0);
@@ -2653,12 +2662,20 @@ async function init(){
           vec3 c = agxToneMapping(raw * uExposure);
           // 柔和胶片暗角 + 极细微电影颗粒（在线性空间应用，最后单次精确 Linear->sRGB 输出）
           float r = length(uv - 0.5);
-          c *= 1.0 - 0.28 * r * r;
+          c *= 1.0 - uVignette * r * r;
           c = linearToSRGB(clamp(c, 0.0, 1.0));
-          c += (phash(uv * vec2(1913.0, 1021.0) + fract(uT) * 7.0) - 0.5) * 0.0055;
+          c += (phash(uv * vec2(1913.0, 1021.0) + fract(uT) * 7.0) - 0.5) * uGrain;
           outputColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         }
-      `, { uniforms: new Map([['uExposure', new THREE.Uniform(0.9)], ['uT', new THREE.Uniform(0)]]) });
+      `, { uniforms: new Map([
+        ['uExposure', new THREE.Uniform(0.9)],
+        ['uT', new THREE.Uniform(0)],
+        ['uCinematic', new THREE.Uniform(0)],
+        ['uVignette', new THREE.Uniform(0.14)],
+        ['uGrain', new THREE.Uniform(0.002)],
+        ['uContrast', new THREE.Uniform(1.06)],
+        ['uSat', new THREE.Uniform(1.03)],
+      ]) });
     }
   }
   const initMsaa = hwDetect.isSafari
@@ -2909,7 +2926,16 @@ async function init(){
     return h;
   }
   const keys = Object.create(null);
+  const isTypingTarget = (e) => {
+    if (e?.isComposing || e?.keyCode === 229) return true;
+    const isField = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
+    return isField(e?.target) || isField(document.activeElement);
+  };
+  window.__isTypingTarget = isTypingTarget;
+  window.__clearMoveKeys = () => { for (const k in keys) keys[k] = false; };
+  addEventListener('focusin', (e) => { if (isTypingTarget(e)) window.__clearMoveKeys(); });
   addEventListener('keydown', e => {
+    if (isTypingTarget(e)) { window.__clearMoveKeys(); return; }
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     keys[e.code] = true;
     if (e.code === 'Space' && player.grounded){ player.vy = 7.4; player.grounded = false; }
@@ -4256,8 +4282,7 @@ async function init(){
       return;
     }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    const active = document.activeElement;
-    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+    if (window.__isTypingTarget?.(e)) return;
     if (e.code === 'KeyK' && !window.__wishDialogOpen && !window.__postboxDialogOpen && !window.__fireworkDialogOpen && !window.__teddyDialogOpen) {
       e.preventDefault();
       e.stopPropagation();
@@ -4648,12 +4673,12 @@ async function init(){
       barVisible: !!photoBarEl?.classList.contains('is-visible'),
     }),
     tryHandleKeyE: () => {
-      if (christmasPostbox.tryHandleKeyE()) return true;
-      if (fireworkStation.tryHandleKeyE()) return true;
-      if (wishingLanterns.tryHandleKeyE()) return true;
-      if (snowCampfire.tryHandleKeyE()) return true;
-      if (teddyNpc.tryHandleKeyE()) return true;
-      if (islandSnowman.isNear() && islandSnowman.toggleInteract(player)) return true;
+      if (christmasPostbox?.tryHandleKeyE?.()) return true;
+      if (fireworkStation?.tryHandleKeyE?.()) return true;
+      if (wishingLanterns?.tryHandleKeyE?.()) return true;
+      if (snowCampfire?.tryHandleKeyE?.()) return true;
+      if (teddyNpc?.tryHandleKeyE?.()) return true;
+      if (islandSnowman?.isNear?.() && islandSnowman.toggleInteract(player)) return true;
       if (treeNear && (treeAimed || gestureActive)) {
         toggleGestureMode();
         return true;
@@ -4758,7 +4783,9 @@ async function init(){
   let perfVisible = qs.has('perf');
   if (perfVisible) perfHud.classList.add('is-visible');
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey) {
+    if (window.__isTypingTarget?.(e)) return;
+    if ((e.code === 'F3' || (e.code === 'KeyP' && e.shiftKey)) && !e.repeat && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
       perfVisible = !perfVisible;
       perfHud.classList.toggle('is-visible', perfVisible);
     }
@@ -4880,7 +4907,21 @@ async function init(){
         cfg.halfRes = !!preset.n8ao.halfRes;
         cfg.aoSamples = preset.n8ao.aoSamples;
         cfg.denoiseSamples = preset.n8ao.denoiseSamples;
+        if (typeof preset.n8ao.intensity === 'number') cfg.intensity = preset.n8ao.intensity;
       } catch (_) {}
+
+      if (preset.bloom) {
+        bloomEffect.intensity = preset.bloom.intensity;
+        if (bloomEffect.luminanceMaterial) bloomEffect.luminanceMaterial.threshold = preset.bloom.threshold;
+        if (bloomEffect.mipmapBlurPass) bloomEffect.mipmapBlurPass.radius = preset.bloom.radius;
+      }
+      if (preset.grade) {
+        gradeEffect.uniforms.get('uCinematic').value = preset.grade.cinematicMix;
+        gradeEffect.uniforms.get('uVignette').value = preset.grade.vignette;
+        gradeEffect.uniforms.get('uGrain').value = preset.grade.grain;
+        gradeEffect.uniforms.get('uContrast').value = preset.grade.contrast;
+        gradeEffect.uniforms.get('uSat').value = preset.grade.sat;
+      }
 
       // 6. 飘雪密度倍率、雪花限径与雪线开关、5.2 万粒子圣诞树抽稀密度与室内空气微尘倍率
       snowValley.setPerfScale?.(preset.snowScale, {
@@ -4909,8 +4950,7 @@ async function init(){
   // 快捷键 Q 循环切换三档画质（不干扰输入与弹窗）
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyQ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (window.__isTypingTarget?.(e)) return;
       qualityManager.cycleQuality({ persist: true, silent: false });
     }
   });

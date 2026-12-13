@@ -974,10 +974,7 @@ export function createWishingLanternSystem({
       return selectedVariantKey;
     },
     tryHandleKeyE: () => {
-      if (dialogOpen) {
-        setDialogOpen(false);
-        return true;
-      }
+      if (dialogOpen) return true;
       if (nearStand) {
         setDialogOpen(true);
         return true;

@@ -1149,6 +1149,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     const hits = raycaster.intersectObjects(interactives, true);
     for (const hit of hits) {
       if (hit.distance > 5.2) continue;
+      let vis = true;
+      for (let p = hit.object; p; p = p.parent) {
+        if (!p.visible) { vis = false; break; }
+      }
+      if (!vis) continue;
       let current = hit.object;
       while (current) {
         if (current.userData && current.userData.interaction) {
@@ -1391,7 +1396,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         return;
       }
     }
-    if (shredMsgOpen) return;
+    if (shredMsgOpen || window.__isTypingTarget?.(event)) return;
     if (!event.shiftKey) return;
     const action = KEYMAP[event.code];
     if (!action) return;
@@ -1554,6 +1559,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       crate: invoke(room, "getVinylCrateState"),
     }),
     getTelescopeState: () => telescopeState,
+    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active),
     setTelescopeActive,
     setTelescopeZoom,
     shreddedTree,

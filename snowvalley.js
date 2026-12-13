@@ -2159,17 +2159,28 @@ export function setupSnowValley(ctx) {
   });
 
   window.addEventListener("keydown", (e) => {
-    if (!e.shiftKey && ["1", "2", "3", "4"].includes(e.key)) {
+    if (window.__isTypingTarget?.(e)) return;
+    const anyModalOpen = !!(
+      window.__postboxDialogOpen
+      || window.__wishDialogOpen
+      || window.__fireworkDialogOpen
+      || window.__teddyDialogOpen
+      || window.__polaroidDialogOpen
+      || window.__christmas?.hasActiveOverlay?.()
+    );
+    if (!e.shiftKey && !anyModalOpen && ["1", "2", "3", "4"].includes(e.key)) {
       setManualPhase(Number(e.key) - 1);
     }
-    if (e.code === "KeyE") {
+    if (e.code === "KeyE" && !e.repeat) {
       if (cabin.isInside()) {
+        if (window.__christmas?.hasActiveOverlay?.()) return;
         // 室内按 E：若十字准星正对可交互物件则优先触发互动，否则靠近门口出门
         const interacted = window.__christmas?.interactCenter?.();
         if (interacted) return;
       } else {
-        // 室外靠近河心小岛圣诞树并瞄准时，按 E 启停手势识别互动
+        // 室外交互按 E：邮筒 / 烟花台 / 许愿灯 / 篝火 / 泰迪 / 雪人 / 圣诞树手势
         if (window.__islandTree?.tryHandleKeyE?.()) return;
+        if (anyModalOpen) return;
       }
       const door = cabin.doorWorld();
       const near =
@@ -2177,7 +2188,7 @@ export function setupSnowValley(ctx) {
         (cabin.isInside() ? 2.8 : 2.3);
       if (near) toggleDoor();
     }
-    if (e.code === "KeyF" && (e.shiftKey || cabin.isInside())) {
+    if (e.code === "KeyF" && !anyModalOpen && (e.shiftKey || cabin.isInside())) {
       const fs = document.getElementById("fullscreen-button");
       if (fs) fs.click();
     }
@@ -2204,7 +2215,16 @@ export function setupSnowValley(ctx) {
   }
   if (ridgeFreeButton) ridgeFreeButton.addEventListener("click", toggleRidgeFree);
   window.addEventListener("keydown", (e) => {
+    if (window.__isTypingTarget?.(e)) return;
     if (e.code === "KeyR" && !e.repeat) {
+      if (
+        window.__postboxDialogOpen
+        || window.__wishDialogOpen
+        || window.__fireworkDialogOpen
+        || window.__teddyDialogOpen
+        || window.__polaroidDialogOpen
+        || window.__christmas?.hasActiveOverlay?.()
+      ) return;
       e.preventDefault();
       toggleRidgeFree();
     } else if (e.key === "Escape" && ridgeFree && !rig.wasLockJustReleased?.()) {

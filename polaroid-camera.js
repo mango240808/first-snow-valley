@@ -257,6 +257,7 @@ export function createPolaroidCamera({
   });
 
   window.addEventListener('keydown', (e) => {
+    if (window.__isTypingTarget?.(e)) return;
     if (active && e.code === 'Space') {
       e.preventDefault();
       e.stopPropagation();

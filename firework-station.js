@@ -432,6 +432,14 @@ export function createFireworkStation({
     closeDialog: () => setDialogOpen(false),
     isDialogOpen: () => dialogOpen,
     isNear: () => nearStation,
+    tryHandleKeyE: () => {
+      if (dialogOpen) return true;
+      if (nearStation) {
+        setDialogOpen(true);
+        return true;
+      }
+      return false;
+    },
     ignitePattern,
     update,
     getState: () => ({

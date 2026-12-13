@@ -464,6 +464,7 @@ function createStockingConfetti(textures) {
 
 function createBrassCandlesticks(materials, textures, heroAssets = null) {
   const holder = group("mantle-candles");
+  setInteractive(holder, "candle");
   const proc = group("mantle-candles-procedural");
   const glb = group("mantle-candles-glb");
   glb.userData.noBatch = true;

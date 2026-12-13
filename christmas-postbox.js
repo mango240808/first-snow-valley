@@ -625,10 +625,7 @@ export function createChristmasPostbox({
       return previewCanvas.toDataURL('image/png');
     },
     tryHandleKeyE: () => {
-      if (dialogOpen) {
-        setDialogOpen(false);
-        return true;
-      }
+      if (dialogOpen) return true;
       if (nearPostbox) {
         setDialogOpen(true);
         return true;

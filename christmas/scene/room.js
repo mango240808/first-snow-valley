@@ -158,9 +158,9 @@ function createChandelier(materials, textures, heroAssets = null) {
   glb.visible = false;
   ch.add(proc, glb);
 
-  // 从屋脊垂下的锻铁链条（程序化回退容器）
-  for (let i = 0; i < 8; i++) {
-    const link = torus(0.028, 0.007, materials.wroughtIron, 0, 0.96 - i * 0.055, 0, 6, 12);
+  // 从屋脊垂下的锻铁链条（程序化回退容器，顶链直抵脊檩底面 Y=3.32m）
+  for (let i = 0; i < 10; i++) {
+    const link = torus(0.028, 0.007, materials.wroughtIron, 0, 1.08 - i * 0.055, 0, 6, 12);
     link.rotation.y = (i % 2) * (Math.PI / 2);
     proc.add(link);
   }
@@ -906,9 +906,9 @@ export function createRoom(materials, textures, heroAssets = null) {
   shieldFront.rotation.x = slopeAngle;
   room.add(shieldBack, shieldFront);
 
-  // 4. 真实实木人字屋架（脊檩 + 3 榀人字桁架 + 细椽条 + 四角立柱，角度全部与正人字坡顶一致）
+  // 4. 真实实木人字屋架（脊檩 + 左右对称双榀人字桁架围合中央挑空拱顶，彻底避开中央大吊灯零穿模）
   room.add(bevelBox(W + 0.16, 0.18, 0.16, 0.01, materials.timberBeam, 0, RIDGE_H - 0.05, 0));
-  for (const tx of [-1.75, 0.05, 1.85]) {
+  for (const tx of [-1.55, 1.65]) {
     room.add(bevelBox(0.14, 0.15, D + 0.04, 0.01, materials.timberBeam, tx, EAVE_H - 0.04, 0));
     room.add(bevelBox(0.12, slopeRise - 0.06, 0.12, 0.008, materials.timberBeam, tx, EAVE_H + slopeRise / 2 - 0.04, 0));
     const rafB = bevelBox(0.12, 0.13, slopeLen - 0.16, 0.008, materials.timberBeam, tx, roofMidY - 0.08, -slopeRun / 2);
@@ -998,9 +998,9 @@ export function createRoom(materials, textures, heroAssets = null) {
   mapFrame.rotation.y = -Math.PI / 2;
   room.add(mapFrame);
 
-  // 6. 顶部双层锻铁圆环蜡烛吊灯（可点击开关）+ 2 盏配套锻铁壁灯（P0 Blender Hero GLB）
+  // 6. 顶部双层锻铁圆环蜡烛吊灯（顶盘精准锁合脊檩底面 Y=3.32m，底环净空 Y=2.24m，左右距横梁 >1.05m 零穿模）
   const chandelier = createChandelier(materials, textures, heroAssets);
-  chandelier.group.position.set(0.05, 2.38, 0.12);
+  chandelier.group.position.set(0.05, 2.24, 0.0);
   room.add(chandelier.group);
 
   // 左壁灯位于壁炉左后墙，右壁灯改置于左墙留声机与书架上方（既消除壁炉石砖遮挡，又照亮黑胶留声机角）
@@ -1073,7 +1073,7 @@ export function createRoom(materials, textures, heroAssets = null) {
   return {
     group: room,
     anchors: {
-      chandelier: new THREE.Vector3(0.05, 2.68, 0.12),
+      chandelier: new THREE.Vector3(0.05, 2.58, 0.0),
       sconceL: new THREE.Vector3(-1.38, 1.85, -hd + 0.24),
       sconceR: new THREE.Vector3(0.66, 1.85, -hd + 0.24),
       telescopeEye: new THREE.Vector3(1.62, 1.34, -1.24),

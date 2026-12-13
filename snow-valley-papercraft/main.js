@@ -1007,7 +1007,7 @@ let activeNearPortal = null;
 
 function getBranchLatBounds(z) {
   // 分段放宽独立岔路的横向走廊，让小旅人可以顺着每条专属岔路走到入口前交互
-  if (z < -19 && z > -33) return { min: -5.8, max: 9.8 };   // 左通木屋门前，右通支线1北岭缆车站
+  if (z < -19 && z > -33) return { min: -5.8, max: 12.6 };  // 左通木屋门前，右通支线1北岭缆车站门前
   if (z <= -40 && z >= -51) return { min: -6.4, max: 7.4 }; // 左通支线2冰窟活页，右通支线4折纸小船码头
   if (z < -46 && z > -70) return { min: -1.05, max: 1.05 }; // 实体木桥段护栏保护
   if (z <= -70 && z >= -87) return { min: -8.8, max: 8.8 }; // 河心圣诞平台：西通支线5星门，东通支线3糖果拱门
@@ -1406,6 +1406,8 @@ btnPaperCat?.addEventListener('click', (e) => { e.stopPropagation(); handleInter
 btnHangingLantern?.addEventListener('click', (e) => { e.stopPropagation(); handleInteriorAction('hanging-lantern'); });
 
 window.addEventListener('keydown', (e) => {
+  const ae = document.activeElement;
+  if (e.isComposing || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable) && e.key !== 'Escape')) return;
   if (e.key === 'Escape') {
     // 分层 Esc：1) 木屋剖面内景优先合上 2) 路线 1 北岭山脊返回主山谷 3) 关闭整本立体书
     if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) {
