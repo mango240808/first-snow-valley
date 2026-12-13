@@ -144,10 +144,16 @@ export function calibrateHeroGLB(sceneRoot, {
         });
         src.dispose?.();
       } else if (preset === 'painted_wood') {
-        outMat.roughness = Math.max(0.32, Math.min(0.84, outMat.roughness ?? 0.52));
-        outMat.metalness = Math.min(0.65, outMat.metalness ?? 0.08);
+        if (outMat.roughnessMap) {
+          outMat.roughness = 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.65, outMat.metalness ?? 0.08);
+          outMat.aoMapIntensity = 0.72;
+        } else {
+          outMat.roughness = Math.max(0.32, Math.min(0.84, outMat.roughness ?? 0.52));
+          outMat.metalness = Math.min(0.65, outMat.metalness ?? 0.08);
+        }
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-        outMat.envMapIntensity = 0.72;
+        outMat.envMapIntensity = 0.76;
       } else if (preset === 'antique_brass_wood') {
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
@@ -302,14 +308,19 @@ export async function createHeroAssetSystem({
     'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
     'vintage_gramophone', 'mantel_clock', 'hearth_kettle', 'vinyl_record_crate',
     'iron_chandelier', 'wall_sconce', 'brass_telescope',
+    'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
   ]);
   // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
     'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
     'vintage_gramophone', 'mantel_clock', 'hearth_kettle',
     'iron_chandelier', 'wall_sconce', 'brass_telescope',
+    'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
   ]);
-  const NO_SHADOW_SLOT_IDS = new Set(['santa_sleigh', 'iron_chandelier', 'wall_sconce']);
+  const NO_SHADOW_SLOT_IDS = new Set([
+    'santa_sleigh', 'iron_chandelier', 'wall_sconce',
+    'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
+  ]);
 
   async function loadSingleSlot(slotId, cfg) {
     if (slotData[slotId]?.loaded) return;

@@ -1526,7 +1526,84 @@
         "Telescope_Lens_Glass": 136
       },
       "buildSec": 13.24
+    },
+    "mini_carousel": {
+      "slot": "mini_carousel",
+      "file": "mini_carousel.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_nordic_p1",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Carousel_Base",
+        "Carousel_Canopy",
+        "Carousel_Horse_0",
+        "Carousel_Horse_1",
+        "Carousel_Horse_2",
+        "Carousel_Horse_3"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2196.6,
+      "sizeKB": 464.0,
+      "triangles": 9800,
+      "parts": {
+        "Carousel_Base": 2224,
+        "Carousel_Canopy": 2640,
+        "Carousel_Horse_0": 1234,
+        "Carousel_Horse_1": 1234,
+        "Carousel_Horse_2": 1234,
+        "Carousel_Horse_3": 1234
+      },
+      "buildSec": 40.31
+    },
+    "cookies_and_milk": {
+      "slot": "cookies_and_milk",
+      "file": "cookies_and_milk.glb",
+      "enabled": true,
+      "preset": "painted_wood",
+      "source": "blender_sculpt_nordic_p1",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "CookiesMilk_Body",
+        "MilkGlass_Clear"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 1840.0,
+      "sizeKB": 311.5,
+      "triangles": 4532,
+      "parts": {
+        "CookiesMilk_Body": 4032,
+        "MilkGlass_Clear": 500
+      },
+      "buildSec": 12.74
+    },
+    "cocoa_mug": {
+      "slot": "cocoa_mug",
+      "file": "cocoa_mug.glb",
+      "enabled": true,
+      "preset": "painted_wood",
+      "source": "blender_sculpt_nordic_p1",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "CocoaMug_Cup",
+        "CocoaMug_Liquid"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 1669.9,
+      "sizeKB": 205.3,
+      "triangles": 1844,
+      "parts": {
+        "CocoaMug_Cup": 1444,
+        "CocoaMug_Liquid": 400
+      },
+      "buildSec": 17.43
     }
   },
-  "generatedAt": "2026-12-13 14:22:46"
+  "generatedAt": "2026-12-13 14:37:02"
 }

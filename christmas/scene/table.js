@@ -477,27 +477,64 @@ function createCoffeeTableBase(materials) {
   return tbl;
 }
 
-// 1) 车削釉面陶瓷热可可杯 + 可逐步下降的可可液面 + 自定义 GLSL 柔软卷曲热气
-function createCocoaMug(materials) {
+// 1) 车削釉面陶瓷热可可杯 + 可逐步下降的可可液面 + 自定义 GLSL 柔软卷曲热气（P1 Blender 浮雕雪花粗陶杯 + 烤焦棉花糖肉桂棒 Hero GLB）
+function createCocoaMug(materials, heroAssets = null) {
   const mug = group("cocoa-mug");
+  const cupProc = group("cocoa-cup-procedural");
+  const cupGlb = group("cocoa-cup-glb");
+  cupGlb.userData.noBatch = true;
+  cupGlb.userData.noLightmap = true;
+  cupGlb.visible = false;
+  mug.add(cupProc, cupGlb);
+
   const cup = lathe(
     [[0.038, 0], [0.044, 0.015], [0.048, 0.065], [0.045, 0.098], [0.041, 0.102], [0.038, 0.095]],
     materials.ceramicWarm, 22,
   );
-  mug.add(cup);
+  cupProc.add(cup);
   // 弯曲杯柄
-  mug.add(tube([[0.044, 0.078, 0], [0.072, 0.072, 0], [0.074, 0.042, 0], [0.044, 0.026, 0]], 0.0065, materials.ceramicWarm, 14, 7));
+  cupProc.add(tube([[0.044, 0.078, 0], [0.072, 0.072, 0], [0.074, 0.042, 0], [0.044, 0.026, 0]], 0.0065, materials.ceramicWarm, 14, 7));
+
   // 动态可可液面组（点击啜饮时液面与漂浮棉花糖逐步下降，3 口后自动续满）
   const liquidGroup = group("cocoa-liquid-group");
   liquidGroup.userData.dynamic = true;
   liquidGroup.position.y = 0.088;
-  liquidGroup.add(cylinder(0.0405, 0.0405, 0.006, materials.cocoa, 0, 0, 0, 20, { cast: false }));
+  const liqProc = group("cocoa-liquid-procedural");
+  const liqGlb = group("cocoa-liquid-glb");
+  liqGlb.userData.noBatch = true;
+  liqGlb.userData.noLightmap = true;
+  liqGlb.visible = false;
+  liquidGroup.add(liqProc, liqGlb);
+
+  liqProc.add(cylinder(0.0405, 0.0405, 0.006, materials.cocoa, 0, 0, 0, 20, { cast: false }));
   for (const [mx, mz, ry] of [[-0.012, 0.008, 0.4], [0.014, -0.006, 1.2], [0.0, -0.014, -0.5]]) {
     const mm = bevelBox(0.015, 0.011, 0.015, 0.0045, materials.creamWool, mx, 0.005, mz, { cast: false, segments: 2 });
     mm.rotation.set(0.14, ry, 0.08);
-    liquidGroup.add(mm);
+    liqProc.add(mm);
   }
   mug.add(liquidGroup);
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("cocoa_mug", {
+      attachRoot: false,
+      onLoaded: (root) => {
+        const cupPart = root.getObjectByName("CocoaMug_Cup");
+        const liqPart = root.getObjectByName("CocoaMug_Liquid");
+        if (cupPart && !cupGlb.children.includes(cupPart)) cupGlb.add(cupPart);
+        if (liqPart && !liqGlb.children.includes(liqPart)) {
+          liqPart.position.set(0, 0, 0);
+          liqGlb.add(liqPart);
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === "glb";
+        cupProc.visible = !useGlb;
+        liqProc.visible = !useGlb;
+        cupGlb.visible = useGlb;
+        liqGlb.visible = useGlb;
+      },
+    });
+  }
 
   // 自定义 Shader 柔软卷曲半透明热气（3 张宽幅交错薄片，柔和飘逸清晰可见）
   const steamMats = [];
@@ -607,20 +644,33 @@ function createOpenBook(materials) {
 }
 
 // 3A) 迷你圣诞旋转木马音乐盒（红白条纹圆顶蓬 + 暖光顶灯 + 4 匹精致小木马绕柱旋转上下起伏）
-function createMiniCarousel(materials, textures) {
+function createMiniCarousel(materials, textures, heroAssets = null) {
   const root = group("mini-carousel");
-  // 深红+鎏金雕花八音盒底座
-  root.add(lathe([[0.125, 0], [0.120, 0.018], [0.108, 0.036], [0.114, 0.044]], materials.crimsonFabric, 28));
-  root.add(torus(0.116, 0.006, materials.gold, 0, 0.044, 0, 6, 28).rotateX(Math.PI / 2));
-  root.add(cylinder(0.104, 0.106, 0.008, materials.creamWool, 0, 0.046, 0, 26, { cast: false }));
+  const baseProc = group("carousel-base-procedural");
+  const baseGlb = group("carousel-base-glb");
+  baseGlb.userData.noBatch = true;
+  baseGlb.userData.noLightmap = true;
+  baseGlb.visible = false;
+  root.add(baseProc, baseGlb);
+
+  // 深红+鎏金雕花八音盒底座（程序化回退容器）
+  baseProc.add(lathe([[0.125, 0], [0.120, 0.018], [0.108, 0.036], [0.114, 0.044]], materials.crimsonFabric, 28));
+  baseProc.add(torus(0.116, 0.006, materials.gold, 0, 0.044, 0, 6, 28).rotateX(Math.PI / 2));
+  baseProc.add(cylinder(0.104, 0.106, 0.008, materials.creamWool, 0, 0.046, 0, 26, { cast: false }));
 
   // 旋转主体（中柱 + 红白条纹圆顶蓬 + 4 匹起伏小木马）
   const spinner = group("carousel-spinner");
   spinner.userData.dynamic = true;
   spinner.position.y = 0.048;
+  const spinProc = group("carousel-spinner-procedural");
+  const spinGlb = group("carousel-spinner-glb");
+  spinGlb.userData.noBatch = true;
+  spinGlb.userData.noLightmap = true;
+  spinGlb.visible = false;
+  spinner.add(spinProc, spinGlb);
 
   // 中央鎏金立柱
-  spinner.add(cylinder(0.014, 0.018, 0.165, materials.gold, 0, 0.082, 0, 14));
+  spinProc.add(cylinder(0.014, 0.018, 0.165, materials.gold, 0, 0.082, 0, 14));
 
   // 红白条纹圆顶蓬（Canvas 条纹纹理）
   const tc = document.createElement("canvas");
@@ -637,11 +687,11 @@ function createMiniCarousel(materials, textures) {
   const canopyMat = new THREE.MeshPhysicalMaterial({ map: canopyTex, roughness: 0.45, clearcoat: 0.35 });
   const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.124, 0.072, 24), canopyMat);
   canopy.position.y = 0.188;
-  canopy.castShadow = true;
-  spinner.add(canopy);
-  spinner.add(torus(0.122, 0.006, materials.gold, 0, 0.153, 0, 6, 28).rotateX(Math.PI / 2));
+  canopy.castShadow = false;
+  spinProc.add(canopy);
+  spinProc.add(torus(0.122, 0.006, materials.gold, 0, 0.153, 0, 6, 28).rotateX(Math.PI / 2));
   // 顶珠与暖光微灯
-  spinner.add(sphere(0.015, materials.gold, 0, 0.230, 0, { cast: false }));
+  spinProc.add(sphere(0.015, materials.gold, 0, 0.230, 0, { cast: false }));
   const topGlow = createGlowSprite(textures.glow, 0xffd27a, 0.18, 0.56);
   topGlow.position.set(0, 0.145, 0);
   spinner.add(topGlow);
@@ -653,7 +703,7 @@ function createMiniCarousel(materials, textures) {
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     const rx = Math.cos(a) * 0.078, rz = Math.sin(a) * 0.078;
-    spinner.add(cylinder(0.0032, 0.0032, 0.152, materials.brass, rx, 0.076, rz, 8, { cast: false }));
+    spinProc.add(cylinder(0.0032, 0.0032, 0.152, materials.brass, rx, 0.076, rz, 8, { cast: false }));
 
     const hGrp = group(`carousel-horse-${i}`);
     hGrp.userData.dynamic = true;
@@ -679,10 +729,45 @@ function createMiniCarousel(materials, textures) {
       leg.rotation.x = rotX;
       hGrp.add(leg);
     }
-    spinner.add(hGrp);
-    horses.push({ mesh: hGrp, phase: i * (Math.PI / 2) });
+    spinProc.add(hGrp);
+    horses.push({ mesh: hGrp, phase: i * (Math.PI / 2), baseY: 0.068 });
   }
   root.add(spinner);
+
+  // P1 复古红金雕花迷你旋转木马 GLB 热挂载（48 散件 -> 6 Mesh，完整保留旋转与 4 匹木马高低起伏相位！）
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("mini_carousel", {
+      attachRoot: false,
+      onLoaded: (glbRoot) => {
+        const bPart = glbRoot.getObjectByName("Carousel_Base");
+        const cPart = glbRoot.getObjectByName("Carousel_Canopy");
+        if (bPart && !baseGlb.children.includes(bPart)) {
+          bPart.position.set(0, 0, 0);
+          baseGlb.add(bPart);
+        }
+        if (cPart && !spinGlb.children.includes(cPart)) {
+          cPart.position.set(0, 0, 0);
+          spinGlb.add(cPart);
+        }
+        for (let i = 0; i < 4; i++) {
+          const hp = glbRoot.getObjectByName(`Carousel_Horse_${i}`);
+          if (hp && !spinGlb.children.includes(hp)) {
+            hp.position.y = Math.max(0.052, hp.position.y - 0.048);
+            spinGlb.add(hp);
+            horses.push({ mesh: hp, phase: i * (Math.PI / 2), baseY: hp.position.y });
+          }
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === "glb";
+        baseProc.visible = !useGlb;
+        spinProc.visible = !useGlb;
+        baseGlb.visible = useGlb;
+        spinGlb.visible = useGlb;
+      },
+    });
+  }
+
   setInteractive(root, "carousel");
   return { root, spinner, horses, topGlow };
 }
@@ -910,9 +995,16 @@ function createNutcrackerSoldier(materials, heroAssets = null) {
   return { nut, head, jaw, rightArm, legL, legR, hat, glbBody };
 }
 
-// 3D) 圣诞姜饼曲奇金边白瓷实体圆盘 & 清晰纯白温牛奶杯配真实红白条纹分段吸管
-function createCookiesAndMilk(materials) {
+// 3D) 圣诞姜饼曲奇金边白瓷实体圆盘 & 清晰纯白温牛奶杯配真实红白条纹吸管（P1 Blender 精模 31 散件 -> 2 Mesh）
+function createCookiesAndMilk(materials, heroAssets = null) {
   const grp = group("cookies-and-milk");
+  const proc = group("cookies-milk-procedural");
+  const glb = group("cookies-milk-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  grp.add(proc, glb);
+
   const porcelainMat = new THREE.MeshPhysicalMaterial({
     color: 0xfbf7ee,
     emissive: new THREE.Color(0x40362a),
@@ -922,10 +1014,10 @@ function createCookiesAndMilk(materials) {
     clearcoatRoughness: 0.1,
   });
   // 实心白瓷盘底 + 微翘盘沿 + 鎏金圆边（彻底消除盘底镂空透明穿帮！）
-  grp.add(cylinder(0.096, 0.070, 0.009, porcelainMat, 0, 0.0045, 0, 28, { cast: false }));
+  proc.add(cylinder(0.096, 0.070, 0.009, porcelainMat, 0, 0.0045, 0, 28, { cast: false }));
   const rim = lathe([[0.072, 0.004], [0.102, 0.008], [0.108, 0.017], [0.098, 0.018], [0.072, 0.009]], porcelainMat, 28, { cast: false });
-  grp.add(rim);
-  grp.add(torus(0.104, 0.003, materials.gold, 0, 0.017, 0, 6, 28).rotateX(Math.PI / 2));
+  proc.add(rim);
+  proc.add(torus(0.104, 0.003, materials.gold, 0, 0.017, 0, 6, 28).rotateX(Math.PI / 2));
 
   // 1) 经典姜饼人曲奇（带糖霜扣子与微笑）
   const gMan = group();
@@ -938,7 +1030,7 @@ function createCookiesAndMilk(materials) {
   gMan.add(bevelBox(0.011, 0.007, 0.022, 0.002, materials.cookie, 0.009, 0, 0.024, { cast: false }));
   gMan.add(sphere(0.003, materials.icing, 0, 0.005, -0.002, { cast: false, ws: 6, hs: 5 }));
   gMan.add(sphere(0.003, materials.icing, 0, 0.005, 0.008, { cast: false, ws: 6, hs: 5 }));
-  grp.add(gMan);
+  proc.add(gMan);
 
   // 2) 绿糖霜圣诞树曲奇
   const treeCk = group();
@@ -955,7 +1047,7 @@ function createCookiesAndMilk(materials) {
   treeCk.add(tIce);
   treeCk.add(sphere(0.0032, materials.ornamentRed, 0, 0.006, 0.004, { cast: false }));
   treeCk.add(sphere(0.0032, materials.gold, -0.006, 0.006, -0.008, { cast: false }));
-  grp.add(treeCk);
+  proc.add(treeCk);
 
   // 3) 真实立体五角星糖霜曲奇（createStarGeometry，彻底告别白色六边形）
   const starCkGeo = createStarGeometry(5, 0.030, 0.013, 0.007);
@@ -966,7 +1058,7 @@ function createCookiesAndMilk(materials) {
   starIceGeo.rotateX(Math.PI / 2);
   const starIc = new THREE.Mesh(starIceGeo, materials.icing);
   starIc.position.set(0.006, 0.021, 0.036);
-  grp.add(starCk, starIc);
+  proc.add(starCk, starIc);
 
   // 4) 清透玻璃温牛奶杯（温润纯白牛奶 + 精致透明杯壁高光）+ 真实几何分段红白条纹弯曲吸管！
   const milkGrp = group("milk-glass");
@@ -1015,7 +1107,15 @@ function createCookiesAndMilk(materials) {
     seg.quaternion.setFromUnitVectors(upVec, dir.normalize());
     milkGrp.add(seg);
   }
-  grp.add(milkGrp);
+  proc.add(milkGrp);
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("cookies_and_milk", {
+      proceduralGroup: proc,
+      glbGroup: glb,
+      attachRoot: true,
+    });
+  }
 
   setInteractive(grp, "cookies");
   return grp;
@@ -1131,11 +1231,10 @@ export function createTable(materials, textures, opts = {}) {
 
   const TABLE_TOP_Y = 0.455;
 
-  // 左后：迷你圣诞旋转木马音乐盒（红白圆顶蓬 + 4 匹起伏小木马）
-  const carousel = createMiniCarousel(materials, textures);
+  // 左后：迷你圣诞旋转木马音乐盒（P1 红白圆顶蓬 + 4 匹起伏雕花小木马 Hero GLB）
+  const carousel = createMiniCarousel(materials, textures, opts.heroAssets || null);
   carousel.root.position.set(-0.46, TABLE_TOP_Y, -0.18);
   tableGrp.add(carousel.root);
-  snapToLocalY(carousel.root, TABLE_TOP_Y, tableGrp);
 
   // 中后：发条惊喜弹跳盒（防穿模微调至 x=-0.04，与碎纸照片树手办留足 6cm 净空）
   const jackBox = createJackInTheBox(materials);
@@ -1164,18 +1263,16 @@ export function createTable(materials, textures, opts = {}) {
   shreddedTree.group.rotation.y = -0.10;
   tableGrp.add(shreddedTree.group);
 
-  // 左前：姜饼曲奇金边瓷盘 & 红白吸管温牛奶杯 + 旁置热气袅袅的热可可杯
-  const cookiesMilk = createCookiesAndMilk(materials);
+  // 左前：姜饼曲奇金边瓷盘 & 红白吸管温牛奶杯 + 旁置热气袅袅的雪花浮雕热可可杯（P1 Hero GLB）
+  const cookiesMilk = createCookiesAndMilk(materials, opts.heroAssets || null);
   cookiesMilk.position.set(-0.47, TABLE_TOP_Y, 0.17);
   cookiesMilk.rotation.y = 0.14;
   tableGrp.add(cookiesMilk);
-  snapToLocalY(cookiesMilk, TABLE_TOP_Y, tableGrp);
 
-  const { mug, liquidGroup, steamMats } = createCocoaMug(materials);
+  const { mug, liquidGroup, steamMats } = createCocoaMug(materials, opts.heroAssets || null);
   // 防穿模校准：精确置于左中空位，与旋转木马(6.2cm)、发条盒(3.5cm)、手记(2.4cm)、曲奇盘(5cm)均留足净空
   mug.position.set(-0.22, TABLE_TOP_Y, -0.05);
   tableGrp.add(mug);
-  snapToLocalY(mug, TABLE_TOP_Y, tableGrp);
 
   // 中前 C 位：深蓝烫金精装《初雪山谷的守灯人手记》（点击无缝开启 3D 纸艺立体书，0 穿模）
   const bookObj = createOpenBook(materials);
@@ -1386,7 +1483,7 @@ export function createTable(materials, textures, opts = {}) {
       for (let i = 0; i < carousel.horses.length; i++) {
         const h = carousel.horses[i];
         const bob = state.carouselSpeed > 0.02 ? Math.sin(elapsed * 3.2 + h.phase) * 0.016 : 0;
-        h.mesh.position.y = 0.068 + bob;
+        h.mesh.position.y = (h.baseY ?? 0.068) + bob;
       }
       carousel.topGlow.material.opacity = state.carouselOn ? (0.48 + Math.sin(elapsed * 4.5) * 0.08) : 0.16;
 
