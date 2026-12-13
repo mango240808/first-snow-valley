@@ -276,6 +276,8 @@ export async function createHeroAssetSystem({
   csm = null,
   indoorEnvMap = null,
   basePath = './assets/models/hero',
+  onProgress = null,
+  startupBudgetMs = 4500,
 } = {}) {
   const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
   const loader = new GLTFLoader();
@@ -316,6 +318,7 @@ export async function createHeroAssetSystem({
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles', 'mantel_snowglobe',
     'jack_in_box', 'open_diary_book',
+    'hearth_tools', 'hearth_bellows', 'firewood_basket',
   ]);
   // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
@@ -325,12 +328,14 @@ export async function createHeroAssetSystem({
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles', 'mantel_snowglobe',
     'jack_in_box', 'open_diary_book',
+    'hearth_tools', 'hearth_bellows', 'firewood_basket',
   ]);
   const NO_SHADOW_SLOT_IDS = new Set([
     'santa_sleigh', 'iron_chandelier', 'wall_sconce',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles',
     'jack_in_box', 'open_diary_book',
+    'hearth_tools', 'hearth_bellows', 'firewood_basket',
   ]);
 
   async function loadSingleSlot(slotId, cfg) {
@@ -342,7 +347,26 @@ export async function createHeroAssetSystem({
         const buf = base64ToArrayBuffer(inlineFiles[slotId]);
         gltf = await loader.parseAsync(buf, '');
       } else {
-        gltf = await loader.loadAsync(`${basePath}/${cfg.file}`);
+        const url = `${basePath}/${cfg.file}`;
+        let buf = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+          try {
+            const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
+            buf = await resp.arrayBuffer();
+            if (timer) clearTimeout(timer);
+            break;
+          } catch (e) {
+            if (timer) clearTimeout(timer);
+            lastErr = e;
+            if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
+          }
+        }
+        if (!buf) throw lastErr || new Error(`Timeout loading ${url}`);
+        gltf = await loader.parseAsync(buf, '');
       }
       const root = gltf.scene || gltf.scenes?.[0];
       if (!root) throw new Error('Empty GLTF scene');
@@ -396,32 +420,60 @@ export async function createHeroAssetSystem({
     }
   }
 
-  // 分批限流并发加载（每批最多 4 个并让出主线程帧，杜绝网址首屏并发解析卡死）
-  async function loadBatchList(entries, concurrency = 4) {
+  // 分批限流并发加载（支持实时进度汇报，杜绝网址首屏并发解析或单文件超时卡在 59%）
+  async function loadBatchList(entries, concurrency = 4, progressCb = null) {
+    let done = 0;
+    const total = entries.length;
     for (let i = 0; i < entries.length; i += concurrency) {
       const slice = entries.slice(i, i + concurrency);
-      await Promise.all(slice.map(([id, cfg]) => loadSingleSlot(id, cfg)));
+      await Promise.all(slice.map(([id, cfg]) => loadSingleSlot(id, cfg).finally(() => {
+        done++;
+        if (typeof progressCb === 'function') {
+          try { progressCb(done, total); } catch (_) {}
+        }
+      })));
       await new Promise((r) => setTimeout(r, 0));
     }
   }
 
-  // HTTP 网址模式优先加载室外核心槽位，7 个纯室内槽位放入后台错峰加载（大幅缩短首屏等待）
-  const outdoorEntries = loadSource === 'http_meshopt_webp'
-    ? slotEntries.filter(([id]) => !DEFERRED_INDOOR_SLOTS.has(id))
+  // HTTP 网址模式：仅对首屏视野核心 4 件设置最多 4.5s 预算，其余全部室外与室内 GLB 走后台流式热插拔，彻底根治 59% 卡死！
+  const PRIORITY_OUTDOOR_SLOTS = new Set([
+    'nordic_christmas_arch',
+    'trail_signpost',
+    'bridge_module_kit',
+    'platform_railing_kit',
+  ]);
+  const priorityEntries = loadSource === 'http_meshopt_webp'
+    ? slotEntries.filter(([id]) => PRIORITY_OUTDOOR_SLOTS.has(id))
     : slotEntries;
+  const bgOutdoorEntries = loadSource === 'http_meshopt_webp'
+    ? slotEntries.filter(([id]) => !PRIORITY_OUTDOOR_SLOTS.has(id) && !DEFERRED_INDOOR_SLOTS.has(id))
+    : [];
   const deferredEntries = loadSource === 'http_meshopt_webp'
     ? slotEntries.filter(([id]) => DEFERRED_INDOOR_SLOTS.has(id))
     : [];
 
-  await loadBatchList(outdoorEntries, 4);
+  const priorityPromise = loadBatchList(priorityEntries, 4, onProgress);
+  if (loadSource === 'http_meshopt_webp' && startupBudgetMs > 0) {
+    await Promise.race([
+      priorityPromise,
+      new Promise((resolve) => setTimeout(resolve, startupBudgetMs)),
+    ]);
+  } else {
+    await priorityPromise;
+  }
 
-  const allLoadedPromise = deferredEntries.length > 0
+  const bgQueue = [...bgOutdoorEntries, ...deferredEntries];
+  const allLoadedPromise = (bgQueue.length > 0 || loadSource === 'http_meshopt_webp')
     ? new Promise((resolve) => {
-        const startBg = () => loadBatchList(deferredEntries, 3).then(resolve);
+        const startBg = () => priorityPromise
+          .then(() => loadBatchList(bgOutdoorEntries, 4))
+          .then(() => loadBatchList(deferredEntries, 3))
+          .then(resolve);
         if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-          window.requestIdleCallback(startBg, { timeout: 1200 });
+          window.requestIdleCallback(startBg, { timeout: 600 });
         } else {
-          setTimeout(startBg, 260);
+          setTimeout(startBg, 120);
         }
       })
     : Promise.resolve();

@@ -751,8 +751,14 @@ function createSnowGlobe(materials, heroAssets = null) {
   };
 }
 
-function createBellows(materials) {
+function createBellows(materials, heroAssets = null) {
   const bel = group("fireplace-bellows");
+  const proc = group("bellows-procedural");
+  const glb = group("bellows-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  bel.add(proc, glb);
   // 锻铁皮革鼓风皮囊（斜倚在炉边工具架旁）
   const paddleGeo = bevelBox(0.15, 0.22, 0.018, 0.006, materials.darkOak).geometry;
   const frontP = new THREE.Mesh(paddleGeo, materials.darkOak);
@@ -761,49 +767,71 @@ function createBellows(materials) {
   const backP = new THREE.Mesh(paddleGeo, materials.darkOak);
   backP.position.set(0, 0.14, -0.022);
   backP.rotation.x = -0.08;
-  bel.add(frontP, backP);
-  bel.add(bevelBox(0.135, 0.19, 0.036, 0.006, materials.leather, 0, 0.14, 0));
+  proc.add(frontP, backP);
+  proc.add(bevelBox(0.135, 0.19, 0.036, 0.006, materials.leather, 0, 0.14, 0));
   // 两个实木手柄 + 黄铜喷嘴
-  bel.add(cylinder(0.011, 0.013, 0.11, materials.timberBeam, 0, 0.03, 0.026, 8));
-  bel.add(cylinder(0.011, 0.013, 0.11, materials.timberBeam, 0, 0.03, -0.026, 8));
-  bel.add(lathe([[0.020, 0], [0.012, 0.055], [0.007, 0.11]], materials.brass, 14).translateY(0.24));
+  proc.add(cylinder(0.011, 0.013, 0.11, materials.timberBeam, 0, 0.03, 0.026, 8));
+  proc.add(cylinder(0.011, 0.013, 0.11, materials.timberBeam, 0, 0.03, -0.026, 8));
+  proc.add(lathe([[0.020, 0], [0.012, 0.055], [0.007, 0.11]], materials.brass, 14).translateY(0.24));
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("hearth_bellows", { proceduralGroup: proc, glbGroup: glb });
+  }
   setInteractive(bel, "add-firewood");
   return bel;
 }
 
-function createToolStand(materials) {
+function createToolStand(materials, heroAssets = null) {
   const stand = group("fireplace-tools");
+  const proc = group("tools-procedural");
+  const glb = group("tools-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  stand.add(proc, glb);
   const base = lathe([[0.11, 0], [0.105, 0.016], [0.032, 0.035], [0.012, 0.06]], materials.wroughtIron, 18);
-  stand.add(base);
-  stand.add(cylinder(0.009, 0.011, 0.62, materials.wroughtIron, 0, 0.34, 0, 10));
-  stand.add(torus(0.055, 0.007, materials.wroughtIron, 0, 0.62, 0, 6, 18).rotateX(Math.PI / 2));
+  proc.add(base);
+  proc.add(cylinder(0.009, 0.011, 0.62, materials.wroughtIron, 0, 0.34, 0, 10));
+  proc.add(torus(0.055, 0.007, materials.wroughtIron, 0, 0.62, 0, 6, 18).rotateX(Math.PI / 2));
   // 火钳 + 火铲
   for (const [ang, kind] of [[0.4, "poker"], [-0.5, "shovel"]]) {
     const x = Math.cos(ang) * 0.052, z = Math.sin(ang) * 0.052;
-    stand.add(cylinder(0.005, 0.005, 0.54, materials.wroughtIron, x, 0.33, z, 8));
-    stand.add(lathe([[0.012, 0], [0.016, 0.035], [0.008, 0.065]], materials.brass, 12).translateX(x).translateY(0.58).translateZ(z));
+    proc.add(cylinder(0.005, 0.005, 0.54, materials.wroughtIron, x, 0.33, z, 8));
+    proc.add(lathe([[0.012, 0], [0.016, 0.035], [0.008, 0.065]], materials.brass, 12).translateX(x).translateY(0.58).translateZ(z));
     if (kind === "shovel") {
-      stand.add(bevelBox(0.075, 0.095, 0.012, 0.003, materials.wroughtIron, x, 0.08, z));
+      proc.add(bevelBox(0.075, 0.095, 0.012, 0.003, materials.wroughtIron, x, 0.08, z));
     }
   }
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("hearth_tools", { proceduralGroup: proc, glbGroup: glb });
+  }
+  setInteractive(stand, "add-firewood");
   return stand;
 }
 
-function createFirewoodBasket(materials) {
+function createFirewoodBasket(materials, heroAssets = null) {
   const basket = group("firewood-basket");
+  const proc = group("firewood-basket-procedural");
+  const glb = group("firewood-basket-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  basket.add(proc, glb);
   const shell = lathe(
     [[0.16, 0], [0.22, 0.04], [0.25, 0.28], [0.24, 0.31]],
     materials.darkOak, 22, { openEnded: true },
   );
-  basket.add(shell);
-  basket.add(torus(0.245, 0.014, materials.timberBeam, 0, 0.31, 0, 6, 24).rotateX(Math.PI / 2));
+  proc.add(shell);
+  proc.add(torus(0.245, 0.014, materials.timberBeam, 0, 0.31, 0, 6, 24).rotateX(Math.PI / 2));
   // 装满劈柴
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
     const r = i === 0 ? 0 : 0.11;
     const log = cylinder(0.042, 0.048, 0.38, i % 2 ? materials.pineBark : materials.timberBeam, Math.cos(a) * r, 0.22, Math.sin(a) * r, 7);
     log.rotation.set((i % 3 - 1) * 0.14, a, ((i + 1) % 3 - 1) * 0.12);
-    basket.add(log);
+    proc.add(log);
+  }
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("firewood_basket", { proceduralGroup: proc, glbGroup: glb });
   }
   setInteractive(basket, "add-firewood");
   return basket;
@@ -869,11 +897,11 @@ export function createFireplace(materials, textures, heroAssets = null) {
   stoneBlocks.computeBoundingBox();
   fp.add(stoneBlocks);
 
-  // 3. 厚重倒角实木壁炉台（顶面精确在 y = 1.500）与双木托架 corbels
+  // 3. 厚重倒角实木壁炉台（顶面精确在 y = 1.500；前缘延展至 z = 0.660，在 Z=0.436 上部烟囱石块前留出 22.4cm 洁净陈列面，杜绝时钟与水晶球穿模）
   const MANTLE_TOP_Y = 1.50;
-  fp.add(bevelBox(1.82, 0.11, 0.50, 0.012, materials.timberBeam, 0, MANTLE_TOP_Y - 0.055, 0.32));
+  fp.add(bevelBox(1.86, 0.11, 0.58, 0.012, materials.timberBeam, 0, MANTLE_TOP_Y - 0.055, 0.37));
   for (const cx of [-0.66, 0.66]) {
-    fp.add(bevelBox(0.11, 0.22, 0.26, 0.01, materials.darkOak, cx, MANTLE_TOP_Y - 0.21, 0.38));
+    fp.add(bevelBox(0.11, 0.22, 0.28, 0.01, materials.darkOak, cx, MANTLE_TOP_Y - 0.21, 0.43));
   }
 
   // 4. 复古红砖烟熏炉膛内壁 + 锻铁格栅 + 劈裂碳化原木（余烬 Shader）+ 三层立体火焰 + 42 粒火星
@@ -1006,11 +1034,11 @@ export function createFireplace(materials, textures, heroAssets = null) {
   // 5. 壁炉台面装饰（全部用 snapToLocalY 精确贴合 MANTLE_TOP_Y = 1.500）
   // 真实蓬松松枝花环（细藤条 + 136 片 Alpha 松针簇 InstancedMesh + 红果簇 + 暖白串灯）
   const garlandCurve = [
-    [-0.80, MANTLE_TOP_Y - 0.035, 0.575],
-    [-0.40, MANTLE_TOP_Y - 0.095, 0.590],
-    [0.0, MANTLE_TOP_Y - 0.042, 0.585],
-    [0.40, MANTLE_TOP_Y - 0.095, 0.590],
-    [0.80, MANTLE_TOP_Y - 0.035, 0.575],
+    [-0.80, MANTLE_TOP_Y - 0.035, 0.662],
+    [-0.40, MANTLE_TOP_Y - 0.095, 0.678],
+    [0.0, MANTLE_TOP_Y - 0.042, 0.672],
+    [0.40, MANTLE_TOP_Y - 0.095, 0.678],
+    [0.80, MANTLE_TOP_Y - 0.035, 0.662],
   ];
   fp.add(tube(garlandCurve, 0.011, materials.pineBark, 32, 6));
   const garlandPath = new THREE.CatmullRomCurve3(garlandCurve.map((pt) => new THREE.Vector3(pt[0], pt[1], pt[2])));
@@ -1077,7 +1105,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
     const sp = sockSpecs[i];
     const sock = createKnitStocking(sp.mat, materials.creamWool, sp.side);
     sock.userData.dynamic = true;
-    sock.position.set(sp.x, MANTLE_TOP_Y - 0.165, 0.635);
+    sock.position.set(sp.x, MANTLE_TOP_Y - 0.165, 0.715);
     sock.rotation.y = sp.ry;
     setInteractive(sock, "stocking-surprise");
     fp.add(sock);
@@ -1126,16 +1154,18 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(frame);
 
   const clock = createVintageClock(materials, heroAssets);
-  clock.group.position.set(-0.30, MANTLE_TOP_Y, 0.38);
+  // 防穿模校准：上部烟囱石块最前缘 Z=0.436，时钟深度 0.111m，放至 Z=0.545（后缘 Z=0.489，净空 +5.3cm）
+  clock.group.position.set(-0.36, MANTLE_TOP_Y, 0.545);
   fp.add(clock.group);
   snapToLocalY(clock.group, MANTLE_TOP_Y, fp);
 
   const globe = createSnowGlobe(materials, heroAssets);
-  globe.group.position.set(0.28, MANTLE_TOP_Y, 0.40);
+  // 防穿模校准：水晶球半径 0.085m，放至 Z=0.555（后缘 Z=0.470，净空 +3.4cm，稳坐于 Z=0.660 台面内）
+  globe.group.position.set(0.36, MANTLE_TOP_Y, 0.555);
   fp.add(globe.group);
 
   const candles = createBrassCandlesticks(materials, textures, heroAssets);
-  candles.group.position.set(0, MANTLE_TOP_Y, 0.42);
+  candles.group.position.set(0, MANTLE_TOP_Y, 0.545);
   fp.add(candles.group);
 
   // 炉前圆形编织窝与酣睡橘猫（位于壁炉红砖石台右前方，避开火焰与茶几，精确贴地 y = 0）
@@ -1199,21 +1229,21 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(wallPolaroidGroup);
   const pinnedWallPhotos = [];
 
-  // 6. 炉旁地面：右侧锻铁工具架 + 鼓风皮囊 + 左侧编织劈柴筐（精确贴地 y = 0）
-  const tools = createToolStand(materials);
+  // 6. 炉旁地面：右侧锻铁工具架 + 鼓风皮囊 + 左侧编织劈柴筐（精确贴地 y = 0；P3-A Blender Hero GLB 热挂载）
+  const tools = createToolStand(materials, heroAssets);
   tools.position.set(1.06, 0, 0.48);
   fp.add(tools);
   snapToLocalY(tools, 0, fp);
 
-  const bellows = createBellows(materials);
+  const bellows = createBellows(materials, heroAssets);
   bellows.position.set(0.76, hearthH, 0.54);
-  bellows.rotation.set(-0.24, -0.35, 0.14);
+  bellows.rotation.set(-0.22, -0.35, 0.12);
   fp.add(bellows);
   snapToLocalY(bellows, hearthH, fp);
 
-  const basket = createFirewoodBasket(materials);
+  const basket = createFirewoodBasket(materials, heroAssets);
   // 防穿模校准：移至壁炉石台左前方洁净区（距左后圣诞树 > 10cm、距石台前缘 > 5cm，零穿模）
-  basket.scale.setScalar(0.88);
+  basket.scale.setScalar(0.92);
   basket.position.set(-0.98, 0, 0.96);
   fp.add(basket);
   snapToLocalY(basket, 0, fp);

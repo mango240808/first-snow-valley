@@ -35,12 +35,40 @@ function extractSplatAlpha(image, expectedRes) {
   }
 }
 
-function loadImageOptional(url) {
+async function fetchWithTimeoutRetry(url, asType = 'arrayBuffer', timeoutMs = 15000, retries = 2) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
+      const data = asType === 'json' ? await resp.json() : (asType === 'blob' ? await resp.blob() : await resp.arrayBuffer());
+      if (timer) clearTimeout(timer);
+      return data;
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      lastErr = err;
+      if (attempt < retries) await new Promise((r) => setTimeout(r, 450 * (attempt + 1)));
+    }
+  }
+  throw lastErr || new Error(`Failed to fetch ${url}`);
+}
+
+function loadImageOptional(url, timeoutMs = 7000) {
   return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
     img.src = url;
   });
 }
@@ -77,7 +105,7 @@ function extractShadowRG(image, expectedRes) {
  * Strictly unpacks Little-Endian Uint16 heightmap via DataView (zero 8-bit Canvas quantization).
  * Shares a single bilinear sampler across terrain mesh displacement, CPU getGroundHeight(), footprints, bridge & trees.
  */
-export async function loadGlacierTerrain(basePath = './assets/terrain') {
+export async function loadGlacierTerrain(basePath = './assets/terrain', { onProgress } = {}) {
   const injected = window.__TERRAIN_ASSETS || null;
 
   const metaUrl = `${basePath}/terrain-meta.json`;
@@ -88,27 +116,51 @@ export async function loadGlacierTerrain(basePath = './assets/terrain') {
   const shadowFineUrl = injected?.shadowFineUrl || `${basePath}/shadow_fine.png`;
 
   const texLoader = new THREE.TextureLoader();
-  const loadTex = (url) => new Promise((resolve, reject) => {
-    texLoader.load(url, resolve, undefined, reject);
-  });
+  const loadTex = async (url, fallbackRGBA = [128, 128, 255, 255]) => {
+    if (typeof url === 'string' && url.startsWith('data:')) {
+      return new Promise((resolve, reject) => texLoader.load(url, resolve, undefined, reject));
+    }
+    try {
+      const blob = await fetchWithTimeoutRetry(url, 'blob', 15000, 2);
+      const objUrl = URL.createObjectURL(blob);
+      return await new Promise((resolve, reject) => {
+        texLoader.load(
+          objUrl,
+          (t) => { URL.revokeObjectURL(objUrl); resolve(t); },
+          undefined,
+          (e) => { URL.revokeObjectURL(objUrl); reject(e); },
+        );
+      });
+    } catch (err) {
+      console.warn(`[terrain-loader] Texture ${url} failed, using fallback:`, err);
+      const fb = new THREE.DataTexture(new Uint8Array(fallbackRGBA), 1, 1, THREE.RGBAFormat);
+      fb.needsUpdate = true;
+      return fb;
+    }
+  };
+
+  let doneCount = 0;
+  const totalSteps = 6;
+  const stepDone = (label) => {
+    doneCount++;
+    if (typeof onProgress === 'function') {
+      try { onProgress(doneCount / totalSteps, label); } catch (_) {}
+    }
+  };
 
   const [meta, binBuf, normalMacroTex, splatMapTex, shadowCoarseImg, shadowFineImg] = await Promise.all([
-    injected?.meta
+    (injected?.meta
       ? Promise.resolve(injected.meta)
-      : fetch(metaUrl).then((r) => {
-          if (!r.ok) throw new Error(`Failed to fetch ${metaUrl}: ${r.status}`);
-          return r.json();
-        }),
-    injected?.heightmapB64
+      : fetchWithTimeoutRetry(metaUrl, 'json', 15000, 2)
+    ).then((v) => { stepDone('已读取山谷地貌元数据…'); return v; }),
+    (injected?.heightmapB64
       ? Promise.resolve(base64ToArrayBuffer(injected.heightmapB64))
-      : fetch(binUrl).then((r) => {
-          if (!r.ok) throw new Error(`Failed to fetch ${binUrl}: ${r.status}`);
-          return r.arrayBuffer();
-        }),
-    loadTex(normUrl),
-    loadTex(splatUrl),
-    loadImageOptional(shadowCoarseUrl),
-    loadImageOptional(shadowFineUrl),
+      : fetchWithTimeoutRetry(binUrl, 'arrayBuffer', 20000, 2)
+    ).then((v) => { stepDone('已下载 16-bit 冰川高度场…'); return v; }),
+    loadTex(normUrl, [128, 128, 255, 255]).then((v) => { stepDone('已载入山脉法线贴图…'); return v; }),
+    loadTex(splatUrl, [255, 0, 0, 140]).then((v) => { stepDone('已载入林线与雪地分布图…'); return v; }),
+    loadImageOptional(shadowCoarseUrl, 7000).then((v) => { stepDone('已载入远山光影贴图…'); return v; }),
+    loadImageOptional(shadowFineUrl, 7000).then((v) => { stepDone('已载入河谷光影贴图…'); return v; }),
   ]);
 
   const res = meta.res | 0;

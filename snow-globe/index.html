@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>冬日极光水晶球 · Snow Globe - Winter Dream</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23c8ecff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./style.css?v=20261213a" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "../vendor/three.module.min.js",
+          "postprocessing": "../vendor/postprocessing.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="stage-root">
+      <canvas id="globe-canvas" aria-label="3D 极光圣诞水晶球"></canvas>
+
+      <!-- 冰霜玻璃擦拭覆盖层（中心标题与结晶雪花，实际冰霜模糊由 WebGL Shader 实时渲染） -->
+      <div id="frost-overlay" class="frost-overlay is-active" aria-label="滑动擦除窗上冰霜">
+        <div class="frost-center" id="frost-center">
+          <div class="frost-title">Merry Christmas</div>
+          <svg class="frost-flake" viewBox="0 0 120 120" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none">
+              <line x1="60" y1="8" x2="60" y2="112" />
+              <line x1="15" y1="34" x2="105" y2="86" />
+              <line x1="105" y1="34" x2="15" y2="86" />
+              <path d="M51 20 L60 29 L69 20 M53 31 L60 38 L67 31" />
+              <path d="M51 100 L60 91 L69 100 M53 89 L60 82 L67 89" />
+              <path d="M21 48 L33 44 L29 32 M31 53 L40 50 L37 41" />
+              <path d="M99 72 L87 76 L91 88 M89 67 L80 70 L83 79" />
+              <path d="M99 48 L87 44 L91 32 M89 53 L80 50 L83 41" />
+              <path d="M21 72 L33 76 L29 88 M31 67 L40 70 L37 79" />
+              <polygon points="60,46 72,53 72,67 60,74 48,67 48,53" stroke-width="2" />
+            </g>
+          </svg>
+          <div class="frost-hint">轻划屏幕，擦去冬夜冰霜</div>
+        </div>
+      </div>
+
+      <!-- 顶部轻量操作提示 -->
+      <div class="top-hint" id="top-hint">
+        拖拽 360° 旋转观赏 · 滚轮缩放 · 双击水晶球摇雪
+      </div>
+
+      <!-- 底部居中悬浮毛玻璃音乐播放器胶囊 -->
+      <div class="music-capsule" id="music-capsule" role="region" aria-label="冬日音乐播放器">
+        <button type="button" class="mc-btn mc-play" id="mc-play-btn" title="播放 / 暂停" aria-label="播放或暂停">
+          <span id="mc-play-icon">▶</span>
+        </button>
+        <div class="mc-center">
+          <div class="mc-title-row">
+            <span class="mc-disc" id="mc-disc">❄</span>
+            <span class="mc-title" id="mc-title">播放: Snow Globe - Winter Dream (八音盒版)</span>
+            <span class="mc-time" id="mc-time">00:00 / 02:24</span>
+          </div>
+          <div class="mc-bar-wrap" id="mc-bar-wrap" role="slider" aria-label="播放进度" tabindex="0">
+            <div class="mc-bar-track">
+              <div class="mc-bar-fill" id="mc-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="mc-btn" id="mc-next-btn" title="切换下一首冬日曲目" aria-label="下一首">⏭</button>
+        <button type="button" class="mc-btn" id="mc-mute-btn" title="静音 / 取消静音" aria-label="静音">🔊</button>
+      </div>
+
+      <!-- 右下角双磨砂胶囊控件（降雪模式 + 再次凝霜） -->
+      <div class="corner-controls">
+        <div class="snow-menu-wrap" id="snow-menu-wrap">
+          <div class="snow-popover" id="snow-popover" role="menu" aria-hidden="true">
+            <button type="button" class="sp-item is-active" data-snow="light" role="menuitem">❄ 轻雪</button>
+            <button type="button" class="sp-item" data-snow="medium" role="menuitem">🌨 中雪</button>
+            <button type="button" class="sp-item" data-snow="blizzard" role="menuitem">🌬 暴雪</button>
+            <div class="sp-divider"></div>
+            <button type="button" class="sp-item sp-shake" id="btn-shake-globe" role="menuitem">✨ 摇晃雪球</button>
+          </div>
+          <button type="button" class="glass-pill" id="btn-snow-mode" aria-expanded="false" aria-haspopup="menu">
+            <span id="snow-mode-label">轻雪</span>
+            <span class="pill-caret">⌄</span>
+          </button>
+        </div>
+
+        <button type="button" class="glass-pill" id="btn-refrost" title="重新在屏幕凝结冬夜冰霜">
+          <span class="pill-icon">↻</span>
+          <span>再次凝霜</span>
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="./main.js?v=20261213a"></script>
+  </body>
+</html>

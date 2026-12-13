@@ -71,11 +71,21 @@ export async function loadScannedPBRSuite(renderer, basePath = './assets/pbr') {
       resolve({ tex: makeSolidTex(fbRGB[0], fbRGB[1], fbRGB[2], !isColor), loaded: false });
       return;
     }
+    let settled = false;
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const timer = setTimeout(() => {
+      finish({ tex: makeSolidTex(fbRGB[0], fbRGB[1], fbRGB[2], !isColor), loaded: false });
+    }, 10000);
     loader.load(
       url,
-      (tex) => resolve({ tex: configureTex(tex, isColor, maxAniso), loaded: true }),
+      (tex) => finish({ tex: configureTex(tex, isColor, maxAniso), loaded: true }),
       undefined,
-      () => resolve({ tex: makeSolidTex(fbRGB[0], fbRGB[1], fbRGB[2], !isColor), loaded: false }),
+      () => finish({ tex: makeSolidTex(fbRGB[0], fbRGB[1], fbRGB[2], !isColor), loaded: false }),
     );
   });
 
@@ -289,8 +299,18 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
           const buf = base64ToArrayBuffer(entry);
           tex = parseHdrBufferToTexture(hdrLoader, buf);
         } else {
-          tex = await hdrLoader.loadAsync(`${hdriBasePath}/${entry}`);
-          tex.mapping = THREE.EquirectangularReflectionMapping;
+          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const tmr = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
+          try {
+            const r = await fetch(`${hdriBasePath}/${entry}`, ctrl ? { signal: ctrl.signal } : undefined);
+            if (!r.ok) throw new Error(`HDR HTTP ${r.status}`);
+            const buf = await r.arrayBuffer();
+            if (tmr) clearTimeout(tmr);
+            tex = parseHdrBufferToTexture(hdrLoader, buf);
+          } catch (fetchErr) {
+            if (tmr) clearTimeout(tmr);
+            throw fetchErr;
+          }
         }
         hdrEnvMaps[key] = pmrem.fromEquirectangular(tex);
         tex.dispose();

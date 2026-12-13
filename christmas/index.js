@@ -41,7 +41,7 @@ const INTERACTION_PROMPTS = {
   "stocking-surprise": "左键 / E · 摇动圣诞袜喷出惊喜糖果星火",
   "musicbox-object": "左键 / E · 启停旋转木马音乐盒",
   "telescope": "左键 / E · 透过黄铜望远镜眺望极光",
-  "snowglobe": "左键 / E · 摇晃微缩雪景水晶球",
+  "snowglobe": "左键 / E · 捧起冬日极光水晶球（擦霜 / 360° 观赏）",
   "toggle-chandelier": "左键 / E · 开关顶部锻铁吊灯",
   "toggle-lamp": "左键 / E · 开关台灯与复古褶皱落地灯",
   "toggle-tree-lights": "左键 / E · 切换圣诞树闪烁灯光模式",
@@ -381,6 +381,39 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   const papercraftIframeEl = getEl("papercraft-iframe");
   const papercraftHintEl = getEl("papercraft-hint");
   const papercraftCloseBtn = getEl("papercraft-modal-close");
+  const snowglobeModalEl = getEl("snowglobe-modal");
+  const snowglobeIframeEl = getEl("snowglobe-iframe");
+  const snowglobeCloseBtn = getEl("snowglobe-modal-close");
+  sharedState.snowglobeOpen = false;
+  function setSnowglobeOpen(open) {
+    const next = !!open;
+    if (next === sharedState.snowglobeOpen && !next) return;
+    sharedState.snowglobeOpen = next;
+    if (typeof window !== "undefined") window.__snowglobeModalOpen = next;
+    if (snowglobeModalEl) {
+      snowglobeModalEl.classList.toggle("is-visible", next);
+      snowglobeModalEl.setAttribute("aria-hidden", next ? "false" : "true");
+    }
+    if (next) {
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      if (snowglobeIframeEl) {
+        const curSrc = snowglobeIframeEl.getAttribute("src");
+        if (!curSrc || curSrc === "about:blank") {
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261213a");
+        } else {
+          try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
+        }
+      }
+    } else if (snowglobeIframeEl) {
+      try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: false }, "*"); } catch (_) {}
+    }
+  }
+  snowglobeCloseBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setSnowglobeOpen(false);
+  });
 
   // ── Module B：碎纸照片树手办微距特写浮层 UI & 背面寄语编辑器绑定 ──────────
   const shredHudEl = getEl("shred-tree-hud");
@@ -960,7 +993,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "snowglobe":
         invoke(fireplace, "shakeSnowGlobe");
         audio.unlock().then((ready) => ready && audio.bell());
-        showToast("微缩雪屋亮起暖窗，雪花在玻璃球中轻舞");
+        setSnowglobeOpen(!sharedState.snowglobeOpen);
         break;
       case "toggle-chandelier":
         setLightZone("chandelier", !sharedState.lights.chandelier);
@@ -1176,7 +1209,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   );
 
   function refreshCenterHover() {
-    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.shredTreeActive) {
+    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive) {
       clearHoverHighlight();
       return null;
     }
@@ -1187,7 +1220,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
 
   function interactCenter() {
-    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.shredTreeActive) return null;
+    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive) return null;
     const res = pickDetailed(0, 0, true);
     if (!res) return null;
     interactWithScene(res.action, res.hit);
@@ -1220,7 +1253,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       return;
     }
-    if (sharedState.diaryOpen || event.button !== 0) return;
+    if (sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
     if (!isCenterAimMode() && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
     downPos = { x: event.clientX, y: event.clientY };
     const hitInfo = isCenterAimMode()
@@ -1263,7 +1296,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       return;
     }
-    if (sharedState.diaryOpen) {
+    if (sharedState.diaryOpen || sharedState.snowglobeOpen) {
       clearHoverHighlight();
       return;
     }
@@ -1312,7 +1345,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       downPos = null;
       return;
     }
-    if (!root.visible || sharedState.diaryOpen || event.button !== 0) return;
+    if (!root.visible || sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
     const locked = isCenterAimMode();
     if (!locked && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) {
       downPos = null;
@@ -1380,6 +1413,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         event.preventDefault();
         event.stopPropagation();
         setShredTreeInspect(false);
+        return;
+      }
+      if (sharedState.snowglobeOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setSnowglobeOpen(false);
         return;
       }
       if (sharedState.diaryOpen) {
@@ -1559,7 +1598,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       crate: invoke(room, "getVinylCrateState"),
     }),
     getTelescopeState: () => telescopeState,
-    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active),
+    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active),
+    setSnowglobeOpen,
     setTelescopeActive,
     setTelescopeZoom,
     shreddedTree,

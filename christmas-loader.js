@@ -1617,6 +1617,11 @@
     destroy() {
       destroyLoader();
     },
+    showError(errMsg) {
+      state.stageLabel = '加载遇到网络波动或显卡限制：' + String(errMsg || '请尝试刷新或切流畅模式').slice(0, 72);
+      syncStatusDOM();
+      ensureRecoveryBar(true, state.stageLabel);
+    },
     getState() {
       const counted = Math.max(0, state.frameCount - 2);
       const avgMs = counted > 0 ? state.frameTimeSumMs / counted : 16.7;
@@ -1639,6 +1644,48 @@
       };
     },
   };
+
+  // 网络波动 / 卡顿自助恢复条（若 18 秒进度无变化或发生初始化异常，立即提供“切流畅模式重试 / 刷新”按钮，杜绝永远卡在 7%/59%/95%）
+  let lastProgressVal = state.targetProgress;
+  let lastProgressTs = performance.now();
+  let recoveryBarEl = null;
+  function ensureRecoveryBar(isError = false, msg = '') {
+    if (!recoveryBarEl) {
+      recoveryBarEl = document.createElement('div');
+      recoveryBarEl.id = 'xl-recovery-bar';
+      recoveryBarEl.style.cssText = 'margin-top:8px;padding:8px 12px;border-radius:10px;background:rgba(20,30,48,0.88);border:1px solid rgba(180,220,255,0.35);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#e5f2ff;';
+      const card = loadEl.querySelector('.xmas-loader-card') || loadEl;
+      card.appendChild(recoveryBarEl);
+    }
+    const text = msg || '网络较慢或显卡正在编译，可继续等待或切换流畅模式加速进入';
+    recoveryBarEl.innerHTML = `<span style="flex:1;min-width:180px;">${isError ? '⚠️ ' : '⏳ '}${text}</span>`
+      + `<span style="display:flex;gap:6px;">`
+      + `<button type="button" id="xl-retry-perf" style="cursor:pointer;padding:4px 10px;border-radius:999px;border:1px solid rgba(140,210,255,0.6);background:rgba(46,120,196,0.55);color:#fff;font-size:12px;">⚡ 流畅模式进入</button>`
+      + `<button type="button" id="xl-retry-reload" style="cursor:pointer;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.12);color:#fff;font-size:12px;">↻ 刷新重试</button>`
+      + `</span>`;
+    recoveryBarEl.querySelector('#xl-retry-perf')?.addEventListener('click', () => {
+      const u = new URL(window.location.href);
+      u.searchParams.set('quality', 'performance');
+      u.searchParams.set('retry', String(Date.now()).slice(-4));
+      window.location.href = u.toString();
+    });
+    recoveryBarEl.querySelector('#xl-retry-reload')?.addEventListener('click', () => {
+      window.location.reload();
+    });
+  }
+  const stallCheckTimer = setInterval(() => {
+    if (state.sceneReady || state.dismissed || state.destroyed) {
+      clearInterval(stallCheckTimer);
+      if (recoveryBarEl) recoveryBarEl.remove();
+      return;
+    }
+    if (state.targetProgress > lastProgressVal + 0.002) {
+      lastProgressVal = state.targetProgress;
+      lastProgressTs = performance.now();
+    } else if (performance.now() - lastProgressTs > 18000) {
+      ensureRecoveryBar(false);
+    }
+  }, 2000);
 
   // 启动首帧渲染
   rafId = requestAnimationFrame(loop);

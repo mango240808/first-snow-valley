@@ -1788,7 +1788,67 @@
         "Diary_Window_Glow": 132
       },
       "buildSec": 11.11
+    },
+    "hearth_tools": {
+      "slot": "hearth_tools",
+      "file": "hearth_tools.glb",
+      "enabled": true,
+      "preset": "wrought_iron",
+      "source": "blender_sculpt_nordic_p3a",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "groundOffsetY": 0.0,
+      "rawKB": 2404.4,
+      "sizeKB": 266.1,
+      "triangles": 3212,
+      "dimensionsXYZ": [
+        0.271,
+        0.768,
+        0.28
+      ],
+      "buildSec": 15.03
+    },
+    "hearth_bellows": {
+      "slot": "hearth_bellows",
+      "file": "hearth_bellows.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_nordic_p3a",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "groundOffsetY": 0.0,
+      "rawKB": 2622.0,
+      "sizeKB": 292.4,
+      "triangles": 4616,
+      "dimensionsXYZ": [
+        0.184,
+        0.543,
+        0.22
+      ],
+      "buildSec": 12.27
+    },
+    "firewood_basket": {
+      "slot": "firewood_basket",
+      "file": "firewood_basket.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_nordic_p3a",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "groundOffsetY": 0.0,
+      "rawKB": 2786.6,
+      "sizeKB": 305.2,
+      "triangles": 2200,
+      "dimensionsXYZ": [
+        0.562,
+        0.398,
+        0.458
+      ],
+      "buildSec": 12.79
     }
   },
-  "generatedAt": "2026-12-13 19:26:47"
+  "generatedAt": "2026-12-13 23:40:46"
 }

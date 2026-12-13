@@ -309,8 +309,10 @@ function gridTexture(grid, visM, visE){
 // ── Main init ────────────────────────────────────────────────────────────────
 async function init(){
   const markStage = (k) => { startupTimings.stages[k] = Math.round(performance.now() - startupTimings.tStart); };
-  await tick('正在读取冰川山谷地貌…', 0.02);
-  const bakedTerrain = await loadGlacierTerrain('./assets/terrain');
+  await tick('正在读取冰川山谷地貌…', 0.05);
+  const bakedTerrain = await loadGlacierTerrain('./assets/terrain', {
+    onProgress: (f, label) => tick(label || '正在下载冰川山谷地貌…', 0.05 + f * 0.25, { forceYield: false }),
+  });
   markStage('terrainLoad');
   activeHeightSampler = bakedTerrain.sampleHeight;
   if (bakedTerrain.meta?.cabinSite) {
@@ -461,14 +463,20 @@ async function init(){
   const csmLightDirTmp = new THREE.Vector3();
   const moonShadowDir = new THREE.Vector3(-0.42, 0.62, 0.66).normalize();
 
-  // ── Phase 3: 高精 Meshopt+WebP 英雄资产热插拔系统（零 CORS 兼容 file:// 与 HTTP）──
+  // ── Phase 3: 高精 Meshopt+WebP 英雄资产热插拔系统（零 CORS 兼容 file:// 与 HTTP；首屏 4.5s 硬上限防卡 59%）──
   await tick('正在装载高精 3D 英雄资产…', 0.56);
   const heroAssets = await createHeroAssetSystem({
     renderer,
     csm,
     indoorEnvMap: iblSystem.getIndoorEnvTexture?.() || null,
     basePath: './assets/models/hero',
+    startupBudgetMs: 4500,
+    onProgress: (done, total) => {
+      const f = 0.56 + (done / Math.max(1, total)) * 0.05;
+      tick(`正在装载高精 3D 英雄资产（${done}/${total}）…`, f, { forceYield: false });
+    },
   });
+  await tick('正在雕刻冰川峡谷地形…', 0.615, { forceYield: false });
   markStage('heroAssets');
 
   // ── 3A 预烘焙无缝平铺 256² 多通道噪声图（uProcNoise）与冰川河水波纹法线图（tWaterNormal）──
@@ -2743,7 +2751,7 @@ async function init(){
   function canLockPointer() {
     if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen) return false;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive)) return false;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return false;
     return true;
   }
 
@@ -2779,7 +2787,7 @@ async function init(){
     if (ridgeOrbit.active || e.button !== 0) return;
     if (pointerLocked) return;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive)) return;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
     dragLook.active = true;
     dragLook.downX = dragLook.lastX = e.clientX;
     dragLook.downY = dragLook.lastY = e.clientY;
@@ -2789,7 +2797,7 @@ async function init(){
   addEventListener('mousemove', (e) => {
     if (ridgeOrbit.active) return;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive)) return;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
     if (pointerLocked) {
       rigLock = false;
       const dx = clamp(e.movementX || 0, -120, 120);
@@ -5184,7 +5192,7 @@ async function init(){
     renderer.toneMapping = prevTone;
   }
 
-  // 方案二：在加载页遮罩后按画质档位执行轻量首帧预热（移除冗余全量 compile：流畅档或单帧截图模式 1 帧、高/电影档 2 帧）
+  // 方案二：在加载页遮罩后按画质档位执行轻量首帧预热（含异常自动降级保护，彻底杜绝 95% 着色器预热卡死）
   let warmupFramesDone = 0;
   const isShotMode = qs.has('shot');
   const targetWarmupFrames = (qualityManager.getTier() === 'performance' || isShotMode) ? 1 : 2;
@@ -5198,19 +5206,33 @@ async function init(){
     syncIndoorCulling(false);
     outdoorLightPool.update(camera.position, fwd, 1.0);
     for (let wf = 0; wf < targetWarmupFrames; wf++) {
-      if (activeUseRefraction) {
-        const prevShadowAuto = renderer.shadowMap.autoUpdate;
-        renderer.shadowMap.autoUpdate = false;
-        renderRefractionPass();
-        renderer.shadowMap.autoUpdate = prevShadowAuto;
+      try {
+        if (activeUseRefraction) {
+          const prevShadowAuto = renderer.shadowMap.autoUpdate;
+          renderer.shadowMap.autoUpdate = false;
+          renderRefractionPass();
+          renderer.shadowMap.autoUpdate = prevShadowAuto;
+        }
+        syncCsmUniforms(false);
+        syncPhase5Passes(false, 0.016 * wf);
+        renderComposerWithStats();
+        if (csm.lights[0]?.shadow?.map?.texture) U.uCsmMap0.value = csm.lights[0].shadow.map.texture;
+        if (csm.lights[1]?.shadow?.map?.texture) U.uCsmMap1.value = csm.lights[1].shadow.map.texture;
+        const map2Lt = csm.lights[Math.min(2, Math.max(0, activeCsmCascades - 1))];
+        if (map2Lt?.shadow?.map?.texture) U.uCsmMap2.value = map2Lt.shadow.map.texture;
+      } catch (warmErr) {
+        console.warn('[warmup] Postprocessing warmup failed, auto-downgrading to performance tier:', warmErr);
+        try {
+          aoPass.enabled = false;
+          ssrPass.enabled = false;
+          activeUseRefraction = false;
+          qualityManager.setQuality('performance', { persist: false, silent: true });
+          renderer.render(scene, camera);
+        } catch (_) {}
+        warmupFramesDone++;
+        await tick('已自动适配兼容渲染模式…', 1.0);
+        break;
       }
-      syncCsmUniforms(false);
-      syncPhase5Passes(false, 0.016 * wf);
-      renderComposerWithStats();
-      if (csm.lights[0]?.shadow?.map?.texture) U.uCsmMap0.value = csm.lights[0].shadow.map.texture;
-      if (csm.lights[1]?.shadow?.map?.texture) U.uCsmMap1.value = csm.lights[1].shadow.map.texture;
-      const map2Lt = csm.lights[Math.min(2, Math.max(0, activeCsmCascades - 1))];
-      if (map2Lt?.shadow?.map?.texture) U.uCsmMap2.value = map2Lt.shadow.map.texture;
       warmupFramesDone++;
       await tick('正在预热首帧画面…', 0.96 + ((wf + 1) / targetWarmupFrames) * 0.04);
     }
@@ -5410,7 +5432,7 @@ async function init(){
   renderer.setAnimationLoop(() => {
     if (shotOnce && shotFrames > 0) return;
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
-    if ((window.__papercraftBookOpen || document.hidden) && !shotOnce) {
+    if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();
       return;
     }
@@ -5464,7 +5486,7 @@ async function init(){
 
     // 同步 Minecraft 风格反色十字准星与未锁定引导提示（仅第一人称锁定态显示）
     const shUI = window.__christmas?.getSharedState?.();
-    const modalActive = !!(shUI && (shUI.diaryOpen || shUI.telescopeActive || shUI.shredTreeActive));
+    const modalActive = !!(shUI && (shUI.diaryOpen || shUI.snowglobeOpen || shUI.telescopeActive || shUI.shredTreeActive));
     const showCrosshair = (pointerLocked || crosshairPreview) && !ridgeOrbit.active && !modalActive;
     if (crosshairEl) crosshairEl.classList.toggle('is-visible', showCrosshair);
     if (lockHintEl) {
@@ -5573,7 +5595,7 @@ async function init(){
     syncIndoorCulling(useIndoorRender);
     if (!useIndoorRender) outdoorLightPool.update(camera.position, fwd, dt);
     cabin.root.visible = !scopeActive;
-    if (!noRender && !window.__papercraftBookOpen){
+    if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
         // 流畅档彻底跳过折射 Pass（走水体冰川菲涅尔近似），高/电影档按档位隔帧刷新
@@ -5811,7 +5833,7 @@ async function init(){
   window.__dbg.setCrosshairPreview = (on) => {
     crosshairPreview = !!on;
     const sh = window.__christmas?.getSharedState?.();
-    const modal = !!(sh && (sh.diaryOpen || sh.telescopeActive || sh.shredTreeActive));
+    const modal = !!(sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive));
     if (crosshairEl) crosshairEl.classList.toggle('is-visible', (pointerLocked || crosshairPreview) && !ridgeOrbit.active && !modal);
     if (lockHintEl) lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modal);
   };
@@ -5850,5 +5872,11 @@ async function init(){
 }
 
 init().catch(e => {
-  document.getElementById('err').textContent += 'init: ' + e.message + '\n' + (e.stack || '');
+  const errMsg = (e && e.message) ? e.message : String(e);
+  console.error('[init] Fatal startup error:', e);
+  const errEl = document.getElementById('err');
+  if (errEl) errEl.textContent += 'init: ' + errMsg + '\n' + (e?.stack || '');
+  if (window.FirstSnowLoader && typeof window.FirstSnowLoader.showError === 'function') {
+    window.FirstSnowLoader.showError(errMsg);
+  }
 });
