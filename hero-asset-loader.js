@@ -103,6 +103,11 @@ export function calibrateHeroGLB(sceneRoot, {
       }
 
       if (isGlowPart) {
+        if (preset === 'sleigh_hero') {
+          src.fog = false;
+          src.transparent = true;
+          src.opacity = 0.99;
+        }
         src.needsUpdate = true;
         return src;
       }

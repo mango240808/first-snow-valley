@@ -1108,33 +1108,87 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
     procGroup.add(new THREE.Line(rGeo, reinMat));
   }
 
-  // Phase 3: 绑定圣诞老人与驯鹿雪橇 GLB 英雄资产（叠加车头暖灯 + 鲁道夫微红鼻尖高光）
+  // Phase 3 / Batch 2 v3: 绑定巴洛克雕花红金圣诞老人 + 6 只奔跑驯鹿雪橇 Hero GLB（独立挥手右臂 + 3 排驯鹿错相凌空奔腾 + 双车头暖灯 + 鲁道夫发光红鼻）
   const glbMaterials = [];
+  let glbWaveArm = null;
+  const glbReindeerPairs = [];
   if (heroAssets && typeof heroAssets.bindSlot === "function") {
-    const bound = heroAssets.bindSlot("santa_sleigh", {
+    heroAssets.bindSlot("santa_sleigh", {
       proceduralGroup: procGroup,
       glbGroup,
-    });
-    if (bound && bound.loaded && bound.root) {
-      bound.root.position.x += 2.6;
-      bound.root.traverse((o) => {
-        if (!o.isMesh || !o.material) return;
-        const ms = Array.isArray(o.material) ? o.material : [o.material];
-        for (const m of ms) {
-          if (m && !glbMaterials.includes(m)) glbMaterials.push(m);
+      attachRoot: false,
+      onLoaded: (glbRoot, meta) => {
+        if (glbGroup.children.length > 0) return;
+        const wrap = new THREE.Group();
+        wrap.name = "santa-sleigh-v3-rig";
+        wrap.position.x = 1.4;
+        glbGroup.add(wrap);
+
+        const hullPart = glbRoot.getObjectByName("Sleigh_Hull_And_Santa");
+        const armPart = glbRoot.getObjectByName("Santa_Wave_Arm");
+        const lanGlow = glbRoot.getObjectByName("Sleigh_Lanterns_Glow");
+        const rudNose = glbRoot.getObjectByName("Rudolph_Nose_Glow");
+
+        if (hullPart) {
+          wrap.add(hullPart);
+          if (lanGlow) wrap.add(lanGlow);
+          if (armPart) {
+            const ap = Array.isArray(meta?.armPivot) ? meta.armPivot : [-0.76, 1.88, 0.38];
+            const armPivotGrp = new THREE.Group();
+            armPivotGrp.name = "santa-glb-wave-arm";
+            armPivotGrp.position.set(ap[0], ap[1], ap[2]);
+            armPart.position.set(0, 0, 0);
+            armPivotGrp.add(armPart);
+            wrap.add(armPivotGrp);
+            glbWaveArm = armPivotGrp;
+          }
+          const pairPivots = Array.isArray(meta?.pairPivots)
+            ? meta.pairPivots
+            : [[3.55, 1.18, 0], [6.85, 1.38, 0], [10.15, 1.56, 0]];
+          for (let pi = 0; pi < 3; pi++) {
+            const pPart = glbRoot.getObjectByName(`Reindeer_Pair_${pi}`);
+            if (!pPart) continue;
+            const pp = pairPivots[pi] || [3.55 + pi * 3.3, 1.18 + pi * 0.19, 0];
+            const pairPivot = new THREE.Group();
+            pairPivot.name = `reindeer-glb-pair-${pi}`;
+            pairPivot.position.set(pp[0], pp[1], pp[2]);
+            pPart.position.set(0, 0, 0);
+            pairPivot.add(pPart);
+            if (pi === 2 && rudNose) {
+              rudNose.position.set(0, 0, 0);
+              pairPivot.add(rudNose);
+              // 同步叠加鲁道夫柔和红鼻星芒光晕
+              const rHalo = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), makeSkyGlowMat(0xff4c3b, 0.88, true));
+              const rnGlobal = Array.isArray(meta?.rudolphNosePos) ? meta.rudolphNosePos : [12.1, 2.65, 0.88];
+              rHalo.position.set(rnGlobal[0] - pp[0], rnGlobal[1] - pp[1], rnGlobal[2] - pp[2]);
+              pairPivot.add(rHalo);
+              rudolphMats.push(rHalo.material);
+            }
+            wrap.add(pairPivot);
+            glbReindeerPairs.push({ group: pairPivot, baseY: pp[1], phase: pi * 2.05 });
+          }
+          // 车头双锻铁马灯暖光柔晕
+          const lPos = Array.isArray(meta?.lanternPositions) ? meta.lanternPositions : [[0.78, 1.48, 1.04], [0.78, 1.48, -1.04]];
+          for (const lp of lPos) {
+            const lm = new THREE.Mesh(new THREE.SphereGeometry(0.30, 10, 8), lanternHaloMat);
+            lm.position.set(lp[0], lp[1], lp[2]);
+            wrap.add(lm);
+          }
+        } else {
+          // 兼容旧单网格雪橇回退
+          glbRoot.position.x += 2.6;
+          wrap.add(glbRoot);
         }
-      });
-      // Phase 4 v2 雪橇已内置车头锻铁马灯与鲁道夫发光红鼻，精准叠加柔和星芒光晕
-      for (const sz of [-1.02, 1.02]) {
-        const lm = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), lanternHaloMat);
-        lm.position.set(-0.15, 1.92, sz);
-        glbGroup.add(lm);
-      }
-      const rNose = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), makeSkyGlowMat(0xff4c3b, 0.92, true));
-      rNose.position.set(9.15, 2.38, -0.78);
-      glbGroup.add(rNose);
-      rudolphMats.push(rNose.material);
-    }
+
+        wrap.traverse((o) => {
+          if (!o.isMesh || !o.material) return;
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) {
+            if (m && !glbMaterials.includes(m)) glbMaterials.push(m);
+          }
+        });
+      },
+    });
   }
 
   // 整体尺度 5.6，高空纯净星空与望远镜特写皆恢弘清晰
@@ -1309,9 +1363,22 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
     skyLitOpacityUniform.value = 0.99 * vis;
     if (glbGroup.visible) {
       for (let i = 0; i < glbMaterials.length; i++) glbMaterials[i].opacity = 0.99 * vis;
-      glbGroup.position.y = Math.sin(elapsed * 5.2) * 0.14;
-      glbGroup.rotation.x = Math.sin(elapsed * 3.6) * 0.05 + ((wavingActive || scopeActive) ? -0.14 : 0);
-      glbGroup.rotation.z = Math.cos(elapsed * 4.4) * 0.04;
+      glbGroup.position.y = Math.sin(elapsed * 4.8) * 0.14;
+      glbGroup.rotation.x = Math.sin(elapsed * 3.2) * 0.045 + ((wavingActive || scopeActive) ? -0.10 : 0);
+      glbGroup.rotation.z = Math.cos(elapsed * 4.0) * 0.035;
+      // 圣诞老人独立右臂向望远镜欢快挥手
+      if (glbWaveArm) {
+        const wAmp = 0.12 + waveAmount * 0.36;
+        glbWaveArm.rotation.z = Math.sin(elapsed * 6.8) * wAmp;
+        glbWaveArm.rotation.x = Math.cos(elapsed * 3.4) * (0.06 + waveAmount * 0.12);
+      }
+      // 3 排 6 只奔跑驯鹿错相凌空起伏与俯仰跃步
+      for (let i = 0; i < glbReindeerPairs.length; i++) {
+        const rp = glbReindeerPairs[i];
+        const gp = elapsed * 5.6 + rp.phase;
+        rp.group.position.y = rp.baseY + Math.sin(gp) * 0.24;
+        rp.group.rotation.z = Math.cos(gp) * 0.11;
+      }
     }
     lanternCoreMat.opacity = 0.98 * vis;
     lanternHaloMat.opacity = (0.38 + 0.12 * Math.sin(elapsed * 6.0)) * vis;

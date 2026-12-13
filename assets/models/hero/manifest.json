@@ -214,50 +214,72 @@
       "file": "santa_sleigh.glb",
       "enabled": true,
       "preset": "sleigh_hero",
-      "source": "blender_sculpt_v2",
+      "source": "blender_sculpt_v3_baroque",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
-      "keepParts": false,
-      "partNames": [],
-      "rawTris": 86620,
-      "triangles": 18000,
-      "rawBytes": 4505872,
-      "bytes": 885980,
-      "sizeKB": 865.2,
-      "compressionRatio": 0.8034,
-      "targetHeight": 3.904,
-      "dimensionsXYZ": [
-        14.2,
-        3.904,
-        2.9321
+      "keepParts": true,
+      "partNames": [
+        "Sleigh_Hull_And_Santa",
+        "Santa_Wave_Arm",
+        "Reindeer_Pair_0",
+        "Reindeer_Pair_1",
+        "Reindeer_Pair_2",
+        "Sleigh_Lanterns_Glow",
+        "Rudolph_Nose_Glow"
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
+      "armPivot": [
+        -0.76,
+        1.88,
+        0.38
+      ],
+      "pairPivots": [
+        [
+          3.55,
+          1.18,
+          0.0
+        ],
+        [
+          6.85,
+          1.38,
+          0.0
+        ],
+        [
+          10.15,
+          1.56,
+          0.0
+        ]
+      ],
+      "lanternPositions": [
+        [
+          0.78,
+          1.48,
+          1.082
+        ],
+        [
+          0.78,
+          1.48,
+          -1.082
+        ]
+      ],
+      "rudolphNosePos": [
+        11.984,
+        2.835,
+        0.88
+      ],
       "groundOffsetY": 0.0,
-      "textures": [
-        {
-          "name": "SantaSleighV2_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "SantaSleighV2_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "SantaSleighV2_rough",
-          "size": [
-            1024,
-            1024
-          ]
-        }
-      ],
-      "seconds": 3.87
+      "rawKB": 3391.6,
+      "sizeKB": 883.1,
+      "triangles": 22830,
+      "parts": {
+        "Sleigh_Hull_And_Santa": 7534,
+        "Santa_Wave_Arm": 360,
+        "Reindeer_Pair_0": 4936,
+        "Reindeer_Pair_1": 4936,
+        "Reindeer_Pair_2": 4856,
+        "Sleigh_Lanterns_Glow": 40,
+        "Rudolph_Nose_Glow": 168
+      },
+      "buildSec": 43.12
     },
     "nordic_sofa": {
       "slot": "nordic_sofa",
@@ -1768,5 +1790,5 @@
       "buildSec": 11.11
     }
   },
-  "generatedAt": "2026-12-13 18:46:17"
+  "generatedAt": "2026-12-13 19:26:47"
 }
