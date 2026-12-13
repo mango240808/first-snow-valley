@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   createPaperMat,
   getGlowTexture,
+  loadCutoutTex,
   makeSoftGlowHalo,
   makeGroundWarmDecal,
   Spring,
@@ -195,12 +196,48 @@ export function createSnowScrollGround() {
   return mesh;
 }
 
-/* ==================== 折痕弹起管理器 ==================== */
+/* ==================== 折痕弹起管理器（支持普通立片与 InstancedMesh 合批实例化） ==================== */
+const _imMat = new THREE.Matrix4();
+const _imPos = new THREE.Vector3();
+const _imQuat = new THREE.Quaternion();
+const _imEul = new THREE.Euler(0, 0, 0, 'YXZ');
+const _imScl = new THREE.Vector3();
+const _imZeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function buildCrossPlaneGeo(width, height) {
+  const hw = width * 0.5;
+  const pos = new Float32Array([
+    // Blade A (XY plane)
+    -hw, 0, 0,   hw, 0, 0,   hw, height, 0,  -hw, height, 0,
+    // Blade B (ZY plane, rotated 90 deg)
+    0, 0, -hw,   0, 0, hw,   0, height, hw,   0, height, -hw,
+  ]);
+  const nrm = new Float32Array([
+    0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1,
+    1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0,
+  ]);
+  const uv = new Float32Array([
+    0, 0,  1, 0,  1, 1,  0, 1,
+    0, 0,  1, 0,  1, 1,  0, 1,
+  ]);
+  const idx = [
+    0, 1, 2,  0, 2, 3,
+    4, 5, 6,  4, 6, 7,
+  ];
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
 export class PopUpStageManager {
   constructor(scene, foley) {
     this.scene = scene;
     this.foley = foley;
     this.items = [];
+    this.instancedBatches = [];
     this.group = new THREE.Group();
     this.group.name = 'papercraft-main-stage';
     this.scene.add(this.group);
@@ -208,6 +245,42 @@ export class PopUpStageManager {
 
   setVisible(visible) {
     this.group.visible = !!visible;
+  }
+
+  addInstancedBatch(geometry, material, instances, { castShadow = true, receiveShadow = true, tag = 'instanced' } = {}) {
+    if (!instances || instances.length === 0) return null;
+    const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    mesh.frustumCulled = false;
+    for (let i = 0; i < instances.length; i++) {
+      mesh.setMatrixAt(i, _imZeroMat);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    this.group.add(mesh);
+
+    const items = instances.map((cfg) => ({
+      x: cfg.x,
+      y: cfg.y || 0,
+      z: cfg.z,
+      rotY: cfg.rotY || 0,
+      scaleX: cfg.scaleX ?? cfg.scale ?? 1,
+      scaleY: cfg.scaleY ?? cfg.scale ?? 1,
+      scaleZ: cfg.scaleZ ?? cfg.scale ?? 1,
+      triggerAhead: cfg.triggerAhead ?? 18,
+      foldBehind: cfg.foldBehind ?? 4.5,
+      keepOpen: !!cfg.keepOpen,
+      swayAmp: cfg.swayAmp || 0,
+      swaySpeed: cfg.swaySpeed || 1.5,
+      swayPhase: cfg.x * 0.7 + cfg.z * 0.3,
+      pitchScale: cfg.pitchScale || 1.0,
+      spring: new Spring({ value: 0, hz: cfg.hz || 2.3, zeta: cfg.zeta || 0.46 }),
+      wasOpen: false,
+      lastHidden: true,
+      tag: cfg.tag || tag,
+    }));
+    this.instancedBatches.push({ mesh, items });
+    return mesh;
   }
 
   add(obj, {
@@ -291,7 +364,86 @@ export class PopUpStageManager {
         it.obj.userData.update(elapsed, v);
       }
     }
+
+    // 推进所有 InstancedMesh 合批植物与灌木的独立折痕弹起与微风摇曳（零 GC，省去 ~100 Draw Calls）
+    for (const batch of this.instancedBatches) {
+      let dirty = false;
+      const { mesh, items } = batch;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const aheadDist = playerZ - it.z;
+        const shouldOpen =
+          (aheadDist >= -it.foldBehind && aheadDist <= it.triggerAhead) ||
+          (it.keepOpen && aheadDist <= it.triggerAhead);
+        it.spring.target = shouldOpen ? 1 : 0;
+
+        if (shouldOpen && !it.wasOpen) {
+          it.wasOpen = true;
+          if (!silent && !instant) this.foley.playPopUp(it.pitchScale);
+        } else if (!shouldOpen && it.wasOpen) {
+          it.wasOpen = false;
+        }
+
+        const prevX = it.spring.x;
+        if (instant) {
+          it.spring.x = it.spring.target;
+          it.spring.v = 0;
+        } else {
+          it.spring.step(dt);
+        }
+
+        const v = it.spring.x;
+        if (v > 0.65) poppedCount++;
+
+        if (v <= 0.015) {
+          if (!it.lastHidden || instant) {
+            mesh.setMatrixAt(i, _imZeroMat);
+            it.lastHidden = true;
+            dirty = true;
+          }
+          continue;
+        }
+
+        const moving = instant || it.lastHidden || Math.abs(v - prevX) > 1e-4 || it.swayAmp > 0;
+        if (moving) {
+          const rotX = (v - 1) * (Math.PI * 0.495);
+          const rotZ = it.swayAmp > 0 ? Math.sin(elapsed * it.swaySpeed + it.swayPhase) * it.swayAmp * Math.max(0, v) : 0;
+          _imPos.set(it.x, it.y, it.z);
+          _imEul.set(rotX, it.rotY, rotZ);
+          _imQuat.setFromEuler(_imEul);
+          _imScl.set(it.scaleX, it.scaleY, it.scaleZ);
+          _imMat.compose(_imPos, _imQuat, _imScl);
+          mesh.setMatrixAt(i, _imMat);
+          it.lastHidden = false;
+          dirty = true;
+        }
+      }
+      if (dirty) mesh.instanceMatrix.needsUpdate = true;
+    }
+
     return poppedCount;
+  }
+
+  getAllStats() {
+    let total = this.items.length;
+    let popped = 0;
+    const tags = new Set();
+    for (const it of this.items) {
+      if (it.spring.x > 0.65) {
+        popped++;
+        if (it.tag) tags.add(it.tag);
+      }
+    }
+    for (const b of this.instancedBatches) {
+      total += b.items.length;
+      for (const it of b.items) {
+        if (it.spring.x > 0.65) {
+          popped++;
+          if (it.tag) tags.add(it.tag);
+        }
+      }
+    }
+    return { totalItems: total, poppedItems: popped, poppedTags: [...tags] };
   }
 }
 
@@ -831,7 +983,8 @@ export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
     for (const lm of landmarks) {
       if (Math.hypot(x - lm.x, z - lm.z) < lm.r) return true;
       const dx = x - lm.x, dz = z - lm.z;
-      if (dz > -0.5 && dz < 7.0 && dx > -2.0 && dx < 4.0) return true;
+      // 相机位于右前上方 (+9, +22.6, +32.5)，拉宽右前斜向视线通道避免高树冠遮挡主角地标
+      if (dz > -0.5 && dz < 11.5 && dx > -2.5 && dx < 6.5) return true;
     }
     return false;
   };
@@ -863,35 +1016,58 @@ export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
       x: pathCenterX(fp.z) + fp.side * 2.85,
       z: fp.z,
       rotY: fp.rotY,
-      triggerAhead: 17, foldBehind: 17, hz: 2.6, zeta: 0.45, pitchScale: 1.1 + i * 0.03,
+      triggerAhead: 17, foldBehind: fp.side > 0 ? 4.2 : 6.0, hz: 2.6, zeta: 0.45, pitchScale: 1.1 + i * 0.03,
       tag: 'prop-fence',
     });
   });
 
-  // 2) 路边高密度冬青灌木丛、松果矮雪堆与冬青蕨丛（每隔 ~2.6 单位错落弹起）
+  // 2) 路边高密度冬青灌木丛、松果矮雪堆与冬青蕨丛（InstancedMesh 按种合批为 3 次 Draw Call，右侧路过即合页防挡视野）
+  const foliageBuckets = {
+    hollyBush: [],
+    pinecone: [],
+    hollyFern: [],
+  };
   let pid = 100;
   for (let z = 5; z >= -45; z -= 2.65) {
     const cx = pathCenterX(z);
     for (const side of [-1, 1]) {
-      const off = 2.4 + rng(pid++) * 2.2;
+      const off = (side > 0 ? 2.85 : 2.4) + rng(pid++) * 2.2;
       const px = cx + side * off;
       const pz = z + (rng(pid++) - 0.5) * 1.1;
-      if (Math.hypot(px - cabinX, pz - cabinZ) < 4.5) continue;
-      if (Math.hypot(px - campX, pz - campZ) < 2.6) continue;
-      if (Math.hypot(px - animX, pz - animZ) < 2.6) continue;
+      if (Math.hypot(px - cabinX, pz - cabinZ) < 4.8) continue;
+      if (Math.hypot(px - campX, pz - campZ) < 2.8) continue;
+      if (Math.hypot(px - animX, pz - animZ) < 2.8) continue;
 
       const roll = rng(pid++);
-      const kind = roll < 0.34 ? PROPS.hollyBush : roll < 0.66 ? PROPS.pinecone : PROPS.hollyFern;
+      const key = roll < 0.34 ? 'hollyBush' : roll < 0.66 ? 'pinecone' : 'hollyFern';
       const w = roll < 0.34 ? (1.45 + rng(pid++) * 0.55) : (1.55 + rng(pid++) * 0.65);
-      const prop = makeCutoutStandee(kind.url, w, kind.aspect, { thickness: 0.035 });
-      manager.add(prop, {
+      foliageBuckets[key].push({
         x: px, z: pz,
         rotY: (rng(pid++) - 0.5) * 0.35,
-        triggerAhead: 16.5, foldBehind: 16, hz: 2.7 + rng(pid++) * 0.4, zeta: 0.44,
+        scale: w,
+        triggerAhead: 16.5,
+        foldBehind: side > 0 ? 3.2 : 4.6,
+        hz: 2.7 + rng(pid++) * 0.4,
+        zeta: 0.44,
         pitchScale: 1.18 + rng(pid++) * 0.25,
         tag: 'prop-foliage',
       });
     }
+  }
+  for (const [key, list] of Object.entries(foliageBuckets)) {
+    const spec = PROPS[key];
+    const unitH = 1.0 / spec.aspect;
+    const geo = new THREE.PlaneGeometry(1.0, unitH);
+    geo.translate(0, unitH * 0.5, 0);
+    const mat = createPaperMat({
+      map: loadCutoutTex(spec.url),
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      normalScale: 0.36,
+      emissive: 0x22262c,
+      emissiveIntensity: 0.22,
+    });
+    manager.addInstancedBatch(geo, mat, list, { castShadow: true, receiveShadow: true, tag: 'prop-foliage' });
   }
 
   // 3) 木屋门前两侧与营火旁的覆雪柴火垛
@@ -927,41 +1103,82 @@ export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
     });
   });
 
-  // 【中景层】高密度手绘水彩十字插接雪松林（pop-pine-tall + pop-pine-bushy，严格避让主角地标！）
+  // 【中景层】高密度手绘水彩十字插接雪松林（InstancedMesh 合批为 2 次 Draw Call，右侧前景树降高外移并早合页，彻底消除遮挡！）
+  const pineTallList = [];
+  const pineBushyList = [];
   let idx = 1;
   for (let z = 9; z >= -45; z -= 2.55) {
     const cx = pathCenterX(z);
     for (const side of [-1, 1]) {
       // 近林与中林双层错落排布
       for (const layer of [0, 1]) {
-        const offset = layer === 0 ? (3.8 + rng(idx++) * 3.8) : (8.4 + rng(idx++) * 7.2);
+        const isRightNear = side > 0 && layer === 0;
+        const offset = isRightNear
+          ? (5.2 + rng(idx++) * 3.8)
+          : (layer === 0 ? (3.8 + rng(idx++) * 3.8) : (8.4 + rng(idx++) * 7.2));
         const x = cx + side * offset;
         const tz = z + (rng(idx++) - 0.5) * 1.6;
         if (isBlockedByLandmark(x, tz)) continue;
-        const h = layer === 0 ? (3.2 + rng(idx++) * 2.1) : (4.2 + rng(idx++) * 2.6);
-        const pine = makeSlottedPine(h, idx);
-        manager.add(pine, {
+        const h = isRightNear
+          ? (2.4 + rng(idx++) * 1.25)
+          : (layer === 0 ? (3.1 + rng(idx++) * 1.9) : (4.1 + rng(idx++) * 2.4));
+        const item = {
           x, z: tz,
-          triggerAhead: 18.5, foldBehind: 18,
-          hz: 2.1 + rng(idx++) * 0.55, zeta: 0.46,
+          rotY: (idx * 0.87) % Math.PI,
+          scale: h,
+          triggerAhead: 18.5,
+          foldBehind: isRightNear ? 2.8 : (side > 0 ? 4.0 : 5.2),
+          hz: 2.1 + rng(idx++) * 0.55,
+          zeta: 0.46,
           pitchScale: 0.85 + rng(idx++) * 0.35,
-          swayAmp: 0.015, swaySpeed: 1.4 + rng(idx++) * 0.6,
+          swayAmp: 0.015,
+          swaySpeed: 1.4 + rng(idx++) * 0.6,
           tag: 'pine',
-        });
+        };
+        if (idx % 2 === 0) pineTallList.push(item);
+        else pineBushyList.push(item);
       }
     }
   }
 
-  // 对岸雪林手绘雪松群（夹在矮雪丘与河岸之间，烘托远景极光雪山）
+  // 对岸雪林手绘雪松群（并入同一对 InstancedMesh，烘托远景极光雪山且 0 新增 Draw Call）
   for (let i = 0; i < 18; i++) {
     const side = i % 2 === 0 ? -1 : 1;
     const x = ISLAND_X + side * (9.2 + rng(500 + i) * 14);
     const z = -93.5 - rng(600 + i) * 6.5;
-    const pine = makeSlottedPine(3.6 + rng(700 + i) * 2.5, i + 20);
-    manager.add(pine, {
-      x, z, triggerAhead: 28, foldBehind: 42, keepOpen: true, tag: 'pine-far',
-    });
+    const item = {
+      x, z,
+      rotY: ((i + 20) * 0.87) % Math.PI,
+      scale: 3.6 + rng(700 + i) * 2.5,
+      triggerAhead: 28,
+      foldBehind: 42,
+      keepOpen: true,
+      swayAmp: 0.01,
+      swaySpeed: 1.3,
+      tag: 'pine-far',
+    };
+    if (i % 2 === 0) pineTallList.push(item);
+    else pineBushyList.push(item);
   }
+
+  const pineTallMat = createPaperMat({
+    map: loadCutoutTex('./assets/cutouts/pop-pine-tall.png'),
+    alphaTest: 0.4,
+    side: THREE.DoubleSide,
+    normalScale: 0.34,
+    emissive: 0x22262c,
+    emissiveIntensity: 0.22,
+  });
+  const pineBushyMat = createPaperMat({
+    map: loadCutoutTex('./assets/cutouts/pop-pine-bushy.png'),
+    alphaTest: 0.4,
+    side: THREE.DoubleSide,
+    normalScale: 0.34,
+    emissive: 0x22262c,
+    emissiveIntensity: 0.22,
+  });
+  manager.addInstancedBatch(buildCrossPlaneGeo(0.5668, 1.0), pineTallMat, pineTallList, { castShadow: true, receiveShadow: true, tag: 'pine' });
+  manager.addInstancedBatch(buildCrossPlaneGeo(0.7661, 1.0), pineBushyMat, pineBushyList, { castShadow: true, receiveShadow: true, tag: 'pine' });
 
   // 核心手绘水彩叙事地标（统一改为柔光晕贴花，0 刺眼点光源！）
   // 1) 雪谷营火与知更鸟指路木标（支持点击添火！）

@@ -2766,6 +2766,19 @@ async function init(){
     console.warn('cabin.glb failed to load, using procedural cabin', modelError);
   }
 
+  let _indoorBound = false;
+  function bindDeferredCabinIndoor(ch) {
+    if (_indoorBound || !ch) return;
+    _indoorBound = true;
+    const floorM = ch.getFloorMesh?.();
+    if (floorM) ssrPass.registerReflector(floorM, 'wood_floor', 'indoor');
+    if (ch.root) volumetricPass.bindCabinRoot(ch.root);
+    try {
+      const dustScale = (typeof qualityManager !== 'undefined' && qualityManager?.getPreset?.()?.volumetrics?.dustScale) ?? 1.0;
+      ch.setDustScale?.(dustScale);
+    } catch (_) {}
+  }
+
   const cabin = buildCabin({
     THREE, scene, U, CAM,
     site: CABIN_SITE,
@@ -2777,6 +2790,8 @@ async function init(){
     csm,
     iblSystem,
     heroAssets,
+    lowSpec: initialResolvedTier === 'performance',
+    onIndoorReady: bindDeferredCabinIndoor,
   });
   await tick('正在装点河心星云圣诞树…', 0.91);
   markStage('cabin');
@@ -2784,11 +2799,11 @@ async function init(){
 
   // 注册 Phase 5 选择性 SSR 反射体（室外冰面 / 室内磨损木地板严格隔离）与深度感知体积光锚点
   ssrPass.registerReflector(water, 'ice', 'outdoor');
-  const indoorFloorMesh = window.__christmas?.getFloorMesh?.();
-  if (indoorFloorMesh) {
-    ssrPass.registerReflector(indoorFloorMesh, 'wood_floor', 'indoor');
+  if (window.__christmas) {
+    bindDeferredCabinIndoor(window.__christmas);
+  } else {
+    volumetricPass.bindCabinRoot(cabin.root);
   }
-  volumetricPass.bindCabinRoot(window.__christmas?.root || cabin.root);
   const cabinLightAnchors = cabin.getVolumetricLightAnchors?.() || [];
   for (const a of cabinLightAnchors) {
     volumetricPass.addOutdoorLightCone({
@@ -5211,8 +5226,7 @@ async function init(){
     }
   });
 
-  // 预热主场景与着色器，消除首帧转身时的现场编译卡顿
-  try { renderer.compile(scene, camera); } catch (_) {}
+  // 室外首帧已由前序 targetWarmupFrames 预热完成；不再执行全场景同步 renderer.compile 阻塞主线程
 
   if (window.FirstSnowLoader && typeof window.FirstSnowLoader.complete === 'function') {
     window.FirstSnowLoader.complete();

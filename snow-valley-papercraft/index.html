@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>初雪山谷的守灯人手记 · 3D 纸艺漫游世界</title>
   <link rel="icon" href="./assets/snowflake-emblem.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=20261213a" />
+  <link rel="stylesheet" href="./style.css?v=20261211d" />
   <script type="importmap">
     {
       "imports": {
@@ -17,6 +17,14 @@
 <body>
   <div id="stage-wrap">
     <canvas id="world-canvas"></canvas>
+  </div>
+
+  <!-- 翻页光晕幕布 & 烫金章节切换题卡（强化阶段切入仪式感，2.3s 自动淡出不挡视野） -->
+  <div id="page-turn-veil" class="page-turn-veil" aria-hidden="true"></div>
+  <div id="chapter-banner" class="chapter-banner is-hidden" aria-live="polite">
+    <span class="cb-kicker" id="cb-kicker">CHAPTER</span>
+    <strong class="cb-title" id="cb-title"></strong>
+    <span class="cb-sub" id="cb-sub"></span>
   </div>
 
   <!-- 顶部装帧栏 -->
@@ -34,6 +42,9 @@
       </button>
       <button id="btn-close-cabin" class="pill-btn paper-tag is-hidden" type="button">
         <span>📖 合上木屋 (Esc)</span>
+      </button>
+      <button id="btn-toggle-bar" class="pill-btn ghost" type="button" title="收起或展开底部导航栏">
+        <span class="icon">👁️</span><span class="label">藏底栏</span>
       </button>
       <button id="btn-sound" class="pill-btn ghost" type="button" title="开关翻纸脆响">
         <span class="icon">🔊</span><span class="label">纸声</span>
@@ -156,6 +167,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./main.js?v=20261213a"></script>
+  <script type="module" src="./main.js?v=20261212g"></script>
 </body>
 </html>

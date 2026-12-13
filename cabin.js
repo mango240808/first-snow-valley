@@ -5,7 +5,7 @@ import { createChristmasInterior } from "./christmas/index.js?v=20261212a";
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
 
-export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, renderer, pbrSuite = null, csm = null, iblSystem = null, heroAssets = null }) {
+export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, renderer, pbrSuite = null, csm = null, iblSystem = null, heroAssets = null, lowSpec = false, onIndoorReady = null }) {
   let x = site.x;
   let z = site.z;
   let groundY = sample(x, z);
@@ -502,7 +502,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
 
   // ── 阶段 1 & 任务四：1024px 高清晰强对比真实原木 PBR 套件 + cabin.glb 材质修复 + 严格顶面积雪 ──
   function buildCabinWoodPBR(mode) {
-    const size = 1024;
+    const size = lowSpec ? 512 : 1024;
     const c = document.createElement("canvas");
     c.width = size; c.height = size;
     const ctx = c.getContext("2d");
@@ -993,7 +993,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const pbrCache = new Map();
     const fixedMats = new Set();
     const woodPBRSets = {
-      log: buildCabinWoodPBR("log"),
+      log: pbrSuite?.wood_log ? null : buildCabinWoodPBR("log"),
       log_end: buildCabinWoodPBR("log_end"),
       trim: buildCabinWoodPBR("trim"),
       door: buildCabinWoodPBR("door"),
@@ -1746,24 +1746,46 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     modelExterior.add(windowSpillLight);
   }
 
-  // —— 北欧写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）——
-  const christmas = createChristmasInterior({
-    THREE,
-    parent: root,
-    floorY: floorYLocal,
-    camera,
-    renderer,
-    pbrSuite,
-    indoorEnvMap: iblSystem?.getIndoorEnvTexture?.() || null,
-    heroAssets,
-  });
+  // —— 北欧写实木屋室内（1:1 真实物理净空，低配首屏延迟构建：进场 3.5s 空闲或靠近木屋 <22m / 进屋时瞬间挂载）——
+  let christmas = null;
+  let indoorIdleTimer = null;
+  function ensureChristmasInterior() {
+    if (christmas) return christmas;
+    if (indoorIdleTimer) { clearTimeout(indoorIdleTimer); indoorIdleTimer = null; }
+    christmas = createChristmasInterior({
+      THREE,
+      parent: root,
+      floorY: floorYLocal,
+      camera,
+      renderer,
+      pbrSuite,
+      indoorEnvMap: iblSystem?.getIndoorEnvTexture?.() || null,
+      heroAssets,
+    });
+    if (typeof window !== "undefined") window.__christmas = christmas;
+    if (typeof onIndoorReady === "function") {
+      try { onIndoorReady(christmas); } catch (_) {}
+    }
+    return christmas;
+  }
+  if (!lowSpec) {
+    ensureChristmasInterior();
+  } else {
+    indoorIdleTimer = setTimeout(() => {
+      if (typeof requestIdleCallback === "function") {
+        requestIdleCallback(() => ensureChristmasInterior(), { timeout: 2200 });
+      } else {
+        ensureChristmasInterior();
+      }
+    }, 3500);
+  }
   interior.visible = false;
-  if (typeof window !== "undefined") window.__christmas = christmas;
 
   function setInside(value) {
     state.inside = !!value;
     interior.visible = false;
-    christmas.setVisible(state.inside);
+    const ch = state.inside ? ensureChristmasInterior() : christmas;
+    ch?.setVisible?.(state.inside);
     // 修复出门后程序化壳子与 GLB 模型同时显示的双木屋重影 bug
     const showProceduralExterior = !state.inside && !modelExterior;
     exteriorShell.visible = showProceduralExterior;
@@ -1779,12 +1801,15 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     state.doorAngle += (state.doorTarget - state.doorAngle) * Math.min(dt * 5, 1);
     doorPivot.rotation.y = state.doorAngle;
     if (modelDoorPivot) modelDoorPivot.rotation.y = state.doorAngle;
-    christmas.updateOutdoorAudio?.(dt, windInfo);
-    christmas.update(dt, elapsed, windInfo);
+    if (!christmas && player && Math.hypot(player.x - x, player.z - z) < 22) {
+      ensureChristmasInterior();
+    }
+    christmas?.updateOutdoorAudio?.(dt, windInfo);
+    christmas?.update?.(dt, elapsed, windInfo);
 
     // ── 内外状态实时联动（室外窗户暖光色温/亮暗 + 雪地暖光溢出 + 室外天光昼夜自适应 + 烟囱炊烟）──
     if (!state.inside && modelExterior) {
-      const sh = christmas.getSharedState?.() || { fireLevel: 2, curtainsOpen: true, lights: { chandelier: true, lamp: true, tree: true } };
+      const sh = christmas?.getSharedState?.() || { fireLevel: 2, curtainsOpen: true, lights: { chandelier: true, lamp: true, tree: true } };
       const daylight = Math.max(0, Math.min(1, windInfo?.daylight ?? 0));
       const nightLampFade = 1.0 - daylight * 0.82; // 正午压低暖光灯，避免雪地发黄
       const lightSum = (sh.lights.chandelier ? 0.56 : 0) + (sh.lights.lamp ? 0.24 : 0) + (sh.lights.tree ? 0.20 : 0);
@@ -1940,8 +1965,10 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     isInside: () => state.inside,
     usingModel: !!modelExterior,
     extBatchStats: { before: extBeforeMeshes, after: extAfterMeshes, deduped: dedupedCount },
-    getSharedState: () => christmas.getSharedState?.(),
-    getTelescopeState: () => christmas.getTelescopeState?.(),
+    getSharedState: () => christmas?.getSharedState?.() || { fireLevel: 2, curtainsOpen: true, lights: { chandelier: true, lamp: true, tree: true } },
+    getTelescopeState: () => christmas?.getTelescopeState?.() || { active: false },
+    isInteriorBuilt: () => !!christmas,
+    ensureInterior: ensureChristmasInterior,
     getVolumetricLightAnchors: () => volumetricLightAnchors,
     floorYWorld: groundY + floorYLocal,
     outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, 5.6)),
