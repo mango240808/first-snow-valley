@@ -402,7 +402,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214b");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214c");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }

@@ -16,6 +16,7 @@ import { createChristmasPostbox } from './christmas-postbox.js';
 import { createFireworkStation } from './firework-station.js';
 import { createSnowCampfire } from './campfire-marshmallow.js';
 import { createPolaroidCamera } from './polaroid-camera.js';
+import { createMobileControls } from './mobile-controls.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -1770,7 +1771,7 @@ async function init(){
     bridgeDecorSlot.add(bridgeProcDecorGroup, bridgeGlbDecorGroup);
     scene.add(bridgeDecorSlot);
     const hasBridgeKit = !!(heroAssets?.getSlot?.('bridge_module_kit')?.loaded);
-    // 4 组木桥 GLB 模块矩阵收集表 → 统一合批为 4 个 InstancedMesh（砍掉 ~260 额外 Draw Call，室外稳跑高帧率）
+    // 4 组木桥 GLB 模块矩阵收集表 → 统一合批为 4 个 InstancedMesh（无条件收集，确保后台流式到达后也能 100% 热挂载不丢栏杆！）
     const brKitMats = {
       Bridge_Pier_Icebreaker: [],
       Bridge_KingPost_Iron: [],
@@ -1778,7 +1779,7 @@ async function init(){
       Bridge_Lantern_Gooseneck: [],
     };
     const pushKitMatrix = (partName, px, py, pz, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, order = 'XYZ') => {
-      if (!hasBridgeKit || !brKitMats[partName]) return;
+      if (!brKitMats[partName]) return;
       const e = new THREE.Euler(rx, ry, rz, order);
       const q = new THREE.Quaternion().setFromEuler(e);
       const m = new THREE.Matrix4().compose(new V(px, py, pz), q, new V(sx, sy, sz));
@@ -2016,28 +2017,28 @@ async function init(){
     }
     scene.userData.outdoorLanternPositions = outdoorLanternPositions;
 
-    // 将 4 类木桥 GLB 模块构建为 4 个 InstancedMesh（45 Draw Calls -> 4 Draw Calls！）
-    if (hasBridgeKit) {
-      const kitRoot = heroAssets.getSlot('bridge_module_kit')?.root;
-      if (kitRoot) {
-        for (const [partName, mats] of Object.entries(brKitMats)) {
-          if (!mats.length) continue;
-          const srcNode = kitRoot.getObjectByName(partName);
-          let srcMesh = null;
-          if (srcNode?.isMesh) srcMesh = srcNode;
-          else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
-          if (!srcMesh || !srcMesh.geometry || !srcMesh.material) continue;
-          const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
-          inst.name = `${partName}_instanced`;
-          inst.castShadow = true;
-          inst.receiveShadow = true;
-          for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
-          inst.instanceMatrix.needsUpdate = true;
-          inst.computeBoundingSphere();
-          bridgeGlbDecorGroup.add(inst);
-        }
+    // 将 4 类木桥 GLB 模块构建为 4 个 InstancedMesh（支持同步初始化与 HTTP 异步后台到达热挂载，关闭 frustumCulled 彻底杜绝栏杆消失）
+    const mountBridgeKit = (kitRoot) => {
+      if (!kitRoot || bridgeGlbDecorGroup.children.length > 0) return;
+      for (const [partName, mats] of Object.entries(brKitMats)) {
+        if (!mats.length) continue;
+        const srcNode = kitRoot.getObjectByName(partName);
+        let srcMesh = null;
+        if (srcNode?.isMesh) srcMesh = srcNode;
+        else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
+        if (!srcMesh || !srcMesh.geometry || !srcMesh.material) continue;
+        const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
+        inst.name = `${partName}_instanced`;
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        inst.frustumCulled = false;
+        for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        bridgeGlbDecorGroup.add(inst);
       }
-    }
+    };
+    if (hasBridgeKit) mountBridgeKit(heroAssets.getSlot('bridge_module_kit')?.root);
 
     // 合并程序化木桥装饰并绑定 Phase 4 `bridge_module_kit` 双容器
     const addBridgeProcMerged = (geos, mat, cast = true) => {
@@ -2060,6 +2061,7 @@ async function init(){
         proceduralGroup: bridgeProcDecorGroup,
         glbGroup: bridgeGlbDecorGroup,
         attachRoot: false,
+        onLoaded: (root) => mountBridgeKit(root),
       });
     } else {
       bridgeGlbDecorGroup.visible = false;
@@ -2191,7 +2193,8 @@ async function init(){
       pushG(oakGeos, new THREE.BoxGeometry(0.20, 0.30, eLen + 0.18), mx, DECK_Y - 0.14, mz, 0, eYaw, 0);
       if (k === 0) continue;
 
-      if (hasPlatformRailingKit) {
+      // 无条件收集八角平台护栏矩阵，确保后台流式到达也能热挂载
+      {
         const panelYaw = eYaw + Math.PI * 0.5;
         const panelScaleX = (eLen * 0.5) / 3.20;
         for (const tMid of [0.25, 0.75]) {
@@ -2242,29 +2245,29 @@ async function init(){
       pushG(snowGeos, new THREE.SphereGeometry(0.68, 8, 6), cornerSnowX, DECK_Y + 0.05, cornerSnowZ, 0, k * 1.1, 0, 1.35, 0.24, 0.95);
     }
 
-    if (hasPlatformRailingKit) {
-      const rKitRoot = heroAssets.getSlot('platform_railing_kit')?.root;
-      if (rKitRoot) {
-        const mountKitInst = (partName, mats) => {
-          if (!mats.length) return;
-          const srcNode = rKitRoot.getObjectByName(partName);
-          let srcMesh = null;
-          if (srcNode?.isMesh) srcMesh = srcNode;
-          else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
-          if (!srcMesh || !srcMesh.geometry || !srcMesh.material) return;
-          const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
-          inst.name = `${partName}_instanced`;
-          inst.castShadow = true;
-          inst.receiveShadow = true;
-          for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
-          inst.instanceMatrix.needsUpdate = true;
-          inst.computeBoundingSphere();
-          railGlbGroup.add(inst);
-        };
-        mountKitInst('Platform_Railing_Panel', railPanelMats);
-        mountKitInst('Platform_Corner_Post', railPostMats);
-      }
-    }
+    const mountPlatformRailingKit = (rKitRoot) => {
+      if (!rKitRoot || railGlbGroup.children.length > 0) return;
+      const mountKitInst = (partName, mats) => {
+        if (!mats.length) return;
+        const srcNode = rKitRoot.getObjectByName(partName);
+        let srcMesh = null;
+        if (srcNode?.isMesh) srcMesh = srcNode;
+        else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
+        if (!srcMesh || !srcMesh.geometry || !srcMesh.material) return;
+        const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
+        inst.name = `${partName}_instanced`;
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        inst.frustumCulled = false;
+        for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        railGlbGroup.add(inst);
+      };
+      mountKitInst('Platform_Railing_Panel', railPanelMats);
+      mountKitInst('Platform_Corner_Post', railPostMats);
+    };
+    if (hasPlatformRailingKit) mountPlatformRailingKit(heroAssets.getSlot('platform_railing_kit')?.root);
     const addRailProc = (geos, mat, cast = true) => {
       if (!geos.length) return;
       const merged = mergeGeometries(geos, false);
@@ -2287,6 +2290,7 @@ async function init(){
         proceduralGroup: railProcGroup,
         glbGroup: railGlbGroup,
         attachRoot: false,
+        onLoaded: (root) => mountPlatformRailingKit(root),
       });
     } else {
       railGlbGroup.visible = false;
@@ -2784,6 +2788,7 @@ async function init(){
 
   // 锁定态通过 movementX/Y 直控视角（带异常跳变 clamp）；未锁定态按住左键拖拽环顾，短点空白画布请求锁定
   renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && window.__mobileControls?.getState?.().enabled) return;
     if (ridgeOrbit.active || e.button !== 0) return;
     if (pointerLocked) return;
     const sh = window.__christmas?.getSharedState?.();
@@ -5307,10 +5312,17 @@ async function init(){
     if (keys.KeyS || keys.ArrowDown) { mx -= Math.cos(yaw); mz -= Math.sin(yaw); }
     if (keys.KeyD || keys.ArrowRight){ mx -= Math.sin(yaw); mz += Math.cos(yaw); }
     if (keys.KeyA || keys.ArrowLeft) { mx += Math.sin(yaw); mz -= Math.cos(yaw); }
+    const mJoy = mobileControls?.getMove?.();
+    let joySprint = false;
+    if (mJoy && (Math.abs(mJoy.x) > 0.04 || Math.abs(mJoy.y) > 0.04)) {
+      mx += Math.cos(yaw) * mJoy.y - Math.sin(yaw) * mJoy.x;
+      mz += Math.sin(yaw) * mJoy.y + Math.cos(yaw) * mJoy.x;
+      joySprint = !!mJoy.sprint;
+    }
     const ml = Math.hypot(mx, mz);
     let speed = 0;
     if (ml > 0 && !ridgeOrbit.active){
-      speed = (keys.ShiftLeft || keys.ShiftRight) ? 8.0 : 3.6;
+      speed = (keys.ShiftLeft || keys.ShiftRight || joySprint) ? 8.0 : 3.6;
       const bqNow = bridgeSurfaceQuery(player.x, player.z);
       const dqNow = islandDeckQuery(player.x, player.z);
       if (!snowValley.indoor && !bqNow && !dqNow && terrainGroundAt(player.x, player.z) < WATER_Y - 0.05) speed *= 0.45;
@@ -5361,6 +5373,83 @@ async function init(){
     return { ml, speed };
   }
   window.__dbg.stepPlayerPhysics = stepPlayerPhysics;
+
+  // ── 手机端横屏多点触控系统（摇杆 + 右半屏环顾 + 100% 桌面端功能映射） ────
+  const mobileControls = createMobileControls({
+    canvas: renderer.domElement,
+    onLookDelta: (dx, dy) => {
+      if (ridgeOrbit.active) return;
+      rigLock = false;
+      targetYaw -= dx * 0.0048;
+      targetPitch = clamp(targetPitch + dy * 0.0042, -1.42, 1.42);
+      yawBase = targetYaw;
+    },
+    onInteract: () => {
+      if (snowValley.indoor) {
+        const hitAct = window.__christmas?.interactCenter?.();
+        if (hitAct) return;
+      }
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true }));
+    },
+    onJump: () => {
+      if (player.grounded) {
+        player.vy = 7.4;
+        player.grounded = false;
+      }
+    },
+    onBreath: () => {
+      renderer.domElement.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+    },
+    onSnowballStart: () => snowballGame?.startCharge?.(),
+    onSnowballRelease: () => { if (snowballGame?.isCharging?.()) snowballGame.releaseCharge(); },
+    onEscape: () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+    },
+    onAction: (act) => {
+      switch (act) {
+        case 'tree-form': treeActions.toggleForm(); break;
+        case 'tree-morph': treeActions.cycleShape(); break;
+        case 'tree-heart': treeActions.heartShy(); break;
+        case 'tree-theme': treeActions.nextTheme(); break;
+        case 'tree-fw': treeActions.toggleFireworks(); break;
+        case 'tree-gesture': toggleGestureMode(); break;
+        case 'tree-photo': triggerPhotoUpload(); break;
+        case 'polaroid': polaroidCamera.toggle(); break;
+        case 'echo': triggerEchoShout(); break;
+        case 'snowman-outfit': islandSnowman?.cycleOutfit?.(); break;
+        case 'ridge': document.getElementById('ridge-free-button')?.click(); break;
+        case 'quality': qualityManager.cycleQuality({ persist: true, silent: false }); break;
+        default: break;
+      }
+    },
+    isOverlayActive: () => {
+      const sh = window.__christmas?.getSharedState?.();
+      return !!(
+        sh?.diaryOpen || sh?.snowglobeOpen || sh?.shredTreeActive
+        || window.__teddyDialogOpen || window.__wishDialogOpen
+        || window.__postboxDialogOpen || window.__fireworkDialogOpen
+        || window.__polaroidDialogOpen || photoPreviewOpen
+        || document.getElementById('campfire-modal')?.classList.contains('is-visible')
+      );
+    },
+    isTelescopeActive: () => !!cabin.getTelescopeState?.()?.active,
+    onTelescopeZoomDelta: (delta) => {
+      const st = cabin.getTelescopeState?.();
+      if (st?.active && typeof window.__christmas?.setTelescopeZoom === 'function') {
+        window.__christmas.setTelescopeZoom((st.zoom || 1.8) + delta);
+      }
+    },
+    getPromptState: () => {
+      const p1 = document.getElementById('interact-prompt');
+      if (p1 && p1.classList.contains('is-visible') && p1.textContent) return { text: p1.textContent };
+      const p2 = document.getElementById('door-hint');
+      if (p2 && p2.classList.contains('is-visible') && p2.textContent) return { text: p2.textContent };
+      const p3 = document.getElementById('tree-prompt');
+      if (p3 && p3.classList.contains('is-visible') && p3.textContent) return { text: p3.textContent };
+      return { text: '' };
+    },
+  });
+  window.__mobileControls = mobileControls;
 
   // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测 ───────────
   const FRAME_RING_LEN = 120;
@@ -5504,6 +5593,7 @@ async function init(){
 
     // walk: WASD / arrows, shift to sprint, slower wading in the river
     const { ml, speed } = stepPlayerPhysics(dt);
+    mobileControls?.update?.();
 
     // head bob while walking + idle breathing
     const moving = ml > 0 && player.grounded;

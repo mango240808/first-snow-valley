@@ -1661,15 +1661,15 @@
         "Snowglobe_Glass"
       ],
       "groundOffsetY": 0.0,
-      "rawKB": 7136.1,
-      "sizeKB": 1934.6,
-      "triangles": 73692,
+      "rawKB": 8749.5,
+      "sizeKB": 1597.5,
+      "triangles": 33320,
       "parts": {
-        "Snowglobe_Base": 67320,
-        "Snowglobe_Win_Glow": 3396,
-        "Snowglobe_Glass": 2976
+        "Snowglobe_Base": 28970,
+        "Snowglobe_Win_Glow": 2882,
+        "Snowglobe_Glass": 1468
       },
-      "buildSec": 51.55
+      "buildSec": 72.8
     },
     "trail_signpost": {
       "slot": "trail_signpost",

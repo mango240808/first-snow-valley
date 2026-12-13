@@ -99,10 +99,11 @@ scene.environmentIntensity = 1.18;
 const hemiLight = new THREE.HemisphereLight(0x94d2ff, 0x162b4a, 0.72);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xd8eeff, 1.75);
+const keyLight = new THREE.DirectionalLight(0xd8eeff, 1.62);
 keyLight.position.set(4.8, 7.6, 5.4);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+const isMobileSG = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(window.innerWidth, window.innerHeight) < 640;
+keyLight.shadow.mapSize.set(isMobileSG ? 1024 : 2048, isMobileSG ? 1024 : 2048);
 keyLight.shadow.camera.near = 1.5;
 keyLight.shadow.camera.far = 24;
 const dCam = 4.6;
@@ -787,7 +788,7 @@ let glbGlowMat = null;
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   gltfLoader.load(
-    './winter_snowglobe.glb?v=20261214a',
+    './winter_snowglobe.glb?v=20261214c',
     (gltf) => {
       const model = gltf.scene;
       glbGlowMat = new THREE.MeshStandardMaterial({
@@ -1343,7 +1344,7 @@ const innerSnowShaderMat = new THREE.ShaderMaterial({
       vec4 t = texture2D(uTex, gl_PointCoord);
       float a = t.a * (0.85 + 0.15 * vTw);
       if (a < 0.02) discard;
-      gl_FragColor = vec4(vCol * 1.18, a);
+      gl_FragColor = vec4(vCol * 1.02, a * 0.92);
     }
   `,
 });
@@ -1791,11 +1792,11 @@ class FrostGlassEffect extends Effect {
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 const bloomEffect = new BloomEffect({
-  luminanceThreshold: 0.86,
-  luminanceSmoothing: 0.24,
-  intensity: 0.78,
+  luminanceThreshold: 1.06,
+  luminanceSmoothing: 0.26,
+  intensity: 0.52,
   mipmapBlur: true,
-  radius: 0.66,
+  radius: 0.58,
 });
 const frostEffect = new FrostGlassEffect();
 const effectPass = new EffectPass(camera, bloomEffect, frostEffect);

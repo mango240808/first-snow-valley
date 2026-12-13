@@ -635,7 +635,8 @@ export async function createHeroAssetSystem({
   }
 
   function applySlotMode(entry) {
-    const useGlb = currentMode === 'glb' && entry.hasGlb;
+    const glbHasContent = !entry.glbGroup || entry.glbGroup.children.length > 0;
+    const useGlb = currentMode === 'glb' && entry.hasGlb && glbHasContent;
     if (entry.proceduralGroup) entry.proceduralGroup.visible = !useGlb;
     if (entry.glbGroup) entry.glbGroup.visible = useGlb;
     if (typeof entry.onModeChange === 'function') {

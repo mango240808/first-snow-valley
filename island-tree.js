@@ -659,8 +659,8 @@ function createFoliage(rand, branches, pxScale, scale) {
         float focusMul = 1.0 - uFocusDim * 0.48;
         vColor = colOut * dayMul * focusMul * fogAtten;
 
-        // 提高具象形态（小熊/爱心/Merry/圣诞帽/雪橇/害羞）单粒能量与清晰度，外围低能量星尘压低形成强烈暗底反差
-        float baseEnergy = mix(0.172, 0.132, uSwarmWeight) * mix(1.0, 1.58, isHeroStar);
+        // 提高具象形态（小熊/爱心/Merry/圣诞帽/雪橇/害羞）单粒能量与清晰度，微增 9% 显眼度但不喧宾夺主
+        float baseEnergy = mix(0.188, 0.146, uSwarmWeight) * mix(1.0, 1.62, isHeroStar);
         vAlpha = nebulaVis * baseEnergy * (0.82 + 0.18 * tw) * focusMul * peripheralDim;
 
         // 动态点径：具象形态主体显著放大 1.62× 且上限提至 12px，远看近看都极其清晰醒目
@@ -697,7 +697,7 @@ function createFoliage(rand, branches, pxScale, scale) {
         float coreHalo = s.r;
         float starburst = s.g * vStar;
         float pinpoint = s.b;
-        float shape = coreHalo * 0.78 + starburst * 1.32 + pinpoint * 0.74;
+        float shape = coreHalo * 0.76 + starburst * 1.42 + pinpoint * 0.88;
         if (shape < 0.008) discard;
         // 线性 HDR 输出（收紧外晕、拉锐核心针点与十字星芒，对比度更锐利通透）
         float peakDrive = mix(1.0, vHdrBoost, clamp(pinpoint * 0.78 + starburst * 0.70, 0.0, 1.0));
@@ -1007,15 +1007,15 @@ function createFairyLights(rand, branches, pxScale, scale) {
         vec3 c = aPick < 0.5 ? uC0 : aPick < 1.5 ? uC1 : aPick < 2.5 ? uC2 : uC3;
         float tw = 0.50 + 0.50 * sin(uTime * (1.5 + fract(aPhase) * 2.5) + aPhase);
         float dayDim = mix(1.0, 0.55, uDaylight);
-        vColor = c * (0.14 + tw * 1.24) * mix(0.28, 1.0, vE) * dayDim;
+        vColor = c * (0.16 + tw * 1.36) * mix(0.30, 1.0, vE) * dayDim;
         float zDist = max(-mv.z, 0.8);
-        gl_PointSize = clamp(0.35 * uScale * uPx / zDist, 1.8, mix(10.0, 17.5, vE)) * smoothstep(0.6, 2.4, zDist);
+        gl_PointSize = clamp(0.37 * uScale * uPx / zDist, 2.1, mix(10.5, 18.5, vE)) * smoothstep(0.6, 2.4, zDist);
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vColor;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = exp(-d * d * 11.2) * 1.38 + exp(-d * d * 2.6) * 0.22;
+        float a = exp(-d * d * 11.4) * 1.54 + exp(-d * d * 2.6) * 0.24;
         gl_FragColor = vec4(vColor * a, 1.0);
       }`,
   });
@@ -1072,10 +1072,10 @@ function createSpiral(rand, pxScale, scale) {
         float reveal = smoothstep(uReveal, uReveal - 0.06, s);
         vec3 base = aStrand < 0.5 ? uColA : uColB;
         float dayDim = mix(1.0, 0.45, uDaylight);
-        vColor = mix(base, vec3(1.0, 0.98, 0.92), head * 0.65) * (0.04 + head * 1.72) * dayDim;
+        vColor = mix(base, vec3(1.0, 0.98, 0.92), head * 0.68) * (0.04 + head * 1.94) * dayDim;
         vA = ends * reveal;
         float zDist = max(-mv.z, 0.8);
-        gl_PointSize = clamp((0.15 + head * 0.21) * uScale * uPx / zDist, 1.3, 15.5);
+        gl_PointSize = clamp((0.16 + head * 0.22) * uScale * uPx / zDist, 1.4, 16.0);
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vColor; varying float vA;
