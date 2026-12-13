@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=10';
+import * as SH from './shaders.js?v=11';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { setupSnowValley } from './snowvalley.js';
 import { buildCabin } from './cabin.js';

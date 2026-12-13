@@ -490,7 +490,7 @@ void main(){
   // 2) 提前计算雪/岩/湿岸权重：纯雪谷底跳过全部 9 次陡崖三平面采样，大幅降低片元带宽！
   float shoreKeep = smoothstep(0.08, 0.36, relH + (microN0.r - 0.5) * 0.14);
   float valleyFlat = shoreKeep * (1.0 - smoothstep(18.0, 62.0, relH)) * smoothstep(0.26, 0.12, slope);
-  float rockWarp = texture2D(uProcNoise, vec2((vWp.x - vWp.z) * 0.0032 + vWp.y * 0.004, (vWp.x + vWp.z) * 0.0028)).r;
+  float rockWarp = texture2D(uProcNoise, vec2((vWp.x - vWp.z) * 0.0022 + vWp.y * 0.0032, (vWp.x + vWp.z) * 0.0020)).r;
 
   float snowWeight = clamp(max(splatSnow, valleyFlat * 0.94) - splatRock * 0.34 * (1.0 - valleyFlat), 0.0, 1.0);
   if (uWinter <= 0.5) {
@@ -541,8 +541,8 @@ void main(){
     rockH0 = clamp(mix(strata * 0.36 + rockProc.g * 0.44 + rockProc.a * 0.20, dot(pbrRockAlb, vec3(0.35, 0.40, 0.25)) * 2.6, 0.48), 0.0, 1.0);
     vec3 procRockCol = mix(vec3(0.036, 0.046, 0.068), vec3(0.175, 0.198, 0.238), clamp(rockProc.r * 0.46 + rockH0 * 0.56, 0.0, 1.0));
     rockCol = mix(procRockCol, pbrRockAlb * vec3(0.88, 0.94, 1.06), 0.70);
-    rockCol *= 0.74 + 0.40 * rockWarp;
-    rockCol *= 0.78 + 0.28 * smoothstep(0.05, 0.42, rockProc.a);
+    rockCol *= 0.66 + 0.48 * rockWarp;
+    rockCol *= 0.64 + 0.44 * smoothstep(0.06, 0.36, rockProc.a);
   }
 
   float snowMicroH = clamp(0.48 + drift0 * 0.24 + (1.0 - rockH0) * 0.28, 0.0, 1.0);
@@ -603,11 +603,16 @@ void main(){
     N = blendWhiteoutY(N, scanSnowDet);
   }
 
-  // 陡崖直接采用离线扫描 PBR rock normal_gl（彻底移除 3 次有限差分 triplanarRockH 循环！）
+  // 陡崖采用离线扫描 PBR rock normal_gl（加强权重至 1.32）+ 零额外采样的水平地质层理起伏斜率
   if (needRock && snowM < 0.96 && dist < 680.0){
     float rockDetailFade = smoothstep(680.0, 26.0, dist);
     float rockStr = clamp(rockM * 0.85 + steepW * 0.55, 0.0, 1.0) * (1.0 - snowM * 0.78) * rockDetailFade;
-    vec3 rockDetN = safeNorm(vec3(pbrRockNDelta.x * 0.92 * rockStr, 1.0, pbrRockNDelta.z * 0.92 * rockStr));
+    float strataSlope = cos(vWp.y * 0.24 + (vWp.x + vWp.z) * 0.032 + rockWarp * 6.5) * 0.28 * steepW;
+    vec3 rockDetN = safeNorm(vec3(
+      (pbrRockNDelta.x * 1.32 + baseN.x * strataSlope) * rockStr,
+      1.0,
+      (pbrRockNDelta.z * 1.32 + baseN.z * strataSlope) * rockStr
+    ));
     N = blendWhiteoutY(N, rockDetN);
   }
 
@@ -724,11 +729,11 @@ void main(){
   vec4 wn1 = texture2D(tWaterNormal, p * vec2(0.055, 0.115) + vec2(-t * 0.085, t * 0.014));
   vec4 wn2 = texture2D(tWaterNormal, p * vec2(0.115, 0.215) + vec2(-t * 0.135, -t * 0.026) + vec2(0.37, 0.61));
   vec2 wSlope = (wn1.rg * 2.0 - 1.0) * 0.68 + (wn2.rg * 2.0 - 1.0) * 0.46;
-  if (dist < 95.0) {
-    vec2 wn3 = texture2D(tWaterNormal, p * vec2(0.28, 0.48) + vec2(-t * 0.24, t * 0.045)).rg * 2.0 - 1.0;
-    wSlope += wn3 * (0.34 / (1.0 + dist * 0.03));
+  if (dist < 105.0) {
+    vec2 wn3 = texture2D(tWaterNormal, p * vec2(0.36, 0.62) + vec2(-t * 0.24, t * 0.045)).rg * 2.0 - 1.0;
+    wSlope += wn3 * (0.48 / (1.0 + dist * 0.028));
   }
-  float nscale = (0.38 + rapid * 0.52) / (1.0 + dist * 0.010);
+  float nscale = (0.56 + rapid * 0.68) / (1.0 + dist * 0.010);
   vec3 N = safeNorm(vec3(wSlope.x * nscale, 1.0, wSlope.y * nscale));
 
   // screen-space refraction of the real riverbed（流畅档走无折射冰川菲涅尔近似，省去全场景折射 Pass）
@@ -752,13 +757,14 @@ void main(){
   float depth = max(uWaterY - groundH(p + N.xz*depth0*1.5), 0.02);
   float path = depth / (max(0.30, -rdir.y) + 1e-5);
 
-  // 贴图化水底焦散（2 次预烘焙 Voronoi 通道读取取代 18 次实时 Voronoi 循环，仅近景受光处计算）
-  if (dist < 85.0 && sv > 0.02) {
-    vec2 cuv = (p + N.xz * depth * 1.8) * 0.08;
-    float v1 = texture2D(uProcNoise, cuv + vec2(-t * 0.052, t * 0.015)).b;
-    float v2 = texture2D(uProcNoise, cuv * 1.45 + vec2(-t * 0.078, -t * 0.020) + vec2(0.41, 0.19)).b;
-    float ca = safePow(v1, 4.0) + safePow(v2, 4.0);
-    refr *= 1.0 + clamp(ca, 0.0, 2.0) * sv * 1.15 * exp(-depth * 1.8) * smoothstep(85.0, 25.0, dist);
+  // 贴图化水底焦散（更细腻网眼 0.135 + 锐利光丝 pow5 + 流畅档补亮，0 运行时 Voronoi 循环）
+  if (dist < 105.0 && sv > 0.02) {
+    vec2 cuv = (p + N.xz * depth * 1.8) * 0.135;
+    float v1 = texture2D(uProcNoise, cuv + vec2(-t * 0.058, t * 0.018)).b;
+    float v2 = texture2D(uProcNoise, cuv * 1.52 + vec2(-t * 0.086, -t * 0.022) + vec2(0.41, 0.19)).b;
+    float ca = safePow(v1, 5.0) + safePow(v2, 5.0);
+    float caBoost = (uUseRefraction > 0.5) ? 1.65 : 2.15;
+    refr *= 1.0 + clamp(ca, 0.0, 2.4) * sv * caBoost * exp(-depth * 1.35) * smoothstep(105.0, 25.0, dist);
   }
 
   // glacial water: fast red absorption + suspended rock-flour scattering
