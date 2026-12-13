@@ -559,9 +559,16 @@ function createCocoaMug(materials, heroAssets = null) {
   return { mug, liquidGroup, steamMats };
 }
 
-// 2) 深蓝烫金精装《初雪山谷的守灯人手记》（翻开弧形书页，可触发 3D 纸艺立体书）
-function createOpenBook(materials) {
+// 2) 深蓝烫金精装《初雪山谷的守灯人手记》（P2 Blender 立体纸艺书 Hero GLB，保留翻页与 3D 立体书入口）
+function createOpenBook(materials, heroAssets = null) {
   const bk = group("open-book");
+  const bookProc = group("open-book-procedural");
+  const bookGlb = group("open-book-glb");
+  bookGlb.userData.noBatch = true;
+  bookGlb.userData.noLightmap = true;
+  bookGlb.visible = false;
+  bk.add(bookProc, bookGlb);
+
   const deepBlueCoverMat = new THREE.MeshPhysicalMaterial({
     color: 0x162b52,
     roughness: 0.68,
@@ -583,7 +590,7 @@ function createOpenBook(materials) {
   const goldEdgeL = box(0.007, 0.0028, 0.256, materials.gold, -0.206, 0.0175, 0);
   const goldEdgeR = box(0.007, 0.0028, 0.256, materials.gold, 0.206, 0.0175, 0);
   const goldSpineBand = box(0.028, 0.022, 0.032, materials.gold, 0, 0.011, 0);
-  bk.add(coverL, coverR, spine, goldTrimL, goldTrimR, goldTrimL2, goldTrimR2, goldEdgeL, goldEdgeR, goldSpineBand);
+  bookProc.add(coverL, coverR, spine, goldTrimL, goldTrimR, goldTrimL2, goldTrimR2, goldEdgeL, goldEdgeR, goldSpineBand);
 
   // 弧形弯曲书页 + 可翻动单页
   for (const side of [-1, 1]) {
@@ -602,11 +609,11 @@ function createOpenBook(materials) {
     page.position.x = side * 0.088;
     page.castShadow = true;
     page.receiveShadow = true;
-    bk.add(page);
+    bookProc.add(page);
   }
   const flipPivot = group("book-flip-page");
   flipPivot.userData.dynamic = true;
-  flipPivot.position.set(0, 0.021, 0);
+  flipPivot.position.set(0, 0.026, 0);
   const flipMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.165, 0.22), materials.paper);
   flipMesh.rotation.x = -Math.PI / 2;
   flipMesh.position.x = 0.082;
@@ -617,7 +624,7 @@ function createOpenBook(materials) {
   flipPivot.visible = false;
   bk.add(flipPivot);
 
-  // 书页中央立起的精致 3D 微缩折纸立体书结构（小雪山折片 + 微缩红顶雪屋 + 小松树），与纸艺立体书玩法完美呼应
+  // 书页中央立起的精致 3D 微缩折纸立体书结构（程序化回退）
   const miniPop = group("book-mini-popup");
   miniPop.position.set(0, 0.024, 0);
   const paperWhite = new THREE.MeshStandardMaterial({ color: 0xf7f0e2, roughness: 0.85, side: THREE.DoubleSide });
@@ -627,7 +634,6 @@ function createOpenBook(materials) {
   const mtnFold = new THREE.Mesh(new THREE.ShapeGeometry(mtnShape), paperWhite);
   mtnFold.position.set(0, 0, -0.042);
   miniPop.add(mtnFold);
-  // 中央微缩立体纸艺小木屋 + 亮暖窗 + 纸艺松树
   miniPop.add(bevelBox(0.044, 0.032, 0.036, 0.002, materials.darkOak, -0.012, 0.016, 0.006, { cast: false }));
   const miniRoof = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.028, 4), paperWhite);
   miniRoof.rotation.y = Math.PI / 4;
@@ -637,7 +643,15 @@ function createOpenBook(materials) {
   const miniPine = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.056, 7), materials.forestFabric);
   miniPine.position.set(0.036, 0.028, 0.012);
   miniPop.add(miniPine);
-  bk.add(miniPop);
+  bookProc.add(miniPop);
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("open_diary_book", {
+      proceduralGroup: bookProc,
+      glbGroup: bookGlb,
+      attachRoot: true,
+    });
+  }
 
   setInteractive(bk, "open-diary");
   return { group: bk, flipPivot };
@@ -772,10 +786,17 @@ function createMiniCarousel(materials, textures, heroAssets = null) {
   return { root, spinner, horses, topGlow };
 }
 
-// 3B) 发条惊喜弹跳盒（深红绘金麋鹿圣诞树纹木盒 + 侧面黄铜发条摇把 + 弹开蹦出的软萌弹簧白兔！）
-function createJackInTheBox(materials) {
+// 3B) 发条惊喜弹跳盒（P2 Blender 深红鎏金木盒 + 弹簧绒毛白兔 Hero GLB，完整保留上发条、弹盖与白兔弹性晃动）
+function createJackInTheBox(materials, heroAssets = null) {
   const root = group("jack-in-the-box");
-  // 绘制带金色麋鹿与圣诞树纹饰的深红复古木盒贴图
+  const boxProc = group("jack-box-procedural");
+  const boxGlb = group("jack-box-glb");
+  boxGlb.userData.noBatch = true;
+  boxGlb.userData.noLightmap = true;
+  boxGlb.visible = false;
+  root.add(boxProc, boxGlb);
+
+  // 绘制带金色麋鹿与圣诞树纹饰的深红复古木盒贴图（程序化回退）
   const bc = document.createElement("canvas");
   bc.width = bc.height = 256;
   const g = bc.getContext("2d");
@@ -786,12 +807,10 @@ function createJackInTheBox(materials) {
   g.strokeRect(14, 14, 228, 228);
   g.lineWidth = 3;
   g.strokeRect(26, 26, 204, 204);
-  // 中央金色圣诞树剪影 + 两侧星芒
   g.fillStyle = "#e6be62";
   g.beginPath(); g.moveTo(128, 52); g.lineTo(172, 118); g.lineTo(84, 118); g.closePath(); g.fill();
   g.beginPath(); g.moveTo(128, 92); g.lineTo(186, 166); g.lineTo(70, 166); g.closePath(); g.fill();
   g.fillRect(118, 166, 20, 32);
-  // 四角金色小雪花点
   for (const [sx, sy] of [[56, 56], [200, 56], [56, 200], [200, 200]]) {
     g.beginPath(); g.arc(sx, sy, 6, 0, Math.PI * 2); g.fill();
   }
@@ -800,91 +819,145 @@ function createJackInTheBox(materials) {
   const boxMat = new THREE.MeshPhysicalMaterial({
     map: boxTex,
     emissive: new THREE.Color(0x3a0c10),
-    emissiveIntensity: 0.42, // 正面柔暖自照明，确保深红绘金圣诞树花纹在背光角度依然清晰精致
+    emissiveIntensity: 0.42,
     roughness: 0.42,
     clearcoat: 0.35,
   });
 
-  // 空心深红复古木盒（四壁 + 底板，留出内部空腔容纳弹簧白兔）
   const S = 0.128, t = 0.010;
-  root.add(bevelBox(S, t, S, 0.002, boxMat, 0, t / 2, 0));
-  root.add(bevelBox(S, S - t, t, 0.002, boxMat, 0, S / 2, S / 2 - t / 2));
-  root.add(bevelBox(S, S - t, t, 0.002, boxMat, 0, S / 2, -S / 2 + t / 2));
-  root.add(bevelBox(t, S - t, S - t * 2, 0.002, boxMat, -S / 2 + t / 2, S / 2, 0));
-  root.add(bevelBox(t, S - t, S - t * 2, 0.002, boxMat, S / 2 - t / 2, S / 2, 0));
-  // 盒内暗红衬底
-  root.add(box(S - t * 2, 0.004, S - t * 2, materials.charredWood, 0, t + 0.002, 0, { cast: false }));
+  boxProc.add(bevelBox(S, t, S, 0.002, boxMat, 0, t / 2, 0));
+  boxProc.add(bevelBox(S, S - t, t, 0.002, boxMat, 0, S / 2, S / 2 - t / 2));
+  boxProc.add(bevelBox(S, S - t, t, 0.002, boxMat, 0, S / 2, -S / 2 + t / 2));
+  boxProc.add(bevelBox(t, S - t, S - t * 2, 0.002, boxMat, -S / 2 + t / 2, S / 2, 0));
+  boxProc.add(bevelBox(t, S - t, S - t * 2, 0.002, boxMat, S / 2 - t / 2, S / 2, 0));
+  boxProc.add(box(S - t * 2, 0.004, S - t * 2, materials.charredWood, 0, t + 0.002, 0, { cast: false }));
 
   // 侧面可快速旋转的黄铜发条摇把
   const crank = group("jack-crank");
   crank.userData.dynamic = true;
   crank.position.set(S / 2, S * 0.52, 0);
+  const crankProc = group("jack-crank-procedural");
+  const crankGlb = group("jack-crank-glb");
+  crankGlb.userData.noBatch = true;
+  crankGlb.userData.noLightmap = true;
+  crankGlb.visible = false;
   const shaft = cylinder(0.0045, 0.0045, 0.036, materials.brass, 0.018, 0, 0, 8, { cast: false });
   shaft.rotation.z = Math.PI / 2;
   const arm = cylinder(0.004, 0.004, 0.034, materials.brass, 0.036, -0.017, 0, 8, { cast: false });
   const knob = sphere(0.010, materials.gold, 0.036, -0.034, 0, { cast: false });
-  crank.add(shaft, arm, knob);
+  crankProc.add(shaft, arm, knob);
+  crank.add(crankProc, crankGlb);
   root.add(crank);
 
   // 铰链顶盖（绕后缘 z = -S/2 向后弹开 112°）
   const lidPivot = group("jack-lid");
   lidPivot.userData.dynamic = true;
   lidPivot.position.set(0, S, -S / 2);
-  lidPivot.add(bevelBox(S + 0.008, 0.014, S + 0.008, 0.003, boxMat, 0, 0.007, S / 2));
-  lidPivot.add(bevelBox(0.026, 0.012, 0.012, 0.002, materials.gold, 0, 0.006, S + 0.004, { cast: false }));
+  const lidProc = group("jack-lid-procedural");
+  const lidGlb = group("jack-lid-glb");
+  lidGlb.userData.noBatch = true;
+  lidGlb.userData.noLightmap = true;
+  lidGlb.visible = false;
+  lidProc.add(bevelBox(S + 0.008, 0.014, S + 0.008, 0.003, boxMat, 0, 0.007, S / 2));
+  lidProc.add(bevelBox(0.026, 0.012, 0.012, 0.002, materials.gold, 0, 0.006, S + 0.004, { cast: false }));
+  lidPivot.add(lidProc, lidGlb);
   root.add(lidPivot);
 
-  // 盒内可弹跳蹦出的软萌弹簧白兔（螺旋黄铜弹簧颈 + 圆滚滚雪白绒球兔头 + 长耳朵 + 红蝴蝶结）
+  // 盒内可弹跳蹦出的软萌弹簧白兔
   const bunnyPivot = group("jack-bunny");
   bunnyPivot.userData.dynamic = true;
   bunnyPivot.position.set(0, 0.022, 0);
+  const springProc = group("jack-spring-procedural");
+  const springGlb = group("jack-spring-glb");
+  springGlb.userData.noBatch = true;
+  springGlb.userData.noLightmap = true;
+  springGlb.visible = false;
   const springPts = [];
   for (let i = 0; i <= 24; i++) {
     const u = i / 24;
     const a = u * Math.PI * 8;
     springPts.push([Math.cos(a) * 0.018, u * 0.115, Math.sin(a) * 0.018]);
   }
-  bunnyPivot.add(tube(springPts, 0.0032, materials.gold, 32, 6, { cast: false }));
+  springProc.add(tube(springPts, 0.0032, materials.gold, 32, 6, { cast: false }));
+  bunnyPivot.add(springProc, springGlb);
 
   const bunnyHead = group("jack-bunny-head");
   bunnyHead.position.set(0, 0.145, 0);
+  const bunnyProc = group("jack-bunny-procedural");
+  const bunnyGlb = group("jack-bunny-glb");
+  bunnyGlb.userData.noBatch = true;
+  bunnyGlb.userData.noLightmap = true;
+  bunnyGlb.visible = false;
   const whitePlush = new THREE.MeshPhysicalMaterial({
     color: 0xfbf8f2, roughness: 0.90, sheen: 0.95, sheenColor: new THREE.Color(0xffffff),
   });
   const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf2a4ad, roughness: 0.72 });
   const eyeBlack = new THREE.MeshPhysicalMaterial({ color: 0x101014, roughness: 0.08, clearcoat: 1.0 });
 
-  // 红绿复古小丑领圈 + 红领结
   const collar = torus(0.032, 0.010, materials.crimsonFabric, 0, -0.032, 0, 8, 18, { cast: false });
   collar.rotation.x = Math.PI / 2;
-  bunnyHead.add(collar);
-  bunnyHead.add(sphere(0.010, materials.gold, 0, -0.028, 0.036, { cast: false }));
-  // 圆润蓬松兔头 + 两只立起软萌长兔耳（一只微弯更俏皮！）
+  bunnyProc.add(collar);
+  bunnyProc.add(sphere(0.010, materials.gold, 0, -0.028, 0.036, { cast: false }));
   const headMesh = sphere(0.042, whitePlush, 0, 0.005, 0, { ws: 16, hs: 14 });
   headMesh.scale.set(1.06, 0.96, 0.96);
-  bunnyHead.add(headMesh);
+  bunnyProc.add(headMesh);
   for (const sx of [-1, 1]) {
     const ear = sphere(0.016, whitePlush, sx * 0.020, 0.068, -0.004, { ws: 10, hs: 10 });
     ear.scale.set(0.75, 2.35, 0.55);
     ear.rotation.z = sx === -1 ? 0.16 : -0.34;
     ear.rotation.x = sx === 1 ? 0.22 : 0.04;
-    bunnyHead.add(ear);
+    bunnyProc.add(ear);
     const earIn = sphere(0.010, pinkMat, sx * 0.020, 0.066, 0.003, { ws: 8, hs: 8, cast: false });
     earIn.scale.set(0.65, 2.0, 0.35);
     earIn.rotation.copy(ear.rotation);
-    bunnyHead.add(earIn);
-    // 黑亮玻璃豆豆眼 + 淡粉腮红
-    bunnyHead.add(sphere(0.0075, eyeBlack, sx * 0.017, 0.012, 0.036, { cast: false }));
-    bunnyHead.add(sphere(0.0022, materials.icing, sx * 0.015, 0.015, 0.042, { cast: false }));
+    bunnyProc.add(earIn);
+    bunnyProc.add(sphere(0.0075, eyeBlack, sx * 0.017, 0.012, 0.036, { cast: false }));
+    bunnyProc.add(sphere(0.0022, materials.icing, sx * 0.015, 0.015, 0.042, { cast: false }));
     const blush = sphere(0.009, pinkMat, sx * 0.027, -0.002, 0.031, { cast: false });
     blush.scale.set(1.1, 0.65, 0.4);
-    bunnyHead.add(blush);
+    bunnyProc.add(blush);
   }
-  bunnyHead.add(sphere(0.006, pinkMat, 0, 0.002, 0.041, { cast: false }));
+  bunnyProc.add(sphere(0.006, pinkMat, 0, 0.002, 0.041, { cast: false }));
+  bunnyHead.add(bunnyProc, bunnyGlb);
   bunnyPivot.add(bunnyHead);
   bunnyPivot.scale.set(0.75, 0.08, 0.75);
   bunnyPivot.visible = false;
   root.add(bunnyPivot);
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("jack_in_box", {
+      attachRoot: false,
+      onLoaded: (glbRoot) => {
+        const pairs = [
+          ["Jack_Box", boxGlb],
+          ["Jack_Crank", crankGlb],
+          ["Jack_Lid", lidGlb],
+          ["Jack_Spring", springGlb],
+          ["Jack_Bunny", bunnyGlb],
+        ];
+        for (const [partName, targetGrp] of pairs) {
+          const part = glbRoot.getObjectByName(partName);
+          if (part && !targetGrp.children.includes(part)) {
+            part.position.set(0, 0, 0);
+            targetGrp.add(part);
+          }
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === "glb";
+        boxProc.visible = !useGlb;
+        crankProc.visible = !useGlb;
+        lidProc.visible = !useGlb;
+        springProc.visible = !useGlb;
+        bunnyProc.visible = !useGlb;
+        boxGlb.visible = useGlb;
+        crankGlb.visible = useGlb;
+        lidGlb.visible = useGlb;
+        springGlb.visible = useGlb;
+        bunnyGlb.visible = useGlb;
+      },
+    });
+  }
 
   setInteractive(root, "jack-in-box");
   return { root, crank, lidPivot, bunnyPivot, bunnyHead };
@@ -1236,12 +1309,11 @@ export function createTable(materials, textures, opts = {}) {
   carousel.root.position.set(-0.46, TABLE_TOP_Y, -0.18);
   tableGrp.add(carousel.root);
 
-  // 中后：发条惊喜弹跳盒（防穿模微调至 x=-0.04，与碎纸照片树手办留足 6cm 净空）
-  const jackBox = createJackInTheBox(materials);
+  // 中后：发条惊喜弹跳盒（P2 Hero GLB，防穿模微调至 x=-0.04，与碎纸照片树手办留足 6cm 净空）
+  const jackBox = createJackInTheBox(materials, opts.heroAssets || null);
   jackBox.root.position.set(-0.04, TABLE_TOP_Y, -0.22);
   jackBox.root.rotation.y = 0.06;
   tableGrp.add(jackBox.root);
-  snapToLocalY(jackBox.root, TABLE_TOP_Y, tableGrp);
 
   // 右后：精致木质胡桃夹子士兵（微右移至 0.50 为中右 C+ 位「碎纸照片树手办」留出充裕净空，0 穿模）
   const nutSoldier = createNutcrackerSoldier(materials, opts.heroAssets || null);
@@ -1274,12 +1346,11 @@ export function createTable(materials, textures, opts = {}) {
   mug.position.set(-0.22, TABLE_TOP_Y, -0.05);
   tableGrp.add(mug);
 
-  // 中前 C 位：深蓝烫金精装《初雪山谷的守灯人手记》（点击无缝开启 3D 纸艺立体书，0 穿模）
-  const bookObj = createOpenBook(materials);
+  // 中前 C 位：深蓝烫金精装《初雪山谷的守灯人手记》（P2 Hero GLB，点击无缝开启 3D 纸艺立体书，0 穿模）
+  const bookObj = createOpenBook(materials, opts.heroAssets || null);
   bookObj.group.position.set(0.04, TABLE_TOP_Y, 0.17);
   bookObj.group.rotation.y = 0.04;
   tableGrp.add(bookObj.group);
-  snapToLocalY(bookObj.group, TABLE_TOP_Y, tableGrp);
 
   // 复古黄铜圆框眼镜 + 2 颗松果点缀（精准错开碎纸照片树底座范围）
   const glasses = createBrassGlasses(materials);

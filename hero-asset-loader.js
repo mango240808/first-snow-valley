@@ -310,6 +310,7 @@ export async function createHeroAssetSystem({
     'iron_chandelier', 'wall_sconce', 'brass_telescope',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles', 'mantel_snowglobe',
+    'jack_in_box', 'open_diary_book',
   ]);
   // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
@@ -318,11 +319,13 @@ export async function createHeroAssetSystem({
     'iron_chandelier', 'wall_sconce', 'brass_telescope',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles', 'mantel_snowglobe',
+    'jack_in_box', 'open_diary_book',
   ]);
   const NO_SHADOW_SLOT_IDS = new Set([
     'santa_sleigh', 'iron_chandelier', 'wall_sconce',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles',
+    'jack_in_box', 'open_diary_book',
   ]);
 
   async function loadSingleSlot(slotId, cfg) {

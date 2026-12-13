@@ -1691,7 +1691,82 @@
         "Snowglobe_Glass": 952
       },
       "buildSec": 12.56
+    },
+    "trail_signpost": {
+      "slot": "trail_signpost",
+      "file": "trail_signpost.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_nordic_p2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Signpost_Body",
+        "Signpost_Chime"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2553.0,
+      "sizeKB": 285.5,
+      "triangles": 3816,
+      "parts": {
+        "Signpost_Body": 2504,
+        "Signpost_Chime": 1312
+      },
+      "buildSec": 18.46
+    },
+    "jack_in_box": {
+      "slot": "jack_in_box",
+      "file": "jack_in_box.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_nordic_p2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Jack_Box",
+        "Jack_Crank",
+        "Jack_Lid",
+        "Jack_Spring",
+        "Jack_Bunny"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2203.8,
+      "sizeKB": 334.9,
+      "triangles": 5870,
+      "parts": {
+        "Jack_Box": 1164,
+        "Jack_Crank": 272,
+        "Jack_Lid": 364,
+        "Jack_Spring": 626,
+        "Jack_Bunny": 3444
+      },
+      "buildSec": 29.06
+    },
+    "open_diary_book": {
+      "slot": "open_diary_book",
+      "file": "open_diary_book.glb",
+      "enabled": true,
+      "preset": "painted_wood",
+      "source": "blender_sculpt_nordic_p2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Diary_Book",
+        "Diary_Window_Glow"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2416.6,
+      "sizeKB": 186.6,
+      "triangles": 2056,
+      "parts": {
+        "Diary_Book": 1924,
+        "Diary_Window_Glow": 132
+      },
+      "buildSec": 11.11
     }
   },
-  "generatedAt": "2026-12-13 18:26:57"
+  "generatedAt": "2026-12-13 18:46:17"
 }

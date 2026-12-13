@@ -400,6 +400,13 @@ export function buildBridgeToCabinPath({
   signGroup.position.set(signX, signY, signZ);
   signGroup.rotation.y = signYaw;
 
+  const signProc = new THREE.Group();
+  signProc.name = 'signpost-procedural';
+  const signGlb = new THREE.Group();
+  signGlb.name = 'signpost-glb';
+  signGlb.visible = false;
+  signGroup.add(signProc, signGlb);
+
   const postMat = new THREE.MeshStandardMaterial({ color: 0x4c3422, roughness: 0.86 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9b056, roughness: 0.28, metalness: 0.88 });
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xe6f0fa, roughness: 0.86 });
@@ -412,11 +419,11 @@ export function buildBridgeToCabinPath({
   sPost.position.y = 1.14;
   sPost.castShadow = true;
   sPost.receiveShadow = true;
-  signGroup.add(sPost);
+  signProc.add(sPost);
   const sCap = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6), snowMat);
   sCap.scale.set(1.2, 0.45, 1.2);
   sCap.position.y = 2.34;
-  signGroup.add(sCap);
+  signProc.add(sCap);
 
   const boardCabinMat = new THREE.MeshStandardMaterial({ map: makeSignboardTexture('暖炉木屋', 'left'), roughness: 0.74 });
   const boardIslandMat = new THREE.MeshStandardMaterial({ map: makeSignboardTexture('星云圣诞岛', 'right'), roughness: 0.74 });
@@ -431,17 +438,49 @@ export function buildBridgeToCabinPath({
   b2.position.set(0.24, 1.66, -0.07);
   b2.rotation.y = -0.18;
   b2.castShadow = true;
-  signGroup.add(b1, b2);
+  signProc.add(b1, b2);
 
-  // 挂在指路牌下的铜风铃（随风微摇）
+  // 挂在指路牌下的铜风铃（随风微摇，P2 Hero GLB 完整保留摆动与风铃音效）
   const chimePivot = new THREE.Group();
+  chimePivot.name = 'signpost-chime-pivot';
   chimePivot.position.set(-0.56, 1.84, 0.12);
+  const chimeProc = new THREE.Group();
+  chimeProc.name = 'signpost-chime-procedural';
+  const chimeGlb = new THREE.Group();
+  chimeGlb.name = 'signpost-chime-glb';
+  chimeGlb.visible = false;
   const bellCap = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.075, 10), brassMat);
   bellCap.position.y = -0.06;
   const bellClapper = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 6), brassMat);
   bellClapper.position.y = -0.14;
-  chimePivot.add(bellCap, bellClapper);
+  chimeProc.add(bellCap, bellClapper);
+  chimePivot.add(chimeProc, chimeGlb);
   signGroup.add(chimePivot);
+
+  if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+    heroAssets.bindSlot('trail_signpost', {
+      attachRoot: false,
+      onLoaded: (glbRoot) => {
+        const bodyPart = glbRoot.getObjectByName('Signpost_Body');
+        const chimePart = glbRoot.getObjectByName('Signpost_Chime');
+        if (bodyPart && !signGlb.children.includes(bodyPart)) {
+          bodyPart.position.set(0, 0, 0);
+          signGlb.add(bodyPart);
+        }
+        if (chimePart && !chimeGlb.children.includes(chimePart)) {
+          chimePart.position.set(0, 0, 0);
+          chimeGlb.add(chimePart);
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === 'glb';
+        signProc.visible = !useGlb;
+        chimeProc.visible = !useGlb;
+        signGlb.visible = useGlb;
+        chimeGlb.visible = useGlb;
+      },
+    });
+  }
   root.add(signGroup);
 
   // 合批输出静态几何
