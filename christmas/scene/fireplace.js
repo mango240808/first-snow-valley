@@ -464,7 +464,6 @@ function createStockingConfetti(textures) {
 
 function createBrassCandlesticks(materials, textures, heroAssets = null) {
   const holder = group("mantle-candles");
-  setInteractive(holder, "candle");
   const proc = group("mantle-candles-procedural");
   const glb = group("mantle-candles-glb");
   glb.userData.noBatch = true;
@@ -514,9 +513,11 @@ function createBrassCandlesticks(materials, textures, heroAssets = null) {
     flame.userData.noBatch = true;
     const glow = createGlowSprite(textures.glow, 0xff9d38, 0.19, 0.58);
     glow.position.set(0, flameY + 0.018, 0);
+    glow.raycast = () => {};
     unit.add(flame, glow);
     unit.position.set(sp.x, 0, sp.z);
-    setInteractive(unit, "candle");
+    setInteractive(flame, "candle");
+    setInteractive(stand, "candle");
     proc.add(unit);
     flames.push({ flame, glow, jump: 0 });
   }
@@ -569,6 +570,7 @@ function createBrassCandlesticks(materials, textures, heroAssets = null) {
         glbHaloPoints = new THREE.Points(pGeo, pMat);
         glbHaloPoints.name = "mantle-candles-glb-halos";
         glbHaloPoints.userData.noBatch = true;
+        glbHaloPoints.raycast = () => {};
         glb.add(glbHaloPoints);
       },
     });

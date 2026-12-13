@@ -328,6 +328,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   lighting.setLightmapRuntime?.(lightmapRuntime);
 
   const raycaster = new T.Raycaster();
+  raycaster.params.Points.threshold = 0.05;
   const pointer = new T.Vector2();
   const interactives = [];
   root.traverse((object) => {
@@ -401,7 +402,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214a");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214b");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -414,6 +415,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     e.stopPropagation();
     setSnowglobeOpen(false);
   });
+  if (typeof window !== "undefined") {
+    window.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "snowglobe-close" && sharedState.snowglobeOpen) {
+        setSnowglobeOpen(false);
+      }
+    });
+  }
 
   // ── Module B：碎纸照片树手办微距特写浮层 UI & 背面寄语编辑器绑定 ──────────
   const shredHudEl = getEl("shred-tree-hud");
@@ -1182,6 +1190,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     const hits = raycaster.intersectObjects(interactives, true);
     for (const hit of hits) {
       if (hit.distance > 5.2) continue;
+      if (hit.object.isPoints || hit.object.isSprite) continue;
       let vis = true;
       for (let p = hit.object; p; p = p.parent) {
         if (!p.visible) { vis = false; break; }
@@ -1190,7 +1199,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       let current = hit.object;
       while (current) {
         if (current.userData && current.userData.interaction) {
-          return { action: current.userData.interaction, object: current, hit };
+          const act = current.userData.interaction;
+          // 降低烛火交互触发距离（仅近距 <= 2.35m 且精确瞄准烛台实体时触发，杜绝误抢壁炉台水晶球/时钟）
+          if (act === "candle" && hit.distance > 2.35) break;
+          return { action: act, object: current, hit };
         }
         current = current.parent;
       }

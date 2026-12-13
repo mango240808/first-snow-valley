@@ -5,6 +5,7 @@
 export const GESTURES = {
   FIST: { icon: '✊', name: '握拳 · 聚树' },
   OPEN: { icon: '🖐️', name: '张掌 · 散开星云' },
+  MORPH: { icon: '👍', name: '竖拇指 · 切换粒子形态' },
   HEART: { icon: '🫶', name: '比心 · 星云害羞' },
   ONE: { icon: '☝️', name: '一指 · 切换配色' },
   TWO: { icon: '✌️', name: '两指 · 开关大雪' },
@@ -16,10 +17,11 @@ export const GESTURES = {
   NONE: { icon: '✨', name: '等待手势' },
 };
 
-const HOLD_MS = { FIST: 110, OPEN: 110, ONE: 260, TWO: 260, THREE: 260, RAISE_BOTH: 320, WAVE: 240, UNKNOWN: 160, NONE: 220 };
-const HEART_CHARGE_SEC = 0.22;   // 漏桶蓄力满格时长（~220ms 丝滑触发）
-const HEART_DECAY_SEC  = 0.45;   // 偶发单帧丢失缓慢衰减时长（450ms 归零，杜绝丢一帧清零）
-const HEART_COOLDOWN_MS = 1600;
+const HOLD_MS = { FIST: 120, OPEN: 120, MORPH: 260, ONE: 260, TWO: 260, THREE: 260, RAISE_BOTH: 320, WAVE: 240, UNKNOWN: 160, NONE: 220 };
+const HEART_CHARGE_SEC = 0.62;   // 降低比心感应强度：需稳定保持标准比心 ~620ms 方可触发，避免误触
+const HEART_DECAY_SEC  = 0.24;   // 松手后快速衰减归零（240ms），减少偶发瞬态累加
+const HEART_COOLDOWN_MS = 3200;  // 延长比心触发冷却至 3.2s
+const MORPH_COOLDOWN_MS = 950;   // 竖大拇指切换粒子形态防连切冷却
 
 // MediaPipe 21 关键点骨架连线表（供摄像头迷你预览层绘制手部骨骼）
 export const HAND_CONNECTIONS = [
@@ -54,32 +56,41 @@ function isFingerCurled2D(lm, mcp, pip, tip, palmScale) {
   return dTipW < dPipW * 1.12 || straight < 0.25 || (lm[tip].y > lm[pip].y - 0.04 * palmScale && dTipW < dPipW * 1.24);
 }
 
-// Patch 3：抗遮挡容错单手手指比心检测（🫰，纯 2D 掌宽归一化，中/无名/小指至少 2 根收拢即放行）
-export function detectSingleHandHeart(lm) {
+// 严格单手手指比心检测（🫰，降低误触灵敏度：指尖紧贴 + 三指全部收拢 + 屏蔽握拳/竖拇指）
+export function detectSingleHandHeart(lm, cat = null) {
   if (!lm || lm.length < 21) return { matched: false, confidence: 0 };
+  const cName = cat?.categoryName;
+  const cScore = cat?.score ?? 0;
+  if ((cName === 'Closed_Fist' || cName === 'Thumb_Up' || cName === 'Open_Palm' || cName === 'Victory') && cScore > 0.50) {
+    return { matched: false, confidence: 0 };
+  }
   const palmScale = dist2D(lm[5], lm[17]);
   if (palmScale < 1e-4) return { matched: false, confidence: 0 };
 
+  // 收紧指尖贴合阈值（0.62 -> 0.34），需明确拇指尖与食指尖交叠/紧贴
   const tipPinch = Math.min(dist2D(lm[4], lm[8]), dist2D(lm[4], lm[7])) / palmScale;
-  if (tipPinch >= 0.62) return { matched: false, confidence: 0 };
+  if (tipPinch >= 0.34) return { matched: false, confidence: 0 };
 
-  // 拇指尖与食指尖均高于其掌指关节 LM[2] / LM[5]（图像坐标系 Y 向下）
-  const tipsAboveMcp = lm[4].y < lm[2].y && lm[8].y < lm[5].y;
+  // 拇指尖与食指尖均明显高于掌指关节（避免自然下垂误触）
+  const tipsAboveMcp = lm[4].y < lm[2].y - 0.08 * palmScale && lm[8].y < lm[5].y - 0.10 * palmScale;
   if (!tipsAboveMcp) return { matched: false, confidence: 0 };
 
-  // 中指、无名指、小指中至少 2 根呈弯曲收拢态即放行（容忍小指微翘与局部遮挡）
+  // 食指不能像握拳那样紧贴掌心，需与掌心拉开一定高度
+  const indexReach = dist2D(lm[8], lm[0]) / palmScale;
+  if (indexReach < 1.15) return { matched: false, confidence: 0 };
+
+  // 中指、无名指、小指必须全部 3 根收拢
   let curledCount = 0;
   if (isFingerCurled2D(lm, 9, 10, 12, palmScale)) curledCount++;
   if (isFingerCurled2D(lm, 13, 14, 16, palmScale)) curledCount++;
   if (isFingerCurled2D(lm, 17, 18, 20, palmScale)) curledCount++;
-  if (curledCount < 2) return { matched: false, confidence: 0 };
+  if (curledCount < 3) return { matched: false, confidence: 0 };
 
-  const pinchScore = Math.max(0, Math.min(1, (0.62 - tipPinch) / 0.42));
-  const curlScore = curledCount / 3;
-  return { matched: true, confidence: Math.min(1, 0.55 + pinchScore * 0.30 + curlScore * 0.15) };
+  const pinchScore = Math.max(0, Math.min(1, (0.34 - tipPinch) / 0.24));
+  return { matched: true, confidence: Math.min(1, 0.62 + pinchScore * 0.38) };
 }
 
-// Patch 3：高灵敏度双手大比心检测（🫶，最高优先级，纯 2D 掌宽归一化，支持微张拱形）
+// 严格双手大比心检测（🫶，收紧指尖间距与拱弧高度差，避免双手靠近即误触）
 export function detectTwoHandHeart(lmA, lmB) {
   if (!lmA || !lmB || lmA.length < 21 || lmB.length < 21) return { matched: false, confidence: 0 };
   const palmA = dist2D(lmA[5], lmA[17]);
@@ -87,24 +98,50 @@ export function detectTwoHandHeart(lmA, lmB) {
   const avgPalm = (palmA + palmB) * 0.5;
   if (avgPalm < 1e-4) return { matched: false, confidence: 0 };
 
-  // 双食指远端最小距离 < 0.78 * avgPalm；双拇指远端最小距离 < 0.82 * avgPalm
+  // 双食指远端最小距离 < 0.44 * avgPalm；双拇指远端最小距离 < 0.46 * avgPalm
   const indexDist = Math.min(dist2D(lmA[8], lmB[8]), dist2D(lmA[7], lmB[7])) / avgPalm;
   const thumbDist = Math.min(dist2D(lmA[4], lmB[4]), dist2D(lmA[3], lmB[3])) / avgPalm;
-  if (indexDist >= 0.78 || thumbDist >= 0.82) return { matched: false, confidence: 0 };
+  if (indexDist >= 0.44 || thumbDist >= 0.46) return { matched: false, confidence: 0 };
 
   // 食指中点 Y 明显高于拇指中点 Y（图像坐标系 Y 向下）
   const indexMidY = (lmA[8].y + lmB[8].y) * 0.5;
   const thumbMidY = (lmA[4].y + lmB[4].y) * 0.5;
-  if (!(indexMidY < thumbMidY - 0.10 * avgPalm)) return { matched: false, confidence: 0 };
+  if (!(indexMidY < thumbMidY - 0.16 * avgPalm)) return { matched: false, confidence: 0 };
 
-  // 双食指中节 LM[6] 横向间距大于指尖 LM[8] 间距（呈现心形顶部两侧拱弧，不要求完全贴死）
+  // 双食指中节 LM[6] 横向间距明显大于指尖 LM[8] 间距（呈现清晰心形顶部拱弧）
   const pipSpanX = Math.abs(lmA[6].x - lmB[6].x);
   const tipSpanX = Math.abs(lmA[8].x - lmB[8].x);
-  if (pipSpanX <= tipSpanX + 0.04 * avgPalm) return { matched: false, confidence: 0 };
+  if (pipSpanX <= tipSpanX + 0.12 * avgPalm) return { matched: false, confidence: 0 };
 
-  const idxScore = Math.max(0, Math.min(1, (0.78 - indexDist) / 0.55));
-  const thmScore = Math.max(0, Math.min(1, (0.82 - thumbDist) / 0.58));
+  const idxScore = Math.max(0, Math.min(1, (0.44 - indexDist) / 0.32));
+  const thmScore = Math.max(0, Math.min(1, (0.46 - thumbDist) / 0.34));
   return { matched: true, confidence: Math.min(1, 0.65 + idxScore * 0.20 + thmScore * 0.15) };
+}
+
+// 新增：竖大拇指（👍）切换星云粒子形态检测（兼容 MediaPipe Thumb_Up 分类 + 2D 骨骼几何兜底）
+export function detectThumbUpMorph(lm, cat = null) {
+  if (!lm || lm.length < 21) return false;
+  const palmScale = dist2D(lm[5], lm[17]);
+  if (palmScale < 1e-4) return false;
+  const name = cat?.categoryName;
+  const score = cat?.score ?? 0;
+
+  // 要求食/中/无名/小指至少 3 根收拢，且拇指尖明显竖直上扬并远离食指
+  const idxCurl = isFingerCurled2D(lm, 5, 6, 8, palmScale);
+  const midCurl = isFingerCurled2D(lm, 9, 10, 12, palmScale);
+  const rngCurl = isFingerCurled2D(lm, 13, 14, 16, palmScale);
+  const pnkCurl = isFingerCurled2D(lm, 17, 18, 20, palmScale);
+  const curled4 = (idxCurl ? 1 : 0) + (midCurl ? 1 : 0) + (rngCurl ? 1 : 0) + (pnkCurl ? 1 : 0);
+
+  const thumbUpY = lm[4].y < lm[3].y - 0.10 * palmScale && lm[4].y < lm[2].y - 0.22 * palmScale && lm[4].y < lm[5].y - 0.14 * palmScale;
+  const thumbApartFromIndex = dist2D(lm[4], lm[8]) / palmScale > 0.42 && dist2D(lm[4], lm[6]) / palmScale > 0.36;
+
+  if (name === 'Thumb_Up' && score > 0.60 && curled4 >= 3 && thumbApartFromIndex) return true;
+  if (curled4 === 4 && thumbUpY && thumbApartFromIndex) {
+    const thumbStraight = cos2D(sub2(lm[3], lm[2]), sub2(lm[4], lm[3]));
+    if (thumbStraight > 0.65) return true;
+  }
+  return false;
 }
 
 export function detectHeartGesture(result) {
@@ -115,7 +152,8 @@ export function detectHeartGesture(result) {
   }
   let bestSingle = null;
   for (let i = 0; i < result.landmarks.length; i++) {
-    const single = detectSingleHandHeart(result.landmarks[i]);
+    const cat = result.gestures?.[i]?.[0] || null;
+    const single = detectSingleHandHeart(result.landmarks[i], cat);
     if (single.matched && (!bestSingle || single.confidence > bestSingle.confidence)) {
       bestSingle = { mode: 'single-hand', confidence: single.confidence, handIndex: i };
     }
@@ -125,18 +163,20 @@ export function detectHeartGesture(result) {
 
 export function classify(result) {
   if (!result || !result.landmarks || result.landmarks.length === 0) return 'NONE';
-  // 冲突消解：比心最高优先级，抑制普通捏合/一指误触发
-  if (detectHeartGesture(result)) return 'HEART';
   const lm = result.landmarks[0];
+  const cat = result.gestures?.[0]?.[0];
+  const name = cat?.categoryName;
+  const score = cat?.score ?? 0;
+
+  // 竖大拇指（切换粒子形态）与比心严格互斥：先判明确竖拇指，再判比心
+  if (detectThumbUpMorph(lm, cat)) return 'MORPH';
+  if (detectHeartGesture(result)) return 'HEART';
   const f = [
     fingerState2D(lm, 5, 6, 7, 8),
     fingerState2D(lm, 9, 10, 11, 12),
     fingerState2D(lm, 13, 14, 15, 16),
     fingerState2D(lm, 17, 18, 19, 20),
   ];
-  const cat = result.gestures?.[0]?.[0];
-  const name = cat?.categoryName;
-  const score = cat?.score ?? 0;
   const is = (pattern) => pattern.every((p, i) => p === f[i]);
 
   if ((name === 'Closed_Fist' && score > 0.55) || is(['curl', 'curl', 'curl', 'curl'])) return 'FIST';
@@ -165,6 +205,7 @@ export class GestureController {
     this.heartMode = null;       // 'two-hand' | 'single-hand' | null
     this.heartLatched = false;   // 单次蓄满后需松开再重新比心，避免连发抖动
     this.lastHeartTriggerTs = -1e9;
+    this.lastMorphTriggerTs = -1e9;
     this.lastFrameTs = 0;
     this.lastTs = 0;
     this.running = false;
@@ -290,7 +331,8 @@ export class GestureController {
     const dt = rawDt > 0.25 ? 0.028 : Math.min(0.06, Math.max(0.005, rawDt));
     this.lastFrameTs = ts;
 
-    const heartHit = detectHeartGesture(result);
+    const isThumbMorph = result?.landmarks?.[0] ? detectThumbUpMorph(result.landmarks[0], result.gestures?.[0]?.[0]) : false;
+    const heartHit = isThumbMorph ? null : detectHeartGesture(result);
     // 扩展双跨场景手势：双手向上托举（RAISE_BOTH）与张掌高位左右摆动（WAVE）
     let specialLabel = null;
     if (!heartHit && result?.landmarks?.length >= 2) {
@@ -341,13 +383,20 @@ export class GestureController {
     this.onHeartCharge(this.heartCharge, this.heartMode, justTriggeredHeart);
     this.onLandmarks(result?.landmarks || [], heartHit, this.heartCharge);
 
-    // 2) 常规手势状态机（当比心正在蓄力 > 0.15 时抑制普通捏合/一指误触发）
-    if (label !== 'HEART' && this.heartCharge < 0.15) {
+    // 2) 常规手势状态机（当比心蓄力 > 0.25 时抑制普通捏合/一指误触发；MORPH 支持间隔冷却重复切换）
+    if (label !== 'HEART' && this.heartCharge < 0.25) {
       if (label !== this.candidate) {
         this.candidate = label;
         this.candidateSince = ts;
       }
-      if (label !== this.stable && ts - this.candidateSince >= (HOLD_MS[label] ?? 180)) {
+      const holdOk = ts - this.candidateSince >= (HOLD_MS[label] ?? 180);
+      if (label === 'MORPH' && holdOk && (this.stable !== 'MORPH' || ts - this.lastMorphTriggerTs >= MORPH_COOLDOWN_MS)) {
+        if (ts - this.lastMorphTriggerTs >= MORPH_COOLDOWN_MS) {
+          this.stable = 'MORPH';
+          this.lastMorphTriggerTs = ts;
+          this.onGesture('MORPH');
+        }
+      } else if (label !== 'MORPH' && label !== this.stable && holdOk) {
         this.stable = label;
         this.onGesture(label);
       }

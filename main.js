@@ -3484,6 +3484,8 @@ async function init(){
     },
     cycleShape() {
       const info = islandTree.cycleNebulaShape();
+      highlightGesture('MORPH');
+      setCandidateUI('MORPH');
       syncNebulaMorphUI();
       if (info.id === 'shy') showShyBanner();
       else notifyTree(`${info.icon} 星云形态：${info.label}`);
@@ -3542,6 +3544,7 @@ async function init(){
     switch (label) {
       case 'FIST': treeActions.form(); break;
       case 'OPEN': treeActions.scatter(); break;
+      case 'MORPH': treeActions.cycleShape(); break;
       case 'HEART': treeActions.heartShy(); break;
       case 'ONE': treeActions.nextTheme(); break;
       case 'TWO': treeActions.toggleSnow(); break;

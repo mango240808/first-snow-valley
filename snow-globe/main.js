@@ -104,8 +104,8 @@ keyLight.position.set(4.8, 7.6, 5.4);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.near = 1.5;
-keyLight.shadow.camera.far = 22;
-const dCam = 3.1;
+keyLight.shadow.camera.far = 24;
+const dCam = 4.6;
 keyLight.shadow.camera.left = -dCam;
 keyLight.shadow.camera.right = dCam;
 keyLight.shadow.camera.top = dCam;
@@ -369,8 +369,8 @@ const skyDome = new THREE.Mesh(
 );
 scene.add(skyDome);
 
-// 绵软雪地地形（中央微拱承托水晶球底座）
-const groundGeo = new THREE.PlaneGeometry(90, 90, 88, 88);
+// 绵软远景雪原地形（居中下沉承托高精雕花木桌，外围缓缓隆起形成阿尔卑斯冰川雪谷）
+const groundGeo = new THREE.PlaneGeometry(120, 120, 96, 96);
 groundGeo.rotateX(-Math.PI / 2);
 {
   const pos = groundGeo.attributes.position;
@@ -378,70 +378,226 @@ groundGeo.rotateX(-Math.PI / 2);
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const r = Math.hypot(x, z);
-    const mound = Math.exp(-r * r * 0.055) * 0.28;
-    const ripple = Math.sin(x * 0.38) * Math.cos(z * 0.34) * 0.22 + Math.sin((x + z) * 0.16) * 0.35;
-    const farRise = Math.max(0, (r - 12) * 0.16);
-    pos.setY(i, -1.78 + mound + ripple * Math.min(1, r / 4.5) + farRise);
+    const ripple = Math.sin(x * 0.28) * Math.cos(z * 0.25) * 0.32 + Math.sin((x + z) * 0.12) * 0.45;
+    const farRise = Math.max(0, (r - 13.5) * 0.22);
+    pos.setY(i, -2.92 + ripple * Math.min(1, r / 7.0) + farRise);
   }
   groundGeo.computeVertexNormals();
 }
 const snowGroundMat = new THREE.MeshStandardMaterial({
-  color: 0xd9ecff,
+  color: 0xc8e2fb,
   roughness: 0.78,
-  metalness: 0.05,
+  metalness: 0.06,
 });
 const groundMesh = new THREE.Mesh(groundGeo, snowGroundMat);
 groundMesh.receiveShadow = true;
 scene.add(groundMesh);
 
-// 远景环绕雪松剪影林（InstancedMesh 零压力营造森林纵深感）
+// 远景 360° 阿尔卑斯覆雪山峰环带（赋予任意视角电影级景深与天际线轮廓）
 {
-  const treeCount = 72;
-  const coneGeo = new THREE.ConeGeometry(1.15, 5.4, 7);
-  coneGeo.translate(0, 2.7, 0);
-  const treeMat = new THREE.MeshStandardMaterial({
-    color: 0x0f2a4c,
-    roughness: 0.92,
-    metalness: 0.0,
+  const mtnGroup = new THREE.Group();
+  const peakMat = new THREE.MeshStandardMaterial({
+    color: 0x163156,
+    roughness: 0.90,
+    metalness: 0.04,
+    flatShading: true,
   });
-  const forest = new THREE.InstancedMesh(coneGeo, treeMat, treeCount);
+  const snowPeakMat = new THREE.MeshStandardMaterial({
+    color: 0xaed4f6,
+    roughness: 0.80,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const peakCount = 24;
+  for (let i = 0; i < peakCount; i++) {
+    const ang = (i / peakCount) * Math.PI * 2 + (i % 3) * 0.06;
+    const dist = 36 + (i % 4) * 5.2;
+    const h = 11.5 + ((i * 29) % 10) * 1.45;
+    const rad = 7.2 + ((i * 17) % 5) * 1.35;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), peakMat);
+    cone.position.set(Math.cos(ang) * dist, -2.2 + h * 0.45, Math.sin(ang) * dist);
+    cone.rotation.y = ang * 1.9;
+    mtnGroup.add(cone);
+
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.46, h * 0.44, 7), snowPeakMat);
+    cap.position.set(cone.position.x, cone.position.y + h * 0.29, cone.position.z);
+    cap.rotation.y = cone.rotation.y;
+    mtnGroup.add(cap);
+  }
+  scene.add(mtnGroup);
+}
+
+// 远景环绕三层立体覆雪松林（InstancedMesh 树身 + 蓬松白雪顶冠，彻底告别单调光秃圆锥）
+{
+  const treeCount = 96;
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x0e2c44, roughness: 0.88, metalness: 0.02 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xdaf0ff, roughness: 0.74, metalness: 0.04 });
+  const tierDefs = [
+    { r: 1.35, h: 2.8, y: 1.4, snow: false },
+    { r: 1.05, h: 2.5, y: 2.9, snow: false },
+    { r: 0.72, h: 2.1, y: 4.3, snow: false },
+    { r: 0.92, h: 1.2, y: 3.55, snow: true },
+    { r: 0.62, h: 1.05, y: 4.85, snow: true },
+  ];
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const p = new THREE.Vector3();
   const s = new THREE.Vector3();
-  for (let i = 0; i < treeCount; i++) {
-    const ang = (i / treeCount) * Math.PI * 2 + (i % 3) * 0.07;
-    const rad = 14.5 + (i % 7) * 2.4;
-    const sc = 0.75 + ((i * 19) % 10) * 0.11;
-    p.set(Math.cos(ang) * rad, -1.6 + Math.max(0, (rad - 12) * 0.14), Math.sin(ang) * rad);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang * 1.7);
-    s.set(sc * 0.85, sc, sc * 0.85);
-    m4.compose(p, q, s);
-    forest.setMatrixAt(i, m4);
+  for (const td of tierDefs) {
+    const geo = new THREE.ConeGeometry(td.r, td.h, 8);
+    geo.translate(0, td.y, 0);
+    const mesh = new THREE.InstancedMesh(geo, td.snow ? snowMat : pineMat, treeCount);
+    for (let i = 0; i < treeCount; i++) {
+      const ang = (i / treeCount) * Math.PI * 2 + (i % 5) * 0.045;
+      const rad = 14.2 + (i % 8) * 2.55;
+      const sc = 0.72 + ((i * 23) % 10) * 0.11;
+      const baseY = -2.55 + Math.max(0, (rad - 13.5) * 0.20);
+      p.set(Math.cos(ang) * rad, baseY, Math.sin(ang) * rad);
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang * 1.7 + td.y);
+      s.set(sc * 0.9, sc, sc * 0.9);
+      m4.compose(p, q, s);
+      mesh.setMatrixAt(i, m4);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    scene.add(mesh);
   }
-  forest.instanceMatrix.needsUpdate = true;
-  scene.add(forest);
 }
 
-// 飘荡的冬夜蓝雾团（烘托视频中水晶球脚下的梦幻雪雾）
+// 远方山谷暖灯星点（360° 环视可见雪林深处点点冬夜暖窗灯火）
+{
+  const glowCount = 26;
+  const villageLights = new THREE.Group();
+  for (let i = 0; i < glowCount; i++) {
+    const a = (i / glowCount) * Math.PI * 2 + 0.15;
+    const r = 18.5 + (i % 5) * 3.4;
+    const sp = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: warmGlowTex,
+        color: i % 3 === 0 ? 0xffb85c : 0xffd788,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.72,
+      })
+    );
+    sp.position.set(Math.cos(a) * r, -1.1 + (i % 4) * 0.45 + Math.max(0, (r - 15) * 0.14), Math.sin(a) * r);
+    const sc = 0.55 + (i % 3) * 0.32;
+    sp.scale.set(sc, sc, 1);
+    villageLights.add(sp);
+  }
+  scene.add(villageLights);
+}
+
+// 飘荡的冬夜蓝雾团（烘托雕花木桌外围与雪原的梦幻雪雾）
 const mistSprites = [];
-const mistTex = createSoftGlowTex('rgba(165,214,255,0.26)', 'rgba(98,164,230,0.11)');
-for (let i = 0; i < 14; i++) {
+const mistTex = createSoftGlowTex('rgba(165,214,255,0.24)', 'rgba(98,164,230,0.09)');
+for (let i = 0; i < 16; i++) {
   const sp = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: mistTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.52,
+      opacity: 0.46,
     })
   );
-  const ang = (i / 14) * Math.PI * 2;
-  const r = 3.2 + (i % 4) * 1.8;
-  sp.position.set(Math.cos(ang) * r, -1.15 + (i % 3) * 0.25, Math.sin(ang) * r - 1.2);
-  const sc = 5.5 + (i % 3) * 2.2;
+  const ang = (i / 16) * Math.PI * 2;
+  const r = 5.4 + (i % 4) * 2.2;
+  sp.position.set(Math.cos(ang) * r, -1.65 + (i % 3) * 0.35, Math.sin(ang) * r);
+  const sc = 6.0 + (i % 3) * 2.4;
   sp.scale.set(sc * 1.4, sc * 0.55, 1);
   scene.add(sp);
   mistSprites.push({ sp, baseX: sp.position.x, phase: i * 0.9 });
+}
+
+// ── 5B. 水晶球周边高精 Blender 5.3.0 雕花木桌与 360° 圣诞静物场景 (`winter_stage.glb`) ─
+const stageRoot = new THREE.Group();
+scene.add(stageRoot);
+
+// 桌面三支复古黄铜烛台的实时动态摇曳暖光（真实照亮水晶球侧面、红釉马克杯与松枝花环）
+const stageCandleLightL = new THREE.PointLight(0xff9c3e, 3.4, 8.5, 1.55);
+stageCandleLightL.position.set(-2.52, -0.18, -0.62);
+stageRoot.add(stageCandleLightL);
+
+const stageCandleLightR = new THREE.PointLight(0xffa448, 2.4, 7.5, 1.6);
+stageCandleLightR.position.set(2.48, -0.45, -1.08);
+stageRoot.add(stageCandleLightR);
+
+const stageFlameHalos = [];
+for (const [fx, fy, fz, sc] of [
+  [-2.38, -0.24, -0.88, 0.52],
+  [-2.82, -0.60, -0.34, 0.44],
+  [ 2.48, -0.46, -1.08, 0.48],
+]) {
+  const sp = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: warmGlowTex,
+      color: 0xffb64e,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.85,
+    })
+  );
+  sp.position.set(fx, fy, fz);
+  sp.scale.set(sc, sc, 1);
+  stageRoot.add(sp);
+  stageFlameHalos.push({ sp, baseScale: sc, phase: fx * 2.1 + fz });
+}
+
+let stageLoaded = false;
+let stageFlameMat = null;
+let stageFairyMat = null;
+{
+  const stageLoader = new GLTFLoader();
+  stageLoader.setMeshoptDecoder(MeshoptDecoder);
+  stageLoader.load(
+    './winter_stage.glb?v=20261214b',
+    (gltf) => {
+      const stg = gltf.scene;
+      stageFlameMat = new THREE.MeshStandardMaterial({
+        color: 0xfff0b0,
+        emissive: 0xff9a24,
+        emissiveIntensity: 3.4,
+        roughness: 0.18,
+        toneMapped: false,
+      });
+      stageFairyMat = new THREE.MeshStandardMaterial({
+        color: 0xfff5d4,
+        emissive: 0xffc656,
+        emissiveIntensity: 2.9,
+        roughness: 0.16,
+        toneMapped: false,
+      });
+      stg.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const n = obj.name || '';
+        if (n.includes('FlameGlow')) {
+          obj.material = stageFlameMat;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          return;
+        }
+        if (n.includes('FairyGlow')) {
+          obj.material = stageFairyMat;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          return;
+        }
+        obj.castShadow = !n.includes('Tabletop');
+        obj.receiveShadow = true;
+        if (obj.material) {
+          obj.material.envMapIntensity = n.includes('Props') ? 1.45 : 1.15;
+          obj.material.needsUpdate = true;
+        }
+      });
+      stageRoot.add(stg);
+      stageLoaded = true;
+    },
+    undefined,
+    (err) => {
+      console.warn('[snow-globe] stage GLB load skipped:', err);
+    }
+  );
 }
 
 // ── 6. 水晶球主体组（Blender 5.3.0 精模 GLB + 实时焦散光环 + 烟囱微烟 + 绯红丝带 + 双层物理玻璃穹顶） ─
@@ -1069,98 +1225,282 @@ glassRim.position.y = GLOBE_CENTER_Y;
 glassRim.renderOrder = 7;
 globeRoot.add(glassRim);
 
-// ── 7. 球内微光飘雪 + 球外三级降雪（轻雪 / 中雪 / 暴雪 + 前景结晶雪花） ─────────
+// ── 7. 球内真实流体物理飘雪 + 璀璨金粉星芒 + 球外高密度三级降雪 & 萤火微尘 ──────
 let snowMode = 'light'; // 'light' | 'medium' | 'blizzard'
 let shakeBoost = 0.0;
+let fluidSwirlOmega = 1.65; // 球内流体角动量涡旋（rad/s，受粘滞阻力自然衰减，摇晃或快速旋转时注入！）
+let globeTiltVelZ = 0.0;
+let globeTiltAngleZ = 0.0;
 
-// 7A) 球内 650 粒柔光飘雪（严格约束在球体内部）
-const INNER_SNOW_COUNT = 650;
+// 球内微缩景观物理表面高度包络（雪坡 + 左侧圣诞树冠 + 右侧阿尔卑斯木屋屋顶），用于真实沉降堆积碰撞
+function getDioramaSurfaceY(x, z) {
+  let floorY = -0.49
+    + 0.08 * Math.exp(-((x + 0.45) ** 2 + (z + 0.05) ** 2) * 1.6)
+    + 0.06 * Math.exp(-((x - 0.50) ** 2 + (z + 0.12) ** 2) * 1.8);
+  // 左侧圣诞树锥形树冠包络（中心 x=-0.50, z=-0.06）
+  const dTree = Math.hypot(x + 0.50, z + 0.06);
+  if (dTree < 0.56) {
+    const treeH = -0.48 + 1.56 * (1.0 - dTree / 0.56);
+    if (treeH > floorY) floorY = treeH;
+  }
+  // 右侧阿尔卑斯木屋双坡雪顶包络（中心 x=0.44, z=-0.04）
+  const dxH = Math.abs(x - 0.44);
+  const dzH = Math.abs(z + 0.04);
+  if (dxH < 0.42 && dzH < 0.40) {
+    const roofH = -0.49 + 0.86 - dxH * 0.85;
+    if (roofH > floorY) floorY = roofH;
+  }
+  return floorY;
+}
+
+// 7A) 球内 1,400 粒真实物理雪花（重力/浮力/流体粘滞阻力/涡旋离心/球面内壁弹性反弹/自然沉降堆积）
+const INNER_SNOW_COUNT = 1400;
 const innerSnowPos = new Float32Array(INNER_SNOW_COUNT * 3);
 const innerSnowVel = new Float32Array(INNER_SNOW_COUNT * 3);
+const innerSnowMass = new Float32Array(INNER_SNOW_COUNT);    // 决定终端沉降速度 v_term
 const innerSnowSeed = new Float32Array(INNER_SNOW_COUNT);
-for (let i = 0; i < INNER_SNOW_COUNT; i++) {
+const innerSnowSettled = new Uint8Array(INNER_SNOW_COUNT);   // 0=悬浮飘飞, 1=已沉降堆积在表面
+const innerSnowSize = new Float32Array(INNER_SNOW_COUNT);
+const innerSnowCol = new Float32Array(INNER_SNOW_COUNT * 3);
+
+function initPhysicsParticle(i, posArr, velArr, massArr, seedArr, settledArr, sizeArr, colArr, isGlitter = false) {
+  const maxR = GLOBE_R - 0.11;
   const u = Math.random();
   const v = Math.random();
   const theta = u * Math.PI * 2;
   const phi = Math.acos(2 * v - 1);
-  const r = Math.cbrt(Math.random()) * (GLOBE_R - 0.14);
-  innerSnowPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-  innerSnowPos[i * 3 + 1] = GLOBE_CENTER_Y + r * Math.cos(phi);
-  innerSnowPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-  innerSnowVel[i * 3] = (Math.random() - 0.5) * 0.16;
-  innerSnowVel[i * 3 + 1] = -(0.12 + Math.random() * 0.22);
-  innerSnowVel[i * 3 + 2] = (Math.random() - 0.5) * 0.16;
-  innerSnowSeed[i] = Math.random() * 6.28;
+  const r = Math.cbrt(Math.random()) * maxR;
+  let x = r * Math.sin(phi) * Math.cos(theta);
+  let y = GLOBE_CENTER_Y + r * Math.cos(phi);
+  let z = r * Math.sin(phi) * Math.sin(theta);
+  const surfY = getDioramaSurfaceY(x, z);
+  if (y < surfY + 0.03) y = surfY + 0.05 + Math.random() * 0.85;
+  posArr[i * 3] = x;
+  posArr[i * 3 + 1] = y;
+  posArr[i * 3 + 2] = z;
+  // 开场自带优雅涡旋初速度（像刚轻轻摇过的水晶球，随即自然物理旋落）
+  velArr[i * 3] = -z * 0.72 + (Math.random() - 0.5) * 0.25;
+  velArr[i * 3 + 1] = (Math.random() - 0.35) * 0.35;
+  velArr[i * 3 + 2] = x * 0.72 + (Math.random() - 0.5) * 0.25;
+  massArr[i] = isGlitter ? (0.45 + Math.random() * 0.55) : (0.55 + Math.random() * 0.95);
+  seedArr[i] = Math.random() * Math.PI * 2;
+  settledArr[i] = 0;
+  sizeArr[i] = isGlitter ? (0.048 + Math.random() * 0.068) : (0.042 + Math.random() * 0.058);
+  if (isGlitter) {
+    const goldPick = Math.random();
+    if (goldPick < 0.55) { colArr[i * 3] = 1.0; colArr[i * 3 + 1] = 0.86; colArr[i * 3 + 2] = 0.45; }
+    else if (goldPick < 0.85) { colArr[i * 3] = 0.62; colArr[i * 3 + 1] = 0.92; colArr[i * 3 + 2] = 1.0; }
+    else { colArr[i * 3] = 1.0; colArr[i * 3 + 1] = 0.98; colArr[i * 3 + 2] = 0.92; }
+  } else {
+    const tint = 0.88 + Math.random() * 0.12;
+    colArr[i * 3] = tint * 0.96;
+    colArr[i * 3 + 1] = tint * 0.99;
+    colArr[i * 3 + 2] = 1.0;
+  }
 }
+
+for (let i = 0; i < INNER_SNOW_COUNT; i++) {
+  initPhysicsParticle(i, innerSnowPos, innerSnowVel, innerSnowMass, innerSnowSeed, innerSnowSettled, innerSnowSize, innerSnowCol, false);
+}
+
 const innerSnowGeoPts = new THREE.BufferGeometry();
 innerSnowGeoPts.setAttribute('position', new THREE.BufferAttribute(innerSnowPos, 3));
-const innerSnowPtsMat = new THREE.PointsMaterial({
-  map: softGlowTex,
-  color: 0xffffff,
-  size: 0.068,
+innerSnowGeoPts.setAttribute('aSize', new THREE.BufferAttribute(innerSnowSize, 1));
+innerSnowGeoPts.setAttribute('aColor', new THREE.BufferAttribute(innerSnowCol, 3));
+innerSnowGeoPts.setAttribute('aSeed', new THREE.BufferAttribute(innerSnowSeed, 1));
+
+const innerSnowShaderMat = new THREE.ShaderMaterial({
   transparent: true,
-  opacity: 0.92,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
+  uniforms: {
+    uTime: auroraUniforms.uTime,
+    uTex: { value: softGlowTex },
+    uPixelRatio: { value: renderer.getPixelRatio() },
+  },
+  vertexShader: `
+    attribute float aSize;
+    attribute vec3 aColor;
+    attribute float aSeed;
+    uniform float uTime;
+    uniform float uPixelRatio;
+    varying vec3 vCol;
+    varying float vTw;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float tw = 0.72 + 0.28 * sin(uTime * 3.4 + aSeed * 5.0);
+      vTw = tw;
+      vCol = aColor * (0.95 + 0.35 * tw);
+      gl_PointSize = clamp(aSize * 290.0 * uPixelRatio / max(0.8, -mv.z), 2.0, 26.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D uTex;
+    varying vec3 vCol;
+    varying float vTw;
+    void main() {
+      vec4 t = texture2D(uTex, gl_PointCoord);
+      float a = t.a * (0.85 + 0.15 * vTw);
+      if (a < 0.02) discard;
+      gl_FragColor = vec4(vCol * 1.18, a);
+    }
+  `,
 });
-const innerSnowPts = new THREE.Points(innerSnowGeoPts, innerSnowPtsMat);
+const innerSnowPts = new THREE.Points(innerSnowGeoPts, innerSnowShaderMat);
 innerSnowPts.renderOrder = 5;
 globeFxGroup.add(innerSnowPts);
 
-// 7B) 外部全屏 3D 降雪（最高 2800 粒，通过 drawRange 与风速实时切换轻/中/暴雪）
-const EXT_SNOW_MAX = 2800;
+// 7A-2) 球内 420 粒璀璨金粉 & 冰晶星芒亮片（高对比闪烁星辉，同样遵循真实球腔流体物理！）
+const INNER_GLITTER_COUNT = 420;
+const glitterPos = new Float32Array(INNER_GLITTER_COUNT * 3);
+const glitterVel = new Float32Array(INNER_GLITTER_COUNT * 3);
+const glitterMass = new Float32Array(INNER_GLITTER_COUNT);
+const glitterSeed = new Float32Array(INNER_GLITTER_COUNT);
+const glitterSettled = new Uint8Array(INNER_GLITTER_COUNT);
+const glitterSize = new Float32Array(INNER_GLITTER_COUNT);
+const glitterCol = new Float32Array(INNER_GLITTER_COUNT * 3);
+for (let i = 0; i < INNER_GLITTER_COUNT; i++) {
+  initPhysicsParticle(i, glitterPos, glitterVel, glitterMass, glitterSeed, glitterSettled, glitterSize, glitterCol, true);
+}
+const glitterGeo = new THREE.BufferGeometry();
+glitterGeo.setAttribute('position', new THREE.BufferAttribute(glitterPos, 3));
+glitterGeo.setAttribute('aSize', new THREE.BufferAttribute(glitterSize, 1));
+glitterGeo.setAttribute('aColor', new THREE.BufferAttribute(glitterCol, 3));
+glitterGeo.setAttribute('aSeed', new THREE.BufferAttribute(glitterSeed, 1));
+
+const glitterMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: {
+    uTime: auroraUniforms.uTime,
+    uPixelRatio: { value: renderer.getPixelRatio() },
+  },
+  vertexShader: `
+    attribute float aSize;
+    attribute vec3 aColor;
+    attribute float aSeed;
+    uniform float uTime;
+    uniform float uPixelRatio;
+    varying vec3 vCol;
+    varying float vSpark;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float flash = pow(max(0.0, sin(uTime * (4.2 + fract(aSeed) * 3.8) + aSeed * 12.0)), 6.0);
+      vSpark = 0.42 + flash * 1.65;
+      vCol = aColor * (1.05 + flash * 1.45);
+      gl_PointSize = clamp(aSize * (280.0 + flash * 150.0) * uPixelRatio / max(0.8, -mv.z), 2.5, 34.0);
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vCol;
+    varying float vSpark;
+    void main() {
+      vec2 q = (gl_PointCoord - 0.5) * 2.0;
+      float r = length(q);
+      if (r > 1.0) discard;
+      // 锐利 4 向十字星芒 + 璀璨中心针点
+      float core = exp(-r * r * 11.0);
+      float crossH = exp(-abs(q.y) * 14.0) * exp(-abs(q.x) * 2.6);
+      float crossV = exp(-abs(q.x) * 14.0) * exp(-abs(q.y) * 2.6);
+      float a = clamp(core * 1.1 + (crossH + crossV) * 0.65, 0.0, 1.0) * (1.0 - r);
+      gl_FragColor = vec4(vCol * vSpark, a);
+    }
+  `,
+});
+const innerGlitterPts = new THREE.Points(glitterGeo, glitterMat);
+innerGlitterPts.renderOrder = 5;
+globeFxGroup.add(innerGlitterPts);
+
+// 7B) 外部全屏 3D 高密度降雪（最高 4,200 粒，通过 drawRange 与风速实时切换轻/中/暴雪）
+const EXT_SNOW_MAX = 4200;
 const extSnowPos = new Float32Array(EXT_SNOW_MAX * 3);
 const extSnowMeta = new Float32Array(EXT_SNOW_MAX * 3); // fallSpeed, phase, sway
 for (let i = 0; i < EXT_SNOW_MAX; i++) {
-  extSnowPos[i * 3] = (Math.random() - 0.5) * 26;
-  extSnowPos[i * 3 + 1] = (Math.random() - 0.3) * 14;
-  extSnowPos[i * 3 + 2] = (Math.random() - 0.5) * 20;
-  extSnowMeta[i * 3] = 0.65 + Math.random() * 1.1;
+  extSnowPos[i * 3] = (Math.random() - 0.5) * 28;
+  extSnowPos[i * 3 + 1] = (Math.random() - 0.3) * 15;
+  extSnowPos[i * 3 + 2] = (Math.random() - 0.5) * 22;
+  extSnowMeta[i * 3] = 0.65 + Math.random() * 1.25;
   extSnowMeta[i * 3 + 1] = Math.random() * 6.28;
-  extSnowMeta[i * 3 + 2] = 0.4 + Math.random() * 0.9;
+  extSnowMeta[i * 3 + 2] = 0.4 + Math.random() * 1.0;
 }
 const extSnowGeo = new THREE.BufferGeometry();
 extSnowGeo.setAttribute('position', new THREE.BufferAttribute(extSnowPos, 3));
 const extSnowMat = new THREE.PointsMaterial({
   map: softGlowTex,
-  color: 0xeaf6ff,
-  size: 0.11,
+  color: 0xeef8ff,
+  size: 0.125,
   transparent: true,
-  opacity: 0.85,
+  opacity: 0.90,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
 });
 const extSnowPts = new THREE.Points(extSnowGeo, extSnowMat);
 scene.add(extSnowPts);
 
-// 7C) 前景大颗结晶雪花（虚化旋转大雪花，提升画面精致层次）
-const BIG_FLAKE_COUNT = 26;
+// 7C) 前景大颗结晶雪花（46 枚虚化旋转六角雪花，显著提升景深粒子丰盈度）
+const BIG_FLAKE_COUNT = 46;
 const bigFlakes = [];
 for (let i = 0; i < BIG_FLAKE_COUNT; i++) {
   const mat = new THREE.SpriteMaterial({
     map: crystalFlakeTex,
-    color: 0xdaf2ff,
+    color: i % 4 === 0 ? 0xffeec8 : 0xdaf2ff,
     transparent: true,
-    opacity: 0.48 + (i % 3) * 0.15,
+    opacity: 0.48 + (i % 3) * 0.16,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const sp = new THREE.Sprite(mat);
   sp.position.set(
-    (Math.random() - 0.5) * 12,
-    (Math.random() - 0.35) * 7.5,
-    (Math.random() < 0.5 ? 1 : -1) * (2.6 + Math.random() * 3.2)
+    (Math.random() - 0.5) * 14,
+    (Math.random() - 0.35) * 8.2,
+    (Math.random() < 0.5 ? 1 : -1) * (2.6 + Math.random() * 4.2)
   );
-  const sc = 0.24 + Math.random() * 0.44;
+  const sc = 0.22 + Math.random() * 0.48;
   sp.scale.set(sc, sc, 1);
   scene.add(sp);
-  bigFlakes.push({ sp, speed: 0.24 + Math.random() * 0.32, spin: (Math.random() - 0.5) * 0.7, phase: Math.random() * 6.28 });
+  bigFlakes.push({ sp, speed: 0.24 + Math.random() * 0.34, spin: (Math.random() - 0.5) * 0.78, phase: Math.random() * 6.28 });
 }
 
+// 7D) 环绕雕花木桌与水晶球升腾的 240 粒暖金 & 翡翠极光星尘萤火
+const AMBIENT_SPARK_COUNT = 240;
+const ambPos = new Float32Array(AMBIENT_SPARK_COUNT * 3);
+const ambSeed = new Float32Array(AMBIENT_SPARK_COUNT * 3);
+const ambCol = new Float32Array(AMBIENT_SPARK_COUNT * 3);
+for (let i = 0; i < AMBIENT_SPARK_COUNT; i++) {
+  const ang = Math.random() * Math.PI * 2;
+  const rad = 2.0 + Math.random() * 4.8;
+  ambPos[i * 3] = Math.cos(ang) * rad;
+  ambPos[i * 3 + 1] = -1.45 + Math.random() * 3.8;
+  ambPos[i * 3 + 2] = Math.sin(ang) * rad;
+  ambSeed[i * 3] = ang;
+  ambSeed[i * 3 + 1] = rad;
+  ambSeed[i * 3 + 2] = Math.random() * Math.PI * 2;
+  if (i % 3 === 0) { ambCol[i * 3] = 1.0; ambCol[i * 3 + 1] = 0.80; ambCol[i * 3 + 2] = 0.38; }
+  else if (i % 3 === 1) { ambCol[i * 3] = 0.32; ambCol[i * 3 + 1] = 0.96; ambCol[i * 3 + 2] = 0.86; }
+  else { ambCol[i * 3] = 0.78; ambCol[i * 3 + 1] = 0.93; ambCol[i * 3 + 2] = 1.0; }
+}
+const ambGeo = new THREE.BufferGeometry();
+ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPos, 3));
+ambGeo.setAttribute('color', new THREE.BufferAttribute(ambCol, 3));
+const ambMat = new THREE.PointsMaterial({
+  map: softGlowTex,
+  size: 0.145,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.82,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+const ambPts = new THREE.Points(ambGeo, ambMat);
+scene.add(ambPts);
+
 const SNOW_PRESETS = {
-  light:    { label: '轻雪', count: 520,  windX: 0.35, speedMul: 0.85, size: 0.105, innerMul: 0.85 },
-  medium:   { label: '中雪', count: 1450, windX: 1.55, speedMul: 1.45, size: 0.125, innerMul: 1.35 },
-  blizzard: { label: '暴雪', count: 2800, windX: 4.85, speedMul: 2.55, size: 0.155, innerMul: 2.25 },
+  light:    { label: '轻雪', count: 1150, windX: 0.42, speedMul: 0.90, size: 0.120, innerConvect: 0.08 },
+  medium:   { label: '中雪', count: 2600, windX: 1.65, speedMul: 1.50, size: 0.138, innerConvect: 0.28 },
+  blizzard: { label: '暴雪', count: 4200, windX: 5.10, speedMul: 2.65, size: 0.168, innerConvect: 0.68 },
 };
 let curSnowCfg = { ...SNOW_PRESETS.light };
 
@@ -1171,56 +1511,116 @@ function setSnowMode(mode) {
   document.querySelectorAll('.sp-item[data-snow]').forEach((el) => {
     el.classList.toggle('is-active', el.dataset.snow === mode);
   });
-  if (mode === 'blizzard') triggerGlobeShake(1.1);
+  if (mode === 'blizzard') triggerGlobeShake(1.45);
+  else if (mode === 'medium') triggerGlobeShake(0.65);
 }
 setSnowMode('light');
 
-function triggerGlobeShake(power = 1.0) {
-  shakeBoost = Math.min(2.2, shakeBoost + power);
-  for (let i = 0; i < INNER_SNOW_COUNT; i++) {
+function wakeAndImpulseParticles(posArr, velArr, settledArr, count, power, spinDir = 1) {
+  for (let i = 0; i < count; i++) {
     const idx = i * 3;
-    innerSnowVel[idx] += (Math.random() - 0.5) * 1.6 * power;
-    innerSnowVel[idx + 1] += (0.55 + Math.random() * 1.15) * power;
-    innerSnowVel[idx + 2] += (Math.random() - 0.5) * 1.6 * power;
+    const x = posArr[idx];
+    const y = posArr[idx + 1];
+    const z = posArr[idx + 2];
+    // 解除沉降静止态，赋予真实流体上扬涡旋 + 随机湍流脉冲
+    if (settledArr[i] === 1) {
+      settledArr[i] = 0;
+      posArr[idx + 1] = y + 0.025;
+    }
+    const rXZ = Math.hypot(x, z) + 0.05;
+    const tangX = (-z / rXZ) * spinDir;
+    const tangZ = (x / rXZ) * spinDir;
+    const updraft = (0.75 + Math.random() * 1.45) * power * (1.0 - Math.min(0.7, (y - GLOBE_CENTER_Y + 0.6) / 2.2));
+    velArr[idx]     += tangX * (0.95 + Math.random() * 0.9) * power + (Math.random() - 0.5) * 1.15 * power;
+    velArr[idx + 1] += updraft;
+    velArr[idx + 2] += tangZ * (0.95 + Math.random() * 0.9) * power + (Math.random() - 0.5) * 1.15 * power;
   }
+}
+
+function triggerGlobeShake(power = 1.0) {
+  shakeBoost = Math.min(2.6, shakeBoost + power);
+  const spinDir = Math.random() < 0.5 ? 1 : -1;
+  fluidSwirlOmega = THREE.MathUtils.clamp(fluidSwirlOmega + spinDir * (2.4 * power), -5.2, 5.2);
+  globeTiltVelZ += spinDir * 2.4 * power;
+  wakeAndImpulseParticles(innerSnowPos, innerSnowVel, innerSnowSettled, INNER_SNOW_COUNT, power, spinDir);
+  wakeAndImpulseParticles(glitterPos, glitterVel, glitterSettled, INNER_GLITTER_COUNT, power * 1.12, spinDir);
   playChimeShimmer();
 }
 
-// ── 8. 实时冰霜玻璃擦拭 Post-Processing Shader（完全还原视频 00:02-00:05 体验） ─
-const FROST_W = 256;
-const FROST_H = 144;
+// ── 8. 升级版真冰晶折射结霜玻璃 Post-Processing Shader（高清 512×288 遮罩 + 蕨类霜花 + 16 采样散景） ─
+const FROST_W = 512;
+const FROST_H = 288;
 const frostCanvas = document.createElement('canvas');
 frostCanvas.width = FROST_W;
 frostCanvas.height = FROST_H;
 const frostCtx = frostCanvas.getContext('2d', { willReadFrequently: true });
 
-// 预绘边缘结晶雪花冰纹图（纯蓝白结晶质感）
+// 预绘 1024×1024 复合冰晶纹理（R=冰花主枝、G=细腻冰砂颗粒、B=微晶法线斜率、A=总霜花权重）
 const frostCrystalCanvas = document.createElement('canvas');
-frostCrystalCanvas.width = 512;
-frostCrystalCanvas.height = 512;
+frostCrystalCanvas.width = 1024;
+frostCrystalCanvas.height = 1024;
 {
   const fctx = frostCrystalCanvas.getContext('2d');
-  fctx.clearRect(0, 0, 512, 512);
+  fctx.clearRect(0, 0, 1024, 1024);
   let seed = 1225;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 68; i++) {
-    const cx = rnd() * 512;
-    const cy = rnd() * 512;
-    const rad = 14 + rnd() * 34;
+
+  // 底层细腻冰砂点阵
+  for (let i = 0; i < 4200; i++) {
+    const x = rnd() * 1024;
+    const y = rnd() * 1024;
+    const r = 0.6 + rnd() * 2.2;
+    fctx.fillStyle = `rgba(190, 232, 255, ${0.06 + rnd() * 0.18})`;
+    fctx.fillRect(x, y, r, r);
+  }
+
+  // 递归蕨类窗霜枝杈（真实冬夜窗户边缘的冰晶羽毛纹）
+  const drawFernBranch = (x, y, ang, len, depth) => {
+    if (depth <= 0 || len < 6) return;
+    const ex = x + Math.cos(ang) * len;
+    const ey = y + Math.sin(ang) * len;
+    fctx.beginPath();
+    fctx.moveTo(x, y);
+    fctx.lineTo(ex, ey);
+    fctx.lineWidth = Math.max(0.7, depth * 0.85);
+    fctx.strokeStyle = `rgba(175, 226, 255, ${0.14 + depth * 0.11})`;
+    fctx.stroke();
+    const steps = 3;
+    for (let s = 1; s <= steps; s++) {
+      const t = s / (steps + 0.4);
+      const bx = x + (ex - x) * t;
+      const by = y + (ey - y) * t;
+      drawFernBranch(bx, by, ang + 0.58 + (rnd() - 0.5) * 0.18, len * (0.48 - t * 0.12), depth - 1);
+      drawFernBranch(bx, by, ang - 0.58 + (rnd() - 0.5) * 0.18, len * (0.48 - t * 0.12), depth - 1);
+    }
+  };
+  for (let i = 0; i < 28; i++) {
+    drawFernBranch(rnd() * 1024, rnd() * 1024, rnd() * Math.PI * 2, 54 + rnd() * 72, 3);
+  }
+
+  // 精致六角雪花冰晶
+  for (let i = 0; i < 96; i++) {
+    const cx = rnd() * 1024;
+    const cy = rnd() * 1024;
+    const rad = 16 + rnd() * 44;
     fctx.save();
     fctx.translate(cx, cy);
     fctx.rotate(rnd() * Math.PI);
-    fctx.strokeStyle = `rgba(110, 198, 255, ${0.32 + rnd() * 0.45})`;
-    fctx.lineWidth = 1.4 + rnd() * 1.2;
+    fctx.strokeStyle = `rgba(165, 224, 255, ${0.28 + rnd() * 0.42})`;
+    fctx.lineWidth = 1.2 + rnd() * 1.1;
     for (let k = 0; k < 6; k++) {
       fctx.rotate(Math.PI / 3);
       fctx.beginPath();
       fctx.moveTo(0, 0);
       fctx.lineTo(0, -rad);
-      fctx.moveTo(0, -rad * 0.48);
-      fctx.lineTo(-rad * 0.24, -rad * 0.72);
-      fctx.moveTo(0, -rad * 0.48);
-      fctx.lineTo(rad * 0.24, -rad * 0.72);
+      fctx.moveTo(0, -rad * 0.44);
+      fctx.lineTo(-rad * 0.24, -rad * 0.68);
+      fctx.moveTo(0, -rad * 0.44);
+      fctx.lineTo(rad * 0.24, -rad * 0.68);
+      fctx.moveTo(0, -rad * 0.72);
+      fctx.lineTo(-rad * 0.15, -rad * 0.87);
+      fctx.moveTo(0, -rad * 0.72);
+      fctx.lineTo(rad * 0.15, -rad * 0.87);
       fctx.stroke();
     }
     fctx.restore();
@@ -1327,45 +1727,49 @@ class FrostGlassEffect extends Effect {
           return;
         }
 
-        // 有机冰晶融化边缘扰动（擦除边缘呈现细腻冰花羽化感）
-        float n = fnoise(uv * vec2(18.0, 11.0) + vec2(0.0, 0.2));
-        float frost = smoothstep(0.06, 0.92, clamp(maskRaw + (n - 0.5) * 0.22 * maskRaw, 0.0, 1.0));
-
-        // 12 采样黄金角毛玻璃散景模糊（透过冰霜隐约看见温暖发光的圣诞树与木屋！）
-        vec2 texel = 1.0 / resolution;
-        float blurR = (10.0 + frost * 26.0);
-        vec3 blurred = vec3(0.0);
-        float wSum = 0.0;
-        for (int i = 0; i < 12; i++) {
-          float fi = float(i);
-          float ang = fi * 2.39996 + n * 1.4;
-          float rad = sqrt((fi + 0.5) / 12.0) * blurR;
-          vec2 jitter = (vec2(fnoise(uv * 42.0 + fi), fnoise(uv * 42.0 - fi)) - 0.5) * 6.0 * frost;
-          vec2 sampleUv = clamp(uv + (vec2(cos(ang), sin(ang)) * rad + jitter) * texel, vec2(0.002), vec2(0.998));
-          blurred += texture2D(inputBuffer, sampleUv).rgb;
-          wSum += 1.0;
-        }
-        blurred /= wSum;
-
-        // 冰蓝寒霜色调 + 边缘结晶雪花纹路
+        // 有机冰晶融化边缘扰动（多频噪点 + 蕨类结晶边界，杜绝圆形生硬擦痕）
         vec2 aspectUv = vec2(uv.x * (resolution.x / max(1.0, resolution.y)), uv.y);
-        vec4 crys1 = texture2D(uFrostCrystal, aspectUv * 1.15);
-        vec4 crys2 = texture2D(uFrostCrystal, aspectUv * 1.85 + vec2(0.37, 0.21));
-        float crystalPat = clamp(crys1.a * 0.78 + crys2.a * 0.55, 0.0, 1.0);
-        float edgeBias = smoothstep(0.18, 0.72, length((uv - 0.5) * vec2(1.15, 1.0)));
+        vec4 crys1 = texture2D(uFrostCrystal, aspectUv * 0.92);
+        vec4 crys2 = texture2D(uFrostCrystal, aspectUv * 1.68 + vec2(0.37, 0.21));
+        float crystalPat = clamp(crys1.a * 0.82 + crys2.a * 0.62, 0.0, 1.0);
+        float n = fnoise(uv * vec2(22.0, 13.0) + vec2(0.0, 0.2));
+        float nFine = fnoise(uv * vec2(84.0, 52.0));
+        float edgeBias = smoothstep(0.16, 0.78, length((uv - 0.5) * vec2(1.12, 1.0)));
 
-        vec3 icyBase = mix(blurred * vec3(0.68, 0.88, 1.14), vec3(0.07, 0.24, 0.50), 0.42 + edgeBias * 0.26);
-        // 温暖中心透光（让圣诞树与木屋的橙金辉光穿透毛玻璃）
-        float warmLuma = max(blurred.r - blurred.b * 0.55, 0.0);
-        icyBase += vec3(0.95, 0.62, 0.28) * warmLuma * 0.46;
+        // 中心稍薄透出柔美暖光，四周结霜更厚重
+        float frostField = maskRaw * (0.86 + edgeBias * 0.26) + (n - 0.5) * 0.24 * maskRaw + (crystalPat - 0.35) * 0.12 * maskRaw;
+        float frost = smoothstep(0.05, 0.90, clamp(frostField, 0.0, 1.0));
 
-        // 冰晶雪花高光
-        float sparkle = 0.85 + 0.15 * sin(uTime * 2.4 + uv.x * 24.0 + uv.y * 19.0);
-        icyBase += vec3(0.42, 0.78, 1.0) * crystalPat * (0.45 + edgeBias * 0.55) * sparkle;
+        // 冰晶法线 UV 折射扭曲（模拟厚冰层凹凸折射）
+        vec2 refrOffset = vec2(crys1.a - crys2.a, nFine - 0.5) * 0.014 * frost;
 
-        // 融化边缘冰晶高亮描边
-        float meltRim = smoothstep(0.08, 0.42, frost) * smoothstep(0.86, 0.42, frost);
-        icyBase += vec3(0.55, 0.86, 1.0) * meltRim * 0.34;
+        // 16 采样黄金角散景毛玻璃模糊（隐约透出内部温暖木屋与璀璨圣诞树）
+        vec2 texel = 1.0 / resolution;
+        float blurR = (8.0 + frost * 28.0);
+        vec3 blurred = vec3(0.0);
+        for (int i = 0; i < 16; i++) {
+          float fi = float(i);
+          float ang = fi * 2.39996 + n * 1.8;
+          float rad = sqrt((fi + 0.5) / 16.0) * blurR;
+          vec2 jitter = (vec2(fnoise(uv * 48.0 + fi), fnoise(uv * 48.0 - fi)) - 0.5) * 5.0 * frost;
+          vec2 sampleUv = clamp(uv + refrOffset + (vec2(cos(ang), sin(ang)) * rad + jitter) * texel, vec2(0.002), vec2(0.998));
+          blurred += texture2D(inputBuffer, sampleUv).rgb;
+        }
+        blurred /= 16.0;
+
+        // 精致冰蓝毛玻璃底色 + 中心温暖星光透射
+        vec3 icyBase = mix(blurred * vec3(0.74, 0.90, 1.12), vec3(0.09, 0.26, 0.52), 0.32 + edgeBias * 0.32);
+        float warmLuma = max(blurred.r - blurred.b * 0.52, 0.0);
+        icyBase += vec3(1.0, 0.68, 0.32) * warmLuma * 0.58;
+
+        // 蕨类霜花 + 六角冰晶细腻闪烁微晶光泽
+        float microGlint = pow(max(0.0, sin(uTime * 2.1 + uv.x * 54.0 + uv.y * 41.0 + nFine * 12.0)), 8.0);
+        icyBase += vec3(0.56, 0.86, 1.0) * crystalPat * (0.48 + edgeBias * 0.65);
+        icyBase += vec3(0.88, 0.97, 1.0) * microGlint * (crystalPat * 0.85 + 0.18) * (0.35 + edgeBias * 0.65);
+
+        // 擦拭边缘湿润融水折射高光环（Wet Melt Rim）
+        float meltRim = smoothstep(0.04, 0.34, frost) * smoothstep(0.82, 0.34, frost);
+        icyBase += vec3(0.72, 0.92, 1.0) * meltRim * (0.44 + 0.25 * nFine);
 
         vec3 finalRgb = mix(inputColor.rgb, icyBase, frost);
         outputColor = vec4(finalRgb, inputColor.a);
@@ -1387,11 +1791,11 @@ class FrostGlassEffect extends Effect {
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 const bloomEffect = new BloomEffect({
-  luminanceThreshold: 0.9,
-  luminanceSmoothing: 0.25,
-  intensity: 0.68,
+  luminanceThreshold: 0.86,
+  luminanceSmoothing: 0.24,
+  intensity: 0.78,
   mipmapBlur: true,
-  radius: 0.64,
+  radius: 0.66,
 });
 const frostEffect = new FrostGlassEffect();
 const effectPass = new EffectPass(camera, bloomEffect, frostEffect);
@@ -1474,8 +1878,17 @@ canvas.addEventListener('pointermove', (e) => {
   orbit.lastX = e.clientX;
   orbit.lastY = e.clientY;
   orbit.targetTheta -= dx * 0.0072;
-  orbit.targetPhi = THREE.MathUtils.clamp(orbit.targetPhi - dy * 0.0055, 0.72, 1.72);
+  orbit.targetPhi = THREE.MathUtils.clamp(orbit.targetPhi - dy * 0.0055, 0.56, 1.66);
   orbit.lastInteractTs = performance.now();
+  // 快速环绕拖拽时向球腔流体注入真实角动量扰动（轻微扬起沉降积雪）
+  if (Math.abs(dx) > 6) {
+    const dir = Math.sign(-dx);
+    fluidSwirlOmega = THREE.MathUtils.clamp(fluidSwirlOmega + dir * Math.min(0.45, Math.abs(dx) * 0.012), -4.5, 4.5);
+    if (Math.abs(dx) > 16) {
+      wakeAndImpulseParticles(innerSnowPos, innerSnowVel, innerSnowSettled, INNER_SNOW_COUNT, 0.22, dir);
+      wakeAndImpulseParticles(glitterPos, glitterVel, glitterSettled, INNER_GLITTER_COUNT, 0.26, dir);
+    }
+  }
 });
 
 const endDrag = () => {
@@ -1490,7 +1903,7 @@ canvas.addEventListener('pointerleave', () => { lastWipeX = -1; lastWipeY = -1; 
 canvas.addEventListener('wheel', (e) => {
   if (frostState !== 'clear') return;
   e.preventDefault();
-  orbit.targetRadius = THREE.MathUtils.clamp(orbit.targetRadius + e.deltaY * 0.0036, 4.1, 9.2);
+  orbit.targetRadius = THREE.MathUtils.clamp(orbit.targetRadius + e.deltaY * 0.0036, 3.85, 9.6);
   orbit.lastInteractTs = performance.now();
 }, { passive: false });
 
@@ -1696,6 +2109,39 @@ btnRefrost.addEventListener('click', (e) => {
 
 window.addEventListener('click', () => setPopoverOpen(false));
 
+// ── 11B. 左上角退出 / 返回按钮与 Esc 快捷键（兼容弹窗内关闭 & 独立页返回主谷） ─
+const btnExitGlobe = document.getElementById('btn-exit-globe');
+const exitGlobeLabel = document.getElementById('exit-globe-label');
+const isEmbeddedIframe = (() => {
+  try { return window.self !== window.top; } catch (_) { return true; }
+})();
+if (exitGlobeLabel) {
+  exitGlobeLabel.textContent = isEmbeddedIframe ? '返回木屋' : '返回山谷';
+}
+function handleExitGlobe() {
+  if (musicPlaying) {
+    musicPlaying = false;
+    syncMusicUI();
+  }
+  if (isEmbeddedIframe && window.parent) {
+    try { window.parent.postMessage({ type: 'snowglobe-close' }, '*'); } catch (_) {}
+  } else if (window.history.length > 1 && document.referrer && document.referrer.includes('first-snow-valley')) {
+    window.history.back();
+  } else {
+    window.location.href = '../index.html';
+  }
+}
+btnExitGlobe?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  handleExitGlobe();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    handleExitGlobe();
+  }
+});
+
 // ── 12. 主渲染循环 ───────────────────────────────────────────────────────────
 let lastTs = performance.now();
 let elapsed = 0;
@@ -1742,17 +2188,38 @@ function animate(now) {
   curSnowCfg.windX += (targetCfg.windX - curSnowCfg.windX) * lerpK;
   curSnowCfg.speedMul += (targetCfg.speedMul - curSnowCfg.speedMul) * lerpK;
   curSnowCfg.size += (targetCfg.size - curSnowCfg.size) * lerpK;
-  curSnowCfg.innerMul += (targetCfg.innerMul - curSnowCfg.innerMul) * lerpK;
+  curSnowCfg.innerConvect += (targetCfg.innerConvect - curSnowCfg.innerConvect) * lerpK;
   curSnowCfg.count += (targetCfg.count - curSnowCfg.count) * lerpK;
   extSnowMat.size = curSnowCfg.size;
   extSnowGeo.setDrawRange(0, Math.round(curSnowCfg.count));
 
-  // 摇雪衰减与轻微球体晃动反馈
+  // 摇雪弹簧阻尼晃动 + 流体角动量指数粘滞衰减
   if (shakeBoost > 0.001) {
     shakeBoost = Math.max(0, shakeBoost - dt * 0.72);
-    globeRoot.rotation.z = Math.sin(elapsed * 26.0) * 0.045 * Math.min(1, shakeBoost);
-  } else {
-    globeRoot.rotation.z *= 0.9;
+  }
+  const springAcc = -48.0 * globeTiltAngleZ - 5.2 * globeTiltVelZ;
+  globeTiltVelZ += springAcc * dt;
+  globeTiltAngleZ = THREE.MathUtils.clamp(globeTiltAngleZ + globeTiltVelZ * dt, -0.11, 0.11);
+  globeRoot.rotation.z = globeTiltAngleZ;
+  // 流体涡旋随粘滞阻力衰减（暴雪模式下保留适度内旋流）
+  const minSwirl = curSnowCfg.innerConvect * 0.9;
+  const swirlDecay = Math.exp(-dt * 0.26);
+  fluidSwirlOmega *= swirlDecay;
+  if (Math.abs(fluidSwirlOmega) < minSwirl && minSwirl > 0.12) {
+    fluidSwirlOmega += Math.sign(fluidSwirlOmega || 1) * (minSwirl - Math.abs(fluidSwirlOmega)) * dt * 1.4;
+  }
+
+  // 桌面烛火与松枝花环暖灯实时摇曳
+  const cFlickL = 0.90 + Math.sin(elapsed * 8.4) * 0.09 + Math.cos(elapsed * 14.2) * 0.05;
+  const cFlickR = 0.92 + Math.cos(elapsed * 7.6 + 1.2) * 0.08;
+  stageCandleLightL.intensity = 3.35 * cFlickL;
+  stageCandleLightR.intensity = 2.35 * cFlickR;
+  if (stageFlameMat) stageFlameMat.emissiveIntensity = 3.25 * cFlickL;
+  if (stageFairyMat) stageFairyMat.emissiveIntensity = 2.55 + Math.sin(elapsed * 3.2) * 0.55;
+  for (let i = 0; i < stageFlameHalos.length; i++) {
+    const h = stageFlameHalos[i];
+    const f = 0.92 + Math.sin(elapsed * 9.0 + h.phase) * 0.12;
+    h.sp.scale.set(h.baseScale * f, h.baseScale * f, 1);
   }
 
   // 绯红丝带随风柔软波动
@@ -1800,37 +2267,135 @@ function animate(now) {
     puff.sp.material.opacity = Math.sin(cyc * Math.PI) * 0.34;
   }
 
-  // 球内雪花物理循环
-  {
-    const pos = innerSnowGeoPts.attributes.position;
-    const maxR = GLOBE_R - 0.13;
-    const spd = curSnowCfg.innerMul + shakeBoost * 1.6;
-    for (let i = 0; i < INNER_SNOW_COUNT; i++) {
+  // 球内 3D 球腔流体物理引擎（真实重力-浮力 / 粘滞阻力 / 涡旋角动量 / 球壁弹性碰撞 / 微缩景观表面沉降堆积）
+  let physSettledSnow = 0;
+  let physActiveSnow = 0;
+  const stepSphereFluidPhysics = (posArr, velArr, massArr, seedArr, settledArr, count, isGlitter) => {
+    const R_INNER = GLOBE_R - 0.105;
+    const gEff = isGlitter ? 0.24 : 0.34;    // 净重力（重力减流体浮力，金粉略轻缓落）
+    const dragK = isGlitter ? 2.45 : 2.15;   // 水/甘油介质粘滞阻力系数
+    const convect = curSnowCfg.innerConvect;
+    const omega = fluidSwirlOmega;
+    const absOmega = Math.abs(omega);
+
+    for (let i = 0; i < count; i++) {
       const idx = i * 3;
-      const seed = innerSnowSeed[i];
-      innerSnowVel[idx] += (Math.sin(elapsed * 1.4 + seed) * 0.12 - innerSnowVel[idx]) * dt * 1.8;
-      innerSnowVel[idx + 1] += (-(0.16 + (i % 5) * 0.04) * curSnowCfg.innerMul - innerSnowVel[idx + 1]) * dt * 1.4;
-      innerSnowVel[idx + 2] += (Math.cos(elapsed * 1.2 + seed) * 0.12 - innerSnowVel[idx + 2]) * dt * 1.8;
+      let x = posArr[idx];
+      let y = posArr[idx + 1];
+      let z = posArr[idx + 2];
 
-      let x = pos.array[idx] + innerSnowVel[idx] * dt * (0.7 + spd * 0.35);
-      let y = pos.array[idx + 1] + innerSnowVel[idx + 1] * dt;
-      let z = pos.array[idx + 2] + innerSnowVel[idx + 2] * dt * (0.7 + spd * 0.35);
+      if (settledArr[i] === 1) {
+        // 静置沉降状态：当涡旋剪切力或暴雪热对流足够大时，按真实物理阈值重新卷起扬雪
+        if (absOmega > 1.05 || convect > 0.22) {
+          const liftProb = (Math.max(0, absOmega - 0.9) * 0.45 + convect * 0.65) * dt;
+          if (Math.random() < liftProb) {
+            settledArr[i] = 0;
+            velArr[idx] = -z * omega * 0.55 + (Math.random() - 0.5) * 0.28;
+            velArr[idx + 1] = 0.45 + Math.random() * 0.65;
+            velArr[idx + 2] = x * omega * 0.55 + (Math.random() - 0.5) * 0.28;
+            y += 0.025;
+            posArr[idx + 1] = y;
+          }
+        }
+        if (settledArr[i] === 1) {
+          if (!isGlitter) physSettledSnow++;
+          continue;
+        }
+      }
 
+      if (!isGlitter) physActiveSnow++;
+      const seed = seedArr[i];
+      const mass = massArr[i];
+      let vx = velArr[idx];
+      let vy = velArr[idx + 1];
+      let vz = velArr[idx + 2];
+
+      // 1) 球腔内局部流体目标速度场：刚体涡旋 (ω × r) + 中心微热对流上升 + 温和飘摆涡流
+      const rXZ = Math.hypot(x, z);
+      const vFluidX = -z * omega * 0.68 + Math.sin(elapsed * 1.35 + y * 2.1 + seed) * (0.08 + convect * 0.14);
+      const vFluidZ =  x * omega * 0.68 + Math.cos(elapsed * 1.18 + y * 1.9 + seed) * (0.08 + convect * 0.14);
+      // 涡旋强烈时中心区域产生微弱回流上托（Ekman 二次环流）
+      const ekmanUp = absOmega * 0.14 * Math.exp(-rXZ * rXZ * 1.3) + convect * 0.22 * Math.sin(elapsed * 0.9 + seed);
+
+      // 2) 流体粘滞阻力 + 净重力 + 轻微离心扩散
+      const ax = (vFluidX - vx) * dragK + (x * omega * omega * 0.012);
+      const ay = (ekmanUp - vy) * dragK - gEff * mass;
+      const az = (vFluidZ - vz) * dragK + (z * omega * omega * 0.012);
+
+      vx += ax * dt;
+      vy += ay * dt;
+      vz += az * dt;
+
+      x += vx * dt;
+      y += vy * dt;
+      z += vz * dt;
+
+      // 3) 精确球面玻璃内壁弹性碰撞（绝不穿球、不瞬间瞬移）
       const dy = y - GLOBE_CENTER_Y;
       const d = Math.hypot(x, dy, z);
-      if (d > maxR || y < -0.46) {
-        // 重新从球顶随机飘落
-        const a = Math.random() * Math.PI * 2;
-        const rr = Math.sqrt(Math.random()) * (maxR * 0.78);
-        x = Math.cos(a) * rr;
-        z = Math.sin(a) * rr;
-        y = GLOBE_CENTER_Y + Math.sqrt(Math.max(0.05, maxR * maxR - rr * rr)) * (0.72 + Math.random() * 0.25);
+      if (d > R_INNER) {
+        const invD = 1.0 / d;
+        const nx = x * invD;
+        const ny = dy * invD;
+        const nz = z * invD;
+        x = nx * R_INNER;
+        y = GLOBE_CENTER_Y + ny * R_INNER;
+        z = nz * R_INNER;
+        const vn = vx * nx + vy * ny + vz * nz;
+        if (vn > 0) {
+          // 球壁法向反射（恢复系数 0.28）并保留切向滑移
+          vx -= 1.28 * vn * nx;
+          vy -= 1.28 * vn * ny;
+          vz -= 1.28 * vn * nz;
+        }
       }
-      pos.array[idx] = x;
-      pos.array[idx + 1] = y;
-      pos.array[idx + 2] = z;
+
+      // 4) 下底面雪坡 / 木屋屋顶 / 圣诞树冠真实物理沉降碰撞
+      const floorY = getDioramaSurfaceY(x, z);
+      if (y <= floorY + 0.018) {
+        y = floorY + 0.018;
+        const horizSpd = Math.hypot(vx, vz);
+        if (vy < 0 && Math.abs(vy) < 0.34 && horizSpd < 0.45 && absOmega < 0.95 && convect < 0.18) {
+          // 能量耗尽，自然停驻堆积在表面！
+          settledArr[i] = 1;
+          vx = vy = vz = 0;
+        } else {
+          // 仍有流体剪切力：沿表面轻弹滑移
+          vy = Math.abs(vy) * 0.22 + absOmega * 0.08;
+          vx *= 0.72;
+          vz *= 0.72;
+        }
+      }
+
+      posArr[idx] = x;
+      posArr[idx + 1] = y;
+      posArr[idx + 2] = z;
+      velArr[idx] = vx;
+      velArr[idx + 1] = vy;
+      velArr[idx + 2] = vz;
     }
-    pos.needsUpdate = true;
+  };
+  stepSphereFluidPhysics(innerSnowPos, innerSnowVel, innerSnowMass, innerSnowSeed, innerSnowSettled, INNER_SNOW_COUNT, false);
+  innerSnowGeoPts.attributes.position.needsUpdate = true;
+  stepSphereFluidPhysics(glitterPos, glitterVel, glitterMass, glitterSeed, glitterSettled, INNER_GLITTER_COUNT, true);
+  glitterGeo.attributes.position.needsUpdate = true;
+
+  // 环绕桌面与水晶球的极光暖金萤火微尘
+  {
+    const ap = ambGeo.attributes.position;
+    for (let i = 0; i < AMBIENT_SPARK_COUNT; i++) {
+      const idx = i * 3;
+      const baseA = ambSeed[idx];
+      const rad = ambSeed[idx + 1];
+      const ph = ambSeed[idx + 2];
+      const ang = baseA + elapsed * (0.08 + (i % 5) * 0.015);
+      let y = ap.array[idx + 1] + (0.14 + (i % 4) * 0.05) * dt;
+      if (y > 2.65) y = -1.42;
+      ap.array[idx] = Math.cos(ang) * (rad + Math.sin(elapsed * 0.7 + ph) * 0.24);
+      ap.array[idx + 1] = y;
+      ap.array[idx + 2] = Math.sin(ang) * (rad + Math.cos(elapsed * 0.6 + ph) * 0.24);
+    }
+    ap.needsUpdate = true;
   }
 
   // 外部全屏 3D 降雪循环
@@ -1908,20 +2473,38 @@ window.addEventListener('resize', () => {
 
 // 调试与自动化测试探针
 window.__snowGlobe = {
-  getState: () => ({
-    glbLoaded,
-    shadowMapSize: keyLight.shadow.mapSize.x,
-    frostState,
-    frostGlobalOpacity: +frostGlobalOpacity.toFixed(3),
-    frostWipedRatio: +frostWipedRatio.toFixed(3),
-    snowMode,
-    musicPlaying,
-    trackName: TRACKS[trackIdx].name,
-    orbitTheta: +orbit.theta.toFixed(3),
-    orbitPhi: +orbit.phi.toFixed(3),
-    renderCalls: renderer.info.render.calls,
-    triangles: renderer.info.render.triangles,
-  }),
+  getState: () => {
+    let settled = 0;
+    for (let i = 0; i < INNER_SNOW_COUNT; i++) if (innerSnowSettled[i] === 1) settled++;
+    return {
+      glbLoaded,
+      stageLoaded,
+      shadowMapSize: keyLight.shadow.mapSize.x,
+      frostState,
+      frostGlobalOpacity: +frostGlobalOpacity.toFixed(3),
+      frostWipedRatio: +frostWipedRatio.toFixed(3),
+      snowMode,
+      musicPlaying,
+      trackName: TRACKS[trackIdx].name,
+      orbitTheta: +orbit.theta.toFixed(3),
+      orbitPhi: +orbit.phi.toFixed(3),
+      particles: {
+        innerSnow: INNER_SNOW_COUNT,
+        innerGlitter: INNER_GLITTER_COUNT,
+        extSnowMax: EXT_SNOW_MAX,
+        bigFlakes: BIG_FLAKE_COUNT,
+        ambientSparks: AMBIENT_SPARK_COUNT,
+      },
+      physics: {
+        settledCount: settled,
+        activeCount: INNER_SNOW_COUNT - settled,
+        swirlOmega: +fluidSwirlOmega.toFixed(3),
+      },
+      exitButtonPresent: !!document.getElementById('btn-exit-globe'),
+      renderCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    };
+  },
   setSnowMode,
   triggerRefrost,
   triggerGlobeShake,

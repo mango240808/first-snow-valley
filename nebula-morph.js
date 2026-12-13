@@ -214,30 +214,30 @@ function genMerry(count, rand) {
 
   for (let i = 0; i < count; i++) {
     const i3 = i * 3;
-    const isHalo = i >= count * 0.94;
+    const isHalo = i >= count * 0.968;
     if (isHalo) {
-      // 6% 柔和星尘外晕框绕文字四周
+      // 3.2% 低能量柔和星尘外晕框绕文字四周，让字标本体更加锐利突出
       const a = rand() * Math.PI * 2;
-      const rx = 9.4 + rand() * 3.0;
-      const ry = 4.0 + rand() * 2.2;
+      const rx = 9.8 + rand() * 3.0;
+      const ry = 4.2 + rand() * 2.2;
       pos[i3]     = Math.cos(a) * rx;
       pos[i3 + 1] = Math.max(6.2, centerY + Math.sin(a) * ry);
       pos[i3 + 2] = (rand() - 0.5) * 2.2;
-      writeLerpColor(col, i3, cWarmAmber, cSnowWhite, rand() * 0.45, 0.52);
+      writeLerpColor(col, i3, cWarmAmber, cSnowWhite, rand() * 0.45, 0.22);
       continue;
     }
 
-    const useEdge = edgeCount > 0 && (fillCount === 0 || rand() < 0.48);
+    const useEdge = edgeCount > 0 && (fillCount === 0 || rand() < 0.62);
     const src = useEdge ? edgePts : fillPts;
     const len = useEdge ? edgeCount : fillCount;
     const pick = ((rand() * len) | 0) * 2;
-    const px = src[pick] + (rand() - 0.5) * 1.7;
-    const py = src[pick + 1] + (rand() - 0.5) * 1.7;
+    const px = src[pick] + (rand() - 0.5) * 1.05;
+    const py = src[pick + 1] + (rand() - 0.5) * 1.05;
 
-    // 轻微弧形环抱曲面（z 略向两侧微弯）+ ±0.32 局部高斯微厚度（换算世界 ±0.17m）
+    // 轻微弧形环抱曲面（z 略向两侧微弯）+ ±0.24 局部高斯微厚度（字迹清晰锐利）
     const nx = (px - W * 0.5) * scaleX;
     const ny = (H * 0.5 - py) * scaleY;
-    const gaussZ = ((rand() + rand() + rand()) / 3 - 0.5) * 0.68;
+    const gaussZ = ((rand() + rand() + rand()) / 3 - 0.5) * 0.50;
     const archZ = -nx * nx * 0.012;
 
     pos[i3]     = nx;
@@ -245,26 +245,26 @@ function genMerry(count, rand) {
     pos[i3 + 2] = archZ + gaussZ;
 
     if (useEdge) {
-      writeLerpColor(col, i3, cChampagne, cSnowWhite, 0.35 + rand() * 0.45, 1.05);
+      writeLerpColor(col, i3, cChampagne, cSnowWhite, 0.42 + rand() * 0.48, 1.38);
     } else {
       const rowT = py < H * 0.5 ? 0.25 : 0.75;
-      writeLerpColor(col, i3, cWarmAmber, cChampagne, rowT * 0.5 + rand() * 0.5, 0.86);
+      writeLerpColor(col, i3, cWarmAmber, cChampagne, rowT * 0.5 + rand() * 0.5, 1.12);
     }
   }
   return sortCoherentFlock(pos, col, count);
 }
 
-// ── 3. heart：3D 参数化心形膨化曲面体 ─────────────────────────────────────
+// ── 3. heart：3D 高对比度璀璨参数化心形膨化曲面体 + 亮金粉轮廓描边 ────────────
 function genHeart(count, rand) {
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
-  const cCoral = hexToLinearRGB('#ff5e8a');
-  const cRoseGold = hexToLinearRGB('#ffae9e');
-  const cDeepPink = hexToLinearRGB('#e02868');
-  const cSpark = hexToLinearRGB('#ffe8f0');
+  const cCoral = hexToLinearRGB('#ff3c7a');
+  const cRoseGold = hexToLinearRGB('#ff9cc2');
+  const cDeepPink = hexToLinearRGB('#d81458');
+  const cSpark = hexToLinearRGB('#fff0f6');
 
-  const scale = 0.36;
-  const centerY = 12.2;
+  const scale = 0.42;
+  const centerY = 12.6;
 
   for (let i = 0; i < count; i++) {
     const i3 = i * 3;
@@ -273,67 +273,74 @@ function genHeart(count, rand) {
     const hx = 16 * st * st * st;
     const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
 
-    // 外壳优先采样（78% 贴合表面、22% 内部柔和充盈）
-    const shell = rand() < 0.78 ? (0.84 + 0.16 * Math.pow(rand(), 0.35)) : Math.pow(rand(), 0.55);
+    // 22% 专属高亮轮廓描边（紧贴外缘形成一眼可辨的心形光环）+ 68% 饱满表壳 + 10% 内部充盈
+    const modeR = rand();
+    const isOutline = modeR < 0.22;
+    const shell = isOutline
+      ? (0.97 + 0.03 * rand())
+      : (modeR < 0.90 ? (0.87 + 0.13 * Math.pow(rand(), 0.32)) : Math.pow(rand(), 0.52));
     // 心形三维厚度随截面饱满膨化
     const phi = (rand() - 0.5) * Math.PI;
-    const thick = Math.sqrt(Math.max(0.0, 1.0 - shell * shell * 0.62)) * 5.8;
+    const thick = Math.sqrt(Math.max(0.0, 1.0 - shell * shell * 0.64)) * 5.6;
     const zSign = rand() < 0.5 ? 1 : -1;
-    const hz = zSign * thick * Math.pow(Math.abs(Math.cos(phi)), 0.65) * (0.45 + 0.55 * (1 - Math.abs(hy) / 22));
+    const hz = isOutline
+      ? (rand() - 0.5) * 1.1
+      : zSign * thick * Math.pow(Math.abs(Math.cos(phi)), 0.65) * (0.45 + 0.55 * (1 - Math.abs(hy) / 22));
 
     pos[i3]     = hx * shell * scale;
     pos[i3 + 1] = Math.max(2.6, centerY + hy * shell * scale);
     pos[i3 + 2] = hz * scale;
 
     const grad = Math.max(0, Math.min(1, (hy + 17) / 30));
-    if (shell > 0.94 && rand() < 0.25) {
-      writeLerpColor(col, i3, cRoseGold, cSpark, rand(), 1.35);
-    } else if (grad > 0.55) {
-      writeLerpColor(col, i3, cCoral, cRoseGold, (grad - 0.55) / 0.45, 1.15);
+    if (isOutline) {
+      writeLerpColor(col, i3, cRoseGold, cSpark, 0.35 + rand() * 0.65, 1.65);
+    } else if (grad > 0.52) {
+      writeLerpColor(col, i3, cCoral, cRoseGold, (grad - 0.52) / 0.48, 1.42);
     } else {
-      writeLerpColor(col, i3, cDeepPink, cCoral, grad / 0.55, 1.05);
+      writeLerpColor(col, i3, cDeepPink, cCoral, grad / 0.52, 1.32);
     }
   }
   return sortCoherentFlock(pos, col, count);
 }
 
 // 辅助：在椭球体表优先采样一点（surfaceWeight 控制壳层锐度）
-function sampleEllipsoid(rand, cx, cy, cz, rx, ry, rz, surfaceBias = 0.85, out) {
+function sampleEllipsoid(rand, cx, cy, cz, rx, ry, rz, surfaceBias = 0.90, out) {
   const u = rand() * 2 - 1;
   const th = rand() * Math.PI * 2;
   const k = Math.sqrt(Math.max(0, 1 - u * u));
-  const r = rand() < surfaceBias ? (0.90 + 0.10 * Math.pow(rand(), 0.35)) : Math.cbrt(rand());
+  const r = rand() < surfaceBias ? (0.93 + 0.07 * Math.pow(rand(), 0.32)) : Math.cbrt(rand());
   out[0] = cx + k * Math.cos(th) * rx * r;
   out[1] = cy + u * ry * r;
   out[2] = cz + k * Math.sin(th) * rz * r;
 }
 
-// ── 4. bear：组合式 3D 软萌泰迪熊雕塑（分区着色：焦糖棕/奶白/豆眼/绯红围巾）
+// ── 4. bear：高辨识度 3D 软萌泰迪熊雕塑（放大轮廓 + 高亮星光眉眼/奶白吻部/鲜红金纹围巾）
 function genBear(count, rand) {
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
-  const cCaramel = hexToLinearRGB('#d98a48');
-  const cWarmFur = hexToLinearRGB('#b8682c');
-  const cCream   = hexToLinearRGB('#fff0d6');
-  const cEye     = hexToLinearRGB('#fff8e6'); // 星云暗背景中用暖亮高光环+小瞳孔确保眼睛醒目
-  const cNose    = hexToLinearRGB('#ff867c');
-  const cScarf   = hexToLinearRGB('#ff2e4c');
-  const cScarfHi = hexToLinearRGB('#ffd27a');
-  const cBlush   = hexToLinearRGB('#ff7da0');
+  const cCaramel = hexToLinearRGB('#f09d4e');
+  const cWarmFur = hexToLinearRGB('#c86c28');
+  const cCream   = hexToLinearRGB('#fff5e0');
+  const cEye     = hexToLinearRGB('#ffffff'); // 璀璨星光高光眼，在暗夜中一眼可辨
+  const cNose    = hexToLinearRGB('#ff6b84');
+  const cScarf   = hexToLinearRGB('#ff2448');
+  const cScarfHi = hexToLinearRGB('#ffe07a');
+  const cBlush   = hexToLinearRGB('#ff5f96');
 
-  const cy = 10.8; // 小熊全身中心偏移，完整高悬于木拱门横梁上方
-  // 按视觉重要度分配各身体部位粒子配额（合计 = 1.0）
+  const cy = 11.2; // 小熊全身中心偏移，完整高悬于木拱门横梁上方
+  const bearScale = 1.14;
+  // 按视觉辨识度强化耳朵、五官、腮红与红围巾的粒子密度配额
   const parts = [
-    { w: 0.24, type: 'head' },
-    { w: 0.08, type: 'ears' },
-    { w: 0.08, type: 'snout' },
-    { w: 0.035, type: 'eyes_nose' },
-    { w: 0.035, type: 'cheeks' },
-    { w: 0.23, type: 'belly_body' },
-    { w: 0.08, type: 'belly_patch' },
-    { w: 0.08, type: 'scarf' },
-    { w: 0.07, type: 'arms' },
-    { w: 0.07, type: 'legs' },
+    { w: 0.20, type: 'head' },
+    { w: 0.095, type: 'ears' },
+    { w: 0.090, type: 'snout' },
+    { w: 0.060, type: 'eyes_nose' },
+    { w: 0.045, type: 'cheeks' },
+    { w: 0.19, type: 'belly_body' },
+    { w: 0.085, type: 'belly_patch' },
+    { w: 0.095, type: 'scarf' },
+    { w: 0.070, type: 'arms' },
+    { w: 0.070, type: 'legs' },
   ];
   const cdf = [];
   let sum = 0;
@@ -348,80 +355,79 @@ function genBear(count, rand) {
     const i3 = i * 3;
 
     if (kind === 'head') {
-      sampleEllipsoid(rand, 0, cy + 3.2, 0, 2.75, 2.55, 2.45, 0.88, tmp);
-      writeLerpColor(col, i3, cWarmFur, cCaramel, 0.35 + rand() * 0.65, 1.1);
+      sampleEllipsoid(rand, 0, cy + 3.2 * bearScale, 0, 2.75 * bearScale, 2.55 * bearScale, 2.45 * bearScale, 0.94, tmp);
+      writeLerpColor(col, i3, cWarmFur, cCaramel, 0.40 + rand() * 0.60, 1.38);
     } else if (kind === 'ears') {
       const s = rand() < 0.5 ? -1 : 1;
-      const inner = rand() < 0.32;
+      const inner = rand() < 0.36;
       if (inner) {
-        sampleEllipsoid(rand, s * 2.15, cy + 5.25, 0.35, 0.58, 0.58, 0.30, 0.9, tmp);
-        writeColor(col, i3, cCream, 1.15);
+        sampleEllipsoid(rand, s * 2.18 * bearScale, cy + 5.28 * bearScale, 0.38 * bearScale, 0.62 * bearScale, 0.62 * bearScale, 0.32 * bearScale, 0.94, tmp);
+        writeColor(col, i3, cCream, 1.52);
       } else {
-        sampleEllipsoid(rand, s * 2.15, cy + 5.3, -0.05, 0.96, 0.96, 0.62, 0.88, tmp);
-        writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.08);
+        sampleEllipsoid(rand, s * 2.18 * bearScale, cy + 5.34 * bearScale, -0.05 * bearScale, 1.02 * bearScale, 1.02 * bearScale, 0.64 * bearScale, 0.94, tmp);
+        writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.42);
       }
     } else if (kind === 'snout') {
-      sampleEllipsoid(rand, 0, cy + 2.45, 2.15, 1.05, 0.82, 0.72, 0.9, tmp);
-      writeColor(col, i3, cCream, 1.24);
+      sampleEllipsoid(rand, 0, cy + 2.45 * bearScale, 2.18 * bearScale, 1.10 * bearScale, 0.85 * bearScale, 0.74 * bearScale, 0.94, tmp);
+      writeColor(col, i3, cCream, 1.58);
     } else if (kind === 'eyes_nose') {
       const r = rand();
       if (r < 0.68) {
         const s = r < 0.34 ? -1 : 1;
-        sampleEllipsoid(rand, s * 0.92, cy + 3.45, 2.18, 0.32, 0.36, 0.24, 0.92, tmp);
-        writeColor(col, i3, cEye, 1.65);
+        sampleEllipsoid(rand, s * 0.96 * bearScale, cy + 3.52 * bearScale, 2.26 * bearScale, 0.36 * bearScale, 0.40 * bearScale, 0.26 * bearScale, 0.95, tmp);
+        writeColor(col, i3, cEye, 1.98);
       } else {
-        sampleEllipsoid(rand, 0, cy + 2.78, 2.82, 0.38, 0.26, 0.24, 0.92, tmp);
-        writeColor(col, i3, cNose, 1.35);
+        sampleEllipsoid(rand, 0, cy + 2.82 * bearScale, 2.88 * bearScale, 0.42 * bearScale, 0.30 * bearScale, 0.26 * bearScale, 0.95, tmp);
+        writeColor(col, i3, cNose, 1.72);
       }
     } else if (kind === 'cheeks') {
       const s = rand() < 0.5 ? -1 : 1;
-      sampleEllipsoid(rand, s * 1.68, cy + 2.55, 1.72, 0.65, 0.45, 0.35, 0.6, tmp);
-      writeColor(col, i3, cBlush, 1.25);
+      sampleEllipsoid(rand, s * 1.72 * bearScale, cy + 2.55 * bearScale, 1.78 * bearScale, 0.72 * bearScale, 0.50 * bearScale, 0.38 * bearScale, 0.75, tmp);
+      writeColor(col, i3, cBlush, 1.65);
     } else if (kind === 'belly_body') {
       // 梨形胖圆身体
-      sampleEllipsoid(rand, 0, cy - 1.1, -0.1, 2.85, 3.1, 2.45, 0.86, tmp);
-      const tLow = Math.max(0, Math.min(1, (cy + 1.5 - tmp[1]) / 5.5));
+      sampleEllipsoid(rand, 0, cy - 1.1 * bearScale, -0.1, 2.85 * bearScale, 3.1 * bearScale, 2.45 * bearScale, 0.94, tmp);
+      const tLow = Math.max(0, Math.min(1, (cy + 1.5 * bearScale - tmp[1]) / (5.5 * bearScale)));
       tmp[0] *= 0.86 + tLow * 0.28;
-      writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.08);
+      writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.36);
     } else if (kind === 'belly_patch') {
-      sampleEllipsoid(rand, 0, cy - 1.25, 1.92, 1.55, 1.85, 0.62, 0.88, tmp);
-      writeColor(col, i3, cCream, 1.18);
+      sampleEllipsoid(rand, 0, cy - 1.25 * bearScale, 1.95 * bearScale, 1.60 * bearScale, 1.90 * bearScale, 0.64 * bearScale, 0.94, tmp);
+      writeColor(col, i3, cCream, 1.52);
     } else if (kind === 'scarf') {
       if (rand() < 0.72) {
-        // 颈部红金围巾环
+        // 颈部鲜红鎏金围巾环
         const a = rand() * Math.PI * 2;
         const tubeA = rand() * Math.PI * 2;
-        const R = 1.98, tr = 0.44 * (0.7 + 0.3 * rand());
+        const R = 2.02 * bearScale, tr = 0.48 * bearScale * (0.75 + 0.25 * rand());
         tmp[0] = (R + Math.cos(tubeA) * tr) * Math.cos(a);
-        tmp[1] = cy + 0.85 + Math.sin(tubeA) * tr;
+        tmp[1] = cy + 0.85 * bearScale + Math.sin(tubeA) * tr;
         tmp[2] = (R + Math.cos(tubeA) * tr) * Math.sin(a);
         const stripe = Math.sin(a * 6.0) > 0.55;
-        writeColor(col, i3, stripe ? cScarfHi : cScarf, 1.32);
+        writeColor(col, i3, stripe ? cScarfHi : cScarf, 1.68);
       } else {
         // 胸前垂落飘带
         const s = rand() < 0.5 ? -1 : 1;
         const t = rand();
-        tmp[0] = s * (0.65 + t * 0.45) + (rand() - 0.5) * 0.52;
-        tmp[1] = cy + 0.55 - t * 2.15;
-        tmp[2] = 2.15 + Math.sin(t * 3.0) * 0.22 + (rand() - 0.5) * 0.24;
-        writeColor(col, i3, t > 0.82 ? cScarfHi : cScarf, 1.35);
+        tmp[0] = s * (0.68 + t * 0.46) * bearScale + (rand() - 0.5) * 0.50;
+        tmp[1] = cy + (0.55 - t * 2.15) * bearScale;
+        tmp[2] = 2.22 * bearScale + Math.sin(t * 3.0) * 0.22 + (rand() - 0.5) * 0.24;
+        writeColor(col, i3, t > 0.80 ? cScarfHi : cScarf, 1.72);
       }
     } else if (kind === 'arms') {
       const s = rand() < 0.5 ? -1 : 1;
-      sampleEllipsoid(rand, s * 2.95, cy - 0.35, 0.65, 0.92, 1.55, 0.92, 0.86, tmp);
-      // 微举挥手可爱姿态
-      const dy = tmp[1] - (cy - 0.35);
+      sampleEllipsoid(rand, s * 2.98 * bearScale, cy - 0.35 * bearScale, 0.68 * bearScale, 0.96 * bearScale, 1.58 * bearScale, 0.96 * bearScale, 0.93, tmp);
+      const dy = tmp[1] - (cy - 0.35 * bearScale);
       tmp[0] += s * dy * 0.28;
-      writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.08);
+      writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.38);
     } else {
       const s = rand() < 0.5 ? -1 : 1;
-      const isPad = rand() < 0.26;
+      const isPad = rand() < 0.30;
       if (isPad) {
-        sampleEllipsoid(rand, s * 1.55, cy - 3.65, 1.85, 0.68, 0.78, 0.32, 0.9, tmp);
-        writeColor(col, i3, cCream, 1.2);
+        sampleEllipsoid(rand, s * 1.58 * bearScale, cy - 3.65 * bearScale, 1.88 * bearScale, 0.72 * bearScale, 0.82 * bearScale, 0.34 * bearScale, 0.94, tmp);
+        writeColor(col, i3, cCream, 1.55);
       } else {
-        sampleEllipsoid(rand, s * 1.55, cy - 3.65, 0.85, 1.15, 1.25, 1.38, 0.86, tmp);
-        writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.08);
+        sampleEllipsoid(rand, s * 1.58 * bearScale, cy - 3.65 * bearScale, 0.88 * bearScale, 1.18 * bearScale, 1.28 * bearScale, 1.40 * bearScale, 0.93, tmp);
+        writeLerpColor(col, i3, cWarmFur, cCaramel, rand(), 1.38);
       }
     }
     pos[i3]     = tmp[0];
@@ -457,17 +463,17 @@ function genHat(count, rand) {
       pos[i3]     = (R + Math.cos(ta) * tr) * Math.cos(a);
       pos[i3 + 1] = Math.max(5.6, 7.8 + Math.sin(ta) * tr * 0.95);
       pos[i3 + 2] = (R + Math.cos(ta) * tr) * Math.sin(a);
-      writeLerpColor(col, i3, cIceBlue, cWhite, 0.45 + rand() * 0.55, 1.24);
+      writeLerpColor(col, i3, cIceBlue, cWhite, 0.48 + rand() * 0.52, 1.52);
     } else if (u < 0.36) {
       // 帽尖垂落大雪白毛球
       const uu = rand() * 2 - 1;
       const th = rand() * Math.PI * 2;
       const k = Math.sqrt(Math.max(0, 1 - uu * uu));
-      const rr = 1.38 * Math.pow(rand(), 0.38);
+      const rr = 1.44 * Math.pow(rand(), 0.36);
       pos[i3]     = p2[0] + k * Math.cos(th) * rr;
       pos[i3 + 1] = Math.max(2.6, p2[1] - 0.35 + uu * rr);
       pos[i3 + 2] = p2[2] + k * Math.sin(th) * rr;
-      writeLerpColor(col, i3, cIceBlue, cWhite, 0.55 + rand() * 0.45, 1.32);
+      writeLerpColor(col, i3, cIceBlue, cWhite, 0.58 + rand() * 0.42, 1.62);
     } else {
       // 弯曲贝塞尔圆锥红帽身
       const t = Math.pow(rand(), 0.72); // 底部略宽分配更多粒子
@@ -489,13 +495,13 @@ function genHat(count, rand) {
       const b2y = nz * b1x - nx * b1z;
       const b2z = nx * b1y - ny * b1x;
 
-      const rad = Math.max(0.22, 4.15 * Math.pow(1 - t, 0.92)) * (0.86 + 0.14 * Math.pow(rand(), 0.35));
+      const rad = Math.max(0.22, 4.15 * Math.pow(1 - t, 0.92)) * (0.91 + 0.09 * Math.pow(rand(), 0.35));
       const a = rand() * Math.PI * 2;
       const ca = Math.cos(a), sa = Math.sin(a);
       pos[i3]     = cx + (b1x * ca + b2x * sa) * rad;
       pos[i3 + 1] = Math.max(2.6, cy + (b1y * ca + b2y * sa) * rad);
       pos[i3 + 2] = cz + (b1z * ca + b2z * sa) * rad;
-      writeLerpColor(col, i3, cDeepRed, cRed, 0.3 + 0.7 * (1 - t * 0.45) * (0.7 + 0.3 * rand()), 1.24);
+      writeLerpColor(col, i3, cDeepRed, cRed, 0.38 + 0.62 * (1 - t * 0.42) * (0.72 + 0.28 * rand()), 1.56);
     }
   }
   return sortCoherentFlock(pos, col, count);
@@ -554,7 +560,7 @@ function genSleigh(count, rand) {
         pos[i3 + 1] = baseY + h * 1.95;
         pos[i3 + 2] = side * 2.25 + (rand() - 0.5) * 0.22;
       }
-      writeColor(col, i3, cGold, 1.32);
+      writeColor(col, i3, cGold, 1.62);
     } else if (u < 0.72) {
       // 流线深红车厢壳体（左右侧壁 + 高翘车尾背板 + 前端曲线挡板 + 鎏金滚边）
       const seg = rand();
@@ -595,14 +601,14 @@ function genSleigh(count, rand) {
       pos[i3]     = x;
       pos[i3 + 1] = Math.max(2.6, y);
       pos[i3 + 2] = z;
-      if (isTrim) writeColor(col, i3, cGold, 1.38);
-      else writeLerpColor(col, i3, cDeepR, cRed, 0.3 + rand() * 0.7, 1.20);
+      if (isTrim) writeColor(col, i3, cGold, 1.68);
+      else writeLerpColor(col, i3, cDeepR, cRed, 0.35 + rand() * 0.65, 1.48);
     } else {
       // 满载鼓胀礼物袋 + 彩色圣诞礼盒点云
       const gPick = rand();
       if (gPick < 0.52) {
-        sampleEllipsoid(rand, -2.0, baseY + 4.35, 0.0, 2.05, 1.85, 1.65, 0.82, tmp);
-        writeColor(col, i3, cBag, 1.12);
+        sampleEllipsoid(rand, -2.0, baseY + 4.35, 0.0, 2.05, 1.85, 1.65, 0.90, tmp);
+        writeColor(col, i3, cBag, 1.38);
       } else {
         const boxIdx = Math.floor(rand() * 4);
         const centers = [
@@ -623,7 +629,7 @@ function genSleigh(count, rand) {
         else if (face === 4) lz = sz; else lz = -sz;
         tmp[0] = bc[0] + lx; tmp[1] = bc[1] + ly; tmp[2] = bc[2] + lz;
         const ribbon = Math.abs(lx) < 0.16 || Math.abs(lz) < 0.16;
-        writeColor(col, i3, ribbon ? cGold : cGifts[boxIdx], 1.28);
+        writeColor(col, i3, ribbon ? cGold : cGifts[boxIdx], 1.56);
       }
       pos[i3]     = tmp[0];
       pos[i3 + 1] = Math.max(2.6, tmp[1]);
@@ -676,72 +682,72 @@ function genShy(count, rand) {
       pos[i3]     = armX + Math.cos(ang) * rad;
       pos[i3 + 1] = armY + Math.sin(ang) * rad;
       pos[i3 + 2] = 0.95 + Math.cos(ang + 1.2) * rad * 1.2;
-      writeLerpColor(col, i3, cRoseGold, cEyeBright, 0.45 + rand() * 0.45, 1.18);
+      writeLerpColor(col, i3, cRoseGold, cEyeBright, 0.50 + rand() * 0.50, 1.58);
     } else if (u < 0.31) {
       // ② 中央小巧波浪嘴（经典 `ω` 曲线）
       const s = rand() < 0.5 ? -1 : 1;
       const th = rand() * Math.PI; // [0, PI] 下半圆弧
       const mx = s * (0.72 - Math.cos(th) * 0.72);
       const my = centerY - 1.05 - Math.sin(th) * 0.68;
-      const rad = 0.19 * Math.sqrt(rand());
+      const rad = 0.21 * Math.sqrt(rand());
       const ang = rand() * Math.PI * 2;
       pos[i3]     = mx + Math.cos(ang) * rad;
       pos[i3 + 1] = my + Math.sin(ang) * rad;
       pos[i3 + 2] = 1.05 + Math.sin(ang + 0.7) * rad;
-      writeLerpColor(col, i3, cPeach, cEyeBright, 0.35 + rand() * 0.5, 1.12);
+      writeLerpColor(col, i3, cPeach, cEyeBright, 0.42 + rand() * 0.52, 1.48);
     } else if (u < 0.57) {
       // ③ 左右脸颊两团 3D 高斯体积粉嫩腮红云团 + 3 道害羞斜纹
       const side = rand() < 0.5 ? -1 : 1;
-      const isStripe = rand() < 0.30;
+      const isStripe = rand() < 0.36;
       if (isStripe) {
         const idx = (rand() * 3) | 0;
         const st = rand() * 2 - 1;
         const bx = side * (3.75 + (idx - 1) * 0.52) + st * 0.28;
         const by = centerY - 0.72 + st * 0.48;
-        pos[i3]     = bx + gauss() * 0.07;
-        pos[i3 + 1] = by + gauss() * 0.07;
-        pos[i3 + 2] = 1.18 + gauss() * 0.12;
-        writeColor(col, i3, cBlushHot, 1.32);
+        pos[i3]     = bx + gauss() * 0.06;
+        pos[i3 + 1] = by + gauss() * 0.06;
+        pos[i3 + 2] = 1.18 + gauss() * 0.10;
+        writeColor(col, i3, cBlushHot, 1.68);
       } else {
         // 3D 高斯体积腮红云团
-        const gx = gauss() * 1.22;
-        const gy = gauss() * 0.66;
-        const gz = gauss() * 0.68;
+        const gx = gauss() * 1.16;
+        const gy = gauss() * 0.62;
+        const gz = gauss() * 0.62;
         pos[i3]     = side * 3.85 + gx;
         pos[i3 + 1] = centerY - 0.72 + gy;
         pos[i3 + 2] = 0.68 + gz;
-        const core = Math.exp(-(gx * gx + gy * gy * 2.0) * 0.34);
-        writeLerpColor(col, i3, cPeach, cBlushHot, 0.42 + core * 0.58, 1.02 + core * 0.36);
+        const core = Math.exp(-(gx * gx + gy * gy * 2.0) * 0.36);
+        writeLerpColor(col, i3, cPeach, cBlushHot, 0.46 + core * 0.54, 1.24 + core * 0.44);
       }
-    } else if (u < 0.81) {
-      // ④ 上方及两侧 5 颗缓慢漂浮起伏的迷你 3D 小爱心
+    } else if (u < 0.85) {
+      // ④ 上方及两侧 5 颗缓慢漂浮起伏的迷你 3D 小爱心（加亮轮廓更醒目）
       const mh = miniHearts[((rand() * miniHearts.length) | 0)];
       const t = rand() * Math.PI * 2;
       const st = Math.sin(t);
       const hx = 16 * st * st * st;
       const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-      const shell = rand() < 0.84 ? (0.84 + 0.16 * rand()) : Math.sqrt(rand());
-      const hz = (rand() - 0.5) * 4.8 * Math.sqrt(Math.max(0.05, 1 - shell * shell * 0.6));
-      pos[i3]     = mh.cx + hx * shell * mh.sc;
-      pos[i3 + 1] = Math.max(6.2, mh.cy + hy * shell * mh.sc);
+      const shell = rand() < 0.88 ? (0.88 + 0.12 * rand()) : Math.sqrt(rand());
+      const hz = (rand() - 0.5) * 4.4 * Math.sqrt(Math.max(0.05, 1 - shell * shell * 0.6));
+      pos[i3]     = mh.cx + hx * shell * mh.sc * 1.12;
+      pos[i3 + 1] = Math.max(6.2, mh.cy + hy * shell * mh.sc * 1.12);
       pos[i3 + 2] = mh.cz + hz * mh.sc;
-      writeLerpColor(col, i3, cHeartPink, cHeartGold, rand() * 0.55, 1.26);
+      writeLerpColor(col, i3, cHeartPink, cHeartGold, rand() * 0.55, 1.62);
     } else {
-      // ⑤ 19% 轻柔星光圆润脸廓环 + 周围蜜桃玫瑰金星雾光环（烘托甜美立体氛围）
+      // ⑤ 15% 轻柔星光脸廓环 + 低能量外晕，让 > < ω 表情与小爱心对比极高
       const ang = rand() * Math.PI * 2;
-      const isRim = rand() < 0.68;
+      const isRim = rand() < 0.72;
       if (isRim) {
-        const rJitter = 0.92 + 0.14 * rand();
+        const rJitter = 0.94 + 0.10 * rand();
         pos[i3]     = Math.cos(ang) * 5.85 * rJitter;
         pos[i3 + 1] = Math.max(6.2, centerY + Math.sin(ang) * 4.45 * rJitter);
-        pos[i3 + 2] = (rand() - 0.5) * 1.45 - 0.4;
-        writeLerpColor(col, i3, cPeach, cRoseGold, 0.35 + rand() * 0.65, 0.52);
+        pos[i3 + 2] = (rand() - 0.5) * 1.25 - 0.4;
+        writeLerpColor(col, i3, cPeach, cRoseGold, 0.35 + rand() * 0.65, 0.56);
       } else {
         const rr = 6.2 + rand() * 4.2;
         pos[i3]     = Math.cos(ang) * rr;
         pos[i3 + 1] = Math.max(6.2, centerY + Math.sin(ang) * rr * 0.68);
         pos[i3 + 2] = (rand() - 0.5) * 3.8;
-        writeLerpColor(col, i3, cPeach, cRoseGold, rand(), 0.40);
+        writeLerpColor(col, i3, cPeach, cRoseGold, rand(), 0.22);
       }
     }
   }

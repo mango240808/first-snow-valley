@@ -260,10 +260,10 @@ function createFoliage(rand, branches, pxScale, scale) {
   const normal = new Float32Array(COUNT * 3);
   const totalLen = branches.reduce((s, b) => s + b.len, 0);
   const v = new THREE.Vector3(), tmp = new THREE.Vector3();
-  const dark = new THREE.Color(0.012, 0.052, 0.028);
-  const mid = new THREE.Color(0.032, 0.135, 0.064);
-  const tip = new THREE.Color(0.085, 0.26, 0.115);
-  const snow = new THREE.Color(0.70, 0.78, 0.88);
+  const dark = new THREE.Color(0.008, 0.038, 0.020);
+  const mid = new THREE.Color(0.028, 0.138, 0.062);
+  const tip = new THREE.Color(0.105, 0.325, 0.142);
+  const snow = new THREE.Color(0.82, 0.90, 0.98);
   const c = new THREE.Color();
   let i = 0;
   for (const br of branches) {
@@ -401,11 +401,13 @@ function createFoliage(rand, branches, pxScale, scale) {
         gl_Position = projectionMatrix * mv;
         vec3 N = normalize(mat3(modelMatrix) * aNormal);
         float key = max(dot(N, uKeyDir), 0.0);
-        float rim = pow(max(dot(N, uMoonDir), 0.0), 2.0);
+        float rim = pow(max(dot(N, uMoonDir), 0.0), 2.2);
         float y01 = clamp((position.y - 1.0) / 12.0, 0.0, 1.0);
         float dayMul = mix(1.0, 1.35, uDaylight);
-        vec3 lit = aColor * (0.55 + key * 1.10 + y01 * 0.16) * dayMul + vec3(0.06, 0.09, 0.16) * rim * 0.6;
-        lit += vec3(0.09, 0.048, 0.014) * pow(1.0 - y01, 3.0) * (1.0 - uDaylight * 0.55);
+        // 提高树冠明暗与高光对比度：压深背光阴影、拉亮迎光针叶与月光轮廓边
+        float tipGlint = smoothstep(0.65, 1.45, aGlow) * 0.42;
+        vec3 lit = aColor * (0.36 + key * 1.48 + y01 * 0.22 + tipGlint) * dayMul + vec3(0.09, 0.14, 0.24) * rim * 1.05;
+        lit += vec3(0.12, 0.064, 0.018) * pow(1.0 - y01, 2.8) * (1.0 - uDaylight * 0.55);
         // 散开星云态：克制优雅的蓝紫 / 暖金 / 星云粉柔光星尘，彻底杜绝过曝死白与硬边纸屑噪点
         float pick = fract(aDelay * 91.7);
         vec3 nebBlue = vec3(0.38, 0.62, 1.0);
@@ -432,8 +434,9 @@ function createFoliage(rand, branches, pxScale, scale) {
         vec2 q = gl_PointCoord - 0.5;
         float d = length(q);
         if (d > 0.5) discard;
-        float core = 1.0 - d * 0.58;
-        gl_FragColor = vec4(vColor * core, 1.0);
+        float core = pow(clamp(1.0 - d * 1.14, 0.0, 1.0), 0.72);
+        vec3 colC = pow(max(vColor, vec3(0.0005)), vec3(1.10)) * 1.24;
+        gl_FragColor = vec4(colC * (0.28 + 0.78 * core), 1.0);
       }`,
   });
   const pts = new THREE.Points(g, mat);
@@ -627,42 +630,46 @@ function createFoliage(rand, branches, pxScale, scale) {
         float isHeroStar = step(0.84, pickStar);
         vStar = isHeroStar * (0.45 + 0.55 * uSwarmWeight);
 
-        // 区分主体图案与外围散星：切换具象形态时主体亮度提升 1.4×、尺寸提升 1.35×，外围散星平滑降暗 35%
-        float colLum = dot(baseMorphCol, vec3(0.299, 0.587, 0.114));
-        float isPeripheral = smoothstep(0.38, 0.16, colLum) * sculptWeight;
-        float peripheralDim = mix(1.0, 0.65, isPeripheral);
-        float sculptBrightBoost = mix(1.0, 1.40, sculptWeight) * peripheralDim;
+        // 区分主体图案与真正低能量外围尘晕：修复原 colLum 误把小熊焦糖毛、爱心深粉、圣诞帽深红判作外围压暗的问题！
+        float maxChan = max(baseMorphCol.r, max(baseMorphCol.g, baseMorphCol.b));
+        float isPeripheral = smoothstep(0.26, 0.11, maxChan) * sculptWeight;
+        float peripheralDim = mix(1.0, 0.42, isPeripheral);
+        float sculptBrightBoost = mix(1.0, 1.82, sculptWeight) * peripheralDim;
 
-        vec3 swarmCol = mix(baseMorphCol, uThemeTint, 0.14) * (0.95 + 0.62 * speedMag);
-        vec3 sculptCol = baseMorphCol * (0.92 + 0.22 * tw) * sculptBrightBoost;
+        vec3 swarmCol = mix(baseMorphCol, uThemeTint, 0.14) * (0.98 + 0.72 * speedMag);
+        vec3 sculptCol = baseMorphCol * (0.96 + 0.24 * tw) * sculptBrightBoost;
         if (uShyWeight > 0.01) {
           // 放大害羞粉嫩腮红与漂浮小爱心的色彩饱和与通透度
-          float cheekMask = smoothstep(0.45, 0.88, baseMorphCol.r - baseMorphCol.g * 0.62);
-          float blushPulse = 0.94 + 0.26 * (0.5 + 0.5 * sin(uTime * 2.6));
-          sculptCol = mix(sculptCol, sculptCol * vec3(1.26, 0.84, 0.96) * blushPulse, cheekMask * uShyWeight * 0.78);
+          float cheekMask = smoothstep(0.42, 0.85, baseMorphCol.r - baseMorphCol.g * 0.62);
+          float blushPulse = 0.96 + 0.28 * (0.5 + 0.5 * sin(uTime * 2.6));
+          sculptCol = mix(sculptCol, sculptCol * vec3(1.32, 0.80, 0.96) * blushPulse, cheekMask * uShyWeight * 0.82);
         }
         vec3 colOut = mix(sculptCol, swarmCol, uSwarmWeight);
-        colOut *= (1.0 + flyArc * 0.34);
+        // 提高粒子整体色彩饱和度与明暗对比度（暗部更深邃、高光更通透，小熊/爱心轮廓立显）
+        float lumaC = dot(colOut, vec3(0.299, 0.587, 0.114));
+        colOut = mix(vec3(lumaC), colOut, mix(1.24, 1.36, sculptWeight));
+        colOut = pow(max(colOut, vec3(0.0005)), vec3(1.12)) * mix(1.16, 1.30, sculptWeight);
+        colOut *= (1.0 + flyArc * 0.36);
 
-        // AgX HDR 线性 Overdrive（1.6 ~ 2.8）：亮星与速度前沿稳定跨过 BloomEffect 阈值 1.25
-        float hdrDrive = mix(1.60, 2.80, clamp(isHeroStar * 0.68 + smoothstep(0.75, 1.65, speedMag) * 0.35 * uSwarmWeight + sculptWeight * 0.25, 0.0, 1.0));
+        // AgX HDR 线性 Overdrive（1.78 ~ 3.15）：亮星与具象轮廓稳定跨过 BloomEffect 阈值 1.25
+        float hdrDrive = mix(1.78, 3.15, clamp(isHeroStar * 0.68 + smoothstep(0.72, 1.60, speedMag) * 0.35 * uSwarmWeight + sculptWeight * 0.36, 0.0, 1.0));
         vHdrBoost = hdrDrive;
 
-        float dayMul = mix(1.0, 0.52, uDaylight);
+        float dayMul = mix(1.0, 0.58, uDaylight);
         float focusMul = 1.0 - uFocusDim * 0.48;
         vColor = colOut * dayMul * focusMul * fogAtten;
 
-        // 平衡单粒基础权重与 HDR Overdrive，让 5.2 万叠加粒子既能触发耀眼星辉又绝不死白糊屏
-        float baseEnergy = mix(0.106, 0.122, uSwarmWeight) * mix(1.0, 1.52, isHeroStar);
-        vAlpha = nebulaVis * baseEnergy * (0.78 + 0.22 * tw) * focusMul * peripheralDim;
+        // 提高具象形态（小熊/爱心/Merry/圣诞帽/雪橇/害羞）单粒能量与清晰度，外围低能量星尘压低形成强烈暗底反差
+        float baseEnergy = mix(0.172, 0.132, uSwarmWeight) * mix(1.0, 1.58, isHeroStar);
+        vAlpha = nebulaVis * baseEnergy * (0.82 + 0.18 * tw) * focusMul * peripheralDim;
 
-        // 动态点径：swarm 态放大并设下限 clamp(size, 2.5, 42.0)；具象形态主体自动放大 1.35×
-        float sculptSizeBoost = mix(1.0, 1.35, sculptWeight) * mix(1.0, 0.82, isPeripheral);
-        float swarmSizeBoost = (1.32 + 0.58 * speedMag) * mix(1.0, 2.35, isHeroStar);
-        float szBase = (aSize / max(uScale, 0.1)) * mix(1.18 * sculptSizeBoost, swarmSizeBoost, uSwarmWeight);
+        // 动态点径：具象形态主体显著放大 1.62× 且上限提至 12px，远看近看都极其清晰醒目
+        float sculptSizeBoost = mix(1.0, 1.62, sculptWeight) * mix(1.0, 0.72, isPeripheral);
+        float swarmSizeBoost = (1.34 + 0.60 * speedMag) * mix(1.0, 2.40, isHeroStar);
+        float szBase = (aSize / max(uScale, 0.1)) * mix(1.24 * sculptSizeBoost, swarmSizeBoost, uSwarmWeight);
         float rawPx = szBase * uScale * uPx / zDist;
-        float minPx = mix(1.8, 2.5, uSwarmWeight);
-        float maxPx = mix(7.6 * mix(1.0, 1.65, isHeroStar), 42.0, uSwarmWeight);
+        float minPx = mix(2.5, 2.6, uSwarmWeight);
+        float maxPx = mix(12.0 * mix(1.0, 1.60, isHeroStar), 44.0, uSwarmWeight);
         float densBoost = mix(1.0, 1.20, 1.0 - uDensity);
         gl_PointSize = clamp(rawPx * densBoost, minPx, maxPx) * smoothstep(0.7, 2.2, zDist);
       }`,
@@ -690,13 +697,12 @@ function createFoliage(rand, branches, pxScale, scale) {
         float coreHalo = s.r;
         float starburst = s.g * vStar;
         float pinpoint = s.b;
-        float shape = coreHalo * 0.88 + starburst * 1.15 + pinpoint * 0.45;
+        float shape = coreHalo * 0.78 + starburst * 1.32 + pinpoint * 0.74;
         if (shape < 0.008) discard;
-        // 线性 HDR 输出（亮星尖峰与星芒核心 1.6~2.8 驱动 Bloom，柔和体部克制防过曝死白）
-        float peakDrive = mix(1.0, vHdrBoost, clamp(pinpoint * 0.72 + starburst * 0.65, 0.0, 1.0));
+        // 线性 HDR 输出（收紧外晕、拉锐核心针点与十字星芒，对比度更锐利通透）
+        float peakDrive = mix(1.0, vHdrBoost, clamp(pinpoint * 0.78 + starburst * 0.70, 0.0, 1.0));
         vec3 rgb = vColor * shape * vAlpha * peakDrive;
-        // 单粒子峰值钳位在 2.8 HDR，亮星可稳定跨过 Bloom 阈值 1.25 而大面积叠加不炸白
-        float cap = mix(0.62, 2.80, clamp(pinpoint * 0.85 + starburst * 0.70, 0.0, 1.0));
+        float cap = mix(0.84, 3.15, clamp(pinpoint * 0.85 + starburst * 0.72, 0.0, 1.0));
         gl_FragColor = vec4(min(rgb, vec3(cap)), 1.0);
       }`,
   });
@@ -823,10 +829,11 @@ function createNebulaClouds(rand, pxScale, scale) {
 
         float pulse = 0.80 + 0.20 * sin(uTime * (0.85 + aDelay * 1.4) + aDelay * 24.0);
         float dayDim = mix(1.0, 0.38, uDaylight);
-        // 切换至具象形态时云团柔和降暗 35%，突出文字/爱心/害羞雕塑
-        float sculptDim = mix(1.0, 0.65, uSculptWeight);
-        vColor = mix(aColor * 1.25, mix(aColor, uThemeTint, 0.55), vE) * fogAtten;
-        vAlpha = mix(0.056, 0.028, vE) * pulse * dayDim * sculptDim;
+        // 切换至具象形态时云团深度降暗至 30%，形成深邃暗底，彻底凸显小熊/爱心/Merry 等立体雕塑！
+        float sculptDim = mix(1.0, 0.30, uSculptWeight);
+        vec3 vividCloud = pow(max(aColor, vec3(0.001)), vec3(1.12)) * 1.42;
+        vColor = mix(vividCloud, mix(aColor, uThemeTint, 0.55), vE) * fogAtten;
+        vAlpha = mix(0.052, 0.026, vE) * pulse * dayDim * sculptDim;
         vRot = aDelay * 6.2831853 + uTime * (0.09 + 0.08 * fract(aDelay * 17.3));
 
         float sz = aSize * mix(2.75, 0.72, vE);
@@ -931,11 +938,11 @@ function createNebulaSparkles(rand, pxScale, scale) {
 
         float scatterVis = 1.0 - smoothstep(0.18, 0.82, vE);
         float tw = 0.55 + 0.45 * sin(uTime * (2.0 + aDelay * 3.2) + aDelay * 45.0);
-        // 具象形态下外围散星平滑降暗 35%
-        float sculptDim = mix(1.0, 0.65, uSculptWeight);
+        // 具象形态下外围散星压低至 34%，避免抢镜并最大化主体图案对比度
+        float sculptDim = mix(1.0, 0.34, uSculptWeight);
         vStar = step(0.66, fract(aDelay * 73.1));
-        float hdrDrive = mix(1.55, 2.55, vStar * tw);
-        vColor = aColor * (0.55 + 0.65 * tw) * hdrDrive * mix(1.0, 0.5, uDaylight) * fogAtten;
+        float hdrDrive = mix(1.68, 2.85, vStar * tw);
+        vColor = pow(max(aColor, vec3(0.001)), vec3(1.10)) * (0.50 + 0.75 * tw) * hdrDrive * mix(1.0, 0.52, uDaylight) * fogAtten;
         vAlpha = scatterVis * (0.36 + 0.44 * tw) * sculptDim;
         float maxSz = mix(12.0, 26.0, vStar);
         gl_PointSize = clamp(aSize * uPx / zDist, 2.2, maxSz) * scatterVis * smoothstep(0.8, 2.6, zDist);
@@ -998,17 +1005,17 @@ function createFairyLights(rand, branches, pxScale, scale) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         vec3 c = aPick < 0.5 ? uC0 : aPick < 1.5 ? uC1 : aPick < 2.5 ? uC2 : uC3;
-        float tw = 0.55 + 0.45 * sin(uTime * (1.5 + fract(aPhase) * 2.5) + aPhase);
-        float dayDim = mix(1.0, 0.52, uDaylight);
-        vColor = c * (0.20 + tw * 0.92) * mix(0.32, 1.0, vE) * dayDim;
+        float tw = 0.50 + 0.50 * sin(uTime * (1.5 + fract(aPhase) * 2.5) + aPhase);
+        float dayDim = mix(1.0, 0.55, uDaylight);
+        vColor = c * (0.14 + tw * 1.24) * mix(0.28, 1.0, vE) * dayDim;
         float zDist = max(-mv.z, 0.8);
-        gl_PointSize = clamp(0.32 * uScale * uPx / zDist, 1.6, mix(10.0, 16.0, vE)) * smoothstep(0.6, 2.4, zDist);
+        gl_PointSize = clamp(0.35 * uScale * uPx / zDist, 1.8, mix(10.0, 17.5, vE)) * smoothstep(0.6, 2.4, zDist);
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vColor;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = exp(-d * d * 8.5) + exp(-d * d * 2.2) * 0.25;
+        float a = exp(-d * d * 11.2) * 1.38 + exp(-d * d * 2.6) * 0.22;
         gl_FragColor = vec4(vColor * a, 1.0);
       }`,
   });
@@ -1065,16 +1072,16 @@ function createSpiral(rand, pxScale, scale) {
         float reveal = smoothstep(uReveal, uReveal - 0.06, s);
         vec3 base = aStrand < 0.5 ? uColA : uColB;
         float dayDim = mix(1.0, 0.45, uDaylight);
-        vColor = mix(base, vec3(1.0, 0.98, 0.92), head * 0.6) * (0.06 + head * 1.38) * dayDim;
+        vColor = mix(base, vec3(1.0, 0.98, 0.92), head * 0.65) * (0.04 + head * 1.72) * dayDim;
         vA = ends * reveal;
         float zDist = max(-mv.z, 0.8);
-        gl_PointSize = clamp((0.14 + head * 0.18) * uScale * uPx / zDist, 1.2, 14.0);
+        gl_PointSize = clamp((0.15 + head * 0.21) * uScale * uPx / zDist, 1.3, 15.5);
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vColor; varying float vA;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = exp(-d * d * 5.0);
+        float a = exp(-d * d * 6.4);
         gl_FragColor = vec4(vColor * a * vA, 1.0);
       }`,
   });
