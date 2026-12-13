@@ -149,13 +149,19 @@ export function createSnowCampfire({
   root.add(glbBaseGroup, procBaseGroup);
 
   const slotRec = heroAssets?.getSlot?.('snow_campfire') || null;
-  const hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
+  let hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
 
-  const marshMat = new THREE.MeshStandardMaterial({ color: 0xfff8ef, roughness: 0.72 });
+  const marshMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8ef,
+    roughness: 0.72,
+    metalness: 0.02,
+    emissive: 0x3a1404,
+    emissiveIntensity: 0.0,
+  });
 
-  // 3D 烤棉花糖长签容器（优先挂载 Blender 精雕双叉烤签 + 枕形双颗棉花糖）
+  // 3D 烤棉花糖长签容器（优先挂载 Blender 精雕双叉烤签 + 3 颗饱满枕形棉花糖）
   const skewerPivot = new THREE.Group();
-  skewerPivot.position.set(0.28, 0.52, -0.96);
+  skewerPivot.position.set(0.28, 0.56, -0.96);
   skewerPivot.visible = false;
   root.add(skewerPivot);
 
@@ -163,18 +169,22 @@ export function createSnowCampfire({
   const skewerProcWrap = new THREE.Group();
   skewerPivot.add(skewerGlbWrap, skewerProcWrap);
 
-  if (hasGlb) {
+  let glbMounted = false;
+  function mountCampfireGlbParts() {
+    if (glbMounted || !heroAssets?.clonePart) return false;
     const basePart = heroAssets.clonePart('snow_campfire', 'Campfire_Base');
     const emberPart = heroAssets.clonePart('snow_campfire', 'Campfire_EmbersGlow');
-    if (basePart) glbBaseGroup.add(basePart);
+    if (!basePart) return false;
+    glbMounted = true;
+    hasGlb = true;
+    glbBaseGroup.clear();
+    skewerGlbWrap.clear();
+    glbBaseGroup.add(basePart);
     if (emberPart) glbBaseGroup.add(emberPart);
 
     const skPart = heroAssets.clonePart('snow_campfire', 'Campfire_Skewer');
     const msPart = heroAssets.clonePart('snow_campfire', 'Campfire_Marshmallows');
-    if (skPart) {
-      // Blender -Y 导出到 glTF +Z，直接朝向原点火塘中心 (0, 0.52, 0)！
-      skewerGlbWrap.add(skPart);
-    }
+    if (skPart) skewerGlbWrap.add(skPart);
     if (msPart) {
       msPart.traverse((o) => {
         if (o.isMesh) {
@@ -184,7 +194,9 @@ export function createSnowCampfire({
       });
       skewerGlbWrap.add(msPart);
     }
+    return true;
   }
+  if (hasGlb) mountCampfireGlbParts();
 
   procBaseGroup.add(buildProceduralCampfireBase(csm));
   {
@@ -206,7 +218,13 @@ export function createSnowCampfire({
       proceduralGroup: procBaseGroup,
       glbGroup: glbBaseGroup,
       attachRoot: false,
+      onLoaded: () => {
+        mountCampfireGlbParts();
+        skewerGlbWrap.visible = true;
+        skewerProcWrap.visible = false;
+      },
       onModeChange: (mode) => {
+        if (mode === 'glb' && !glbMounted) mountCampfireGlbParts();
         const useG = mode === 'glb' && hasGlb;
         skewerGlbWrap.visible = useG;
         skewerProcWrap.visible = !useG;
@@ -219,31 +237,76 @@ export function createSnowCampfire({
     skewerProcWrap.visible = !hasGlb;
   }
 
-  // ── 2. 柔美三层火焰锥 + 暖红摇曳火光 + 体积光锥 ──
-  const flameOuterMat = new THREE.MeshBasicMaterial({
-    color: 0xff6b1a,
+  // ── 2. 柔美 GLSL 有机扰动火焰（告别硬边几何圆锥）+ 暖红摇曳火光 + 体积光锥 ──
+  const flameUniforms = {
+    uTime: { value: 0 },
+    uLevel: { value: 1.0 },
+  };
+  const flameShaderMat = new THREE.ShaderMaterial({
+    uniforms: flameUniforms,
     transparent: true,
-    opacity: 0.82,
-    blending: THREE.AdditiveBlending,
     depthWrite: false,
-  });
-  const flameCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xffe07a,
-    transparent: true,
-    opacity: 0.90,
+    side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    depthWrite: false,
+    vertexShader: `
+      uniform float uTime;
+      uniform float uLevel;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float sway = sin(uTime * 6.2 + p.y * 5.2 + position.x * 4.0) * 0.065 * uv.y * uv.y;
+        float swayZ = cos(uTime * 5.1 + p.y * 4.6) * 0.055 * uv.y * uv.y;
+        p.x += sway * uLevel;
+        p.z += swayZ * uLevel;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uLevel;
+      varying vec2 vUv;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p){
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.04; a *= 0.5; }
+        return v;
+      }
+      void main() {
+        vec2 uv = vUv;
+        float x = (uv.x - 0.5) * 2.0;
+        float y = uv.y;
+        float n = fbm(vec2(x * 2.4, y * 3.6 - uTime * 3.1));
+        float shape = (1.0 - y * 0.92) * (1.0 - smoothstep(0.18, 0.95, abs(x) / max(0.08, 1.0 - y * 0.72)));
+        float tongue = shape + (n - 0.42) * (0.45 + 0.35 * y);
+        float alpha = smoothstep(0.16, 0.62, tongue) * smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.74, 1.0, y));
+        if (alpha < 0.01) discard;
+        vec3 outerC = vec3(1.0, 0.24, 0.03);
+        vec3 midC   = vec3(1.0, 0.56, 0.10);
+        vec3 coreC  = vec3(1.0, 0.92, 0.55);
+        float core = smoothstep(0.36, 0.85, tongue) * (1.0 - y * 0.68);
+        vec3 col = mix(outerC, midC, smoothstep(0.15, 0.55, tongue));
+        col = mix(col, coreC, core);
+        gl_FragColor = vec4(col * (1.15 + 0.25 * uLevel), alpha * 0.88);
+      }
+    `,
   });
   const flameGroup = new THREE.Group();
-  flameGroup.position.y = 0.14;
-  const flameOuter = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 9), flameOuterMat);
-  flameOuter.position.y = 0.34;
-  const flameMid = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.56, 8), flameOuterMat);
-  flameMid.position.set(0.06, 0.26, -0.04);
-  flameMid.rotation.z = -0.14;
-  const flameCore = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 8), flameCoreMat);
-  flameCore.position.y = 0.22;
-  flameGroup.add(flameOuter, flameMid, flameCore);
+  flameGroup.position.y = 0.12;
+  const flamePlaneGeo = new THREE.PlaneGeometry(0.68, 0.88, 6, 12);
+  flamePlaneGeo.translate(0, 0.44, 0);
+  for (let i = 0; i < 3; i++) {
+    const fp = new THREE.Mesh(flamePlaneGeo, flameShaderMat);
+    fp.rotation.y = (i / 3) * Math.PI;
+    fp.scale.set(i === 0 ? 1.0 : 0.88, i === 0 ? 1.04 : 0.92, 1.0);
+    flameGroup.add(fp);
+  }
   root.add(flameGroup);
 
   const fireLight = new THREE.PointLight(0xff8428, 6.2, 16.0, 1.5);
@@ -397,7 +460,10 @@ export function createSnowCampfire({
       roastProgress = 0.0;
       toastStageNotified = 0;
       skewerPivot.visible = true;
+      skewerPivot.scale.setScalar(1.0);
       marshMat.color.copy(_cWhite);
+      marshMat.roughness = 0.72;
+      marshMat.emissiveIntensity = 0.0;
       playCampfireAudio('crackle');
       if (typeof onToast === 'function') {
         onToast('🍢 把精雕双叉棉花糖伸向篝火，慢慢烤成焦糖金黄吧…');
@@ -430,13 +496,14 @@ export function createSnowCampfire({
     fireLevel = Math.max(1.0, fireLevel - dtC * 0.045);
 
     const flicker = 0.86 + Math.sin(elapsed * 9.5) * 0.12 + Math.cos(elapsed * 16.3) * 0.08;
+    flameUniforms.uTime.value = elapsed;
+    flameUniforms.uLevel.value = fireLevel;
     flameGroup.scale.set(
       0.92 + fireLevel * 0.16,
-      (0.85 + fireLevel * 0.35) * flicker,
+      (0.88 + fireLevel * 0.34) * flicker,
       0.92 + fireLevel * 0.16,
     );
-    flameGroup.rotation.y = elapsed * 1.4;
-    fireLight.intensity = 5.4 * fireLevel * flicker;
+    fireLight.intensity = 5.6 * fireLevel * flicker;
 
     if (indoor) {
       nearCampfire = false;
@@ -455,9 +522,17 @@ export function createSnowCampfire({
       skewerPivot.rotation.z = Math.sin(elapsed * 2.2) * 0.12;
       skewerPivot.rotation.x = 0.12 + Math.sin(elapsed * 1.6) * 0.04;
       if (roastProgress <= 0.72) {
-        marshMat.color.lerpColors(_cWhite, _cGold, roastProgress / 0.72);
+        const k = roastProgress / 0.72;
+        marshMat.color.lerpColors(_cWhite, _cGold, k);
+        marshMat.roughness = 0.72 - k * 0.24; // 焦糖表皮微脆光泽
+        marshMat.emissiveIntensity = k * 0.28;
+        skewerPivot.scale.setScalar(1.0 + k * 0.10); // 烘烤受热微微蓬松膨大
       } else {
-        marshMat.color.lerpColors(_cGold, _cChar, (roastProgress - 0.72) / 0.28);
+        const k = (roastProgress - 0.72) / 0.28;
+        marshMat.color.lerpColors(_cGold, _cChar, k);
+        marshMat.roughness = 0.48 + k * 0.42;
+        marshMat.emissiveIntensity = 0.28 * (1.0 - k * 0.65);
+        skewerPivot.scale.setScalar(1.10 - k * 0.04);
       }
       if (roastProgress >= 0.86) {
         smokeMat.opacity = Math.min(0.45, (roastProgress - 0.86) * 3.2);

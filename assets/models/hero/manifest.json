@@ -1106,76 +1106,33 @@
       "file": "snow_campfire.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_v3",
+      "source": "blender_sculpt_v4_marshmallow",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Campfire_Base",
         "Campfire_EmbersGlow",
-        "Campfire_Marshmallows",
-        "Campfire_Skewer"
+        "Campfire_Skewer",
+        "Campfire_Marshmallows"
       ],
-      "rawTris": 21056,
-      "triangles": 17997,
-      "rawBytes": 2659248,
-      "bytes": 586040,
-      "sizeKB": 572.3,
-      "compressionRatio": 0.7796,
-      "targetHeight": 1.3299,
+      "partTriangles": {
+        "Campfire_Base": 20836,
+        "Campfire_EmbersGlow": 2148,
+        "Campfire_Skewer": 1088,
+        "Campfire_Marshmallows": 3240
+      },
+      "triangles": 27312,
+      "rawKB": 3569.1,
+      "sizeKB": 762.8,
+      "compressionRatio": 0.7863,
       "dimensionsXYZ": [
-        2.568,
-        1.3299,
-        2.7355
+        2.677,
+        1.441,
+        2.811
       ],
-      "minY": -0.03965,
-      "yawOffset": 0.0,
       "groundOffsetY": 0.0,
-      "textures": [
-        {
-          "name": "Campfire_Base_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "Campfire_Base_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "Campfire_Base_rough",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "Campfire_Skewer_albedo",
-          "size": [
-            512,
-            512
-          ]
-        },
-        {
-          "name": "Campfire_Skewer_normal",
-          "size": [
-            512,
-            512
-          ]
-        },
-        {
-          "name": "Campfire_Skewer_rough",
-          "size": [
-            512,
-            512
-          ]
-        }
-      ],
-      "seconds": 1.78
+      "buildSec": 19.92
     },
     "platform_railing_kit": {
       "slot": "platform_railing_kit",
@@ -1694,7 +1651,7 @@
       "file": "mantel_snowglobe.glb",
       "enabled": true,
       "preset": "antique_brass_wood",
-      "source": "blender_sculpt_nordic_p1",
+      "source": "blender_sculpt_concept_v2",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": true,
@@ -1704,15 +1661,15 @@
         "Snowglobe_Glass"
       ],
       "groundOffsetY": 0.0,
-      "rawKB": 2376.0,
-      "sizeKB": 435.9,
-      "triangles": 5212,
+      "rawKB": 7136.1,
+      "sizeKB": 1934.6,
+      "triangles": 73692,
       "parts": {
-        "Snowglobe_Base": 4084,
-        "Snowglobe_Win_Glow": 176,
-        "Snowglobe_Glass": 952
+        "Snowglobe_Base": 67320,
+        "Snowglobe_Win_Glow": 3396,
+        "Snowglobe_Glass": 2976
       },
-      "buildSec": 12.56
+      "buildSec": 51.55
     },
     "trail_signpost": {
       "slot": "trail_signpost",

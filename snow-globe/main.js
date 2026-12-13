@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import {
   EffectComposer,
   RenderPass,
@@ -39,11 +41,11 @@ scene.fog = new THREE.FogExp2(0x0b2142, 0.022);
 
 const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 160);
 
-// ── 2. 离线 PMREM 环境反射贴图（赋予玻璃球、彩球与鎏金雕花真实环境高光） ───────
+// ── 2. 离线高清 PMREM 窗景 + 极光双环境反射贴图（赋予玻璃球、彩球与巴洛克鎏金雕花真实电影级反射） ─
 function buildStudioEnvMap() {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
-  const skyGeo = new THREE.SphereGeometry(28, 32, 16);
+  const skyGeo = new THREE.SphereGeometry(28, 48, 24);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     vertexShader: `
@@ -52,57 +54,81 @@ function buildStudioEnvMap() {
     `,
     fragmentShader: `
       varying vec3 vPos;
+      float windowPanel(vec3 d, vec3 axis) {
+        vec3 upRef = vec3(0.0, 1.0, 0.0);
+        vec3 right = normalize(cross(upRef, axis));
+        vec3 up = normalize(cross(axis, right));
+        float z = dot(d, axis);
+        if (z < 0.55) return 0.0;
+        vec2 uv = vec2(dot(d, right), dot(d, up)) / max(0.35, z);
+        float frame = smoothstep(0.34, 0.25, abs(uv.x)) * smoothstep(0.30, 0.21, abs(uv.y));
+        float mull = smoothstep(0.015, 0.032, abs(uv.x)) * smoothstep(0.015, 0.032, abs(uv.y));
+        return frame * mull * smoothstep(0.55, 0.85, z);
+      }
       void main() {
         float y = vPos.y;
-        vec3 col = mix(vec3(0.08, 0.16, 0.30), vec3(0.04, 0.14, 0.32), smoothstep(-0.2, 0.6, y));
-        // 极光反射带
-        float aur = exp(-pow((y - 0.36) * 5.0, 2.0)) * (0.55 + 0.45 * sin(vPos.x * 5.0 + vPos.z * 3.0));
-        col += vec3(0.18, 0.85, 0.78) * aur * 0.9;
-        // 柔和棚拍窗格暖光斑（映射到玻璃表面呈现清透窗反光）
-        vec3 winDir = normalize(vec3(0.62, 0.56, 0.55));
-        float wd = max(0.0, dot(vPos, winDir));
-        col += vec3(1.5, 1.85, 2.3) * pow(wd, 28.0);
-        // 左侧柔和冷光边灯
-        vec3 rimDir = normalize(vec3(-0.75, 0.35, 0.45));
-        col += vec3(0.6, 1.1, 1.8) * pow(max(0.0, dot(vPos, rimDir)), 16.0);
+        vec3 col = mix(vec3(0.06, 0.13, 0.25), vec3(0.025, 0.10, 0.24), smoothstep(-0.25, 0.65, y));
+        // 底部积雪微蓝暖反光（照亮鎏金底座下缘与木屋屋檐）
+        col += vec3(0.24, 0.34, 0.48) * smoothstep(0.05, -0.75, y) * 0.72;
+        // 流动翡翠极光反射幕带
+        float aur = exp(-pow((y - 0.34) * 4.5, 2.0)) * (0.55 + 0.45 * sin(vPos.x * 5.0 + vPos.z * 3.0));
+        col += vec3(0.16, 0.92, 0.82) * aur * 1.05;
+        // 左侧与右侧对称弧形四格冬夜窗景柔光箱（直接映射到玻璃穹顶与金属彩球）
+        float winL = windowPanel(vPos, normalize(vec3(-0.68, 0.42, 0.60)));
+        float winR = windowPanel(vPos, normalize(vec3(0.66, 0.46, 0.58)));
+        col += vec3(1.85, 2.15, 2.55) * (winL * 0.92 + winR * 1.08);
+        // 顶部清透月光高光点
+        col += vec3(1.1, 1.45, 1.95) * pow(max(0.0, dot(vPos, normalize(vec3(0.08, 0.96, 0.24)))), 14.0);
+        // 柔和前暖补光（点亮巴洛克鎏金卷草）
+        col += vec3(1.15, 0.76, 0.36) * pow(max(0.0, dot(vPos, normalize(vec3(0.25, -0.08, 0.96)))), 10.0) * 0.65;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
   envScene.add(new THREE.Mesh(skyGeo, skyMat));
-  const rt = pmrem.fromScene(envScene, 0.03);
+  const rt = pmrem.fromScene(envScene, 0.025);
   skyGeo.dispose();
   skyMat.dispose();
   pmrem.dispose();
   return rt.texture;
 }
 scene.environment = buildStudioEnvMap();
-scene.environmentIntensity = 0.95;
+scene.environmentIntensity = 1.18;
 
-// ── 3. 灯光布局（极光冷背光 + 月光主光 + 球内木屋与圣诞树暖光） ─────────────────
-const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x1e3558, 0.78);
+// ── 3. 电影级 6 路混合实时光影布局（2048 软阴影月光 + 极光背光 + 球内暖窗/星光 + 鎏金补光） ─
+const hemiLight = new THREE.HemisphereLight(0x94d2ff, 0x162b4a, 0.72);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xcbe8ff, 1.35);
-keyLight.position.set(5.5, 8.5, 6.5);
+const keyLight = new THREE.DirectionalLight(0xd8eeff, 1.75);
+keyLight.position.set(4.8, 7.6, 5.4);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1024, 1024);
-keyLight.shadow.camera.near = 1;
-keyLight.shadow.camera.far = 25;
-const dCam = 4.2;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 1.5;
+keyLight.shadow.camera.far = 22;
+const dCam = 3.1;
 keyLight.shadow.camera.left = -dCam;
 keyLight.shadow.camera.right = dCam;
 keyLight.shadow.camera.top = dCam;
 keyLight.shadow.camera.bottom = -dCam;
-keyLight.shadow.bias = -0.0005;
+keyLight.shadow.bias = -0.00035;
+keyLight.shadow.normalBias = 0.014;
+keyLight.shadow.radius = 3.5;
 scene.add(keyLight);
 
-const auroraRimLight = new THREE.DirectionalLight(0x55ffe0, 0.72);
-auroraRimLight.position.set(-6.0, 5.2, -5.0);
+const auroraRimLight = new THREE.DirectionalLight(0x46ffe4, 1.05);
+auroraRimLight.position.set(-5.8, 4.8, -5.2);
 scene.add(auroraRimLight);
 
-const warmBaseBounce = new THREE.PointLight(0xffb45a, 1.2, 7.5, 1.5);
-warmBaseBounce.position.set(0.35, 1.65, 0.65);
+const backWarmFill = new THREE.DirectionalLight(0x9ac6ff, 0.65);
+backWarmFill.position.set(3.2, 3.6, -6.0);
+scene.add(backWarmFill);
+
+const pedestalFillLight = new THREE.PointLight(0xffc070, 1.65, 6.8, 1.6);
+pedestalFillLight.position.set(0.45, -0.78, 2.45);
+scene.add(pedestalFillLight);
+
+const warmBaseBounce = new THREE.PointLight(0xffb45a, 1.35, 7.5, 1.5);
+warmBaseBounce.position.set(0.35, 1.55, 0.65);
 scene.add(warmBaseBounce);
 
 // ── 4. 程序化高精度贴图工具（巴洛克雕花底座、结晶雪花、柔光粒子、雾团） ─────────
@@ -418,11 +444,56 @@ for (let i = 0; i < 14; i++) {
   mistSprites.push({ sp, baseX: sp.position.x, phase: i * 0.9 });
 }
 
-// ── 6. 水晶球主体组（底座 + 球内微缩圣诞世界 + 绯红丝带 + 松枝 + 玻璃穹顶） ──────
+// ── 6. 水晶球主体组（Blender 5.3.0 精模 GLB + 实时焦散光环 + 烟囱微烟 + 绯红丝带 + 双层物理玻璃穹顶） ─
 const globeRoot = new THREE.Group();
 scene.add(globeRoot);
 
-// 6A) 雕花暗红胡桃木鎏金卷草底座
+// 实时地面接触软影 + 水晶球折射焦散光环（铺设于底座脚下雪面）
+const causticUniforms = { uTime: auroraUniforms.uTime };
+const causticPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(5.6, 5.6),
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: causticUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        float ang = atan(p.y, p.x);
+        // 底座下方柔暗接触阴影（增加扎实落地感）
+        float contact = smoothstep(0.62, 0.30, r) * 0.58;
+        // 水晶球折射投射在四周雪面上的冰蓝与暖金焦散波纹环
+        float ring = exp(-pow((r - 0.68) * 7.2, 2.0));
+        float wave = 0.55 + 0.45 * sin(ang * 7.0 + uTime * 0.85) * cos(ang * 4.0 - uTime * 0.55);
+        float warmPatch = smoothstep(0.15, 0.95, cos(ang - 0.85)) * ring * 0.45;
+        vec3 causticCol = mix(vec3(0.36, 0.82, 1.0), vec3(1.0, 0.78, 0.42), warmPatch);
+        float causticAlpha = ring * wave * 0.30;
+        vec3 col = mix(vec3(0.02, 0.05, 0.11), causticCol, causticAlpha / max(0.001, contact + causticAlpha));
+        float alpha = clamp(contact + causticAlpha, 0.0, 0.72) * smoothstep(1.0, 0.84, r);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  })
+);
+causticPlane.rotation.x = -Math.PI / 2;
+causticPlane.position.y = -1.505;
+causticPlane.renderOrder = 1;
+globeRoot.add(causticPlane);
+
+// 双容器：procModelGroup（首帧瞬时占位/离线兜底） vs glbModelGroup（Blender 5.3.0 精雕概念图实模）
+const procModelGroup = new THREE.Group();
+const glbModelGroup = new THREE.Group();
+glbModelGroup.visible = false;
+globeRoot.add(procModelGroup, glbModelGroup);
+
+// 6A) 雕花暗红胡桃木鎏金卷草底座（兜底容器）
 const baseMaps = createOrnateBaseMaps();
 const baseProfile = [
   new THREE.Vector2(0.01, -1.52),
@@ -448,9 +519,9 @@ const baseMat = new THREE.MeshStandardMaterial({
 const baseMesh = new THREE.Mesh(baseGeo, baseMat);
 baseMesh.castShadow = true;
 baseMesh.receiveShadow = true;
-globeRoot.add(baseMesh);
+procModelGroup.add(baseMesh);
 
-// 上下古铜鎏金饰圈
+// 上下古铜鎏金饰圈（兜底容器）
 const goldTrimMat = new THREE.MeshStandardMaterial({
   color: 0xe6bc6c,
   roughness: 0.26,
@@ -465,25 +536,29 @@ for (const [rad, tube, y] of [
   const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, tube, 14, 72), goldTrimMat);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = y;
-  globeRoot.add(ring);
+  procModelGroup.add(ring);
 }
 
-// 6B) 从底座左下方飘逸延伸的绯红丝带（还原视频中随风微摆的红缎带）
+// 6B) 从底座两侧优雅垂坠飘动的绯红丝带（概念图双侧柔滑红绸带，随风轻摆）
 const ribbonGeo = new THREE.PlaneGeometry(3.4, 0.34, 40, 4);
 const ribbonPosBase = new Float32Array(ribbonGeo.attributes.position.array);
-const ribbonMat = new THREE.MeshStandardMaterial({
-  color: 0xc91e3c,
-  roughness: 0.32,
-  metalness: 0.14,
+const ribbonMat = new THREE.MeshPhysicalMaterial({
+  color: 0xb61630,
+  roughness: 0.34,
+  metalness: 0.08,
+  sheen: 0.85,
+  sheenColor: new THREE.Color(0xff526c),
+  sheenRoughness: 0.38,
   side: THREE.DoubleSide,
 });
 const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
-ribbonMesh.position.set(-2.35, -1.44, 0.42);
+ribbonMesh.position.set(-2.32, -1.44, 0.42);
 ribbonMesh.rotation.set(-Math.PI * 0.43, 0.16, -0.14);
 ribbonMesh.castShadow = true;
+ribbonMesh.receiveShadow = true;
 globeRoot.add(ribbonMesh);
 
-// 底座右后方探出的覆雪松枝
+// 底座右后方探出的覆雪松枝（兜底容器；GLB 加载后改用精雕霜雪松枝与双松果）
 {
   const branchGrp = new THREE.Group();
   branchGrp.position.set(1.42, -1.46, -0.35);
@@ -501,12 +576,103 @@ globeRoot.add(ribbonMesh);
     frost.position.set(t * 0.92, 0.055, (i % 2 ? 1 : -1) * 0.06);
     branchGrp.add(frost);
   }
-  globeRoot.add(branchGrp);
+  procModelGroup.add(branchGrp);
 }
 
-// 6C) 球内微缩世界（严丝合缝包裹在半径 1.62 的水晶球内，360° 全景建模）
+// 6C) 球内微缩世界（兜底容器：GLB 异步加载完成后无缝切入 Blender 5.3.0 精雕雪国世界）
 const insideGroup = new THREE.Group();
-globeRoot.add(insideGroup);
+procModelGroup.add(insideGroup);
+
+// 球内共享实时动效容器（无论 GLB 还是兜底均持续运行：树顶星光晕、球内暖灯、烟囱炊烟、650 粒飘雪）
+const globeFxGroup = new THREE.Group();
+globeRoot.add(globeFxGroup);
+
+// 球内多路暖色实时灯光（照亮精雕木屋前廊、背面石烟囱暖窗、圣诞树彩球与雪坡）
+const glbCabinFrontLight = new THREE.PointLight(0xffa43c, 2.8, 3.0, 1.65);
+glbCabinFrontLight.position.set(0.36, -0.15, 0.48);
+globeFxGroup.add(glbCabinFrontLight);
+
+const glbCabinBackLight = new THREE.PointLight(0xff9c38, 2.2, 2.6, 1.65);
+glbCabinBackLight.position.set(0.54, -0.14, -0.46);
+globeFxGroup.add(glbCabinBackLight);
+
+const glbTreeLight = new THREE.PointLight(0xffc45c, 2.4, 3.4, 1.55);
+glbTreeLight.position.set(-0.50, 0.42, 0.14);
+globeFxGroup.add(glbTreeLight);
+
+const glbStarHalo = new THREE.Sprite(
+  new THREE.SpriteMaterial({ map: warmGlowTex, color: 0xffe088, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 })
+);
+glbStarHalo.position.set(-0.50, 1.14, -0.06);
+glbStarHalo.scale.set(0.58, 0.58, 1);
+globeFxGroup.add(glbStarHalo);
+
+// 木屋石砌烟囱袅袅炊烟（严格对齐概念图烟囱顶口，柔和上升消散）
+const smokeTex = createSoftGlowTex('rgba(225,240,255,0.42)', 'rgba(180,212,245,0.14)');
+const chimneySmokePuffs = [];
+const CHIMNEY_ORIGIN = new THREE.Vector3(0.58, 0.58, -0.34);
+for (let i = 0; i < 14; i++) {
+  const sm = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: smokeTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.0,
+    })
+  );
+  globeFxGroup.add(sm);
+  chimneySmokePuffs.push({ sp: sm, phase: i / 14, driftX: (i % 2 ? 1 : -1) * 0.05 });
+}
+
+// 异步加载 Blender 5.3.0 精雕概念图实模 (`winter_snowglobe.glb`)
+let glbLoaded = false;
+let glbGlowMat = null;
+{
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+  gltfLoader.load(
+    './winter_snowglobe.glb?v=20261214a',
+    (gltf) => {
+      const model = gltf.scene;
+      glbGlowMat = new THREE.MeshStandardMaterial({
+        color: 0xfff4c6,
+        emissive: 0xffae34,
+        emissiveIntensity: 2.75,
+        roughness: 0.18,
+        metalness: 0.12,
+        toneMapped: false,
+      });
+      model.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const n = obj.name || '';
+        if (n.includes('GlassDome')) {
+          obj.visible = false; // 交由下方双层物理光学穹顶 + 弧形窗格反射着色器渲染
+          return;
+        }
+        if (n.includes('Glow')) {
+          obj.material = glbGlowMat;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          return;
+        }
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        if (obj.material) {
+          obj.material.envMapIntensity = n.includes('Pedestal') ? 1.55 : 1.18;
+          obj.material.needsUpdate = true;
+        }
+      });
+      glbModelGroup.add(model);
+      glbModelGroup.visible = true;
+      procModelGroup.visible = false;
+      glbLoaded = true;
+    },
+    undefined,
+    (err) => {
+      console.warn('[snow-globe] GLB fallback to procedural:', err);
+    }
+  );
+}
 
 // 球内厚雪底座丘陵
 const innerSnowGeo = new THREE.CylinderGeometry(1.34, 1.12, 0.24, 48, 4);
@@ -820,16 +986,17 @@ const GLOBE_R = 1.62;
 const GLOBE_CENTER_Y = 0.30;
 
 const glassOuterMat = new THREE.MeshPhysicalMaterial({
-  color: 0xeaf6ff,
-  roughness: 0.03,
+  color: 0xedf7ff,
+  roughness: 0.025,
   metalness: 0.0,
   transmission: 0.0,
+  ior: 1.48,
   transparent: true,
-  opacity: 0.17,
+  opacity: 0.14,
   clearcoat: 1.0,
-  clearcoatRoughness: 0.02,
+  clearcoatRoughness: 0.015,
   reflectivity: 1.0,
-  envMapIntensity: 1.75,
+  envMapIntensity: 2.15,
   depthWrite: false,
 });
 const glassSphere = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 64, 48), glassOuterMat);
@@ -837,7 +1004,7 @@ glassSphere.position.y = GLOBE_CENTER_Y;
 glassSphere.renderOrder = 6;
 globeRoot.add(glassSphere);
 
-// 玻璃边缘 Fresnel 极光冰蓝光晕 + 右上角四格窗影高光（完美复刻视频里最迷人的玻璃质感）
+// 玻璃边缘 Fresnel 极光冰蓝光晕 + 左右双侧弧形四格窗影高光（1:1 复刻概念图透亮水晶质感）
 const glassRimMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
@@ -860,32 +1027,39 @@ const glassRimMat = new THREE.ShaderMaterial({
     varying vec3 vNormalW;
     varying vec3 vViewDir;
     varying vec3 vLocalPos;
-    void main() {
-      float ndv = clamp(dot(normalize(vNormalW), normalize(vViewDir)), 0.0, 1.0);
-      float fresnel = pow(1.0 - ndv, 3.1);
-      float rimEdge = smoothstep(0.55, 0.98, 1.0 - ndv);
-
-      // 屏幕空间感右上角弧形四格窗反光（随视角自然跟转）
-      vec3 rDir = reflect(-normalize(vViewDir), normalize(vNormalW));
-      vec3 winAxis = normalize(vec3(0.46, 0.52, 0.72));
+    float curvedWindow(vec3 rDir, vec3 axis, vec2 halfSz) {
       vec3 upRef = vec3(0.0, 1.0, 0.0);
-      vec3 winRight = normalize(cross(upRef, winAxis));
-      vec3 winUp = normalize(cross(winAxis, winRight));
-      float projZ = dot(rDir, winAxis);
+      vec3 winRight = normalize(cross(upRef, axis));
+      vec3 winUp = normalize(cross(axis, winRight));
+      float projZ = dot(rDir, axis);
       vec2 winUv = vec2(dot(rDir, winRight), dot(rDir, winUp)) / max(0.35, projZ);
-      float winBox = step(abs(winUv.x), 0.24) * step(abs(winUv.y), 0.22) * smoothstep(0.65, 0.85, projZ);
-      float mullion = smoothstep(0.012, 0.026, abs(winUv.x)) * smoothstep(0.012, 0.026, abs(winUv.y));
-      float winSoft = smoothstep(0.26, 0.19, abs(winUv.x)) * smoothstep(0.24, 0.17, abs(winUv.y)) * smoothstep(0.62, 0.86, projZ);
-      float winGlow = winSoft * mullion * 0.58;
+      float mullion = smoothstep(0.011, 0.024, abs(winUv.x)) * smoothstep(0.011, 0.024, abs(winUv.y));
+      float winSoft = smoothstep(halfSz.x + 0.05, halfSz.x - 0.02, abs(winUv.x))
+                    * smoothstep(halfSz.y + 0.05, halfSz.y - 0.02, abs(winUv.y))
+                    * smoothstep(0.60, 0.86, projZ);
+      return winSoft * mullion;
+    }
+    void main() {
+      vec3 N = normalize(vNormalW);
+      vec3 V = normalize(vViewDir);
+      float ndv = clamp(dot(N, V), 0.0, 1.0);
+      float fresnel = pow(1.0 - ndv, 3.0);
+      float rimEdge = smoothstep(0.58, 0.985, 1.0 - ndv);
 
-      // 左侧弧形柔光边反射
-      float leftSpec = pow(max(0.0, dot(rDir, normalize(vec3(-0.78, 0.28, 0.54)))), 18.0) * 0.42;
+      vec3 rDir = reflect(-V, N);
+      // 左侧柔和主四格窗格反射 + 右侧次弧形窗格反射（随相机 360° 视角自然跟转）
+      float winL = curvedWindow(rDir, normalize(vec3(-0.62, 0.44, 0.65)), vec2(0.24, 0.22)) * 0.52;
+      float winR = curvedWindow(rDir, normalize(vec3(0.58, 0.46, 0.67)), vec2(0.22, 0.20)) * 0.46;
+      // 顶部圆弧清透高光带
+      float topArc = pow(max(0.0, dot(rDir, normalize(vec3(0.0, 0.94, 0.34)))), 22.0) * 0.55;
+      // 底部微暖内反射光晕
+      float bottomWarm = smoothstep(-0.15, -0.75, vLocalPos.y) * fresnel * 0.36;
 
-      vec3 col = vec3(0.52, 0.84, 1.0) * fresnel * 0.72
-               + vec3(0.82, 0.96, 1.0) * rimEdge * 0.45
-               + vec3(0.86, 0.95, 1.0) * winGlow
-               + vec3(0.65, 0.88, 1.0) * leftSpec;
-      float alpha = clamp(fresnel * 0.85 + winGlow + leftSpec, 0.0, 0.92);
+      vec3 col = vec3(0.42, 0.86, 1.0) * fresnel * 0.72
+               + vec3(0.84, 0.97, 1.0) * rimEdge * 0.52
+               + vec3(0.88, 0.96, 1.0) * (winL + winR + topArc)
+               + vec3(1.0, 0.78, 0.44) * bottomWarm;
+      float alpha = clamp(fresnel * 0.86 + winL + winR + topArc + bottomWarm, 0.0, 0.94);
       gl_FragColor = vec4(col, alpha);
     }
   `,
@@ -931,7 +1105,7 @@ const innerSnowPtsMat = new THREE.PointsMaterial({
 });
 const innerSnowPts = new THREE.Points(innerSnowGeoPts, innerSnowPtsMat);
 innerSnowPts.renderOrder = 5;
-insideGroup.add(innerSnowPts);
+globeFxGroup.add(innerSnowPts);
 
 // 7B) 外部全屏 3D 降雪（最高 2800 粒，通过 drawRange 与风速实时切换轻/中/暴雪）
 const EXT_SNOW_MAX = 2800;
@@ -1597,15 +1771,33 @@ function animate(now) {
     ribbonGeo.computeVertexNormals();
   }
 
-  // 圣诞树星顶呼吸 & 48 颗彩灯闪烁
+  // 圣诞树星顶呼吸、GLB 暖窗微颤 & 烟囱袅袅微烟
   starMesh.rotation.y = Math.sin(elapsed * 0.8) * 0.18;
   const starScale = 0.58 + Math.sin(elapsed * 2.6) * 0.06;
   starHalo.scale.set(starScale, starScale, 1);
-  treeWarmLight.intensity = 2.05 + Math.sin(elapsed * 3.4) * 0.25;
+  glbStarHalo.scale.set(starScale * 0.96, starScale * 0.96, 1);
+  const warmPulse = Math.sin(elapsed * 3.1) * 0.16 + Math.cos(elapsed * 5.7) * 0.08;
+  treeWarmLight.intensity = 2.05 + warmPulse;
+  glbTreeLight.intensity = 2.35 + warmPulse * 1.1;
+  glbCabinFrontLight.intensity = 2.75 + Math.sin(elapsed * 4.2 + 0.7) * 0.22;
+  glbCabinBackLight.intensity = 2.15 + Math.cos(elapsed * 3.8) * 0.18;
+  if (glbGlowMat) glbGlowMat.emissiveIntensity = 2.65 + warmPulse * 0.85;
   for (let i = 0; i < fairyLights.length; i++) {
     const fl = fairyLights[i];
     const pulse = 0.55 + 0.45 * Math.sin(elapsed * 3.2 + fl.phase);
     fl.mat.color.copy(fl.baseCol).multiplyScalar(0.65 + pulse * 1.15);
+  }
+  for (let i = 0; i < chimneySmokePuffs.length; i++) {
+    const puff = chimneySmokePuffs[i];
+    const cyc = (elapsed * 0.22 + puff.phase) % 1.0;
+    puff.sp.position.set(
+      CHIMNEY_ORIGIN.x + Math.sin(elapsed * 1.1 + i) * 0.055 * cyc + puff.driftX * cyc,
+      CHIMNEY_ORIGIN.y + cyc * 0.74,
+      CHIMNEY_ORIGIN.z + Math.cos(elapsed * 0.9 + i) * 0.045 * cyc
+    );
+    const sc = 0.11 + cyc * 0.26;
+    puff.sp.scale.set(sc, sc * 0.92, 1);
+    puff.sp.material.opacity = Math.sin(cyc * Math.PI) * 0.34;
   }
 
   // 球内雪花物理循环
@@ -1717,6 +1909,8 @@ window.addEventListener('resize', () => {
 // 调试与自动化测试探针
 window.__snowGlobe = {
   getState: () => ({
+    glbLoaded,
+    shadowMapSize: keyLight.shadow.mapSize.x,
     frostState,
     frostGlobalOpacity: +frostGlobalOpacity.toFixed(3),
     frostWipedRatio: +frostWipedRatio.toFixed(3),
@@ -1725,6 +1919,8 @@ window.__snowGlobe = {
     trackName: TRACKS[trackIdx].name,
     orbitTheta: +orbit.theta.toFixed(3),
     orbitPhi: +orbit.phi.toFixed(3),
+    renderCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
   }),
   setSnowMode,
   triggerRefrost,

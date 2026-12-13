@@ -909,7 +909,7 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
   }
 
   const gondola = makeOrigamiCableCar();
-  registerHit(gondola, 'enter-route1');
+  registerHit(gondola, 'ride-gondola');
   gondola.position.copy(cableCurve.getPointAt(0.14));
   gondola.rotation.y = Math.atan2(cableEnd.z - cableStart.z, cableEnd.x - cableStart.x) * -1;
   root.add(gondola);

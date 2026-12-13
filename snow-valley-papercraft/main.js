@@ -192,7 +192,14 @@ function restoreExteriorHeader() {
   if (zc) _r1TargetBg.setHex(zc.bgHex);
 }
 
+function clearPortalAndCabinHints() {
+  activeNearPortal = null;
+  if (portalHintEl) portalHintEl.classList.add('is-hidden');
+  if (cabinHintEl) cabinHintEl.classList.add('is-hidden');
+}
+
 function leaveAllSubModes(except = '') {
+  clearPortalAndCabinHints();
   if (except !== 'cabin' && cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) exitCabin({ instant: true });
   if (except !== 'route1' && route1FSM.state !== 'INACTIVE') exitRoute1({ instant: true });
   if (except !== 'route2' && route2FSM.state !== 'INACTIVE') exitRoute2({ instant: true });
@@ -216,6 +223,7 @@ function leaveAllSubModes(except = '') {
 
 function syncRoute1UI() {
   const onRidge = route1FSM.state !== 'INACTIVE';
+  if (onRidge) clearPortalAndCabinHints();
   if (ridgeBarEl) ridgeBarEl.classList.toggle('is-hidden', route1FSM.state !== 'EXPLORE');
   if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route2FSM.state === 'INACTIVE' && route3FSM.state === 'INACTIVE' && route4FSM.state === 'INACTIVE' && route5FSM.state === 'INACTIVE') {
     bottomBarEl.classList.toggle('is-cabin-hidden', onRidge);
@@ -233,6 +241,10 @@ function syncRoute1UI() {
 
 function enterRoute1({ instant = false } = {}) {
   if (!route1) return;
+  if (!instant && route1FSM.state !== 'INACTIVE') {
+    clearPortalAndCabinHints();
+    return;
+  }
   leaveAllSubModes('route1');
 
   route1.forceOpenRidgeLandmarks();
@@ -285,6 +297,10 @@ function exitRoute1({ instant = false } = {}) {
 function handleRoute1Action(actionId) {
   if (!route1) return null;
   if (actionId === 'enter-route1') {
+    if (route1FSM.state === 'INACTIVE') enterRoute1();
+    return route1.getState();
+  }
+  if (actionId === 'ride-gondola') {
     if (route1FSM.state === 'INACTIVE') enterRoute1();
     else if (route1FSM.state === 'EXPLORE') exitRoute1();
     return route1.getState();
@@ -1024,6 +1040,17 @@ function enterPortalById(id) {
 
 portalHintEl?.addEventListener('click', (e) => {
   e.stopPropagation();
+  if (
+    cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM
+    || route1FSM.state !== 'INACTIVE'
+    || route2FSM.state !== 'INACTIVE'
+    || route3FSM.state !== 'INACTIVE'
+    || route4FSM.state !== 'INACTIVE'
+    || route5FSM.state !== 'INACTIVE'
+  ) {
+    clearPortalAndCabinHints();
+    return;
+  }
   if (activeNearPortal) enterPortalById(activeNearPortal.id);
 });
 
@@ -1709,7 +1736,7 @@ canvas.addEventListener('click', (e) => {
     const r1EntryHits = raycaster.intersectObjects(route1.interactiveMeshes, false);
     if (r1EntryHits.length > 0) {
       const act = r1EntryHits[0].object.userData?.route1Action;
-      if (act === 'enter-route1') {
+      if (act === 'enter-route1' || act === 'ride-gondola') {
         enterRoute1();
         return;
       }
@@ -1866,10 +1893,16 @@ function updateTeddyBubblePos() {
     cabinHintEl.style.top = `${THREE.MathUtils.clamp(cy - 12, 84, window.innerHeight - 160)}px`;
   }
 
-  // 同步 5 条支线入口近距纸签提示（小旅人顺着独立岔路走近任意入口即高亮弹出，支持点击或按 E 直接进入）
+  // 同步 5 条支线入口近距纸签提示（仅在主谷自由漫游态显示，登上缆车/进入任意支线后立即彻底隐藏）
+  const inMainRoam = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM
+    && route1FSM.state === 'INACTIVE'
+    && route2FSM.state === 'INACTIVE'
+    && route3FSM.state === 'INACTIVE'
+    && route4FSM.state === 'INACTIVE'
+    && route5FSM.state === 'INACTIVE';
   let bestPortal = null;
   let bestDist = Infinity;
-  if (stagePortals?.entries && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && !teddyDialogOpen) {
+  if (stagePortals?.entries && inMainRoam && !teddyDialogOpen) {
     for (const p of stagePortals.entries) {
       const d = Math.hypot(player.x - p.pos.x, player.z - p.pos.z);
       if (d < p.radius && d < bestDist) {
