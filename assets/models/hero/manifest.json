@@ -1603,7 +1603,95 @@
         "CocoaMug_Liquid": 400
       },
       "buildSec": 17.43
+    },
+    "knit_stocking": {
+      "slot": "knit_stocking",
+      "file": "knit_stocking.glb",
+      "enabled": true,
+      "preset": "plush",
+      "source": "blender_sculpt_nordic_p1",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Stocking_Right",
+        "Stocking_Left"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2268.6,
+      "sizeKB": 288.7,
+      "triangles": 2676,
+      "parts": {
+        "Stocking_Right": 1338,
+        "Stocking_Left": 1338
+      },
+      "buildSec": 14.51
+    },
+    "mantel_candles": {
+      "slot": "mantel_candles",
+      "file": "mantel_candles.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_nordic_p1",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Candlesticks_Body",
+        "Candlesticks_Flames_Glow"
+      ],
+      "flamePositions": [
+        [
+          0.0,
+          0.3399,
+          -0.018
+        ],
+        [
+          0.056,
+          0.2682,
+          0.024
+        ],
+        [
+          -0.056,
+          0.2153,
+          0.022
+        ]
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2279.6,
+      "sizeKB": 265.9,
+      "triangles": 3950,
+      "parts": {
+        "Candlesticks_Body": 3662,
+        "Candlesticks_Flames_Glow": 288
+      },
+      "buildSec": 10.46
+    },
+    "mantel_snowglobe": {
+      "slot": "mantel_snowglobe",
+      "file": "mantel_snowglobe.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_nordic_p1",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Snowglobe_Base",
+        "Snowglobe_Win_Glow",
+        "Snowglobe_Glass"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2376.0,
+      "sizeKB": 435.9,
+      "triangles": 5212,
+      "parts": {
+        "Snowglobe_Base": 4084,
+        "Snowglobe_Win_Glow": 176,
+        "Snowglobe_Glass": 952
+      },
+      "buildSec": 12.56
     }
   },
-  "generatedAt": "2026-12-13 14:37:02"
+  "generatedAt": "2026-12-13 18:26:57"
 }

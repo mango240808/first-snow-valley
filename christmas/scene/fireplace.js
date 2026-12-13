@@ -132,10 +132,17 @@ const KETTLE_STEAM_FRAG = /* glsl */ `
   }
 `;
 
-// 连续平滑一体成型的针织圣诞袜（单根弯曲软管造型，告别几何拼接缝隙，带蓬松奶油白翻口）
+// 连续平滑一体成型的针织圣诞袜（P1 Blender Fair Isle 粗毛线绞花圣诞袜 Hero GLB 热替换，完整保留摆动与彩纸喷涌）
 function createKnitStocking(fabricMat, cuffMat, sideSign = 1) {
   const st = group("knit-stocking");
-  // 从顶部平滑弯曲到脚跟再前翘到脚尖的一体连续曲线管
+  const proc = group("knit-stocking-procedural");
+  const glb = group("knit-stocking-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  st.add(proc, glb);
+
+  // 从顶部平滑弯曲到脚跟再前翘到脚尖的一体连续曲线管（程序化回退）
   const curvePts = [
     [0.0, -0.02, 0.0],
     [0.0, -0.10, 0.005],
@@ -145,16 +152,20 @@ function createKnitStocking(fabricMat, cuffMat, sideSign = 1) {
   ];
   const sockTube = tube(curvePts, 0.044, fabricMat, 26, 16);
   sockTube.scale.set(1.0, 1.0, 0.64);
-  st.add(sockTube);
+  proc.add(sockTube);
   // 浑圆脚尖撞色包头
   const toe = sphere(0.043, cuffMat, sideSign * 0.096, -0.250, 0.010, { ws: 14, hs: 10 });
   toe.scale.set(1.12, 0.96, 0.66);
-  st.add(toe);
+  proc.add(toe);
   // 蓬松奶油白毛绒翻领袜口 + 顶部挂环（挂在花环下方，绝不穿模）
   const cuff = bevelBox(0.108, 0.052, 0.068, 0.018, cuffMat, 0, -0.022, 0.002, { segments: 3 });
-  st.add(cuff);
+  proc.add(cuff);
   const loop = torus(0.018, 0.004, cuffMat, -sideSign * 0.028, 0.014, -0.008, 6, 14, { cast: false });
-  st.add(loop);
+  proc.add(loop);
+
+  st.userData._sockProc = proc;
+  st.userData._sockGlb = glb;
+  st.userData._sockSide = sideSign;
   return st;
 }
 
@@ -451,10 +462,17 @@ function createStockingConfetti(textures) {
   return { group: grp, pts, geo, mat, papers, paperCount, candies, candyCount, origin, vel, phase, count: N };
 }
 
-function createBrassCandlesticks(materials, textures) {
+function createBrassCandlesticks(materials, textures, heroAssets = null) {
   const holder = group("mantle-candles");
+  const proc = group("mantle-candles-procedural");
+  const glb = group("mantle-candles-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  holder.add(proc, glb);
+
   const flames = [];
-  // 壁炉台两端各立一支修长暖白长杆烛台 + 伴生副烛，复古对称电影感拉满
+  // 壁炉台两端各立一支修长暖白长杆烛台 + 伴生副烛（程序化回退容器）
   const specs = [
     { x: -0.76, z: 0.02, h: 0.21, ch: 0.16 },
     { x: -0.64, z: -0.02, h: 0.13, ch: 0.12 },
@@ -498,10 +516,84 @@ function createBrassCandlesticks(materials, textures) {
     unit.add(flame, glow);
     unit.position.set(sp.x, 0, sp.z);
     setInteractive(unit, "candle");
-    holder.add(unit);
+    proc.add(unit);
     flames.push({ flame, glow, jump: 0 });
   }
-  return { group: holder, flames };
+
+  // P1 融蜡复古黄铜三联烛台群 Hero GLB（壁炉台左右对称双托盘共 6 支烛火 + 单 Points 光晕，总计 5 Draw Calls / 0 阴影）
+  const glbFlames = [];
+  let glbHaloPoints = null;
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("mantel_candles", {
+      proceduralGroup: proc,
+      glbGroup: glb,
+      attachRoot: false,
+      onLoaded: (root, meta) => {
+        if (glb.children.length > 0) return;
+        const placements = [
+          { x: -0.70, z: 0.0, ry: 0.22 },
+          { x: 0.70, z: 0.0, ry: -0.34 },
+        ];
+        const haloCoords = [];
+        const fLocal = Array.isArray(meta?.flamePositions) ? meta.flamePositions : [[0, 0.34, -0.018], [0.056, 0.268, 0.024], [-0.056, 0.215, 0.022]];
+        for (const pl of placements) {
+          const inst = root.clone(true);
+          inst.position.set(pl.x, 0, pl.z);
+          inst.rotation.y = pl.ry;
+          setInteractive(inst, "candle");
+          glb.add(inst);
+          const flMesh = inst.getObjectByName("Candlesticks_Flames_Glow");
+          if (flMesh) glbFlames.push({ mesh: flMesh, jump: 0 });
+          const c = Math.cos(pl.ry), s = Math.sin(pl.ry);
+          for (const fp of fLocal) {
+            haloCoords.push(
+              pl.x + fp[0] * c + fp[2] * s,
+              fp[1],
+              pl.z - fp[0] * s + fp[2] * c,
+            );
+          }
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(haloCoords), 3));
+        const pMat = new THREE.PointsMaterial({
+          map: textures.glow,
+          color: 0xffa642,
+          size: 0.20,
+          sizeAttenuation: true,
+          transparent: true,
+          opacity: 0.56,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+        glbHaloPoints = new THREE.Points(pGeo, pMat);
+        glbHaloPoints.name = "mantle-candles-glb-halos";
+        glbHaloPoints.userData.noBatch = true;
+        glb.add(glbHaloPoints);
+      },
+    });
+  }
+  return {
+    group: holder,
+    flames,
+    glbFlames,
+    jumpGlb() {
+      for (const gf of glbFlames) gf.jump = 1.1;
+    },
+    updateGlb(dt, elapsed) {
+      let maxJump = 0;
+      for (let i = 0; i < glbFlames.length; i++) {
+        const gf = glbFlames[i];
+        if (gf.jump > 0) gf.jump = Math.max(0, gf.jump - dt);
+        maxJump = Math.max(maxJump, gf.jump);
+        const j = gf.jump > 0 ? Math.sin(gf.jump * 24) * gf.jump * 0.14 : 0;
+        const fl = Math.sin(elapsed * 11.2 + i * 2.5) * 0.035;
+        gf.mesh.scale.set(1.0 + fl, 1.0 + fl * 1.3 + j, 1.0 + fl);
+      }
+      if (glbHaloPoints) {
+        glbHaloPoints.material.opacity = Math.min(0.85, 0.54 + Math.sin(elapsed * 8.2) * 0.06 + maxJump * 0.16);
+      }
+    },
+  };
 }
 
 function createVintageClock(materials, heroAssets = null) {
@@ -564,16 +656,23 @@ function createVintageClock(materials, heroAssets = null) {
   return { group: clk, pendulum, hourHand, minHand };
 }
 
-function createSnowGlobe(materials) {
+function createSnowGlobe(materials, heroAssets = null) {
   const globe = group("mantle-snowglobe");
+  const proc = group("snowglobe-procedural");
+  const glb = group("snowglobe-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  globe.add(proc, glb);
+
   const base = lathe([[0.082, 0], [0.078, 0.022], [0.066, 0.045], [0.070, 0.056]], materials.darkOak, 22);
-  globe.add(base);
-  globe.add(torus(0.068, 0.005, materials.brass, 0, 0.056, 0, 6, 22).rotateX(Math.PI / 2));
+  proc.add(base);
+  proc.add(torus(0.068, 0.005, materials.brass, 0, 0.056, 0, 6, 22).rotateX(Math.PI / 2));
   const glass = sphere(0.082, materials.clearGlass, 0, 0.132, 0, { cast: false, receive: false });
   glass.userData.noBatch = true;
-  globe.add(glass);
+  proc.add(glass);
   // 内部雪地基座 + 微缩雪屋（摇晃时暖窗亮起）+ 微缩雪松
-  globe.add(cylinder(0.056, 0.064, 0.018, materials.creamWool, 0, 0.065, 0, 18, { cast: false }));
+  proc.add(cylinder(0.056, 0.064, 0.018, materials.creamWool, 0, 0.065, 0, 18, { cast: false }));
   const miniCabin = group("mini-cabin");
   miniCabin.position.set(-0.016, 0.074, 0.004);
   miniCabin.add(box(0.034, 0.024, 0.028, materials.timberBeam, 0, 0.012, 0, { cast: false }));
@@ -590,11 +689,37 @@ function createSnowGlobe(materials) {
   const miniWin = box(0.012, 0.010, 0.030, miniWinMat, 0, 0.012, 0, { cast: false });
   miniWin.userData.noBatch = true;
   miniCabin.add(miniWin);
-  globe.add(miniCabin);
+  proc.add(miniCabin);
 
   const miniTree = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.068, 7), materials.forestFabric);
   miniTree.position.set(0.024, 0.106, -0.008);
-  globe.add(miniTree);
+  proc.add(miniTree);
+
+  // P1 雕花黑胡桃木水晶小屋雪球 Hero GLB（完整保留 48 粒 InstancedMesh 飘雪与摇晃暖窗亮起）
+  let glbWinMat = null;
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("mantel_snowglobe", {
+      proceduralGroup: proc,
+      glbGroup: glb,
+      attachRoot: true,
+      onLoaded: (root) => {
+        const glassMesh = root.getObjectByName("Snowglobe_Glass");
+        if (glassMesh && glassMesh.material) {
+          glassMesh.material.transparent = true;
+          glassMesh.material.opacity = 0.24;
+          glassMesh.material.roughness = 0.05;
+          glassMesh.material.depthWrite = false;
+          glassMesh.material.needsUpdate = true;
+          glassMesh.renderOrder = 4;
+        }
+        const winMesh = root.getObjectByName("Snowglobe_Win_Glow");
+        if (winMesh && winMesh.material) {
+          glbWinMat = winMesh.material;
+          glbWinMat.emissiveIntensity = 0.65;
+        }
+      },
+    });
+  }
 
   const flakes = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.0032, 5, 4),
@@ -614,7 +739,15 @@ function createSnowGlobe(materials) {
   }
   globe.add(flakes);
   setInteractive(globe, "snowglobe");
-  return { group: globe, flakes, baseFlakes, miniWinMat };
+  return {
+    group: globe,
+    flakes,
+    baseFlakes,
+    miniWinMat,
+    setGlbWinGlow(intensity) {
+      if (glbWinMat) glbWinMat.emissiveIntensity = intensity;
+    },
+  };
 }
 
 function createBellows(materials) {
@@ -949,6 +1082,32 @@ export function createFireplace(materials, textures, heroAssets = null) {
     fp.add(sock);
     stockings.push({ mesh: sock, baseZ: 0, phase: i * 1.15 });
   }
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("knit_stocking", {
+      attachRoot: false,
+      onLoaded: (root) => {
+        const rightPart = root.getObjectByName("Stocking_Right");
+        const leftPart = root.getObjectByName("Stocking_Left");
+        for (const st of stockings) {
+          const glbGrp = st.mesh.userData._sockGlb;
+          if (!glbGrp || glbGrp.children.length > 0) continue;
+          const srcPart = st.mesh.userData._sockSide >= 0 ? rightPart : leftPart;
+          if (srcPart) {
+            const clone = srcPart.clone(true);
+            clone.position.set(0, 0, 0);
+            glbGrp.add(clone);
+          }
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === "glb";
+        for (const st of stockings) {
+          if (st.mesh.userData._sockProc) st.mesh.userData._sockProc.visible = !useGlb;
+          if (st.mesh.userData._sockGlb) st.mesh.userData._sockGlb.visible = useGlb;
+        }
+      },
+    });
+  }
   const stockingConfetti = createStockingConfetti(textures);
   fp.add(stockingConfetti.group);
 
@@ -970,15 +1129,13 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(clock.group);
   snapToLocalY(clock.group, MANTLE_TOP_Y, fp);
 
-  const globe = createSnowGlobe(materials);
+  const globe = createSnowGlobe(materials, heroAssets);
   globe.group.position.set(0.28, MANTLE_TOP_Y, 0.40);
   fp.add(globe.group);
-  snapToLocalY(globe.group, MANTLE_TOP_Y, fp);
 
-  const candles = createBrassCandlesticks(materials, textures);
+  const candles = createBrassCandlesticks(materials, textures, heroAssets);
   candles.group.position.set(0, MANTLE_TOP_Y, 0.42);
   fp.add(candles.group);
-  snapToLocalY(candles.group, MANTLE_TOP_Y, fp);
 
   // 炉前圆形编织窝与酣睡橘猫（位于壁炉红砖石台右前方，避开火焰与茶几，精确贴地 y = 0）
   const sleepingCat = createSleepingCat(materials, textures, heroAssets);
@@ -1107,6 +1264,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
     globe.flakes.instanceMatrix.needsUpdate = true;
     // 摇晃水晶球时微缩雪屋窗户亮起暖光
     globe.miniWinMat.emissiveIntensity = 0.45 + swirl * 2.6;
+    globe.setGlbWinGlow(0.65 + swirl * 2.6);
   }
   updateGlobe(0);
   globe.flakes.computeBoundingBox();
@@ -1137,6 +1295,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
     },
     jumpCandles() {
       for (const f of candles.flames) f.jump = 1.1;
+      candles.jumpGlb();
     },
     triggerStockings() {
       stockingBurstTime = 0;
@@ -1288,6 +1447,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
         f.flame.scale.set(1.0 + fl, 1.0 + fl * 1.4 + j, 1.0 + fl);
         f.glow.material.opacity = 0.48 + Math.sin(elapsed * 8.0 + i) * 0.07;
       }
+      candles.updateGlb(dt, elapsed);
 
       // 4 只圣诞袜弹性抖动 + 袜口喷涌双层彩色糖果、旋转实体彩纸片与耀眼金色星火喷泉
       if (stockingBurstTime < 2.2) {
