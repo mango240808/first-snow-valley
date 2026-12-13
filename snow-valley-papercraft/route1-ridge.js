@@ -857,7 +857,12 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
     root.add(p);
   });
 
-  // ── E. 远景极光/银河/流星/满月动态水彩折页背板 + 5 颗纸艺流星 ──
+  // ── E. 远景极光/银河/流星/满月动态水彩折页背板 + 5 颗纸艺流星（放入独立 backdropGroup，仅登北岭时显示，0 遮挡主谷木桥与河心岛！）──
+  const backdropGroup = new THREE.Group();
+  backdropGroup.name = 'route1-sky-backdrop';
+  backdropGroup.visible = false;
+  root.add(backdropGroup);
+
   const skyTextures = {};
   for (const m of RIDGE_SKY_MODES) {
     skyTextures[m.id] = makeRidgeSkyBackdropTex(m.id);
@@ -868,17 +873,17 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
     emissiveIntensity: 0.34,
     side: THREE.DoubleSide,
   });
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(46, 22), backdropMat);
-  backdrop.position.set(24.5, 11.0, -45.5);
-  backdrop.rotation.y = -0.14;
-  root.add(backdrop);
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(36, 19), backdropMat);
+  backdrop.position.set(29.5, 10.2, -46.8);
+  backdrop.rotation.y = -0.18;
+  backdropGroup.add(backdrop);
 
-  // 遮挡背板底边的奶白矮雪丘
-  const hillL = makeSnowHillCutout(24, 5.2);
-  hillL.position.set(16.0, 0, -41.0);
-  const hillR = makeSnowHillCutout(26, 5.6);
-  hillR.position.set(31.5, 0, -41.5);
-  root.add(hillL, hillR);
+  // 遮挡背板底边的奶白矮雪丘（随北岭背板一同在进入路线 1 时展开，不侵占主谷河道视野）
+  const hillL = makeSnowHillCutout(20, 4.8);
+  hillL.position.set(22.2, 0, -42.2);
+  const hillR = makeSnowHillCutout(24, 5.4);
+  hillR.position.set(34.5, 0, -42.8);
+  backdropGroup.add(hillL, hillR);
 
   // 5 颗手绘纸艺流星（切换至 meteor 模式时循环划过北岭夜空！）
   const meteorMat = createPaperMat({ color: 0xfff2b0, emissive: 0xffd268, emissiveIntensity: 1.4, transparent: true, opacity: 0.9 });
@@ -886,8 +891,8 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.14, 2.8, 4), meteorMat.clone());
     m.rotation.z = -Math.PI * 0.34;
     m.visible = false;
-    root.add(m);
-    return { mesh: m, life: -i * 0.35, active: false, startX: 10 + i * 5.2, startY: 16.5 + (i % 3) * 1.4 };
+    backdropGroup.add(m);
+    return { mesh: m, life: -i * 0.35, active: false, startX: 16 + i * 5.0, startY: 16.2 + (i % 3) * 1.4 };
   });
 
   // 风车加速吹落的局部纸艺雪花粒子
@@ -1038,8 +1043,11 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
 
   return {
     root,
+    backdropGroup,
+    setBackdropVisible: (vis) => { backdropGroup.visible = !!vis; },
     interactiveMeshes,
     forkPos: new THREE.Vector3(forkX, 0, forkZ),
+    stationPos: stationPos.clone(),
     forkEntry,
     cableCurve,
     ridgePathCurve,

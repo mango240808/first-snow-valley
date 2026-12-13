@@ -184,6 +184,46 @@ export function createSnowScrollGround() {
     ctx.fill();
   }
 
+  // 各阶段独立分岔雪径（让木屋、支线1缆车、支线2冰窟、支线4码头各自拥有清晰的独立道路）
+  const drawBranchRoad = (pts, edgeColor, coreColor, widthPx = 22) => {
+    const trace = () => {
+      ctx.beginPath();
+      pts.forEach(([x, z], idx) => {
+        const [px, py] = worldToCanvas(x, z);
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+    };
+    trace();
+    ctx.strokeStyle = edgeColor;
+    ctx.lineWidth = widthPx + 10;
+    ctx.stroke();
+    trace();
+    ctx.strokeStyle = coreColor;
+    ctx.lineWidth = widthPx;
+    ctx.stroke();
+  };
+  // 1) 木屋门前暖木分岔道（向左）
+  drawBranchRoad(
+    [[pathCenterX(-26.5), -26.5], [pathCenterX(-27.2) - 2.6, -27.2], [pathCenterX(-28.5) - 5.0, -28.0]],
+    'rgba(186, 150, 108, 0.42)', '#fffaf0', 18,
+  );
+  // 2) 支线 1 · 北岭星穹缆车独立东行岔路（向右直抵缆车站）
+  drawBranchRoad(
+    [[pathCenterX(-24.8), -24.8], [pathCenterX(-24.6) + 4.4, -24.6], [10.6, -24.2]],
+    'rgba(196, 128, 92, 0.44)', '#fdf6ea', 18,
+  );
+  // 3) 支线 2 · 冰窟隧道书独立西行冰径（向左直抵冰面活页）
+  drawBranchRoad(
+    [[pathCenterX(-44.0), -44.0], [pathCenterX(-44.6) - 2.1, -44.6], [pathCenterX(-45.2) - 4.0, -45.2]],
+    'rgba(116, 176, 224, 0.55)', '#edf7ff', 17,
+  );
+  // 4) 支线 4 · 折纸小船码头独立东行栈道（向右直抵桥东河岸码头）
+  drawBranchRoad(
+    [[pathCenterX(-45.4), -45.4], [ISLAND_X + 2.8, -46.6], [ISLAND_X + 5.2, -48.2]],
+    'rgba(168, 134, 96, 0.48)', '#f8f2e4', 17,
+  );
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
@@ -1328,6 +1368,138 @@ export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
     update: (dt, elapsed) => { if (_r5Inst) _r5Inst.update(dt, elapsed); },
   };
 
+  // 13) 为所有 5 条支线构建独立分岔道路踏步 & 3D 纸艺入口拱门（让小旅人沿专属岔路直抵每个阶段入口交互）
+  const portalGroup = new THREE.Group();
+  portalGroup.name = 'papercraft-stage-portals';
+  manager.group.add(portalGroup);
+  const portalInteractiveMeshes = [];
+  const registerPortalHit = (obj, portalId) => {
+    obj.traverse((c) => {
+      if (c.isMesh) {
+        c.userData = c.userData || {};
+        c.userData.portalRoute = portalId;
+        portalInteractiveMeshes.push(c);
+      }
+    });
+  };
+  const makePortalBoardTex = (title, sub, bgHex, borderHex, textHex) => {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 192;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 512, 192);
+    ctx.strokeStyle = borderHex;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, 492, 172);
+    ctx.fillStyle = textHex;
+    ctx.font = 'bold 54px "Songti SC", "SimSun", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 256, 78);
+    ctx.font = '28px "Songti SC", "SimSun", serif';
+    ctx.fillStyle = borderHex;
+    ctx.fillText(sub, 256, 138);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const makeRoadPlanks = (x0, z0, x1, z1, y, count, colorHex, stripeHex = null) => {
+    const g = new THREE.Group();
+    const dx = x1 - x0, dz = z1 - z0;
+    const ang = Math.atan2(dx, dz);
+    for (let i = 0; i < count; i++) {
+      const u = (i + 0.5) / count;
+      const mat = createPaperMat({ color: (stripeHex && i % 2 === 1) ? stripeHex : colorHex });
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.10, 0.68), mat);
+      plank.position.set(x0 + dx * u, y, z0 + dz * u);
+      plank.rotation.y = ang;
+      plank.receiveShadow = true;
+      g.add(plank);
+    }
+    return g;
+  };
+
+  // A) 支线 1 东向覆雪木阶踏步（主路 -> 缆车站）
+  portalGroup.add(makeRoadPlanks(pathCenterX(-24.8) + 1.8, -24.7, 9.2, -24.2, 0.05, 6, 0xc9a377, 0xf2ebe0));
+  // B) 支线 2 西向冰蓝晶石步阶（桥南主路 -> 冰面活页）
+  portalGroup.add(makeRoadPlanks(pathCenterX(-44.4) - 1.4, -44.4, pathCenterX(-45.2) - 3.6, -45.1, 0.05, 4, 0x9ed2f2, 0xeaf6ff));
+  // C) 支线 4 东向河岸跳板（桥头东侧 -> 折纸小船码头）
+  portalGroup.add(makeRoadPlanks(pathCenterX(-45.6) + 1.4, -45.8, ISLAND_X + 4.4, -47.9, 0.06, 5, 0x9d734b, 0xb88b5f));
+
+  // D) 支线 3 · 河心岛东侧「糖果岔路桥 + 红白拐杖糖入口拱门」
+  const r3PortalPos = new THREE.Vector3(ISLAND_X + 8.6, ISLAND_DECK_Y, ISLAND_Z - 0.8);
+  portalGroup.add(makeRoadPlanks(ISLAND_X + 5.0, ISLAND_Z - 0.4, r3PortalPos.x - 0.6, r3PortalPos.z, ISLAND_DECK_Y - 0.02, 5, 0xd84646, 0xfdf8ee));
+  const r3Gate = new THREE.Group();
+  r3Gate.position.copy(r3PortalPos);
+  r3Gate.rotation.y = -Math.PI * 0.42;
+  const candyRed = createPaperMat({ color: 0xd13c3c, emissive: 0x3b1212, emissiveIntensity: 0.22 });
+  const candyWhite = createPaperMat({ color: 0xfbf7ee });
+  for (const side of [-1, 1]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 2.75, 10), side < 0 ? candyRed : candyWhite);
+    col.position.set(side * 1.12, 1.38, 0);
+    col.castShadow = true;
+    r3Gate.add(col);
+  }
+  const r3Arch = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.16, 8, 18, Math.PI), candyRed);
+  r3Arch.position.set(0, 2.7, 0);
+  r3Gate.add(r3Arch);
+  const r3Sign = new THREE.Mesh(
+    new THREE.BoxGeometry(2.35, 0.82, 0.09),
+    createPaperMat({ map: makePortalBoardTex('🎁 精灵工坊', '点击 / 按 E 过糖果桥 ↗', '#fff6e6', '#c83b3b', '#4d1f18'), emissive: 0x2e1a12, emissiveIntensity: 0.25 }),
+  );
+  r3Sign.position.set(0, 2.85, 0.14);
+  r3Gate.add(r3Sign);
+  const r3Halo = makeSoftGlowHalo(2.4, 0xffcc70, 0.52);
+  r3Halo.position.set(0, 2.3, 0.25);
+  r3Gate.add(r3Halo);
+  registerPortalHit(r3Gate, 'route3');
+  portalGroup.add(r3Gate);
+
+  // E) 支线 5 · 河心岛西侧「烫金星轨栈道 + 午夜蓝藏书票星门」
+  const r5PortalPos = new THREE.Vector3(ISLAND_X - 8.6, ISLAND_DECK_Y, ISLAND_Z - 0.8);
+  portalGroup.add(makeRoadPlanks(ISLAND_X - 5.0, ISLAND_Z - 0.4, r5PortalPos.x + 0.6, r5PortalPos.z, ISLAND_DECK_Y - 0.02, 5, 0x253963, 0xd9b15f));
+  const r5Gate = new THREE.Group();
+  r5Gate.position.copy(r5PortalPos);
+  r5Gate.rotation.y = Math.PI * 0.42;
+  const starBlue = createPaperMat({ color: 0x1e2f56, emissive: 0x101d3b, emissiveIntensity: 0.32 });
+  const foilGold = createPaperMat({ color: 0xe6be63, emissive: 0x6b4d12, emissiveIntensity: 0.35 });
+  for (const side of [-1, 1]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.75, 0.26), starBlue);
+    col.position.set(side * 1.15, 1.38, 0);
+    col.castShadow = true;
+    r5Gate.add(col);
+  }
+  const r5Beam = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 0.32), foilGold);
+  r5Beam.position.set(0, 2.78, 0);
+  r5Gate.add(r5Beam);
+  const r5Star = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), foilGold);
+  r5Star.position.set(0, 3.32, 0);
+  r5Gate.add(r5Star);
+  const r5Sign = new THREE.Mesh(
+    new THREE.BoxGeometry(2.42, 0.82, 0.09),
+    createPaperMat({ map: makePortalBoardTex('✨ 藏书票星图', '点击 / 按 E 翻至书背 ↙', '#182647', '#e8c166', '#fff2c8'), emissive: 0x1a2645, emissiveIntensity: 0.32 }),
+  );
+  r5Sign.position.set(0, 2.38, 0.14);
+  r5Gate.add(r5Sign);
+  const r5Halo = makeSoftGlowHalo(2.5, 0xf6d57a, 0.54);
+  r5Halo.position.set(0, 2.4, 0.25);
+  r5Gate.add(r5Halo);
+  registerPortalHit(r5Gate, 'route5');
+  portalGroup.add(r5Gate);
+
+  const stagePortals = {
+    group: portalGroup,
+    interactiveMeshes: portalInteractiveMeshes,
+    starMesh: r5Star,
+    entries: [
+      { id: 'route1', pos: new THREE.Vector3(pathCenterX(-24.8) + 6.4, 0, -24.5), radius: 5.8, label: '🚡 按 E 或点击 · 乘红金缆车登北岭星穹观星台' },
+      { id: 'route2', pos: route2.flapPos.clone(), radius: 4.8, label: '🧊 按 E 或点击 · 掀开冰面活页进入冰窟隧道书' },
+      { id: 'route4', pos: route4.pierPos.clone(), radius: 5.2, label: '⛵ 按 E 或点击 · 登折纸帆船开启冰河环岛漂流' },
+      { id: 'route3', pos: r3PortalPos.clone(), radius: 4.8, label: '🎁 按 E 或点击 · 跨过糖果拱门进入圣诞精灵工坊' },
+      { id: 'route5', pos: r5PortalPos.clone(), radius: 4.8, label: '✨ 按 E 或点击 · 穿过星门翻至书背烫金藏书票星图' },
+    ],
+  };
+
   return {
     teddy,
     skyFX,
@@ -1336,6 +1508,7 @@ export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
     route3,
     route4,
     route5,
+    stagePortals,
     exteriorProps: {
       campfire: { obj: camp, entry: campEntry, trigger: () => { campBoostT = 2.0; } },
       lanternCart: { obj: cart, entry: cartEntry, trigger: () => { cartRingT = 1.6; } },

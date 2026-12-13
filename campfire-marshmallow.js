@@ -36,7 +36,7 @@ function playCampfireAudio(kind = 'crackle') {
         bp.frequency.value = 1400 + Math.random() * 1800;
         bp.Q.value = 1.8;
         const g = ctx.createGain();
-        g.gain.setValueAtTime(kind === 'stoke' ? 0.11 : 0.06, t0);
+        g.gain.setValueAtTime(kind === 'stoke' ? 0.055 : 0.032, t0);
         g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.044);
         src.connect(bp);
         bp.connect(g);
@@ -49,7 +49,7 @@ function playCampfireAudio(kind = 'crackle') {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(115, now);
         osc.frequency.exponentialRampToValueAtTime(52, now + 0.25);
-        og.gain.setValueAtTime(0.08, now);
+        og.gain.setValueAtTime(0.042, now);
         og.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
         osc.connect(og);
         og.connect(ctx.destination);

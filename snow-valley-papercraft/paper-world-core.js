@@ -1081,12 +1081,12 @@ export class PaperFoley {
         hp.frequency.value = 1400 + Math.random() * 2200;
         hp.Q.value = 2.4;
         const g = this.ctx.createGain();
-        g.gain.value = (0.018 + Math.random() * 0.024) * this._fireIntensity;
+        g.gain.value = (0.008 + Math.random() * 0.011) * this._fireIntensity;
         src.connect(hp); hp.connect(g); g.connect(this.ctx.destination);
         src.start(now);
         src.stop(now + dur + 0.01);
       }
-      const nextMs = Math.max(120, (240 + Math.random() * 420) / this._fireIntensity);
+      const nextMs = Math.max(180, (340 + Math.random() * 520) / this._fireIntensity);
       this._fireTimer = setTimeout(schedule, nextMs);
     };
     this._fireTimer = setTimeout(schedule, 180);

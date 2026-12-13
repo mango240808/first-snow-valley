@@ -43,6 +43,7 @@ const bottomBarEl = document.querySelector('.bottom-bar');
 const btnEnterCabin = document.getElementById('btn-enter-cabin');
 const btnCloseCabin = document.getElementById('btn-close-cabin');
 const cabinHintEl = document.getElementById('cabin-hint');
+const portalHintEl = document.getElementById('portal-hint');
 const cabinHoverTagEl = document.getElementById('cabin-hover-tag');
 const cabinNoteBubbleEl = document.getElementById('cabin-note-bubble');
 const cnbTitleEl = document.getElementById('cnb-title');
@@ -136,7 +137,7 @@ const traveler = createPaperTraveler();
 scene.add(traveler);
 
 const stageMgr = new PopUpStageManager(scene, foley);
-const { teddy, skyFX, cabin, exteriorProps, route1, route2, route3, route4, route5 } = populateFullWorld(scene, stageMgr, { lowSpec: isLowSpec });
+const { teddy, skyFX, cabin, exteriorProps, route1, route2, route3, route4, route5, stagePortals } = populateFullWorld(scene, stageMgr, { lowSpec: isLowSpec });
 if (!isLowSpec) cabin.ctrl.warmUpTextures(renderer);
 
 // 路线 1 · 北岭星穹缆车与观星台状态机（INACTIVE / BOARDING / EXPLORE / RETURNING）
@@ -1000,7 +1001,31 @@ const player = {
   y: getWalkSurfaceY(WORLD_Z_START),
   walkPhase: 0,
   targetZ: null,
+  targetLat: null,
 };
+let activeNearPortal = null;
+
+function getBranchLatBounds(z) {
+  // 分段放宽独立岔路的横向走廊，让小旅人可以顺着每条专属岔路走到入口前交互
+  if (z < -19 && z > -33) return { min: -5.8, max: 9.8 };   // 左通木屋门前，右通支线1北岭缆车站
+  if (z <= -40 && z >= -51) return { min: -6.4, max: 7.4 }; // 左通支线2冰窟活页，右通支线4折纸小船码头
+  if (z < -46 && z > -70) return { min: -1.05, max: 1.05 }; // 实体木桥段护栏保护
+  if (z <= -70 && z >= -87) return { min: -8.8, max: 8.8 }; // 河心圣诞平台：西通支线5星门，东通支线3糖果拱门
+  return { min: -2.6, max: 2.6 };
+}
+
+function enterPortalById(id) {
+  if (id === 'route1') enterRoute1();
+  else if (id === 'route2') enterRoute2();
+  else if (id === 'route3') enterRoute3();
+  else if (id === 'route4') enterRoute4();
+  else if (id === 'route5') enterRoute5();
+}
+
+portalHintEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (activeNearPortal) enterPortalById(activeNearPortal.id);
+});
 
 const keys = new Set();
 let holdForward = false;
@@ -1430,12 +1455,16 @@ window.addEventListener('keydown', (e) => {
     }
     if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM || route1FSM.state !== 'INACTIVE' || route2FSM.state !== 'INACTIVE' || route3FSM.state !== 'INACTIVE' || route4FSM.state !== 'INACTIVE' || route5FSM.state !== 'INACTIVE') return;
     if (teddyDialogOpen) { setTeddyDialog(false); return; }
+    if (activeNearPortal) { enterPortalById(activeNearPortal.id); return; }
     if (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1) { enterCabin(); return; }
     if (teddyNear) { setTeddyDialog(true); return; }
   }
   if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) return;
   keys.add(e.code);
-  if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(e.code)) player.targetZ = null;
+  if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+    player.targetZ = null;
+    player.targetLat = null;
+  }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -1698,6 +1727,16 @@ canvas.addEventListener('click', (e) => {
       return;
     }
   }
+  if (stagePortals?.interactiveMeshes?.length) {
+    const pHits = raycaster.intersectObjects(stagePortals.interactiveMeshes, false);
+    if (pHits.length > 0) {
+      const pid = pHits[0].object.userData?.portalRoute;
+      if (pid) {
+        enterPortalById(pid);
+        return;
+      }
+    }
+  }
 
   // 外部漫游点击：1) 守林小熊泰迪 2) 圣诞老人雪橇 3) 河心圣诞树与礼盒 4) 营火/礼品车/森林小动物 5) 圣诞木屋 6) 雪地行走
   const teddyHits = raycaster.intersectObject(teddy.card, true);
@@ -1741,7 +1780,10 @@ canvas.addEventListener('click', (e) => {
 
   const hits = raycaster.intersectObject(ground, false);
   if (hits.length > 0) {
-    player.targetZ = THREE.MathUtils.clamp(hits[0].point.z, WORLD_Z_END, WORLD_Z_START + 2);
+    const tz = THREE.MathUtils.clamp(hits[0].point.z, WORLD_Z_END, WORLD_Z_START + 2);
+    const bounds = getBranchLatBounds(tz);
+    player.targetZ = tz;
+    player.targetLat = THREE.MathUtils.clamp(hits[0].point.x - pathCenterX(tz), bounds.min, bounds.max);
   }
 });
 
@@ -1821,6 +1863,32 @@ function updateTeddyBubblePos() {
     cabinHintEl.style.left = `${THREE.MathUtils.clamp(cx, 175, window.innerWidth - 175)}px`;
     cabinHintEl.style.top = `${THREE.MathUtils.clamp(cy - 12, 84, window.innerHeight - 160)}px`;
   }
+
+  // 同步 5 条支线入口近距纸签提示（小旅人顺着独立岔路走近任意入口即高亮弹出，支持点击或按 E 直接进入）
+  let bestPortal = null;
+  let bestDist = Infinity;
+  if (stagePortals?.entries && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && !teddyDialogOpen) {
+    for (const p of stagePortals.entries) {
+      const d = Math.hypot(player.x - p.pos.x, player.z - p.pos.z);
+      if (d < p.radius && d < bestDist) {
+        bestDist = d;
+        bestPortal = p;
+      }
+    }
+  }
+  activeNearPortal = bestPortal;
+  if (portalHintEl) {
+    portalHintEl.classList.toggle('is-hidden', !bestPortal);
+    if (bestPortal) {
+      if (portalHintEl.textContent !== bestPortal.label) portalHintEl.textContent = bestPortal.label;
+      projVec.set(bestPortal.pos.x, bestPortal.pos.y + 3.4, bestPortal.pos.z);
+      projVec.project(camera);
+      const px = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+      const py = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+      portalHintEl.style.left = `${THREE.MathUtils.clamp(px, 195, window.innerWidth - 195)}px`;
+      portalHintEl.style.top = `${THREE.MathUtils.clamp(py - 12, 84, window.innerHeight - 160)}px`;
+    }
+  }
 }
 
 syncCameraAndLight(true);
@@ -1833,7 +1901,11 @@ function syncStageVisibility() {
   stageMgr.setVisible(showMainValley);
   traveler.visible = showMainValley;
   snowPoints.visible = showMainValley || route3FSM.state === 'EXPLORE';
-  if (route1) route1.root.visible = showMainValley;
+  if (route1) {
+    route1.root.visible = showMainValley;
+    // 缆车北岭雪山大背板仅在进入路线 1 时显示，平时彻底隐藏防止遮挡主谷木桥与河心平台
+    route1.setBackdropVisible?.(route1FSM.state !== 'INACTIVE');
+  }
   if (route2) {
     if (route2.flapWrap) route2.flapWrap.visible = showMainValley;
     if (route2.caveGroup) route2.caveGroup.visible = route2FSM.state === 'EXPLORE';
@@ -1914,15 +1986,24 @@ function animate() {
     }
 
     let desiredLat = player.lat;
-    const inBridge = player.z < -46 && player.z > -70;
     const inPlatform = player.z <= -70;
-    const latMax = inBridge ? 1.05 : inPlatform ? 4.4 : 2.2;
+    const bounds = getBranchLatBounds(player.z);
     if (strafe !== 0) {
-      desiredLat = THREE.MathUtils.clamp(desiredLat + strafe * 3.8 * dt, -latMax, latMax);
+      desiredLat = THREE.MathUtils.clamp(desiredLat + strafe * 4.4 * dt, bounds.min, bounds.max);
+    } else if (player.targetLat !== null) {
+      const clampedT = THREE.MathUtils.clamp(player.targetLat, bounds.min, bounds.max);
+      const lDiff = clampedT - desiredLat;
+      if (Math.abs(lDiff) < 0.16) {
+        desiredLat = clampedT;
+        player.targetLat = null;
+      } else {
+        desiredLat += Math.sign(lDiff) * Math.min(Math.abs(lDiff), 4.8 * dt);
+      }
     } else if (fwd !== 0) {
       const targetAutoLat = inPlatform ? 2.5 : 0;
       desiredLat = THREE.MathUtils.lerp(desiredLat, targetAutoLat, 1 - Math.exp(-dt * 2.4));
     }
+    desiredLat = THREE.MathUtils.clamp(desiredLat, bounds.min, bounds.max);
     player.lat = desiredLat;
     player.x = pathCenterX(player.z) + player.lat;
     const dPlanter = Math.hypot(player.x - ISLAND_X, player.z - ISLAND_Z);
@@ -1932,6 +2013,7 @@ function animate() {
       player.lat = player.x - pathCenterX(player.z);
     }
     player.y = getWalkSurfaceY(player.z);
+    if (stagePortals?.starMesh) stagePortals.starMesh.rotation.y = elapsed * 1.1;
   }
 
   // 弹性一蹦一跳 + 左右可爱微倾步态
@@ -2387,6 +2469,9 @@ window.__paperWorld = {
       y: +player.y.toFixed(2),
       zone: getZoneLabel(player.z),
       zoneSubText: zoneSubEl?.textContent || '',
+      nearPortal: activeNearPortal ? activeNearPortal.id : null,
+      route1BackdropVisible: !!route1?.backdropGroup?.visible,
+      portalCount: stagePortals?.entries?.length || 0,
       totalItems: st.totalItems,
       poppedItems: st.poppedItems,
       poppedTags: st.poppedTags,

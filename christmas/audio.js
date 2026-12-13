@@ -311,7 +311,7 @@ export class AudioEngine {
       this.fireGain.connect(this.master);
       this.fireSource.start();
     }
-    const targetGain = this.fireLevel === 3 ? 0.175 : this.fireLevel === 1 ? 0.058 : 0.115;
+    const targetGain = this.fireLevel === 3 ? 0.082 : this.fireLevel === 1 ? 0.026 : 0.052;
     this.fireGain.gain.cancelScheduledValues(this.context.currentTime);
     this.fireGain.gain.setTargetAtTime(targetGain, this.context.currentTime, 0.18);
   }
@@ -320,8 +320,8 @@ export class AudioEngine {
     this.fireLevel = Math.max(1, Math.min(3, Math.round(level)));
     if (this.fireOn && this.fireGain && this.context) {
       const now = this.context.currentTime;
-      const g = this.fireLevel === 3 ? 0.175 : this.fireLevel === 1 ? 0.058 : 0.115;
-      const freq = this.fireLevel === 3 ? 920 : this.fireLevel === 1 ? 560 : 760;
+      const g = this.fireLevel === 3 ? 0.082 : this.fireLevel === 1 ? 0.026 : 0.052;
+      const freq = this.fireLevel === 3 ? 860 : this.fireLevel === 1 ? 520 : 700;
       this.fireGain.gain.setTargetAtTime(g, now, 0.25);
       if (this.fireFilter) this.fireFilter.frequency.setTargetAtTime(freq, now, 0.25);
     }
@@ -337,7 +337,7 @@ export class AudioEngine {
     osc.frequency.setValueAtTime(145, now);
     osc.frequency.exponentialRampToValueAtTime(52, now + 0.12);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(0.24, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.13, now + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
     osc.connect(g);
     g.connect(this.master);
@@ -354,7 +354,7 @@ export class AudioEngine {
       flt.Q.value = 0.8;
       const ng = this.context.createGain();
       ng.gain.setValueAtTime(0.0001, now + 0.04);
-      ng.gain.exponentialRampToValueAtTime(0.18, now + 0.18);
+      ng.gain.exponentialRampToValueAtTime(0.095, now + 0.18);
       ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
       src.connect(flt);
       flt.connect(ng);
@@ -472,7 +472,7 @@ export class AudioEngine {
     filter.frequency.value = 1100 + Math.random() * 1900;
     const gain = this.context.createGain();
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.015 + Math.random() * 0.022 * strength, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.007 + Math.random() * 0.010 * strength, now + 0.006);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035 + Math.random() * 0.045);
     source.connect(filter);
     filter.connect(gain);
