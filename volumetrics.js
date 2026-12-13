@@ -76,29 +76,40 @@ void main() {
 }
 `;
 
-// ── 2. 室外深度软交界体积光锥（提灯 / 桥灯 / 铁艺路灯）────────────────────────
+// ── 2. 室外深度软交界体积光锥（Instanced 单 Draw Call 合批：提灯 / 桥灯 / 铁艺路灯）──
 const CONE_VERT = /* glsl */ `
-varying vec2 vUv;
+attribute vec3 aApexWorld;
+attribute vec4 aConeGeom;      // x: topRadius, y: botRadius, z: height, w: softRadius
+attribute vec4 aConeColorInt;  // rgb: color, a: intensity
+
 varying vec3 vWorldPos;
 varying vec3 vViewPos;
-varying vec3 vViewNormal;
+varying vec3 vApexWorld;
+varying vec4 vConeGeom;
+varying vec4 vConeColorInt;
+
 void main() {
-  vUv = uv;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  float t = 0.5 - position.y;
+  float rad = mix(aConeGeom.x, aConeGeom.y, t);
+  vec3 localPos = vec3(position.x * rad, -t * aConeGeom.z, position.z * rad);
+  vec4 wp = modelMatrix * vec4(aApexWorld + localPos, 1.0);
   vWorldPos = wp.xyz;
   vec4 vp = viewMatrix * wp;
   vViewPos = vp.xyz;
-  vViewNormal = normalize(normalMatrix * normal);
+  vApexWorld = aApexWorld;
+  vConeGeom = aConeGeom;
+  vConeColorInt = aConeColorInt;
   gl_Position = projectionMatrix * vp;
 }
 `;
 
 const CONE_FRAG = /* glsl */ `
 precision highp float;
-varying vec2 vUv;
 varying vec3 vWorldPos;
 varying vec3 vViewPos;
-varying vec3 vViewNormal;
+varying vec3 vApexWorld;
+varying vec4 vConeGeom;
+varying vec4 vConeColorInt;
 
 uniform sampler2D tDepth;
 uniform vec2 uResolution;
@@ -108,13 +119,6 @@ uniform float uTime;
 uniform float uVisibility;
 uniform float uSnowIntensity;
 uniform vec2 uWindDir;
-uniform vec3 uColor;
-uniform float uIntensity;
-uniform float uSoftRadius;
-uniform vec3 uApexWorld;
-uniform float uConeHeight;
-uniform float uTopRadius;
-uniform float uBotRadius;
 
 float linearizeDepth(float d) {
   float z = d * 2.0 - 1.0;
@@ -157,26 +161,26 @@ void main() {
   // 深度软交界（Soft Depth Fade）：被前景物体挡住时平滑消失，插入雪地/木桥时零硬切边
   float depthDiff = sceneLinZ - fragLinZ;
   if (depthDiff <= 0.0) discard;
-  float softDepth = smoothstep(0.0, uSoftRadius, depthDiff);
+  float softDepth = smoothstep(0.0, vConeGeom.w, depthDiff);
   // 近相机防贴脸挡视野
   float nearCamFade = smoothstep(0.45, 2.2, fragLinZ);
 
   // 解析式射线-锥轴最短距离高斯径向衰减（在到达几何圆锥外边界 rho=0.88 前提前归零，100% 根治直切边与塑料圆锥壳感）
   vec3 rayDir = normalize(vWorldPos - cameraPosition);
   vec3 axisDir = vec3(0.0, -1.0, 0.0);
-  vec3 w0 = cameraPosition - uApexWorld;
+  vec3 w0 = cameraPosition - vApexWorld;
   float b = dot(rayDir, axisDir);
   float denom = max(1.0 - b * b, 1e-4);
   float d = dot(rayDir, w0);
   float e = dot(axisDir, w0);
   float tClosest = max((b * e - d) / denom, 0.0);
   float sClosest = (e - b * d) / denom;
-  float sClamped = clamp(sClosest, 0.0, uConeHeight);
+  float sClamped = clamp(sClosest, 0.0, vConeGeom.z);
   vec3 pRay = cameraPosition + rayDir * tClosest;
-  vec3 pAxis = uApexWorld + axisDir * sClamped;
+  vec3 pAxis = vApexWorld + axisDir * sClamped;
   float distAxis = length(pRay - pAxis);
-  float hFrac = clamp(sClamped / max(uConeHeight, 0.1), 0.0, 1.0);
-  float coneRad = mix(uTopRadius + 0.14, uBotRadius, hFrac);
+  float hFrac = clamp(sClamped / max(vConeGeom.z, 0.1), 0.0, 1.0);
+  float coneRad = mix(vConeGeom.x + 0.14, vConeGeom.y, hFrac);
   float rho = distAxis / max(coneRad, 0.08);
   float radialGauss = exp(-rho * rho * 4.4) * smoothstep(0.88, 0.18, rho);
 
@@ -192,9 +196,9 @@ void main() {
   float snowMist = mix(0.72, 1.32, n1 * 0.65 + n2 * 0.35);
   float snowGain = 1.0 + uSnowIntensity * 0.65;
 
-  float alpha = vertAtten * radialGauss * softDepth * nearCamFade * snowMist * uVisibility * snowGain * uIntensity * 1.35;
+  float alpha = vertAtten * radialGauss * softDepth * nearCamFade * snowMist * uVisibility * snowGain * vConeColorInt.a * 1.35;
   // 顶部灯芯附近偏亮暖金，向下柔和过渡至暖琥珀雾色
-  vec3 col = mix(uColor, vec3(1.0, 0.93, 0.78), pow(max(1.0 - hFrac, 1e-4), 2.2) * 0.42);
+  vec3 col = mix(vConeColorInt.rgb, vec3(1.0, 0.93, 0.78), pow(max(1.0 - hFrac, 1e-4), 2.2) * 0.42);
   gl_FragColor = vec4(col * alpha, 1.0);
 }
 `;
@@ -396,11 +400,50 @@ export class VolumetricPass extends Pass {
     this._fsScene.add(this._fsMesh);
     this._fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    // 2. 室外深度软体积光锥专用场景（独立渲染，避免污染主场景与 N8AO 深度缓冲）
+    // 2. 室外深度软体积光锥专用场景（InstancedBufferGeometry 单次 Draw Call 合批，避免污染主场景与 N8AO 深度缓冲）
     this.outdoorConeScene = new THREE.Scene();
-    this.coneMaterials = [];
-    this.coneGeometries = [];
-    this.coneMeshes = [];
+    this._maxCones = 64;
+    this._coneEntries = [];
+    this._tmpConePos = new THREE.Vector3();
+    this._tmpConeCol = new THREE.Color();
+
+    const baseCyl = new THREE.CylinderGeometry(1.0, 1.0, 1.0, 20, 1, true);
+    this._coneInstGeo = new THREE.InstancedBufferGeometry();
+    this._coneInstGeo.index = baseCyl.index;
+    this._coneInstGeo.attributes.position = baseCyl.attributes.position;
+    this._coneInstGeo.instanceCount = 0;
+    this._coneApexArr = new Float32Array(this._maxCones * 3);
+    this._coneGeomArr = new Float32Array(this._maxCones * 4);
+    this._coneColorIntArr = new Float32Array(this._maxCones * 4);
+    this._coneApexAttr = new THREE.InstancedBufferAttribute(this._coneApexArr, 3);
+    this._coneGeomAttr = new THREE.InstancedBufferAttribute(this._coneGeomArr, 4);
+    this._coneColorIntAttr = new THREE.InstancedBufferAttribute(this._coneColorIntArr, 4);
+    this._coneInstGeo.setAttribute('aApexWorld', this._coneApexAttr);
+    this._coneInstGeo.setAttribute('aConeGeom', this._coneGeomAttr);
+    this._coneInstGeo.setAttribute('aConeColorInt', this._coneColorIntAttr);
+
+    this.coneMat = new THREE.ShaderMaterial({
+      vertexShader: CONE_VERT,
+      fragmentShader: CONE_FRAG,
+      uniforms: {
+        tDepth: { value: this.depthTexture },
+        uResolution: { value: new THREE.Vector2(this.width, this.height) },
+        uNear: { value: this.camera.near || 0.1 },
+        uFar: { value: this.camera.far || 5000 },
+        uTime: { value: 0 },
+        uVisibility: { value: 1.0 },
+        uSnowIntensity: { value: 0.35 },
+        uWindDir: { value: new THREE.Vector2(1, 0) },
+      },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+    });
+    this._coneBatchMesh = new THREE.Mesh(this._coneInstGeo, this.coneMat);
+    this._coneBatchMesh.frustumCulled = false;
+    this.outdoorConeScene.add(this._coneBatchMesh);
 
     // 3. 木屋室内六格窗体积光束专用场景（与 window.__christmas.root 世界矩阵通过 decompose 精确同步）
     this.indoorShaftScene = new THREE.Scene();
@@ -458,48 +501,42 @@ export class VolumetricPass extends Pass {
     intensity = 0.24,
     softRadius = 0.95,
   }) {
-    const geo = new THREE.CylinderGeometry(topRadius, bottomRadius, height, 20, 1, true);
-    // 将圆锥顶点锚定在提灯中心 (0, 0, 0)，向下延伸至 (0, -height, 0)
-    geo.translate(0, -height * 0.5, 0);
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: CONE_VERT,
-      fragmentShader: CONE_FRAG,
-      uniforms: {
-        tDepth: { value: this.depthTexture },
-        uResolution: { value: new THREE.Vector2(this.width, this.height) },
-        uNear: { value: this.camera.near || 0.1 },
-        uFar: { value: this.camera.far || 5000 },
-        uTime: { value: 0 },
-        uVisibility: { value: 1.0 },
-        uSnowIntensity: { value: 0.35 },
-        uWindDir: { value: new THREE.Vector2(1, 0) },
-        uColor: { value: new THREE.Color(color) },
-        uIntensity: { value: intensity },
-        uSoftRadius: { value: softRadius },
-        uApexWorld: { value: worldPos ? worldPos.clone() : new THREE.Vector3() },
-        uConeHeight: { value: height },
-        uTopRadius: { value: topRadius },
-        uBotRadius: { value: bottomRadius },
-      },
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.FrontSide,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    if (worldPos) {
-      mesh.position.copy(worldPos);
+    const idx = this._coneEntries.length;
+    if (idx >= this._maxCones) return null;
+    const pos = worldPos ? worldPos.clone() : new THREE.Vector3();
+    if (parentNode && localPos) {
+      parentNode.updateWorldMatrix(true, false);
+      pos.copy(localPos).applyMatrix4(parentNode.matrixWorld);
     }
-    mesh.userData._parentNode = parentNode;
-    mesh.userData._localPos = localPos ? localPos.clone() : null;
-    mesh.userData._baseIntensity = intensity;
-    this.outdoorConeScene.add(mesh);
-    this.coneGeometries.push(geo);
-    this.coneMaterials.push(mat);
-    this.coneMeshes.push(mesh);
-    return mesh;
+    this._tmpConeCol.set(color);
+
+    this._coneApexArr[idx * 3] = pos.x;
+    this._coneApexArr[idx * 3 + 1] = pos.y;
+    this._coneApexArr[idx * 3 + 2] = pos.z;
+
+    this._coneGeomArr[idx * 4] = topRadius;
+    this._coneGeomArr[idx * 4 + 1] = bottomRadius;
+    this._coneGeomArr[idx * 4 + 2] = height;
+    this._coneGeomArr[idx * 4 + 3] = softRadius;
+
+    this._coneColorIntArr[idx * 4] = this._tmpConeCol.r;
+    this._coneColorIntArr[idx * 4 + 1] = this._tmpConeCol.g;
+    this._coneColorIntArr[idx * 4 + 2] = this._tmpConeCol.b;
+    this._coneColorIntArr[idx * 4 + 3] = intensity;
+
+    this._coneApexAttr.needsUpdate = true;
+    this._coneGeomAttr.needsUpdate = true;
+    this._coneColorIntAttr.needsUpdate = true;
+
+    const entry = {
+      index: idx,
+      parentNode,
+      localPos: localPos ? localPos.clone() : null,
+      baseIntensity: intensity,
+    };
+    this._coneEntries.push(entry);
+    this._coneInstGeo.instanceCount = this._coneEntries.length;
+    return entry;
   }
 
   /**
@@ -585,21 +622,32 @@ export class VolumetricPass extends Pass {
       );
     }
 
-    // 室外提灯/路灯体积光锥昼夜淡出（雪夜 1.0，暮色 0.82，晨曦 0.42，正午平滑归零熄灭）
+    // 室外提灯/路灯体积光锥昼夜淡出（雪夜 1.0，暮色 0.82，晨曦 0.40，正午平滑归零熄灭）
     const coneVis = phaseKey === 'night' ? 1.0 : (phaseKey === 'dusk' ? 0.82 : (phaseKey === 'dawn' ? 0.40 : 0.0));
-    for (let i = 0; i < this.coneMaterials.length; i++) {
-      const m = this.coneMaterials[i];
-      m.uniforms.uTime.value = time;
-      m.uniforms.uVisibility.value = this.conesEnabled ? coneVis : 0.0;
-      m.uniforms.uSnowIntensity.value = snowIntensity;
-      if (windDir) m.uniforms.uWindDir.value.copy(windDir);
-      const mesh = this.coneMeshes[i];
-      if (mesh.userData._parentNode && mesh.userData._localPos) {
-        mesh.userData._parentNode.updateWorldMatrix(true, false);
-        mesh.position.copy(mesh.userData._localPos).applyMatrix4(mesh.userData._parentNode.matrixWorld);
+    this.coneMat.uniforms.uTime.value = time;
+    this.coneMat.uniforms.uVisibility.value = this.conesEnabled ? coneVis : 0.0;
+    this.coneMat.uniforms.uSnowIntensity.value = snowIntensity;
+    if (windDir) this.coneMat.uniforms.uWindDir.value.copy(windDir);
+
+    let apexDirty = false;
+    for (let i = 0; i < this._coneEntries.length; i++) {
+      const e = this._coneEntries[i];
+      if (!e.parentNode || !e.localPos) continue;
+      e.parentNode.updateWorldMatrix(true, false);
+      this._tmpConePos.copy(e.localPos).applyMatrix4(e.parentNode.matrixWorld);
+      const o = i * 3;
+      if (
+        Math.abs(this._coneApexArr[o] - this._tmpConePos.x) > 1e-4 ||
+        Math.abs(this._coneApexArr[o + 1] - this._tmpConePos.y) > 1e-4 ||
+        Math.abs(this._coneApexArr[o + 2] - this._tmpConePos.z) > 1e-4
+      ) {
+        this._coneApexArr[o] = this._tmpConePos.x;
+        this._coneApexArr[o + 1] = this._tmpConePos.y;
+        this._coneApexArr[o + 2] = this._tmpConePos.z;
+        apexDirty = true;
       }
-      m.uniforms.uApexWorld.value.copy(mesh.position);
     }
+    if (apexDirty) this._coneApexAttr.needsUpdate = true;
 
     // 木屋室内六格窗体积光束：同步四时段色温 + 壁炉/擦霜融霜进度 + 窗帘开合
     const shaftCol = this._phaseShaftColors[phaseKey] || this._phaseShaftColors.night;
@@ -632,14 +680,14 @@ export class VolumetricPass extends Pass {
     this.depthTexture = depthTexture;
     this.scatterMat.uniforms.tDepth.value = depthTexture;
     this.windowShaftMat.uniforms.tDepth.value = depthTexture;
-    for (const m of this.coneMaterials) m.uniforms.tDepth.value = depthTexture;
+    this.coneMat.uniforms.tDepth.value = depthTexture;
   }
 
   setSize(width, height) {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.windowShaftMat.uniforms.uResolution.value.set(this.width, this.height);
-    for (const m of this.coneMaterials) m.uniforms.uResolution.value.set(this.width, this.height);
+    this.coneMat.uniforms.uResolution.value.set(this.width, this.height);
   }
 
   getTelemetry() {
@@ -648,7 +696,8 @@ export class VolumetricPass extends Pass {
       mode: this.mode,
       indoorMode: this.isIndoor,
       conesEnabled: this.conesEnabled,
-      outdoorConeCount: this.coneMeshes.length,
+      outdoorConeCount: this._coneEntries.length,
+      outdoorConeDrawCalls: this._coneEntries.length > 0 ? 1 : 0,
       windowShaftsEnabled: this.windowShaftsEnabled,
       meltProgress: +this.windowShaftMat.uniforms.uMeltProgress.value.toFixed(3),
       windowIntensity: +this.windowShaftMat.uniforms.uIntensity.value.toFixed(3),
@@ -673,14 +722,12 @@ export class VolumetricPass extends Pass {
     renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
     renderer.render(this._fsScene, this._fsCam);
 
-    // 2. 在同一个 Linear HDR outputBuffer 上叠加深度感知体积光锥 / 室内六格窗体积光束
+    // 2. 在同一个 Linear HDR outputBuffer 上叠加深度感知体积光锥（单次 Instanced 绘制）/ 室内六格窗体积光束
     if (this.depthTexture) {
       if (!this.isIndoor) {
-        if (this.conesEnabled && this.coneMeshes.length > 0 && this.coneMaterials[0].uniforms.uVisibility.value > 0.002) {
-          for (const m of this.coneMaterials) {
-            m.uniforms.uNear.value = near;
-            m.uniforms.uFar.value = far;
-          }
+        if (this.conesEnabled && this._coneEntries.length > 0 && this.coneMat.uniforms.uVisibility.value > 0.002) {
+          this.coneMat.uniforms.uNear.value = near;
+          this.coneMat.uniforms.uFar.value = far;
           renderer.render(this.outdoorConeScene, this.camera);
         }
       } else if (this.windowShaftsEnabled && this.windowShaftMat.uniforms.uIntensity.value > 0.002) {
@@ -698,8 +745,8 @@ export class VolumetricPass extends Pass {
     this._fsGeo.dispose();
     this.windowShaftMat.dispose();
     for (const g of this._windowGeos) g.dispose();
-    for (const g of this.coneGeometries) g.dispose();
-    for (const m of this.coneMaterials) m.dispose();
+    this._coneInstGeo.dispose();
+    this.coneMat.dispose();
     super.dispose();
   }
 }

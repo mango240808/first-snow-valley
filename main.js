@@ -1321,7 +1321,7 @@ async function init(){
         const d = distToCore(tr.x, tr.z);
         const lod = d < LOD0_R ? 0 : (d < LOD1_R ? 1 : 2);
         forestLodStats.lodCounts[lod] += 1;
-        const cell = lod === 0 ? 150 : (lod === 1 ? 280 : 480);
+        const cell = lod === 0 ? 150 : (lod === 1 ? 360 : 1050);
         const key = `${lod}|${Math.floor(tr.x / cell)}|${Math.floor(tr.z / cell)}`;
         let bucket = chunkMap.get(key);
         if (!bucket) { bucket = { lod, list: [] }; chunkMap.set(key, bucket); }
@@ -2640,6 +2640,17 @@ async function init(){
     cfg.screenSpaceRadius = false;
   } catch (e) { /* configuration shape differs between n8ao versions */ }
   aoPass.setDepthTexture?.(null);
+  // 修复 N8AOPostPass 透明渲染阶段（renderTransparency）误触发 3 级 CSM 阴影重绘的冗余开销（-36 Draw Calls）
+  const _origAoRender = aoPass.render.bind(aoPass);
+  aoPass.render = (ren, inputBuffer, outputBuffer, deltaTime, stencilTest) => {
+    const prevShadowAuto = ren.shadowMap.autoUpdate;
+    ren.shadowMap.autoUpdate = false;
+    try {
+      return _origAoRender(ren, inputBuffer, outputBuffer, deltaTime, stencilTest);
+    } finally {
+      ren.shadowMap.autoUpdate = prevShadowAuto;
+    }
+  };
   composer.addPass(aoPass);
 
   // Phase 5：严格位于 Linear HDR 空间、Bloom 与 AgX 之前的 SSR -> 独立后置降雪 -> 深度感知体积光 Pass
