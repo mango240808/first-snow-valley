@@ -131,11 +131,13 @@ export function createFireworkStation({
   procGroup.name = 'firework-launcher-proc';
   root.add(glbGroup, procGroup);
 
+  const mountLauncherGlb = (glbRoot) => {
+    if (!glbRoot || glbGroup.children.length > 0) return;
+    glbGroup.add(glbRoot.clone(true));
+  };
   const slotRec = heroAssets?.getSlot?.('firework_launcher') || null;
   const hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
-  if (hasGlb) {
-    glbGroup.add(slotRec.root.clone(true));
-  }
+  if (hasGlb) mountLauncherGlb(slotRec.root);
   procGroup.add(buildProceduralLauncher(csm));
 
   if (heroAssets && typeof heroAssets.bindSlot === 'function') {
@@ -143,6 +145,7 @@ export function createFireworkStation({
       proceduralGroup: procGroup,
       glbGroup,
       attachRoot: false,
+      onLoaded: (r) => mountLauncherGlb(r),
     });
   } else {
     glbGroup.visible = hasGlb;

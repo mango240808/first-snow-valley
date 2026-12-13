@@ -555,12 +555,26 @@ export function createInteractiveSnowman({
     parts.push(pObj);
   }
 
-  // 注册进 heroAssets 双容器系统（attachRoot: false，由本模块管理 8 个独立刚体包装）
+  // 注册进 heroAssets 双容器系统（attachRoot: false，支持后台流式到达后热挂载 8 部件精模）
   if (heroAssets && typeof heroAssets.bindSlot === 'function') {
     heroAssets.bindSlot('island_snowman', {
       proceduralGroup: procRootGroup,
       glbGroup: glbRootGroup,
       attachRoot: false,
+      onLoaded: (glbRoot) => {
+        if (!glbRoot) return;
+        for (const pObj of parts) {
+          if (pObj.wrapperGlb.children.length > 0) continue;
+          const glbNode = glbRoot.getObjectByName(pObj.spec.name);
+          if (!glbNode) continue;
+          const cloned = glbNode.clone(true);
+          cloned.position.set(0, 0, 0);
+          cloned.quaternion.identity();
+          cloned.scale.set(1, 1, 1);
+          pObj.wrapperGlb.add(cloned);
+          if (!hitTargets.includes(pObj.wrapperGlb)) hitTargets.push(pObj.wrapperGlb);
+        }
+      },
     });
   } else {
     glbRootGroup.visible = hasGlb;

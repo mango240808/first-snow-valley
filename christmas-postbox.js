@@ -326,11 +326,13 @@ export function createChristmasPostbox({
   procGroup.name = 'christmas-postbox-proc';
   root.add(glbGroup, procGroup);
 
+  const mountPostboxGlb = (glbRoot) => {
+    if (!glbRoot || glbGroup.children.length > 0) return;
+    glbGroup.add(glbRoot.clone(true));
+  };
   const slotRec = heroAssets?.getSlot?.('christmas_postbox') || null;
   const hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
-  if (hasGlb) {
-    glbGroup.add(slotRec.root.clone(true));
-  }
+  if (hasGlb) mountPostboxGlb(slotRec.root);
   procGroup.add(buildProceduralPostbox(csm));
 
   if (heroAssets && typeof heroAssets.bindSlot === 'function') {
@@ -338,6 +340,7 @@ export function createChristmasPostbox({
       proceduralGroup: procGroup,
       glbGroup,
       attachRoot: false,
+      onLoaded: (r) => mountPostboxGlb(r),
     });
   } else {
     glbGroup.visible = hasGlb;

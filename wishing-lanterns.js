@@ -329,12 +329,14 @@ export function createWishingLanternSystem({
   }
   const launchWaterPos = new THREE.Vector3(launchX, waterY, launchZ);
 
-  if (hasStandGlb) {
-    const clonedStand = standSlotData.root.clone(true);
+  const mountStandGlb = (glbRoot) => {
+    if (!glbRoot || standGlbGroup.children.length > 0) return;
+    const clonedStand = glbRoot.clone(true);
     clonedStand.position.copy(standPos);
     clonedStand.rotation.y = standYaw;
     standGlbGroup.add(clonedStand);
-  }
+  };
+  if (hasStandGlb) mountStandGlb(standSlotData.root);
   const procStand = buildProceduralStand(csm);
   procStand.position.copy(standPos);
   procStand.rotation.y = standYaw;
@@ -345,6 +347,7 @@ export function createWishingLanternSystem({
       proceduralGroup: standProcGroup,
       glbGroup: standGlbGroup,
       attachRoot: false,
+      onLoaded: (r) => mountStandGlb(r),
     });
   } else {
     standGlbGroup.visible = hasStandGlb;
@@ -453,6 +456,17 @@ export function createWishingLanternSystem({
         proceduralGroup: vc.procGroup,
         glbGroup: vc.glbGroup,
         attachRoot: false,
+        onLoaded: (glbRoot) => {
+          if (!glbRoot) return;
+          vc.hasGlb = true;
+          vc.srcRoot = glbRoot;
+          for (const item of lanterns) {
+            const wrap = item.variants[v.key]?.glbWrap;
+            if (wrap && wrap.children.length === 0) {
+              wrap.add(glbRoot.clone(true));
+            }
+          }
+        },
       });
     } else {
       vc.glbGroup.visible = vc.hasGlb;

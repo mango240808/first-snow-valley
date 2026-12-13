@@ -320,11 +320,23 @@ export function createSnowballGame({
     }
   }
 
+  const mountStationsGlb = (glbRoot) => {
+    if (!glbRoot || stationGlbGroup.children.length > 0) return;
+    for (const st of stationDefs) {
+      const cloned = glbRoot.clone(true);
+      cloned.position.copy(st.pos);
+      cloned.rotation.y = st.yaw;
+      stationGlbGroup.add(cloned);
+    }
+  };
+  if (hasGlb) mountStationsGlb(glbSlot.root);
+
   if (heroAssets && typeof heroAssets.bindSlot === 'function') {
     heroAssets.bindSlot('snowball_station', {
       proceduralGroup: stationProcGroup,
       glbGroup: stationGlbGroup,
       attachRoot: false,
+      onLoaded: (r) => mountStationsGlb(r),
     });
   } else {
     stationGlbGroup.visible = hasGlb;

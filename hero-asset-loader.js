@@ -634,8 +634,15 @@ export async function createHeroAssetSystem({
     };
   }
 
+  function hasAnyMesh(obj) {
+    if (!obj) return false;
+    let found = false;
+    obj.traverse((c) => { if (!found && (c.isMesh || c.isInstancedMesh)) found = true; });
+    return found;
+  }
+
   function applySlotMode(entry) {
-    const glbHasContent = !entry.glbGroup || entry.glbGroup.children.length > 0;
+    const glbHasContent = !entry.glbGroup || hasAnyMesh(entry.glbGroup);
     const useGlb = currentMode === 'glb' && entry.hasGlb && glbHasContent;
     if (entry.proceduralGroup) entry.proceduralGroup.visible = !useGlb;
     if (entry.glbGroup) entry.glbGroup.visible = useGlb;
