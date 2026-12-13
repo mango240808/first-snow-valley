@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=9';
+import * as SH from './shaders.js?v=10';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { setupSnowValley } from './snowvalley.js';
 import { buildCabin } from './cabin.js';
@@ -471,6 +471,134 @@ async function init(){
   });
   markStage('heroAssets');
 
+  // ── 3A 预烘焙无缝平铺 256² 多通道噪声图（uProcNoise）与冰川河水波纹法线图（tWaterNormal）──
+  // 彻底取代地形/水面/岩石/树叶片元着色器中的每像素 Voronoi 与多层 FBM 循环（零下载字节、100% 单文件离线兼容）
+  function buildSeamlessShaderMaps(size = 256) {
+    const hashP = (ix, iy, p, s) => {
+      const x = ((ix % p) + p) % p;
+      const y = ((iy % p) + p) % p;
+      const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123;
+      return n - Math.floor(n);
+    };
+    const vnoiseP = (u, v, p, s) => {
+      const fx = u * p, fy = v * p;
+      const ix = Math.floor(fx), iy = Math.floor(fy);
+      const tx = fx - ix, ty = fy - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = hashP(ix, iy, p, s), b = hashP(ix + 1, iy, p, s);
+      const c = hashP(ix, iy + 1, p, s), d = hashP(ix + 1, iy + 1, p, s);
+      return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+    };
+    const makeVoronoiSites = (cells, seedOff) => {
+      const sx = new Float32Array(cells * cells);
+      const sy = new Float32Array(cells * cells);
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          const i = y * cells + x;
+          sx[i] = 0.12 + 0.76 * hashP(x, y, cells, seedOff);
+          sy[i] = 0.12 + 0.76 * hashP(x, y, cells, seedOff + 37);
+        }
+      }
+      return { cells, sx, sy };
+    };
+    const vorSample = (u, v, vtab) => {
+      const c = vtab.cells;
+      const fx = u * c, fy = v * c;
+      const ix = Math.floor(fx), iy = Math.floor(fy);
+      const rx = fx - ix, ry = fy - iy;
+      let f1 = 8, f2 = 8;
+      for (let oy = -1; oy <= 1; oy++) {
+        const ny = ((iy + oy) % c + c) % c;
+        for (let ox = -1; ox <= 1; ox++) {
+          const nx = ((ix + ox) % c + c) % c;
+          const idx = ny * c + nx;
+          const dx = ox + vtab.sx[idx] - rx;
+          const dy = oy + vtab.sy[idx] - ry;
+          const d = dx * dx + dy * dy;
+          if (d < f1) { f2 = f1; f1 = d; }
+          else if (d < f2) { f2 = d; }
+        }
+      }
+      const d1 = Math.sqrt(f1), d2 = Math.sqrt(f2);
+      return [d1, d2 - d1];
+    };
+
+    const vorCaust = makeVoronoiSites(12, 19);
+    const vorCrack = makeVoronoiSites(10, 83);
+    const procData = new Uint8Array(size * size * 4);
+    const waterH = new Float32Array(size * size);
+    const waterFoam = new Float32Array(size * size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const idx = y * size + x;
+        // R: 3-octave smooth periodic FBM
+        const fbmR = vnoiseP(u, v, 6, 3) * 0.56 + vnoiseP(u, v, 12, 11) * 0.29 + vnoiseP(u, v, 24, 23) * 0.15;
+        // G: ridged high-frequency detail
+        const r1 = 1 - Math.abs(vnoiseP(u, v, 10, 41) * 2 - 1);
+        const r2 = 1 - Math.abs(vnoiseP(u, v, 20, 53) * 2 - 1);
+        const r3 = vnoiseP(u, v, 40, 67);
+        const ridgeG = r1 * r1 * 0.48 + r2 * r2 * 0.34 + r3 * 0.18;
+        // B: inverted Voronoi F1 (caustics & pebbles)
+        const [d1C] = vorSample(u, v, vorCaust);
+        const caustB = clamp(1.0 - d1C * 1.08, 0, 1);
+        // A: Voronoi edge F2-F1 (cracks)
+        const [, edgeA] = vorSample(u, v, vorCrack);
+        const crackA = clamp(edgeA * 1.45, 0, 1);
+
+        const o = idx * 4;
+        procData[o]     = Math.round(clamp(fbmR, 0, 1) * 255);
+        procData[o + 1] = Math.round(clamp(ridgeG, 0, 1) * 255);
+        procData[o + 2] = Math.round(caustB * 255);
+        procData[o + 3] = Math.round(crackA * 255);
+
+        // Anisotropic periodic river wave heightfield
+        const wh =
+          vnoiseP(u, v, 4, 101) * 0.42 +
+          vnoiseP(u, v, 8, 113) * 0.28 +
+          vnoiseP(u, v, 16, 127) * 0.18 +
+          vnoiseP(u, v, 32, 139) * 0.12;
+        waterH[idx] = wh;
+        waterFoam[idx] = clamp(
+          vnoiseP(u, v, 8, 151) * 0.55 + vnoiseP(u, v, 20, 163) * 0.30 + caustB * 0.15,
+          0, 1,
+        );
+      }
+    }
+
+    const waterData = new Uint8Array(size * size * 4);
+    const atH = (x, y) => waterH[((y + size) % size) * size + ((x + size) % size)];
+    const normStrength = 7.5;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = y * size + x;
+        const dx = (atH(x + 1, y) - atH(x - 1, y)) * normStrength;
+        const dy = (atH(x, y + 1) - atH(x, y - 1)) * normStrength;
+        const inv = 1 / Math.hypot(dx, dy, 1.0);
+        const o = idx * 4;
+        waterData[o]     = Math.round(clamp(-dx * inv * 0.5 + 0.5, 0, 1) * 255);
+        waterData[o + 1] = Math.round(clamp(-dy * inv * 0.5 + 0.5, 0, 1) * 255);
+        waterData[o + 2] = Math.round(clamp(waterH[idx], 0, 1) * 255);
+        waterData[o + 3] = Math.round(waterFoam[idx] * 255);
+      }
+    }
+
+    const mkTex = (arr) => {
+      const tex = new THREE.DataTexture(arr, size, size, THREE.RGBAFormat);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    };
+    return { procNoiseTex: mkTex(procData), waterNormalTex: mkTex(waterData) };
+  }
+  const { procNoiseTex, waterNormalTex } = buildSeamlessShaderMaps(256);
+
   // shared uniforms (same value objects across all materials)
   const U = {
     uTime:        { value: 0 },
@@ -501,6 +629,7 @@ async function init(){
     uPbrWoodAlbedo:{ value: pbrSuite.wood_log.albedo },
     uPbrWoodNormal:{ value: pbrSuite.wood_log.normal_gl },
     uPbrWoodOrm:   { value: pbrSuite.wood_log.orm },
+    uProcNoise:    { value: procNoiseTex },
     uCsmMap0:      { value: csmDummyTex },
     uCsmMap1:      { value: csmDummyTex },
     uCsmMap2:      { value: csmDummyTex },
@@ -612,6 +741,7 @@ async function init(){
   const waterMat = new THREE.ShaderMaterial({
     uniforms: withU({
       tRefr: { value: refrRT.texture },
+      tWaterNormal: { value: waterNormalTex },
       uResolution: { value: new THREE.Vector2(Math.max(1, initDB.x), Math.max(1, initDB.y)) },
       uInvResolution: { value: new THREE.Vector2(1 / Math.max(1, initDB.x), 1 / Math.max(1, initDB.y)) },
       uIceOn: { value: 0.0 },   // river stays liquid; ice branch kept for reference
@@ -622,7 +752,9 @@ async function init(){
   });
   let water;
   {
-    const NX = 900, NZ = 36, V = (NX+1)*(NZ+1);
+    const NX = initialResolvedTier === 'performance' ? 320 : 640;
+    const NZ = initialResolvedTier === 'performance' ? 18 : 28;
+    const V = (NX+1)*(NZ+1);
     const pos = new Float32Array(V*3);
     let k = 0;
     for (let i=0;i<=NX;i++){
@@ -734,15 +866,18 @@ async function init(){
     scene.add(dew);
   }
 
-  // pebbles (shore + underwater)
+  // pebbles (shore + underwater，按画质分档控制数量并开启精确包围球裁剪，流畅档直省 57.6 万面)
   {
+    const activePebbleCount = initialResolvedTier === 'performance'
+      ? 1800
+      : (initialResolvedTier === 'high' ? 4500 : PEBBLE_COUNT);
     const geo = new THREE.IcosahedronGeometry(1, 1);
     const mat = new THREE.ShaderMaterial({
       uniforms: withU({}), vertexShader: SH.rockVert(COMMON, false), fragmentShader: SH.rockFrag(COMMON) });
-    const { mesh, offsets, params } = instanced(geo, PEBBLE_COUNT, mat);
+    const { mesh, offsets, params } = instanced(geo, activePebbleCount, mat);
     const prng = mulberry32(555);
     let n = 0, tries = 0;
-    while (n < PEBBLE_COUNT && tries++ < PEBBLE_COUNT*10){
+    while (n < activePebbleCount && tries++ < activePebbleCount*10){
       const ang = prng()*Math.PI*2;
       const r = 1.5 + Math.pow(prng(), 1.9)*70;
       const x = CAM.x + Math.cos(ang)*r;
@@ -757,6 +892,8 @@ async function init(){
       n++;
     }
     mesh.geometry.instanceCount = n;
+    mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(CAM.x, WATER_Y, CAM.z), 74);
+    mesh.frustumCulled = true;
     scene.add(mesh);
   }
 
