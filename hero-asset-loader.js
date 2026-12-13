@@ -81,8 +81,10 @@ export function calibrateHeroGLB(sceneRoot, {
     if (geo.index) triangles += Math.floor(geo.index.count / 3);
     else if (geo.attributes?.position) triangles += Math.floor(geo.attributes.position.count / 3);
 
-    obj.castShadow = castShadow;
-    obj.receiveShadow = receiveShadow;
+    const isGlowPart = /(_glow|glass|filament|flame|bulb)/i.test(obj.name || '')
+      || (Array.isArray(obj.material) ? obj.material : [obj.material]).some((m) => /(_glow|glass|filament|flame|bulb)/i.test(m?.name || ''));
+    obj.castShadow = isGlowPart ? false : castShadow;
+    obj.receiveShadow = isGlowPart ? false : receiveShadow;
     obj.userData = obj.userData || {};
     obj.userData.noBatch = true;
     obj.userData.noLightmap = true;
@@ -98,6 +100,11 @@ export function calibrateHeroGLB(sceneRoot, {
       configureTexture(src.aoMap, false, maxAniso);
       for (const t of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap]) {
         if (t?.uuid) textureUuids.add(t.uuid);
+      }
+
+      if (isGlowPart) {
+        src.needsUpdate = true;
+        return src;
       }
 
       let outMat = src;
@@ -147,10 +154,16 @@ export function calibrateHeroGLB(sceneRoot, {
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
         outMat.envMapIntensity = 0.88;
       } else if (preset === 'wrought_iron') {
-        outMat.roughness = Math.max(0.30, Math.min(0.72, outMat.roughness ?? 0.46));
-        outMat.metalness = Math.min(0.90, Math.max(0.25, outMat.metalness ?? 0.75));
+        if (outMat.roughnessMap) {
+          outMat.roughness = 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.90, Math.max(0.25, outMat.metalness ?? 0.75));
+          outMat.aoMapIntensity = 0.76;
+        } else {
+          outMat.roughness = Math.max(0.30, Math.min(0.72, outMat.roughness ?? 0.46));
+          outMat.metalness = Math.min(0.90, Math.max(0.25, outMat.metalness ?? 0.75));
+        }
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-        outMat.envMapIntensity = 0.76;
+        outMat.envMapIntensity = 0.78;
       } else if (preset === 'foliage_festive') {
         outMat = upgradeToPhysicalWithSheen(src, {
           sheen: 0.45,
@@ -174,9 +187,15 @@ export function calibrateHeroGLB(sceneRoot, {
         });
         src.dispose?.();
       } else if (preset === 'timber_stone_iron') {
-        outMat.roughness = Math.max(0.34, Math.min(0.92, outMat.roughness ?? 0.72));
-        outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
-        outMat.envMapIntensity = 0.58;
+        if (outMat.roughnessMap) {
+          outMat.roughness = 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.88, outMat.metalness ?? 0.12);
+          outMat.aoMapIntensity = 0.75;
+        } else {
+          outMat.roughness = Math.max(0.34, Math.min(0.92, outMat.roughness ?? 0.72));
+          outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
+        }
+        outMat.envMapIntensity = 0.64;
       } else if (preset === 'gift_wrap') {
         // Cycles-baked 1K WebP PBR atlas: keep maps authoritative (matte paper 0.80-0.92 vs satin ribbon 0.28-0.34 & gold foil stars 0.85 metal)
         outMat.roughness = 1.0;
@@ -597,10 +616,49 @@ export async function createHeroAssetSystem({
     };
   }
 
+  // P0 全谷复用北欧铸铁雕花冬季路灯套件缓存（供木屋路灯与雪径路灯 InstancedMesh 共享）
+  let _nordicLampCache = null;
+  function getNordicLampKit() {
+    const rec = slotData.nordic_street_lamp;
+    if (!rec || !rec.loaded || !rec.root) return null;
+    if (!_nordicLampCache) {
+      const findMesh = (name) => {
+        const node = rec.root.getObjectByName(name);
+        if (!node) return null;
+        if (node.isMesh) return node;
+        let hit = null;
+        node.traverse((c) => { if (!hit && c.isMesh) hit = c; });
+        return hit;
+      };
+      const bodyM = findMesh('Lamp_Post_Body');
+      const glassM = findMesh('Lamp_Glass_Glow');
+      const filM = findMesh('Lamp_Filament_Glow');
+      if (!bodyM?.geometry) return null;
+      _nordicLampCache = {
+        bodyGeo: bodyM.geometry,
+        bodyMat: Array.isArray(bodyM.material) ? bodyM.material[0] : bodyM.material,
+        glassGeo: glassM?.geometry || null,
+        filamentGeo: filM?.geometry || null,
+        lanternLocalOffset: rec.meta?.lanternLocalOffset || [0.56, 2.42, 0.0],
+      };
+      if (!registeredSlots.has('nordic_street_lamp')) {
+        registeredSlots.set('nordic_street_lamp', {
+          slotId: 'nordic_street_lamp',
+          proceduralGroup: null,
+          glbGroup: null,
+          hasGlb: true,
+          attachRoot: false,
+        });
+      }
+    }
+    return _nordicLampCache;
+  }
+
   return {
     bindSlot,
     clonePart,
     getNordicGiftKit,
+    getNordicLampKit,
     setMode,
     getMode: () => currentMode,
     getSlot: (id) => slotData[id] || null,

@@ -76,6 +76,7 @@ export function buildBridgeToCabinPath({
   pbrSuite = null,
   csm = null,
   volumetricPass = null,
+  heroAssets = null,
 }) {
   const root = new THREE.Group();
   root.name = 'bridge-to-cabin-path';
@@ -271,15 +272,48 @@ export function buildBridgeToCabinPath({
     }
   }
 
-  // 4 盏低矮锻铁暖光雪径柱灯（左右交替错落，照亮全路并挂载体积光锥）
+  // 4 盏雪径暖光柱灯（优先复用全谷 P0 北欧铸铁雕花路灯 InstancedMesh 合批：3 Draw Calls 搞定全部 4 盏！）
   const lanternGlassMat = new THREE.MeshStandardMaterial({
     color: 0xffe4aa,
     emissive: 0xffa43c,
-    emissiveIntensity: 2.6,
-    roughness: 0.22,
+    emissiveIntensity: 2.2,
+    roughness: 0.26,
+    transparent: true,
+    opacity: 0.80,
   });
+  const lanternFilMat = new THREE.MeshBasicMaterial({ color: 0xffebb8 });
   const trailLanternPositions = [];
   const lanternUs = [0.16, 0.42, 0.68, 0.88];
+  const lampKit = heroAssets?.getNordicLampKit?.();
+  const useGlbTrailLamp = !!(lampKit && lampKit.bodyGeo && lampKit.bodyMat);
+  const trailLampScale = 0.78;
+  const lanOff = lampKit?.lanternLocalOffset || [0.56, 2.42, 0.0];
+
+  let trailBodyInst = null;
+  let trailGlassInst = null;
+  let trailFilInst = null;
+  if (useGlbTrailLamp) {
+    trailBodyInst = new THREE.InstancedMesh(lampKit.bodyGeo, lampKit.bodyMat, lanternUs.length);
+    trailBodyInst.name = 'trail-nordic-lamps-bodies';
+    trailBodyInst.castShadow = true;
+    trailBodyInst.receiveShadow = true;
+    root.add(trailBodyInst);
+    if (lampKit.glassGeo) {
+      trailGlassInst = new THREE.InstancedMesh(lampKit.glassGeo, lanternGlassMat, lanternUs.length);
+      trailGlassInst.name = 'trail-nordic-lamps-glass';
+      trailGlassInst.castShadow = false;
+      trailGlassInst.receiveShadow = false;
+      root.add(trailGlassInst);
+    }
+    if (lampKit.filamentGeo) {
+      trailFilInst = new THREE.InstancedMesh(lampKit.filamentGeo, lanternFilMat, lanternUs.length);
+      trailFilInst.name = 'trail-nordic-lamps-filament';
+      trailFilInst.castShadow = false;
+      trailFilInst.receiveShadow = false;
+      root.add(trailFilInst);
+    }
+  }
+
   lanternUs.forEach((u, idx) => {
     curve.getPointAt(u, _pt);
     curve.getTangentAt(u, _tan).setY(0).normalize();
@@ -288,26 +322,44 @@ export function buildBridgeToCabinPath({
     const lx = _pt.x + _right.x * side * 1.56;
     const lz = _pt.z + _right.z * side * 1.56;
     const ly = sampleGround(lx, lz);
-    const poleH = 1.65;
-    pushG(woodGeos, new THREE.CylinderGeometry(0.065, 0.085, poleH, 8), lx, ly + poleH * 0.5 - 0.05, lz);
-    pushG(ironGeos, new THREE.BoxGeometry(0.18, 0.08, 0.18), lx, ly + 0.03, lz);
-    // 锻铁斜挑灯臂指向小路内侧
-    const armX = lx - _right.x * side * 0.26;
-    const armZ = lz - _right.z * side * 0.26;
-    const armCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(lx, ly + poleH - 0.06, lz),
-      new THREE.Vector3((lx + armX) * 0.5, ly + poleH + 0.14, (lz + armZ) * 0.5),
-      new THREE.Vector3(armX, ly + poleH - 0.02, armZ),
-    ]);
-    pushG(ironGeos, new THREE.TubeGeometry(armCurve, 8, 0.015, 6, false), 0, 0, 0);
-    const lampY = ly + poleH - 0.18;
-    pushG(ironGeos, new THREE.ConeGeometry(0.14, 0.11, 6), armX, lampY + 0.15, armZ);
-    pushG(snowGeos, new THREE.SphereGeometry(0.095, 7, 5), armX, lampY + 0.20, armZ, 0, 0, 0, 1.1, 0.42, 1.1);
-    pushG(ironGeos, new THREE.CylinderGeometry(0.075, 0.095, 0.05, 6), armX, lampY - 0.12, armZ);
+    let armX, armZ, lampY;
 
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.19, 8), lanternGlassMat);
-    glass.position.set(armX, lampY, armZ);
-    root.add(glass);
+    if (useGlbTrailLamp) {
+      // 令路灯卷草悬臂（局部 +X）严格朝向雪径中心内侧
+      const inX = -_right.x * side;
+      const inZ = -_right.z * side;
+      const lampYaw = Math.atan2(-inZ, inX);
+      q.setFromEuler(eu.set(0, lampYaw, 0));
+      m4.compose(vPos.set(lx, ly - 0.02, lz), q, vScl.setScalar(trailLampScale));
+      trailBodyInst.setMatrixAt(idx, m4);
+      if (trailGlassInst) trailGlassInst.setMatrixAt(idx, m4);
+      if (trailFilInst) trailFilInst.setMatrixAt(idx, m4);
+
+      armX = lx + inX * (lanOff[0] * trailLampScale);
+      armZ = lz + inZ * (lanOff[0] * trailLampScale);
+      lampY = ly - 0.02 + lanOff[1] * trailLampScale;
+    } else {
+      const poleH = 1.65;
+      pushG(woodGeos, new THREE.CylinderGeometry(0.065, 0.085, poleH, 8), lx, ly + poleH * 0.5 - 0.05, lz);
+      pushG(ironGeos, new THREE.BoxGeometry(0.18, 0.08, 0.18), lx, ly + 0.03, lz);
+      // 锻铁斜挑灯臂指向小路内侧
+      armX = lx - _right.x * side * 0.26;
+      armZ = lz - _right.z * side * 0.26;
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(lx, ly + poleH - 0.06, lz),
+        new THREE.Vector3((lx + armX) * 0.5, ly + poleH + 0.14, (lz + armZ) * 0.5),
+        new THREE.Vector3(armX, ly + poleH - 0.02, armZ),
+      ]);
+      pushG(ironGeos, new THREE.TubeGeometry(armCurve, 8, 0.015, 6, false), 0, 0, 0);
+      lampY = ly + poleH - 0.18;
+      pushG(ironGeos, new THREE.ConeGeometry(0.14, 0.11, 6), armX, lampY + 0.15, armZ);
+      pushG(snowGeos, new THREE.SphereGeometry(0.095, 7, 5), armX, lampY + 0.20, armZ, 0, 0, 0, 1.1, 0.42, 1.1);
+      pushG(ironGeos, new THREE.CylinderGeometry(0.075, 0.095, 0.05, 6), armX, lampY - 0.12, armZ);
+
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.052, 0.19, 8), lanternGlassMat);
+      glass.position.set(armX, lampY, armZ);
+      root.add(glass);
+    }
 
     const pl = new THREE.PointLight(0xffac52, 5.2, 14, 1.5);
     pl.position.set(armX, lampY, armZ);
@@ -317,15 +369,22 @@ export function buildBridgeToCabinPath({
     if (volumetricPass && typeof volumetricPass.addOutdoorLightCone === 'function') {
       volumetricPass.addOutdoorLightCone({
         worldPos: new THREE.Vector3(armX, lampY, armZ),
-        height: 2.1,
+        height: useGlbTrailLamp ? 2.45 : 2.1,
         topRadius: 0.14,
-        bottomRadius: 1.32,
+        bottomRadius: 1.38,
         color: 0xffb868,
         intensity: 0.24,
         softRadius: 0.85,
       });
     }
   });
+  if (useGlbTrailLamp) {
+    trailBodyInst.instanceMatrix.needsUpdate = true;
+    trailBodyInst.computeBoundingBox();
+    trailBodyInst.computeBoundingSphere();
+    if (trailGlassInst) { trailGlassInst.instanceMatrix.needsUpdate = true; trailGlassInst.computeBoundingBox(); trailGlassInst.computeBoundingSphere(); }
+    if (trailFilInst) { trailFilInst.instanceMatrix.needsUpdate = true; trailFilInst.computeBoundingBox(); trailFilInst.computeBoundingSphere(); }
+  }
 
   // ── 4. 桥头木质双箭指路牌（← 暖炉木屋 / 星云圣诞岛 →）+ 微风摇曳铜风铃 ──
   curve.getPointAt(0.08, _pt);

@@ -284,7 +284,86 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   const miniIcicleGeo = new THREE.ConeGeometry(0.017, 0.20, 6);
   miniIcicleGeo.rotateX(Math.PI);
 
-  lampPosts.forEach(({ lx, lz, yaw, hasLight }) => {
+  const lampKit = heroAssets?.getNordicLampKit?.();
+  const useGlbStreetLamp = !!(lampKit && lampKit.bodyGeo && lampKit.bodyMat);
+
+  // 合批 4 盏路灯的所有静态锻铁/石座/雪帽/冰凌几何（优先 P0 Blender 铸铁雕花路灯 3 次 InstancedMesh 合批！）
+  const lampStaticGroup = new THREE.Group();
+  lampStaticGroup.name = "nordic-street-lamps-batched";
+
+  let glbBodyInst = null;
+  let glbGlassInst = null;
+  let glbFilInst = null;
+  let sharedHaloInst = null;
+  let sharedPoolInst = null;
+  if (useGlbStreetLamp) {
+    glbBodyInst = new THREE.InstancedMesh(lampKit.bodyGeo, lampKit.bodyMat, lampPosts.length);
+    glbBodyInst.name = "nordic-street-lamp-glb-bodies";
+    glbBodyInst.castShadow = true;
+    glbBodyInst.receiveShadow = true;
+    lampStaticGroup.add(glbBodyInst);
+
+    const sharedGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4b8,
+      emissive: 0xffa442,
+      emissiveIntensity: 1.65,
+      roughness: 0.30,
+      transparent: true,
+      opacity: 0.78,
+    });
+    lampGlassMats.push(sharedGlassMat);
+    if (lampKit.glassGeo) {
+      glbGlassInst = new THREE.InstancedMesh(lampKit.glassGeo, sharedGlassMat, lampPosts.length);
+      glbGlassInst.name = "nordic-street-lamp-glb-glass";
+      glbGlassInst.castShadow = false;
+      glbGlassInst.receiveShadow = false;
+      lampStaticGroup.add(glbGlassInst);
+    }
+
+    const sharedFilMat = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
+    lampFilamentMats.push(sharedFilMat);
+    if (lampKit.filamentGeo) {
+      glbFilInst = new THREE.InstancedMesh(lampKit.filamentGeo, sharedFilMat, lampPosts.length);
+      glbFilInst.name = "nordic-street-lamp-glb-filament";
+      glbFilInst.castShadow = false;
+      glbFilInst.receiveShadow = false;
+      lampStaticGroup.add(glbFilInst);
+    }
+
+    // 4 盏路灯共用 1 个体积雪雾光晕 InstancedMesh + 1 个雪面暖光池 InstancedMesh（8 Draw Calls -> 2）
+    const sharedHaloU = { uIntensity: { value: 1.0 } };
+    lampHaloUniforms.push(sharedHaloU);
+    const sharedHaloMat = new THREE.ShaderMaterial({
+      uniforms: sharedHaloU,
+      vertexShader: LAMP_HALO_VERT,
+      fragmentShader: LAMP_HALO_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    sharedHaloInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.46, 16, 12), sharedHaloMat, lampPosts.length);
+    sharedHaloInst.name = "nordic-street-lamp-halos";
+    sharedHaloInst.userData.noRefr = true;
+    lampStaticGroup.add(sharedHaloInst);
+
+    const sharedPoolMat = new THREE.MeshBasicMaterial({
+      map: poolTex,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    lampPoolMats.push(sharedPoolMat);
+    const poolGeo = new THREE.PlaneGeometry(3.6, 3.6);
+    poolGeo.rotateX(-Math.PI / 2);
+    sharedPoolInst = new THREE.InstancedMesh(poolGeo, sharedPoolMat, lampPosts.length);
+    sharedPoolInst.name = "nordic-street-lamp-pools";
+    sharedPoolInst.userData.noRefr = true;
+    lampStaticGroup.add(sharedPoolInst);
+  }
+
+  const lanOff = lampKit?.lanternLocalOffset || [0.56, 2.42, 0.0];
+  lampPosts.forEach(({ lx, lz, yaw, hasLight }, lampIdx) => {
     // 精确采样世界地形高度，确保每一盏路灯底座 100% 严密贴地（0 悬空、0 掩埋）
     const wp = root.localToWorld(new THREE.Vector3(lx, 0, lz));
     const gy = sample(wp.x, wp.z);
@@ -297,87 +376,105 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     grp.updateMatrix();
     const baseM = grp.matrix.clone();
 
-    const addPart = (mat, geo, px, py, pz, rx = 0, ry = 0, rz = 0) => {
-      tmpObj.position.set(px, py, pz);
-      tmpObj.rotation.set(rx, ry, rz);
+    const lanX = lanOff[0], lanY = lanOff[1];
+    if (useGlbStreetLamp) {
+      glbBodyInst.setMatrixAt(lampIdx, baseM);
+      if (glbGlassInst) glbGlassInst.setMatrixAt(lampIdx, baseM);
+      if (glbFilInst) glbFilInst.setMatrixAt(lampIdx, baseM);
+
+      tmpObj.position.set(lanX, lanY - 0.04, 0);
+      tmpObj.rotation.set(0, 0, 0);
       tmpObj.scale.set(1, 1, 1);
       tmpObj.updateMatrix();
       tmpM4.multiplyMatrices(baseM, tmpObj.matrix);
-      pushLampGeo(mat, geo, tmpM4);
-    };
+      sharedHaloInst.setMatrixAt(lampIdx, tmpM4);
 
-    // 石砌八角底座 + 底部积雪坡脚 + 锻铁变径柱身 + 卷草悬臂支架
-    addPart(lampStoneBaseMat, baseOctGeo, 0, 0.10, 0);
-    addPart(lampSnowCapMat, snowFootGeo, 0, 0.04, 0);
-    addPart(lampIronMat, postLatheGeo, 0, 0, 0);
-    addPart(lampIronMat, armTubeGeo, 0, 0, 0);
-    addPart(lampIronMat, scrollTubeGeo, 0, 0, 0);
-    addPart(lampBrassMat, new THREE.SphereGeometry(0.042, 8, 6), 0, 2.68, 0);
+      tmpObj.position.set(lanX, 0.08, 0);
+      tmpObj.updateMatrix();
+      tmpM4.multiplyMatrices(baseM, tmpObj.matrix);
+      sharedPoolInst.setMatrixAt(lampIdx, tmpM4);
+    } else {
+      const addPart = (mat, geo, px, py, pz, rx = 0, ry = 0, rz = 0) => {
+        tmpObj.position.set(px, py, pz);
+        tmpObj.rotation.set(rx, ry, rz);
+        tmpObj.scale.set(1, 1, 1);
+        tmpObj.updateMatrix();
+        tmpM4.multiplyMatrices(baseM, tmpObj.matrix);
+        pushLampGeo(mat, geo, tmpM4);
+      };
 
-    // 六角镂空铁艺灯笼（悬于臂端 X=0.56, Y=2.42）+ 阶梯顶盖 + 顶雪帽 + 6 根小冰凌
-    const lanX = 0.56, lanY = 2.42;
-    addPart(lampIronMat, capTier1Geo, lanX, lanY + 0.22, 0);
-    addPart(lampIronMat, capTier2Geo, lanX, lanY + 0.34, 0);
-    addPart(lampBrassMat, new THREE.SphereGeometry(0.026, 8, 6), lanX, lanY + 0.42, 0);
-    addPart(lampIronMat, botCapGeo, lanX, lanY - 0.18, 0);
-    addPart(lampSnowCapMat, snowCapGeo, lanX, lanY + 0.28, 0);
-    addPart(lampSnowCapMat, armSnowGeo, 0.34, 2.94, 0);
-    for (let s = 0; s < 6; s++) {
-      const a = (s / 6) * Math.PI * 2;
-      addPart(lampIronMat, strutGeo, lanX + Math.cos(a) * 0.155, lanY, Math.sin(a) * 0.155);
-      addPart(lampIcicleMat, miniIcicleGeo, lanX + Math.cos(a) * 0.22, lanY + 0.08, Math.sin(a) * 0.22);
+      // 石砌八角底座 + 底部积雪坡脚 + 锻铁变径柱身 + 卷草悬臂支架
+      addPart(lampStoneBaseMat, baseOctGeo, 0, 0.10, 0);
+      addPart(lampSnowCapMat, snowFootGeo, 0, 0.04, 0);
+      addPart(lampIronMat, postLatheGeo, 0, 0, 0);
+      addPart(lampIronMat, armTubeGeo, 0, 0, 0);
+      addPart(lampIronMat, scrollTubeGeo, 0, 0, 0);
+      addPart(lampBrassMat, new THREE.SphereGeometry(0.042, 8, 6), 0, 2.68, 0);
+
+      // 六角镂空铁艺灯笼（悬于臂端 X=0.56, Y=2.42）+ 阶梯顶盖 + 顶雪帽 + 6 根小冰凌
+      addPart(lampIronMat, capTier1Geo, lanX, lanY + 0.22, 0);
+      addPart(lampIronMat, capTier2Geo, lanX, lanY + 0.34, 0);
+      addPart(lampBrassMat, new THREE.SphereGeometry(0.026, 8, 6), lanX, lanY + 0.42, 0);
+      addPart(lampIronMat, botCapGeo, lanX, lanY - 0.18, 0);
+      addPart(lampSnowCapMat, snowCapGeo, lanX, lanY + 0.28, 0);
+      addPart(lampSnowCapMat, armSnowGeo, 0.34, 2.94, 0);
+      for (let s = 0; s < 6; s++) {
+        const a = (s / 6) * Math.PI * 2;
+        addPart(lampIronMat, strutGeo, lanX + Math.cos(a) * 0.155, lanY, Math.sin(a) * 0.155);
+        addPart(lampIcicleMat, miniIcicleGeo, lanX + Math.cos(a) * 0.22, lanY + 0.08, Math.sin(a) * 0.22);
+      }
+
+      // 磨砂微霜玻璃灯罩 + 内部暖光灯丝核（独立材质以联动四时段开关灯，正午彻底切为冷灰透明玻璃）
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0xffe4b8,
+        emissive: 0xffa442,
+        emissiveIntensity: 1.55,
+        roughness: 0.32,
+        transparent: true,
+        opacity: 0.76,
+      });
+      lampGlassMats.push(glassMat);
+      const glassPane = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.105, 0.28, 6), glassMat);
+      glassPane.position.set(lanX, lanY, 0);
+      grp.add(glassPane);
+
+      const filMat = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
+      lampFilamentMats.push(filMat);
+      const filament = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), filMat);
+      filament.position.set(lanX, lanY + 0.01, 0);
+      grp.add(filament);
+
+      // 自定义 Shader 对称球形体积雪雾光晕（紧绕灯笼中心，彻底消除斜射错位）
+      const haloU = { uIntensity: { value: 1.0 } };
+      lampHaloUniforms.push(haloU);
+      const haloMat = new THREE.ShaderMaterial({
+        uniforms: haloU,
+        vertexShader: LAMP_HALO_VERT,
+        fragmentShader: LAMP_HALO_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const haloSphere = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), haloMat);
+      haloSphere.position.set(lanX, lanY - 0.04, 0);
+      haloSphere.userData.noRefr = true;
+      grp.add(haloSphere);
+
+      // 路灯正下方雪面琥珀色暖光池贴花（零阴影开销，精确与灯笼正下方同轴）
+      const poolMat = new THREE.MeshBasicMaterial({
+        map: poolTex,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      lampPoolMats.push(poolMat);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), poolMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(lanX, 0.08, 0);
+      pool.userData.noRefr = true;
+      grp.add(pool);
     }
-
-    // 磨砂微霜玻璃灯罩 + 内部暖光灯丝核（独立材质以联动四时段开关灯，正午彻底切为冷灰透明玻璃）
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: 0xffe4b8,
-      emissive: 0xffa442,
-      emissiveIntensity: 1.55,
-      roughness: 0.32,
-      transparent: true,
-      opacity: 0.76,
-    });
-    lampGlassMats.push(glassMat);
-    const glassPane = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.105, 0.28, 6), glassMat);
-    glassPane.position.set(lanX, lanY, 0);
-    grp.add(glassPane);
-
-    const filMat = new THREE.MeshBasicMaterial({ color: 0xffe8b0 });
-    lampFilamentMats.push(filMat);
-    const filament = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), filMat);
-    filament.position.set(lanX, lanY + 0.01, 0);
-    grp.add(filament);
-
-    // 自定义 Shader 对称球形体积雪雾光晕（紧绕灯笼中心，彻底消除斜射错位）
-    const haloU = { uIntensity: { value: 1.0 } };
-    lampHaloUniforms.push(haloU);
-    const haloMat = new THREE.ShaderMaterial({
-      uniforms: haloU,
-      vertexShader: LAMP_HALO_VERT,
-      fragmentShader: LAMP_HALO_FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const haloSphere = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), haloMat);
-    haloSphere.position.set(lanX, lanY - 0.04, 0);
-    haloSphere.userData.noRefr = true;
-    grp.add(haloSphere);
-
-    // 路灯正下方雪面琥珀色暖光池贴花（零阴影开销，精确与灯笼正下方同轴）
-    const poolMat = new THREE.MeshBasicMaterial({
-      map: poolTex,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    lampPoolMats.push(poolMat);
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), poolMat);
-    pool.rotation.x = -Math.PI / 2;
-    pool.position.set(lanX, 0.08, 0);
-    pool.userData.noRefr = true;
-    grp.add(pool);
 
     if (hasLight) {
       const light = new THREE.PointLight(0xffac52, 7.5, 13, 2);
@@ -403,17 +500,28 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     });
   });
 
-  // 合批 4 盏路灯的所有静态锻铁/石座/雪帽/冰凌几何（仅 5 个合并 Mesh！）
-  const lampStaticGroup = new THREE.Group();
-  lampStaticGroup.name = "nordic-street-lamps-batched";
-  for (const [mat, geos] of lampStaticBuckets.entries()) {
-    const merged = mergeGeometries(geos, false);
-    geos.forEach((g) => g.dispose());
-    if (!merged) continue;
-    const m = new THREE.Mesh(merged, mat);
-    m.castShadow = mat === lampIronMat || mat === lampStoneBaseMat;
-    m.receiveShadow = true;
-    lampStaticGroup.add(m);
+  if (useGlbStreetLamp) {
+    glbBodyInst.instanceMatrix.needsUpdate = true;
+    glbBodyInst.computeBoundingBox();
+    glbBodyInst.computeBoundingSphere();
+    if (glbGlassInst) { glbGlassInst.instanceMatrix.needsUpdate = true; glbGlassInst.computeBoundingBox(); glbGlassInst.computeBoundingSphere(); }
+    if (glbFilInst) { glbFilInst.instanceMatrix.needsUpdate = true; glbFilInst.computeBoundingBox(); glbFilInst.computeBoundingSphere(); }
+    sharedHaloInst.instanceMatrix.needsUpdate = true;
+    sharedHaloInst.computeBoundingBox();
+    sharedHaloInst.computeBoundingSphere();
+    sharedPoolInst.instanceMatrix.needsUpdate = true;
+    sharedPoolInst.computeBoundingBox();
+    sharedPoolInst.computeBoundingSphere();
+  } else {
+    for (const [mat, geos] of lampStaticBuckets.entries()) {
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = mat === lampIronMat || mat === lampStoneBaseMat;
+      m.receiveShadow = true;
+      lampStaticGroup.add(m);
+    }
   }
   root.add(lampStaticGroup);
 

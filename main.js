@@ -2293,37 +2293,49 @@ async function init(){
       addWarmLantern(lx, DECK_Y + 1.68, lz, (k % 2 === 0) ? 7.5 : 0);
     }
 
-    // 2.4 平台入口：暖光迎宾圣诞木拱门（跨立于桥口通道两侧，净高 3.45m）
+    // 2.4 平台入口：P0 暖光迎宾北欧雕花原木圣诞拱门（优先挂载 Blender 5.3 Cycles 1K PBR Hero GLB，支持 A/B 回退）
     const archCenter = deckAt(1.0);
     const archFwd = tangentAt(NSEG);
     const archRight = new V().crossVectors(new V(0, 1, 0), archFwd).normalize();
     const archYaw = Math.atan2(archFwd.x, archFwd.z);
     const archHalfW = 1.72;
     const archH = 3.45;
+    const archTopY = DECK_Y + archH;
+
+    const archSlotGroup = new THREE.Group();
+    archSlotGroup.name = 'island-arch-slot';
+    const archProcGroup = new THREE.Group();
+    archProcGroup.name = 'island-arch-procedural';
+    const archGlbGroup = new THREE.Group();
+    archGlbGroup.name = 'island-arch-glb';
+    archGlbGroup.position.set(archCenter.x, DECK_Y, archCenter.z);
+    archGlbGroup.rotation.y = archYaw;
+    archSlotGroup.add(archProcGroup, archGlbGroup);
+    scene.add(archSlotGroup);
+
+    const archProcOak = [], archProcIron = [], archProcSnow = [], archProcPine = [], archProcRed = [], archProcGold = [];
     for (const side of [-1, 1]) {
       const px = archCenter.x + archRight.x * side * archHalfW;
       const pz = archCenter.z + archRight.z * side * archHalfW;
-      pushG(oakGeos, new THREE.CylinderGeometry(0.11, 0.13, archH, 8), px, DECK_Y + archH * 0.5, pz);
-      pushG(ironGeos, new THREE.BoxGeometry(0.28, 0.10, 0.28), px, DECK_Y + 0.05, pz, 0, archYaw, 0);
+      pushG(archProcOak, new THREE.CylinderGeometry(0.11, 0.13, archH, 8), px, DECK_Y + archH * 0.5, pz);
+      pushG(archProcIron, new THREE.BoxGeometry(0.28, 0.10, 0.28), px, DECK_Y + 0.05, pz, 0, archYaw, 0);
       for (let k = 0; k < 6; k++) {
-        pushG(pineGeos, new THREE.TorusGeometry(0.16, 0.055, 6, 12), px, DECK_Y + 0.55 + k * 0.44, pz, Math.PI / 2, 0, 0);
+        pushG(archProcPine, new THREE.TorusGeometry(0.16, 0.055, 6, 12), px, DECK_Y + 0.55 + k * 0.44, pz, Math.PI / 2, 0, 0);
       }
     }
-    const archTopY = DECK_Y + archH;
-    // 3A 迎宾双层雕花木拱门：双道厚横梁 + 45° 榫卯斜撑 + 锻铁抱角 + 挂牌 + 立体松针花环与红丝绒结
-    pushG(oakGeos, new THREE.BoxGeometry(archHalfW * 2.32, 0.18, 0.24), archCenter.x, archTopY, archCenter.z, 0, archYaw, 0);
-    pushG(oakGeos, new THREE.BoxGeometry(archHalfW * 2.04, 0.12, 0.18), archCenter.x, archTopY - 0.34, archCenter.z, 0, archYaw, 0);
-    pushG(oakGeos, new THREE.BoxGeometry(0.92, 0.28, 0.08), archCenter.x, archTopY - 0.16, archCenter.z, 0, archYaw, 0);
-    pushG(goldGeos, new THREE.BoxGeometry(0.84, 0.04, 0.095), archCenter.x, archTopY - 0.05, archCenter.z, 0, archYaw, 0);
-    pushG(goldGeos, new THREE.BoxGeometry(0.84, 0.04, 0.095), archCenter.x, archTopY - 0.27, archCenter.z, 0, archYaw, 0);
+    pushG(archProcOak, new THREE.BoxGeometry(archHalfW * 2.32, 0.18, 0.24), archCenter.x, archTopY, archCenter.z, 0, archYaw, 0);
+    pushG(archProcOak, new THREE.BoxGeometry(archHalfW * 2.04, 0.12, 0.18), archCenter.x, archTopY - 0.34, archCenter.z, 0, archYaw, 0);
+    pushG(archProcOak, new THREE.BoxGeometry(0.92, 0.28, 0.08), archCenter.x, archTopY - 0.16, archCenter.z, 0, archYaw, 0);
+    pushG(archProcGold, new THREE.BoxGeometry(0.84, 0.04, 0.095), archCenter.x, archTopY - 0.05, archCenter.z, 0, archYaw, 0);
+    pushG(archProcGold, new THREE.BoxGeometry(0.84, 0.04, 0.095), archCenter.x, archTopY - 0.27, archCenter.z, 0, archYaw, 0);
     for (const side of [-1, 1]) {
       const bx = archCenter.x + archRight.x * side * (archHalfW - 0.36);
       const bz = archCenter.z + archRight.z * side * (archHalfW - 0.36);
-      pushG(oakGeos, new THREE.BoxGeometry(0.11, 0.82, 0.11), bx, archTopY - 0.56, bz, 0, archYaw, side * 0.76);
-      pushG(ironGeos, new THREE.BoxGeometry(0.28, 0.24, 0.28), archCenter.x + archRight.x * side * archHalfW, archTopY - 0.02, archCenter.z + archRight.z * side * archHalfW, 0, archYaw, 0);
-      addWarmLantern(archCenter.x + archRight.x * side * (archHalfW - 0.42), archTopY - 0.54, archCenter.z + archRight.z * side * (archHalfW - 0.42), 0);
+      pushG(archProcOak, new THREE.BoxGeometry(0.11, 0.82, 0.11), bx, archTopY - 0.56, bz, 0, archYaw, side * 0.76);
+      pushG(archProcIron, new THREE.BoxGeometry(0.28, 0.24, 0.28), archCenter.x + archRight.x * side * archHalfW, archTopY - 0.02, archCenter.z + archRight.z * side * archHalfW, 0, archYaw, 0);
+      addWarmLantern(archCenter.x + archRight.x * side * (archHalfW - 0.42), archTopY - 0.54, archCenter.z + archRight.z * side * (archHalfW - 0.42), 0, archProcIron, archProcGroup);
     }
-    pushG(snowGeos, new THREE.BoxGeometry(archHalfW * 2.24, 0.13, 0.28), archCenter.x, archTopY + 0.13, archCenter.z, 0, archYaw, 0);
+    pushG(archProcSnow, new THREE.BoxGeometry(archHalfW * 2.24, 0.13, 0.28), archCenter.x, archTopY + 0.13, archCenter.z, 0, archYaw, 0);
     for (let k = 0; k <= 14; k++) {
       const u = k / 14;
       const lat = (u - 0.5) * archHalfW * 1.98;
@@ -2331,14 +2343,41 @@ async function init(){
       const gx = archCenter.x + archRight.x * lat;
       const gz = archCenter.z + archRight.z * lat;
       const gy = archTopY - 0.12 - droop;
-      pushG(pineGeos, new THREE.ConeGeometry(0.12, 0.26, 6), gx, gy, gz, 0.5, archYaw + k * 0.9, 0.45);
-      pushG(pineGeos, new THREE.ConeGeometry(0.11, 0.24, 6), gx, gy - 0.04, gz, -0.45, archYaw - k * 0.8, -0.45);
+      pushG(archProcPine, new THREE.ConeGeometry(0.12, 0.26, 6), gx, gy, gz, 0.5, archYaw + k * 0.9, 0.45);
+      pushG(archProcPine, new THREE.ConeGeometry(0.11, 0.24, 6), gx, gy - 0.04, gz, -0.45, archYaw - k * 0.8, -0.45);
       if (k === 0 || k === 7 || k === 14) {
-        pushG(redGeos, new THREE.TorusGeometry(0.085, 0.028, 6, 12), gx, gy - 0.06, gz, 0, archYaw, 0.35);
-        pushG(goldGeos, new THREE.SphereGeometry(0.045, 7, 5), gx, gy - 0.15, gz);
+        pushG(archProcRed, new THREE.TorusGeometry(0.085, 0.028, 6, 12), gx, gy - 0.06, gz, 0, archYaw, 0.35);
+        pushG(archProcGold, new THREE.SphereGeometry(0.045, 7, 5), gx, gy - 0.15, gz);
       }
-      islBulbPos.push(gx, gy - 0.12, gz);
+      islBulbPos.push(gx, gy - 0.16, gz);
       islBulbCol.push(xmasCols[k % xmasCols.length]);
+    }
+    const addArchProc = (geos, mat, cast = true) => {
+      if (!geos.length) return;
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) return;
+      if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) csm.setupMaterial(mat);
+      const m = new THREE.Mesh(merged, mat);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      archProcGroup.add(m);
+    };
+    addArchProc(archProcOak, new THREE.MeshStandardMaterial({ color: 0x6b4429, roughness: 0.80 }), true);
+    addArchProc(archProcIron, new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.42, metalness: 0.85 }), true);
+    addArchProc(archProcSnow, new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 }), false);
+    addArchProc(archProcPine, new THREE.MeshStandardMaterial({ color: 0x1a4d2a, roughness: 0.86 }), true);
+    addArchProc(archProcRed, new THREE.MeshStandardMaterial({ color: 0xc42020, roughness: 0.50 }), true);
+    addArchProc(archProcGold, new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.88 }), true);
+    if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+      heroAssets.bindSlot('nordic_christmas_arch', {
+        proceduralGroup: archProcGroup,
+        glbGroup: archGlbGroup,
+        attachRoot: true,
+      });
+    } else {
+      archGlbGroup.visible = false;
+      archProcGroup.visible = true;
     }
 
     // 为迎宾拱门横梁下方补充柔和暖金灯晕，消除雪夜死黑门框剪影
@@ -3612,6 +3651,7 @@ async function init(){
     pbrSuite,
     csm,
     volumetricPass,
+    heroAssets,
   });
   outdoorNodes.push(cabinTrail.root);
   window.__cabinTrail = cabinTrail;

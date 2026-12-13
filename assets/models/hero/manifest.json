@@ -1347,7 +1347,60 @@
         }
       },
       "buildSec": 51.12
+    },
+    "nordic_christmas_arch": {
+      "slot": "nordic_christmas_arch",
+      "file": "nordic_christmas_arch.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_sculpt_nordic_p0",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Arch_Main",
+        "Arch_LanternGlass_Glow"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 3397.4,
+      "sizeKB": 1008.8,
+      "triangles": 24864,
+      "parts": {
+        "Arch_Main": 24824,
+        "Arch_LanternGlass_Glow": 40
+      },
+      "buildSec": 17.75
+    },
+    "nordic_street_lamp": {
+      "slot": "nordic_street_lamp",
+      "file": "nordic_street_lamp.glb",
+      "enabled": true,
+      "preset": "wrought_iron",
+      "source": "blender_sculpt_nordic_p0",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Lamp_Post_Body",
+        "Lamp_Glass_Glow",
+        "Lamp_Filament_Glow"
+      ],
+      "groundOffsetY": 0.0,
+      "lanternLocalOffset": [
+        0.56,
+        2.42,
+        0.0
+      ],
+      "rawKB": 2380.4,
+      "sizeKB": 330.5,
+      "triangles": 3880,
+      "parts": {
+        "Lamp_Post_Body": 3744,
+        "Lamp_Glass_Glow": 20,
+        "Lamp_Filament_Glow": 116
+      },
+      "buildSec": 13.78
     }
   },
-  "generatedAt": "2026-12-13 13:57:03"
+  "generatedAt": "2026-12-13 14:13:02"
 }
