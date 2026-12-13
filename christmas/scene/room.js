@@ -149,18 +149,25 @@ function createCoatRackAndMat(materials, textures) {
   return grp;
 }
 
-function createChandelier(materials, textures) {
+function createChandelier(materials, textures, heroAssets = null) {
   const ch = group("iron-chandelier");
-  // 从屋脊垂下的锻铁链条
+  const proc = group("chandelier-procedural");
+  const glb = group("chandelier-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  ch.add(proc, glb);
+
+  // 从屋脊垂下的锻铁链条（程序化回退容器）
   for (let i = 0; i < 8; i++) {
     const link = torus(0.028, 0.007, materials.wroughtIron, 0, 0.96 - i * 0.055, 0, 6, 12);
     link.rotation.y = (i % 2) * (Math.PI / 2);
-    ch.add(link);
+    proc.add(link);
   }
   const ringR = 0.44;
   const ring = torus(ringR, 0.018, materials.wroughtIron, 0, 0.18, 0, 10, 36);
   ring.rotation.x = Math.PI / 2;
-  ch.add(ring);
+  proc.add(ring);
 
   // 锻铁吊灯环身缠绕真实 Alpha 松针簇枝片（InstancedMesh）与饱满冬青红果
   const chFrondGeo = new THREE.PlaneGeometry(0.11, 0.14);
@@ -179,17 +186,17 @@ function createChandelier(materials, textures) {
   }
   chFronds.instanceMatrix.needsUpdate = true;
   chFronds.computeBoundingBox();
-  ch.add(chFronds);
+  proc.add(chFronds);
   for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2 + 0.12;
-    ch.add(sphere(0.013, materials.ornamentRed, Math.cos(a) * (ringR + 0.032), 0.168 + (i % 2) * 0.014, Math.sin(a) * (ringR + 0.032), { cast: false, ws: 8, hs: 6 }));
+    proc.add(sphere(0.013, materials.ornamentRed, Math.cos(a) * (ringR + 0.032), 0.168 + (i % 2) * 0.014, Math.sin(a) * (ringR + 0.032), { cast: false, ws: 8, hs: 6 }));
   }
 
   const hub = sphere(0.038, materials.wroughtIron, 0, 0.56, 0);
-  ch.add(hub);
+  proc.add(hub);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    ch.add(tube(
+    proc.add(tube(
       [[0, 0.55, 0], [Math.cos(a) * ringR * 0.5, 0.37, Math.sin(a) * ringR * 0.5], [Math.cos(a) * ringR, 0.18, Math.sin(a) * ringR]],
       0.007, materials.wroughtIron, 10, 6, { cast: false },
     ));
@@ -207,47 +214,113 @@ function createChandelier(materials, textures) {
     const lz = Math.sin(a) * ringR;
     const cup = lathe([[0.01, 0], [0.052, 0.015], [0.045, 0.032], [0.022, 0.04]], materials.brass, 16);
     cup.position.set(lx, 0.19, lz);
-    ch.add(cup);
-    ch.add(cylinder(0.016, 0.018, 0.09, materials.wax, lx, 0.27, lz, 12, { cast: false }));
+    proc.add(cup);
+    proc.add(cylinder(0.016, 0.018, 0.09, materials.wax, lx, 0.27, lz, 12, { cast: false }));
 
     const shadeMat = materials.frostedGlass.clone();
     const shade = lathe([[0.038, 0], [0.056, 0.04], [0.052, 0.11], [0.042, 0.145]], shadeMat, 18, { cast: false });
     shade.position.set(lx, 0.22, lz);
     shade.userData.noBatch = true;
-    ch.add(shade);
+    proc.add(shade);
     shades.push(shadeMat);
 
     const bulb = sphere(0.016, materials.filamentGlow, lx, 0.315, lz, { cast: false, receive: false });
     bulb.userData.noBatch = true;
-    ch.add(bulb);
+    proc.add(bulb);
     bulbs.push(bulb);
 
     const sprite = createGlowSprite(textures.glow, 0xffc670, 0.22, 0.42);
     sprite.position.set(lx, 0.315, lz);
-    ch.add(sprite);
+    proc.add(sprite);
     glows.push(sprite);
   }
-  return { group: ch, glows, bulbs, shades };
+
+  // P0 双层锻铁蜡烛大吊灯 GLB 绑定（10 支烛火光晕合批为 1 个 Points，总计仅 3 Draw Calls）
+  let glbFlamesMesh = null;
+  let glbHaloPoints = null;
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("iron_chandelier", {
+      proceduralGroup: proc,
+      glbGroup: glb,
+      attachRoot: true,
+      onLoaded: (root, meta) => {
+        glbFlamesMesh = root.getObjectByName("Chandelier_Flames_Glow") || null;
+        if (!glbHaloPoints && Array.isArray(meta?.flamePositions) && meta.flamePositions.length > 0) {
+          const posArr = new Float32Array(meta.flamePositions.length * 3);
+          meta.flamePositions.forEach((p, idx) => {
+            posArr[idx * 3] = p[0];
+            posArr[idx * 3 + 1] = p[1];
+            posArr[idx * 3 + 2] = p[2];
+          });
+          const pGeo = new THREE.BufferGeometry();
+          pGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+          const pMat = new THREE.PointsMaterial({
+            map: textures.glow,
+            color: 0xffc670,
+            size: 0.24,
+            sizeAttenuation: true,
+            transparent: true,
+            opacity: 0.46,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+          glbHaloPoints = new THREE.Points(pGeo, pMat);
+          glbHaloPoints.name = "chandelier-glb-flame-halos";
+          glbHaloPoints.userData.noBatch = true;
+          glb.add(glbHaloPoints);
+        }
+      },
+    });
+  }
+  return {
+    group: ch,
+    glows,
+    bulbs,
+    shades,
+    setGlbLightOn(on) {
+      if (glbFlamesMesh) glbFlamesMesh.visible = !!on;
+      if (glbHaloPoints) glbHaloPoints.visible = !!on;
+    },
+    pulseGlbHalos(elapsed) {
+      if (glbHaloPoints && glbHaloPoints.visible) {
+        glbHaloPoints.material.opacity = 0.44 + Math.sin(elapsed * 5.2) * 0.05;
+      }
+    },
+  };
 }
 
 function createWallSconce(materials, textures) {
   const s = group("wall-sconce");
-  s.add(bevelBox(0.11, 0.22, 0.024, 0.006, materials.wroughtIron, 0, 0, 0));
-  s.add(tube([[0, -0.02, 0.01], [0, -0.06, 0.11], [0, 0.03, 0.16]], 0.008, materials.wroughtIron, 14, 6));
+  const proc = group("wall-sconce-procedural");
+  const glb = group("wall-sconce-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  s.add(proc, glb);
+
+  proc.add(bevelBox(0.11, 0.22, 0.024, 0.006, materials.wroughtIron, 0, 0, 0));
+  proc.add(tube([[0, -0.02, 0.01], [0, -0.06, 0.11], [0, 0.03, 0.16]], 0.008, materials.wroughtIron, 14, 6));
   const cup = lathe([[0.01, 0], [0.045, 0.018], [0.032, 0.035]], materials.brass, 14);
   cup.position.set(0, 0.03, 0.16);
-  s.add(cup);
+  proc.add(cup);
   const shade = lathe([[0.035, 0], [0.055, 0.05], [0.045, 0.13]], materials.frostedGlass, 16, { cast: false });
   shade.position.set(0, 0.055, 0.16);
   shade.userData.noBatch = true;
-  s.add(shade);
+  proc.add(shade);
   const bulb = sphere(0.015, materials.filamentGlow, 0, 0.125, 0.16, { cast: false, receive: false });
   bulb.userData.noBatch = true;
-  s.add(bulb);
+  proc.add(bulb);
   const sprite = createGlowSprite(textures.glow, 0xffbe68, 0.20, 0.38);
   sprite.position.set(0, 0.125, 0.16);
-  s.add(sprite);
+  proc.add(sprite);
   setInteractive(s, "toggle-chandelier");
+
+  s.userData._sconceProc = proc;
+  s.userData._sconceGlb = glb;
+  s.userData._sconceProcBulb = bulb;
+  s.userData._sconceProcSprite = sprite;
+  s.userData._sconceGlbFlame = null;
+  s.userData._sconceGlbSprite = null;
   return s;
 }
 
@@ -597,20 +670,27 @@ function createVinylRecordCrate(materials, heroAssets = null) {
   };
 }
 
-// 窗边黄铜观星望远镜（三脚架 + 镜筒 + 寻星镜 + 黄铜旋钮）
-function createBrassTelescope(materials) {
+// 窗边黄铜观星望远镜（P0 Blender 车削黄铜折射镜 + 北欧油润橡木三脚架 Hero GLB，支持 A/B 回退）
+function createBrassTelescope(materials, heroAssets = null) {
   const tel = group("brass-telescope");
+  const proc = group("telescope-procedural");
+  const glb = group("telescope-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  tel.add(proc, glb);
+
   // 木质三脚架腿（3 条斜撑，底端精确在 y = 0）
   const apexY = 1.18;
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.35;
     const fx = Math.cos(a) * 0.36;
     const fz = Math.sin(a) * 0.36;
-    tel.add(tube([[fx, 0, fz], [fx * 0.5, apexY * 0.52, fz * 0.5], [0, apexY, 0]], 0.014, materials.darkOak, 8, 8));
-    tel.add(cylinder(0.016, 0.012, 0.04, materials.brass, fx, 0.02, fz, 10));
+    proc.add(tube([[fx, 0, fz], [fx * 0.5, apexY * 0.52, fz * 0.5], [0, apexY, 0]], 0.014, materials.darkOak, 8, 8));
+    proc.add(cylinder(0.016, 0.012, 0.04, materials.brass, fx, 0.02, fz, 10));
   }
   // 俯仰黄铜云台与调焦旋钮
-  tel.add(lathe([[0.045, 0], [0.04, 0.04], [0.026, 0.09]], materials.brass, 16).translateY(apexY - 0.02));
+  proc.add(lathe([[0.045, 0], [0.04, 0.04], [0.026, 0.09]], materials.brass, 16).translateY(apexY - 0.02));
   const tubeGrp = group("telescope-tube");
   tubeGrp.position.set(0, apexY + 0.11, 0);
   tubeGrp.rotation.x = 0.24; // 仰视窗外极光与雪峰
@@ -632,7 +712,14 @@ function createBrassTelescope(materials) {
   knob.rotation.z = Math.PI / 2;
   tubeGrp.add(knob);
 
-  tel.add(tubeGrp);
+  proc.add(tubeGrp);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("brass_telescope", {
+      proceduralGroup: proc,
+      glbGroup: glb,
+      attachRoot: true,
+    });
+  }
   setInteractive(tel, "telescope");
   return tel;
 }
@@ -911,8 +998,8 @@ export function createRoom(materials, textures, heroAssets = null) {
   mapFrame.rotation.y = -Math.PI / 2;
   room.add(mapFrame);
 
-  // 6. 顶部锻铁圆环蜡烛吊灯（可点击开关）+ 2 盏暖光壁灯
-  const chandelier = createChandelier(materials, textures);
+  // 6. 顶部双层锻铁圆环蜡烛吊灯（可点击开关）+ 2 盏配套锻铁壁灯（P0 Blender Hero GLB）
+  const chandelier = createChandelier(materials, textures, heroAssets);
   chandelier.group.position.set(0.05, 2.38, 0.12);
   room.add(chandelier.group);
 
@@ -924,6 +1011,33 @@ export function createRoom(materials, textures, heroAssets = null) {
   sconceR.position.set(-hw + 0.04, 1.78, -0.32);
   sconceR.rotation.y = Math.PI / 2;
   room.add(sconceR);
+  const sconces = [sconceL, sconceR];
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("wall_sconce", {
+      attachRoot: false,
+      onLoaded: (root, meta) => {
+        const fp = Array.isArray(meta?.flamePosition) ? meta.flamePosition : [0, 0.184, 0.175];
+        for (const sc of sconces) {
+          const glbGrp = sc.userData._sconceGlb;
+          if (!glbGrp || glbGrp.children.length > 0) continue;
+          const clone = root.clone(true);
+          glbGrp.add(clone);
+          sc.userData._sconceGlbFlame = clone.getObjectByName("Sconce_Flame_Glow") || null;
+          const sp = createGlowSprite(textures.glow, 0xffbe68, 0.22, 0.42);
+          sp.position.set(fp[0], fp[1], fp[2]);
+          glbGrp.add(sp);
+          sc.userData._sconceGlbSprite = sp;
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === "glb";
+        for (const sc of sconces) {
+          if (sc.userData._sconceProc) sc.userData._sconceProc.visible = !useGlb;
+          if (sc.userData._sconceGlb) sc.userData._sconceGlb.visible = useGlb;
+        }
+      },
+    });
+  }
 
   // 7. 左墙嵌入式实木书架 + 复古黑胶留声机边柜（防穿模审计校准：与左后圣诞树及书架均保持 >= 9cm 净距）
   const bookcase = createBuiltInBookcase(materials, textures);
@@ -946,11 +1060,10 @@ export function createRoom(materials, textures, heroAssets = null) {
   room.add(vinylCrate.group);
   room.add(contactShadowDecal(0.52, 0.50, materials.contactShadow, -2.02, 0.08, 0.0018, 0.72));
 
-  const telescope = createBrassTelescope(materials);
+  const telescope = createBrassTelescope(materials, heroAssets);
   telescope.position.set(1.62, 0, -1.42);
   telescope.rotation.y = -0.14;
   room.add(telescope);
-  snapToLocalY(telescope, 0, room);
   room.add(contactShadowDecal(0.86, 0.86, materials.contactShadow, 1.62, -1.42, 0.0018, 0.54));
 
   let gramPlaying = false;
@@ -990,11 +1103,23 @@ export function createRoom(materials, textures, heroAssets = null) {
       for (const b of chandelier.bulbs) b.visible = chandelierOn;
       for (const g of chandelier.glows) g.visible = chandelierOn;
       for (const sm of chandelier.shades) sm.emissiveIntensity = chandelierOn ? 0.85 : 0.0;
+      chandelier.setGlbLightOn(chandelierOn);
+      for (const sc of sconces) {
+        if (sc.userData._sconceProcBulb) sc.userData._sconceProcBulb.visible = chandelierOn;
+        if (sc.userData._sconceProcSprite) sc.userData._sconceProcSprite.visible = chandelierOn;
+        if (sc.userData._sconceGlbFlame) sc.userData._sconceGlbFlame.visible = chandelierOn;
+        if (sc.userData._sconceGlbSprite) sc.userData._sconceGlbSprite.visible = chandelierOn;
+      }
     },
     update(dt, elapsed) {
       if (chandelierOn) {
         for (let i = 0; i < chandelier.glows.length; i++) {
           chandelier.glows[i].material.opacity = 0.38 + Math.sin(elapsed * 4.5 + i * 1.1) * 0.05;
+        }
+        chandelier.pulseGlbHalos(elapsed);
+        for (let i = 0; i < sconces.length; i++) {
+          const sp = sconces[i].userData._sconceGlbSprite;
+          if (sp && sp.visible) sp.material.opacity = 0.40 + Math.sin(elapsed * 4.8 + i * 1.7) * 0.05;
         }
       }
       // 留声机黑胶旋转、唱臂平滑落针与暖金微光音符漂浮 + 唱片箱抽拉动画

@@ -1400,7 +1400,133 @@
         "Lamp_Filament_Glow": 116
       },
       "buildSec": 13.78
+    },
+    "iron_chandelier": {
+      "slot": "iron_chandelier",
+      "file": "iron_chandelier.glb",
+      "enabled": true,
+      "preset": "wrought_iron",
+      "source": "blender_sculpt_nordic_p0",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Chandelier_Body",
+        "Chandelier_Flames_Glow"
+      ],
+      "flamePositions": [
+        [
+          0.44,
+          0.3827,
+          -0.0
+        ],
+        [
+          0.22,
+          0.3951,
+          -0.3811
+        ],
+        [
+          -0.22,
+          0.4076,
+          -0.3811
+        ],
+        [
+          -0.44,
+          0.3827,
+          -0.0
+        ],
+        [
+          -0.22,
+          0.3951,
+          0.3811
+        ],
+        [
+          0.22,
+          0.4076,
+          0.3811
+        ],
+        [
+          0.1768,
+          0.6435,
+          -0.1768
+        ],
+        [
+          -0.1768,
+          0.6577,
+          -0.1768
+        ],
+        [
+          -0.1768,
+          0.6435,
+          0.1768
+        ],
+        [
+          0.1768,
+          0.6577,
+          0.1768
+        ]
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 3413.9,
+      "sizeKB": 893.6,
+      "triangles": 21112,
+      "parts": {
+        "Chandelier_Body": 20352,
+        "Chandelier_Flames_Glow": 760
+      },
+      "buildSec": 15.38
+    },
+    "wall_sconce": {
+      "slot": "wall_sconce",
+      "file": "wall_sconce.glb",
+      "enabled": true,
+      "preset": "wrought_iron",
+      "source": "blender_sculpt_nordic_p0",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Sconce_Body",
+        "Sconce_Flame_Glow"
+      ],
+      "flamePosition": [
+        0.0,
+        0.1842,
+        0.175
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 2523.3,
+      "sizeKB": 228.9,
+      "triangles": 1122,
+      "parts": {
+        "Sconce_Body": 1046,
+        "Sconce_Flame_Glow": 76
+      },
+      "buildSec": 12.44
+    },
+    "brass_telescope": {
+      "slot": "brass_telescope",
+      "file": "brass_telescope.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "blender_sculpt_nordic_p0",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Telescope_Body",
+        "Telescope_Lens_Glass"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 3036.2,
+      "sizeKB": 520.2,
+      "triangles": 8108,
+      "parts": {
+        "Telescope_Body": 7972,
+        "Telescope_Lens_Glass": 136
+      },
+      "buildSec": 13.24
     }
   },
-  "generatedAt": "2026-12-13 14:13:02"
+  "generatedAt": "2026-12-13 14:22:46"
 }

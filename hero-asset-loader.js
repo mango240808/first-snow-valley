@@ -149,10 +149,16 @@ export function calibrateHeroGLB(sceneRoot, {
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
         outMat.envMapIntensity = 0.72;
       } else if (preset === 'antique_brass_wood') {
-        outMat.roughness = Math.max(0.22, Math.min(0.78, outMat.roughness ?? 0.42));
-        outMat.metalness = Math.min(0.92, outMat.metalness ?? 0.15);
+        if (outMat.roughnessMap) {
+          outMat.roughness = 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.94, outMat.metalness ?? 0.15);
+          outMat.aoMapIntensity = 0.72;
+        } else {
+          outMat.roughness = Math.max(0.22, Math.min(0.78, outMat.roughness ?? 0.42));
+          outMat.metalness = Math.min(0.92, outMat.metalness ?? 0.15);
+        }
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-        outMat.envMapIntensity = 0.88;
+        outMat.envMapIntensity = 0.92;
       } else if (preset === 'wrought_iron') {
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
@@ -295,12 +301,15 @@ export async function createHeroAssetSystem({
   const INDOOR_SLOT_IDS = new Set([
     'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
     'vintage_gramophone', 'mantel_clock', 'hearth_kettle', 'vinyl_record_crate',
+    'iron_chandelier', 'wall_sconce', 'brass_telescope',
   ]);
-  // 仅将标准 bindSlot(attachRoot=true) 的 7 个纯室内槽位放入后台错峰懒加载（vinyl_record_crate 需同步拆分子件保留在首屏）
+  // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
     'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
     'vintage_gramophone', 'mantel_clock', 'hearth_kettle',
+    'iron_chandelier', 'wall_sconce', 'brass_telescope',
   ]);
+  const NO_SHADOW_SLOT_IDS = new Set(['santa_sleigh', 'iron_chandelier', 'wall_sconce']);
 
   async function loadSingleSlot(slotId, cfg) {
     if (slotData[slotId]?.loaded) return;
@@ -317,7 +326,7 @@ export async function createHeroAssetSystem({
       if (!root) throw new Error('Empty GLTF scene');
 
       const isIndoor = INDOOR_SLOT_IDS.has(slotId);
-      const castShadow = slotId !== 'santa_sleigh';
+      const castShadow = !NO_SHADOW_SLOT_IDS.has(slotId);
       const receiveShadow = slotId !== 'santa_sleigh';
 
       const stats = calibrateHeroGLB(root, {
@@ -342,11 +351,14 @@ export async function createHeroAssetSystem({
       };
       // 若该槽位已被前端提前 bindSlot（后台懒加载完成），立刻热挂载切换为 GLB 形态
       const reg = registeredSlots.get(slotId);
-      if (reg && !reg.hasGlb && reg.glbGroup) {
-        if (reg.attachRoot !== false && !reg.glbGroup.children.includes(root)) {
+      if (reg && !reg.hasGlb) {
+        if (reg.attachRoot !== false && reg.glbGroup && !reg.glbGroup.children.includes(root)) {
           reg.glbGroup.add(root);
         }
         reg.hasGlb = true;
+        if (typeof reg.onLoaded === 'function') {
+          try { reg.onLoaded(root, cfg); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
+        }
         applySlotMode(reg);
       }
     } catch (err) {
@@ -392,14 +404,17 @@ export async function createHeroAssetSystem({
       })
     : Promise.resolve();
 
-  function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, attachRoot = true } = {}) {
+  function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, onLoaded, attachRoot = true } = {}) {
     const rec = slotData[slotId];
-    const hasGlb = !!(rec && rec.loaded && rec.root && glbGroup);
-    if (attachRoot && hasGlb && !glbGroup.children.includes(rec.root)) {
+    const hasGlb = !!(rec && rec.loaded && rec.root && (glbGroup || attachRoot === false));
+    if (attachRoot && hasGlb && glbGroup && !glbGroup.children.includes(rec.root)) {
       glbGroup.add(rec.root);
     }
-    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange, attachRoot };
+    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange, onLoaded, attachRoot };
     registeredSlots.set(slotId, entry);
+    if (hasGlb && typeof onLoaded === 'function') {
+      try { onLoaded(rec.root, rec.meta); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
+    }
     applySlotMode(entry);
     return {
       loaded: hasGlb,

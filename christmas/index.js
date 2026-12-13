@@ -241,6 +241,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     const isProtected = (obj) => {
       let cur = obj;
       while (cur && cur !== rootObj) {
+        if (!cur.visible) return true;
         const ud = cur.userData;
         if (ud && (ud.interaction || ud.dynamic || ud.noBatch || ud.curtainBase)) return true;
         cur = cur.parent;
@@ -267,8 +268,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     const { mergedGroups, removedMeshes } = mergeMeshBuckets(buckets, invRoot, batchGroup, true);
     if (mergedGroups > 0) rootObj.add(batchGroup);
 
-    // 轨道 B-2：对白名单静态骨架交互组（吊灯/翻开书/柴火篮）在组内按材质本地合批，保留 100% 交互点击与动态子件
-    const LOCAL_BATCH_INTERACTIVES = new Set(["open-book", "firewood-basket", "iron-chandelier"]);
+    // 轨道 B-2：对白名单静态骨架交互组（翻开书/柴火篮）在组内按材质本地合批，严格跳过隐藏回退容器
+    const LOCAL_BATCH_INTERACTIVES = new Set(["open-book", "firewood-basket"]);
     let localMergedGroups = 0;
     let localRemovedMeshes = 0;
     const localTargets = [];
@@ -282,6 +283,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       const isChildProtected = (obj) => {
         let cur = obj;
         while (cur && cur !== grp) {
+          if (!cur.visible) return true;
           const ud = cur.userData;
           if (ud && (ud.dynamic || ud.noBatch || ud.curtainBase)) return true;
           cur = cur.parent;
