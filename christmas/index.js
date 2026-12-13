@@ -132,7 +132,109 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   // ── Phase 2: 在静态合批前为木屋建筑与主要静态家具分配确定性非重叠 uv1 光照贴图图集 ──
   const lightmapUvStats = assignCabinLightmapUVs(root, { atlasRes: 1024, borderPx: 8 });
 
+  // ── 室内实时阴影白名单清洗（轨道 B-1）：关闭细小摆件/挂饰/吊灯细环的重复阴影投射，保留全部大件家具/架构/圣诞树主体阴影与 Cycles Lightmap 接触阴影 ──
+  const INDOOR_NO_SHADOW_GROUPS = new Set([
+    "open-book",
+    "mini-carousel",
+    "cookies-and-milk",
+    "jack-in-the-box",
+    "cocoa-mug",
+    "table-gift",
+    "desk-lamp",
+    "copper-kettle",
+    "brass-glasses",
+    "mantle-candles",
+    "mantle-snowglobe",
+    "hearth-chestnut-skillet",
+    "firewood-basket",
+    "hearth-cast-kettle",
+    "fireplace-bellows",
+    "mantle-clock",
+    "knit-stocking",
+    "cat-fish-dish",
+    "tree-gift",
+    "tree-topper",
+    "iron-chandelier",
+    "wall-sconce",
+    "window-center-wreath",
+    "vinyl-record-crate",
+  ]);
+  function pruneIndoorSmallShadows(rootObj) {
+    let disabledCount = 0;
+    const underNoShadowGroup = (obj) => {
+      let cur = obj;
+      while (cur && cur !== rootObj) {
+        if (cur.name && INDOOR_NO_SHADOW_GROUPS.has(cur.name)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    rootObj.traverse((o) => {
+      if (!o.isMesh || !o.castShadow) return;
+      if (underNoShadowGroup(o)) {
+        o.castShadow = false;
+        disabledCount++;
+      }
+    });
+    return disabledCount;
+  }
+  const prunedIndoorShadows = pruneIndoorSmallShadows(root);
+
   // ── 静态同材质建筑构件与小物件合批降 Draw Call（绝不合并交互对象与动态件，严格保留 uv1）──
+  function mergeMeshBuckets(buckets, invParentMat, targetParent, keepCastReceive = true) {
+    let mergedGroups = 0;
+    let removedMeshes = 0;
+    const relMat = new T.Matrix4();
+    for (const list of buckets.values()) {
+      if (list.length < 2) continue;
+      const geos = [];
+      const validMeshes = [];
+      const bucketHasLm = !!(list[0].userData?.hasLightmapUV && list[0].geometry?.attributes?.uv1);
+      for (const mesh of list) {
+        const src = mesh.geometry;
+        if (!src.attributes || !src.attributes.position) continue;
+        const g = src.index ? src.toNonIndexed() : src.clone();
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) {
+          g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        if (bucketHasLm && !g.attributes.uv1) {
+          g.setAttribute("uv1", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== "position" && attrName !== "normal" && attrName !== "uv" && !(bucketHasLm && attrName === "uv1")) {
+            g.deleteAttribute(attrName);
+          }
+        }
+        relMat.multiplyMatrices(invParentMat, mesh.matrixWorld);
+        g.applyMatrix4(relMat);
+        geos.push(g);
+        validMeshes.push(mesh);
+      }
+      if (geos.length < 2) {
+        geos.forEach((g) => g.dispose());
+        continue;
+      }
+      const merged = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const sample = validMeshes[0];
+      const combined = new T.Mesh(merged, sample.material);
+      if (keepCastReceive) {
+        combined.castShadow = sample.castShadow;
+        combined.receiveShadow = sample.receiveShadow;
+      }
+      if (bucketHasLm) combined.userData.hasLightmapUV = true;
+      targetParent.add(combined);
+      for (const old of validMeshes) {
+        if (old.parent) old.parent.remove(old);
+        removedMeshes++;
+      }
+      mergedGroups++;
+    }
+    return { mergedGroups, removedMeshes };
+  }
+
   function batchStaticMeshes(rootObj) {
     rootObj.updateMatrixWorld(true);
     const invRoot = rootObj.matrixWorld.clone().invert();
@@ -162,59 +264,55 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
 
     const batchGroup = new T.Group();
     batchGroup.name = "static-batched";
-    let mergedGroups = 0;
-    let removedMeshes = 0;
-    const relMat = new T.Matrix4();
-
-    for (const list of buckets.values()) {
-      if (list.length < 2) continue;
-      const geos = [];
-      const validMeshes = [];
-      const bucketHasLm = !!(list[0].userData?.hasLightmapUV && list[0].geometry?.attributes?.uv1);
-      for (const mesh of list) {
-        const src = mesh.geometry;
-        if (!src.attributes || !src.attributes.position) continue;
-        const g = src.index ? src.toNonIndexed() : src.clone();
-        if (!g.attributes.normal) g.computeVertexNormals();
-        if (!g.attributes.uv) {
-          g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-        }
-        if (bucketHasLm && !g.attributes.uv1) {
-          g.setAttribute("uv1", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-        }
-        for (const attrName of Object.keys(g.attributes)) {
-          if (attrName !== "position" && attrName !== "normal" && attrName !== "uv" && !(bucketHasLm && attrName === "uv1")) {
-            g.deleteAttribute(attrName);
-          }
-        }
-        relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
-        g.applyMatrix4(relMat);
-        geos.push(g);
-        validMeshes.push(mesh);
-      }
-      if (geos.length < 2) {
-        geos.forEach((g) => g.dispose());
-        continue;
-      }
-      const merged = mergeGeometries(geos, false);
-      geos.forEach((g) => g.dispose());
-      if (!merged) continue;
-      const sample = validMeshes[0];
-      const combined = new T.Mesh(merged, sample.material);
-      combined.castShadow = sample.castShadow;
-      combined.receiveShadow = sample.receiveShadow;
-      if (bucketHasLm) combined.userData.hasLightmapUV = true;
-      batchGroup.add(combined);
-      for (const old of validMeshes) {
-        if (old.parent) old.parent.remove(old);
-        removedMeshes++;
-      }
-      mergedGroups++;
-    }
+    const { mergedGroups, removedMeshes } = mergeMeshBuckets(buckets, invRoot, batchGroup, true);
     if (mergedGroups > 0) rootObj.add(batchGroup);
+
+    // 轨道 B-2：对白名单静态骨架交互组（吊灯/翻开书/柴火篮）在组内按材质本地合批，保留 100% 交互点击与动态子件
+    const LOCAL_BATCH_INTERACTIVES = new Set(["open-book", "firewood-basket", "iron-chandelier"]);
+    let localMergedGroups = 0;
+    let localRemovedMeshes = 0;
+    const localTargets = [];
+    rootObj.traverse((o) => {
+      if (o.name && LOCAL_BATCH_INTERACTIVES.has(o.name)) localTargets.push(o);
+    });
+    for (const grp of localTargets) {
+      grp.updateMatrixWorld(true);
+      const invGrp = grp.matrixWorld.clone().invert();
+      const subBuckets = new Map();
+      const isChildProtected = (obj) => {
+        let cur = obj;
+        while (cur && cur !== grp) {
+          const ud = cur.userData;
+          if (ud && (ud.dynamic || ud.noBatch || ud.curtainBase)) return true;
+          cur = cur.parent;
+        }
+        return false;
+      };
+      grp.traverse((o) => {
+        if (o === grp || !o.isMesh || o.isInstancedMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
+        if (!o.visible || isChildProtected(o)) return;
+        const m = o.material;
+        if (m.transparent || m.isShaderMaterial) return;
+        const hasLm = o.userData?.hasLightmapUV && o.geometry.attributes?.uv1 ? 1 : 0;
+        const key = `${m.uuid}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${hasLm}`;
+        let list = subBuckets.get(key);
+        if (!list) { list = []; subBuckets.set(key, list); }
+        list.push(o);
+      });
+      const res = mergeMeshBuckets(subBuckets, invGrp, grp, true);
+      localMergedGroups += res.mergedGroups;
+      localRemovedMeshes += res.removedMeshes;
+    }
+
     let afterMeshes = 0;
     rootObj.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) afterMeshes++; });
-    return { beforeMeshes, afterMeshes, mergedGroups, removedMeshes };
+    return {
+      beforeMeshes,
+      afterMeshes,
+      mergedGroups: mergedGroups + localMergedGroups,
+      removedMeshes: removedMeshes + localRemovedMeshes,
+      prunedIndoorShadows,
+    };
   }
   const batchStats = batchStaticMeshes(root);
 

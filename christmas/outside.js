@@ -274,15 +274,28 @@ export function createOutside(materials, textures) {
   winWreath.add(cylinder(0.005, 0.005, WIN.h * 0.34, materials.crimsonFabric, 0, WIN.h * 0.17, -0.006, 8, { cast: false }));
   const darkPineMat = new THREE.MeshStandardMaterial({ color: 0x163222, roughness: 0.94, metalness: 0.0 });
   winWreath.add(torus(0.19, 0.030, darkPineMat, 0, 0, 0, 8, 24));
-  // 环绕真实松针小簇形成自然蓬松花环轮廓
-  for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * Math.PI * 2;
-    const twig = new THREE.Mesh(new THREE.PlaneGeometry(0.095, 0.125), materials.needleMat);
-    twig.position.set(Math.cos(a) * 0.195, Math.sin(a) * 0.195, 0.022 + (i % 2) * 0.008);
-    twig.rotation.set(0.25, (i % 3 - 1) * 0.35, a + Math.PI / 2 + (i % 2 ? 0.3 : -0.3));
-    twig.userData.noBatch = true;
-    winWreath.add(twig);
+  // 环绕真实松针小簇形成自然蓬松花环轮廓（单次 InstancedMesh 合批，22 Draw Calls -> 1）
+  const twigCount = 22;
+  const twigGeo = new THREE.PlaneGeometry(0.095, 0.125);
+  const twigInst = new THREE.InstancedMesh(twigGeo, materials.needleMat, twigCount);
+  const tm4 = new THREE.Matrix4();
+  const tpos = new THREE.Vector3();
+  const tquat = new THREE.Quaternion();
+  const tscale = new THREE.Vector3(1, 1, 1);
+  const teul = new THREE.Euler();
+  for (let i = 0; i < twigCount; i++) {
+    const a = (i / twigCount) * Math.PI * 2;
+    tpos.set(Math.cos(a) * 0.195, Math.sin(a) * 0.195, 0.022 + (i % 2) * 0.008);
+    teul.set(0.25, (i % 3 - 1) * 0.35, a + Math.PI / 2 + (i % 2 ? 0.3 : -0.3));
+    tquat.setFromEuler(teul);
+    tm4.compose(tpos, tquat, tscale);
+    twigInst.setMatrixAt(i, tm4);
   }
+  twigInst.instanceMatrix.needsUpdate = true;
+  twigInst.castShadow = false;
+  twigInst.receiveShadow = true;
+  twigInst.userData.noBatch = true;
+  winWreath.add(twigInst);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 + 0.15;
     winWreath.add(sphere(0.014, i % 3 === 0 ? materials.ornamentGold : materials.ornamentRed, Math.cos(a) * 0.195, Math.sin(a) * 0.195, 0.036, { cast: false, ws: 8, hs: 6 }));

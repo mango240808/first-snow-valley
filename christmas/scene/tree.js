@@ -213,7 +213,7 @@ export function createTree(materials, textures) {
   for (let c = 0; c < 3; c++) {
     const cnt = 20;
     const mesh = new THREE.InstancedMesh(ornGeo, ornMats[c], cnt);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     for (let i = 0; i < cnt; i++) {
       const t = 0.06 + rand() * 0.82;
       const y = 0.34 + t * 1.72;
