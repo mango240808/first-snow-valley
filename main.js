@@ -1118,9 +1118,9 @@ async function init(){
       Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z),
       Math.hypot(x - ISL.x, z - ISL.z),
     );
-    const LOD0_R = initialResolvedTier === 'performance' ? 85 : 115;
-    const LOD1_R = initialResolvedTier === 'performance' ? 230 : 300;
-    const SHADOW_MAX_R = initialResolvedTier === 'performance' ? 310 : 620;
+    const LOD0_R = initialResolvedTier === 'performance' ? 115 : 150;
+    const LOD1_R = initialResolvedTier === 'performance' ? 280 : 360;
+    const SHADOW_MAX_R = initialResolvedTier === 'performance' ? 340 : 640;
 
     const setChunkBounds = (mesh, list, treeH) => {
       let minX = Infinity, minY = Infinity, minZ = Infinity;
@@ -1184,7 +1184,7 @@ async function init(){
         const d = distToCore(tr.x, tr.z);
         const lod = d < LOD0_R ? 0 : (d < LOD1_R ? 1 : 2);
         forestLodStats.lodCounts[lod] += 1;
-        const cell = lod === 0 ? 130 : (lod === 1 ? 240 : 420);
+        const cell = lod === 0 ? 150 : (lod === 1 ? 280 : 480);
         const key = `${lod}|${Math.floor(tr.x / cell)}|${Math.floor(tr.z / cell)}`;
         let bucket = chunkMap.get(key);
         if (!bucket) { bucket = { lod, list: [] }; chunkMap.set(key, bucket); }
@@ -2807,9 +2807,9 @@ async function init(){
     iblSystem.setPhase(phaseKey, !!snowValley?.indoor);
   }
 
-  window.__dbg = { player, keys, camera, U, view: () => ({ yaw, pitch }),
+  window.__dbg = Object.assign(window.__dbg || {}, { player, keys, camera, U, view: () => ({ yaw, pitch }),
     setView: (y, p) => { yaw = targetYaw = yawBase = y; pitch = targetPitch = pitch0 = p; },
-    season: () => U.uSeasonT.value };
+    season: () => U.uSeasonT.value });
 
   const rig = {
     player,

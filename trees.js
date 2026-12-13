@@ -343,31 +343,31 @@ function makeFarConiferLOD2(seed, P){
 }
 
 export function makeTreeLODGeometries(seed, P){
-  // LOD0 近景英雄树：砍掉 2 级细枝爆炸（pine 8.2万面 -> ~3,400 面），加宽针叶羽片保持 100% 饱满蓬松
+  // 方案 A（近中景加厚茂密版）：LOD0 保留饱满枝层与宽羽片，砍掉 2 级细枝爆炸
   const p0 = {
     ...P,
     levels: Math.min(P.levels, 1),
     children: Math.min(P.children, 1),
-    whorls: Math.max(7, Math.round(P.whorls * 0.78)),
-    perWhorl: Math.max(4, Math.round(P.perWhorl * 0.78)),
-    frondDensity: P.frondDensity * 0.50,
-    frondLen: P.frondLen * 1.18,
-    frondW: P.frondW * 1.28,
+    whorls: Math.max(8, Math.round(P.whorls * 0.88)),
+    perWhorl: Math.max(4, Math.round(P.perWhorl * 0.84)),
+    frondDensity: P.frondDensity * 0.64,
+    frondLen: P.frondLen * 1.22,
+    frondW: P.frondW * 1.36,
   };
-  // LOD1 中景林带：仅保留主枝 + 稀疏宽松针簇（~380–650 面/棵）
+  // LOD1 中景林带：加厚枝层与羽片宽度，平滑承接 LOD0 视觉体积感
   const p1 = {
     ...P,
     levels: 0,
     children: 0,
-    whorls: Math.max(5, Math.round(P.whorls * 0.52)),
-    perWhorl: Math.max(4, Math.round(P.perWhorl * 0.65)),
-    frondDensity: P.frondDensity * 0.28,
-    frondLen: P.frondLen * 1.55,
-    frondW: P.frondW * 1.65,
+    whorls: Math.max(6, Math.round(P.whorls * 0.62)),
+    perWhorl: Math.max(4, Math.round(P.perWhorl * 0.74)),
+    frondDensity: P.frondDensity * 0.38,
+    frondLen: P.frondLen * 1.60,
+    frondW: P.frondW * 1.75,
   };
   return [
-    makeTreeGeometry(seed, p0, { simpleFrond: true, tubeSidesScale: 0.72 }),
-    makeTreeGeometry(seed + 101, p1, { simpleFrond: true, tubeSidesScale: 0.60 }),
+    makeTreeGeometry(seed, p0, { simpleFrond: true, tubeSidesScale: 0.76 }),
+    makeTreeGeometry(seed + 101, p1, { simpleFrond: true, tubeSidesScale: 0.62 }),
     makeFarConiferLOD2(seed + 211, P),
   ];
 }
