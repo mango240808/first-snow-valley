@@ -28,8 +28,9 @@ const renderer = new THREE.WebGLRenderer({
   alpha: false,
 });
 const getViewportWH = () => {
-  const rawW = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
-  const rawH = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+  const rect = document.documentElement.getBoundingClientRect();
+  const rawW = Math.max(1, Math.round(rect.width || window.innerWidth || document.documentElement.clientWidth || 1));
+  const rawH = Math.max(1, Math.round(rect.height || window.innerHeight || document.documentElement.clientHeight || 1));
   if (window.__sgVirtualLandscape && rawH > rawW + 20) {
     return { w: rawH, h: rawW };
   }
@@ -2396,12 +2397,22 @@ const btnSgFs = document.getElementById('btn-sg-fullscreen');
 if (!isEmbeddedIframe && (isMobileSG || window.matchMedia?.('(pointer: coarse)')?.matches)) {
   document.body.classList.add('is-sg-mobile-standalone');
 }
-const isWeChatSG = /MicroMessenger/i.test(navigator.userAgent || '');
-const isIOSSG = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+const sgUA = navigator.userAgent || '';
+const isWeChatSG = /MicroMessenger/i.test(sgUA);
+const isQQSG = /MQQBrowser|QQBrowser/i.test(sgUA) && !isWeChatSG;
+const isIOSSG = /iPhone|iPad|iPod/i.test(sgUA);
+const isGlobeFsNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
 function applyGlobeVL(enable) {
-  const pw = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
-  const ph = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+  const r = document.documentElement.getBoundingClientRect();
+  const pw = Math.max(1, Math.round(r.width || window.innerWidth || document.documentElement.clientWidth || 1));
+  const ph = Math.max(1, Math.round(r.height || window.innerHeight || document.documentElement.clientHeight || 1));
   const can = !!enable && !isEmbeddedIframe && ph > pw + 20;
+  if (can && isGlobeFsNow()) {
+    try {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
+  }
   window.__sgVirtualLandscape = can;
   if (can) {
     document.documentElement.style.setProperty('--vl-w', `${ph}px`);
@@ -2421,23 +2432,33 @@ btnSgFs?.addEventListener('click', async (e) => {
     applyGlobeVL(false);
     return;
   }
-  const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-  let locked = false;
-  try {
-    if (inFs) {
+  const inFs = isGlobeFsNow();
+  if (inFs) {
+    try {
       if (document.exitFullscreen) await document.exitFullscreen();
       else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } else if (!(isWeChatSG && isIOSSG)) {
-      const el = document.documentElement;
-      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-      try { await screen.orientation?.lock?.('landscape'); locked = true; } catch (_) {}
-    }
-  } catch (_) {}
-  if (!inFs && (!locked || isWeChatSG || isIOSSG)) {
-    applyGlobeVL(true);
+    } catch (_) {}
+    setTimeout(handleGlobeResize, 120);
+    setTimeout(handleGlobeResize, 420);
+    return;
   }
-  setTimeout(handleGlobeResize, 120);
+  if (isWeChatSG || isIOSSG) {
+    applyGlobeVL(true);
+    return;
+  }
+  try {
+    const el = document.documentElement;
+    if (el.requestFullscreen) await (isQQSG ? el.requestFullscreen() : el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen()));
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+  } catch (_) {}
+  setTimeout(() => {
+    const r = document.documentElement.getBoundingClientRect();
+    const pw = Math.round(r.width || window.innerWidth || 1);
+    const ph = Math.round(r.height || window.innerHeight || 1);
+    if (ph > pw + 40 && !isGlobeFsNow()) applyGlobeVL(true);
+    handleGlobeResize();
+  }, isQQSG ? 560 : 240);
 });
 function handleExitGlobe() {
   if (musicPlaying) {
@@ -2786,10 +2807,18 @@ function animate(now) {
 function handleGlobeResize() {
   try { window.scrollTo(0, 0); } catch (_) {}
   const { w, h } = getViewportWH();
+  if (w < 16 || h < 16) return;
+  if (isGlobeFsNow() && window.__sgVirtualLandscape) {
+    window.__sgVirtualLandscape = false;
+    document.body.classList.remove('is-virtual-landscape');
+  }
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
   composer.setSize(w, h, false);
+}
+if (typeof ResizeObserver === 'function') {
+  try { new ResizeObserver(() => handleGlobeResize()).observe(document.documentElement); } catch (_) {}
 }
 window.addEventListener('resize', handleGlobeResize);
 window.visualViewport?.addEventListener('resize', handleGlobeResize);

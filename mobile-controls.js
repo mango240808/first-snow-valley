@@ -41,11 +41,13 @@ export function createMobileControls({
 
   const uaStr = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
   const isWeChat = /MicroMessenger/i.test(uaStr);
+  const isQQBrowser = /MQQBrowser|QQBrowser/i.test(uaStr) && !isWeChat;
   const isIOS = /iPhone|iPad|iPod/i.test(uaStr);
 
   const state = {
     enabled: !!isTouchDevice,
     isWeChat,
+    isQQBrowser,
     isIOS,
     virtualLandscape: false,
     moveX: 0,
@@ -223,11 +225,12 @@ export function createMobileControls({
     });
   }
 
-  // ── 2. 真全屏 + 横屏锁定 + 微信/iOS 虚拟横屏（软件 90° 旋转兜底，彻底解决微信锁竖屏） ──
+  // ── 2. 真全屏 + 横屏锁定 + 微信/iOS 虚拟横屏（原生全屏与 CSS 虚拟横屏严格互斥，根治 QQ 浏览器全屏错位/双旋转） ──
   function getPhysicalWH() {
+    const rect = document.documentElement.getBoundingClientRect();
     return {
-      pw: Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0))),
-      ph: Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0))),
+      pw: Math.max(1, Math.round(rect.width || window.innerWidth || document.documentElement.clientWidth || 1)),
+      ph: Math.max(1, Math.round(rect.height || window.innerHeight || document.documentElement.clientHeight || 1)),
     };
   }
 
@@ -247,6 +250,13 @@ export function createMobileControls({
     const { pw, ph } = getPhysicalWH();
     const canVirtual = !!enable && ph > pw + 20;
     const changed = canVirtual !== state.virtualLandscape;
+    // 严禁原生全屏与 CSS 90° 虚拟横屏叠加（QQ 浏览器叠加会导致黑块、裁切与坐标错乱）
+    if (canVirtual && isFullscreenNow()) {
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (_) {}
+    }
     state.virtualLandscape = canVirtual;
     window.__virtualLandscape = canVirtual;
     if (canVirtual) {
@@ -273,7 +283,9 @@ export function createMobileControls({
     return canVirtual;
   }
 
+  let fsFallbackTimer = null;
   async function requestLandscapeFullscreen({ toggleExit = false } = {}) {
+    if (fsFallbackTimer) { clearTimeout(fsFallbackTimer); fsFallbackTimer = null; }
     if (toggleExit && (isFullscreenNow() || state.virtualLandscape)) {
       if (state.virtualLandscape) applyVirtualLandscape(false);
       try {
@@ -282,57 +294,73 @@ export function createMobileControls({
       } catch (_) {}
       try { screen.orientation?.unlock?.(); } catch (_) {}
       syncFsButton();
-      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 100);
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 380);
       return;
     }
     const el = document.documentElement;
-    let lockedNative = false;
-    if (!(state.isWeChat && state.isIOS)) {
-      try {
-        if (!isFullscreenNow()) {
-          if (el.requestFullscreen) {
-            await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
-          } else if (el.webkitRequestFullscreen) {
-            el.webkitRequestFullscreen();
-          }
-        }
-      } catch (_) {}
-      try {
-        if (screen.orientation && typeof screen.orientation.lock === 'function') {
-          await screen.orientation.lock('landscape');
-          lockedNative = true;
-        }
-      } catch (_) {}
+    // 微信 & iOS 直接启用虚拟横屏（跳过必然失败或闪黑的全屏 API）
+    if (state.isWeChat || state.isIOS) {
+      state.landscapeTipDismissed = true;
+      const { pw, ph } = getPhysicalWH();
+      if (ph > pw + 40) applyVirtualLandscape(true);
+      syncOrientationOverlay();
+      syncFsButton();
+      return;
     }
+    // 先清理可能残留的虚拟横屏，确保原生全屏在干净布局下进入（根治 QQ 浏览器全屏双旋转与偏移）
+    if (state.virtualLandscape) applyVirtualLandscape(false, { silent: true });
+
+    let enteredNativeFs = isFullscreenNow();
+    let lockedNative = false;
+    try {
+      if (!enteredNativeFs) {
+        // QQ 浏览器 X5 内核不兼容带 options 对象的 requestFullscreen，使用无参标准调用更稳
+        if (el.requestFullscreen) {
+          await (state.isQQBrowser ? el.requestFullscreen() : el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen()));
+          enteredNativeFs = isFullscreenNow();
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+          enteredNativeFs = isFullscreenNow();
+        }
+      }
+    } catch (_) {}
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+        lockedNative = true;
+      }
+    } catch (_) {}
+
     try { window.scrollTo(0, 0); } catch (_) {}
     state.landscapeTipDismissed = true;
+    syncOrientationOverlay();
+    syncFsButton();
 
-    // 若浏览器（微信内置浏览器 / iOS Safari / 未开横屏权限）阻止原生横屏，自动启用 CSS 虚拟横屏
-    const checkAndFallback = () => {
+    // QQ 浏览器 / Android 浏览器全屏与旋屏动画耗时 350~550ms：等待动画落地后再做尺寸同步，绝不在中途抢套虚拟横屏
+    const settleDelay = (enteredNativeFs || lockedNative || state.isQQBrowser) ? 560 : 220;
+    fsFallbackTimer = setTimeout(() => {
+      fsFallbackTimer = null;
       const { pw, ph } = getPhysicalWH();
-      if (ph > pw + 40 && !state.virtualLandscape) {
+      if (ph > pw + 40 && !isFullscreenNow() && !state.virtualLandscape) {
+        // 仅在原生全屏本身未生效且仍竖屏时，才启用软件虚拟横屏兜底
         applyVirtualLandscape(true);
       } else if (pw >= ph && state.virtualLandscape) {
         applyVirtualLandscape(false, { silent: true });
       }
       syncOrientationOverlay();
       syncFsButton();
-    };
-    if (!lockedNative || state.isWeChat || state.isIOS) {
-      checkAndFallback();
-    } else {
-      setTimeout(checkAndFallback, 200);
-    }
-    syncOrientationOverlay();
-    syncFsButton();
-    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 80);
-    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 260);
-    setTimeout(() => { checkAndFallback(); window.dispatchEvent(new Event('resize')); }, 520);
+      window.dispatchEvent(new Event('resize'));
+    }, settleDelay);
+    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 120);
+    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 360);
+    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 760);
   }
 
   function syncOrientationOverlay() {
     const { pw, ph } = getPhysicalWH();
-    if (pw > ph + 20 && state.virtualLandscape) {
+    // 进入原生全屏或系统已物理转横时，强制撤销虚拟横屏，防止 QQ 浏览器双叠加错位
+    if ((pw > ph + 20 || isFullscreenNow()) && state.virtualLandscape) {
       applyVirtualLandscape(false, { silent: true });
     } else if (state.virtualLandscape && ph > pw + 20) {
       document.documentElement.style.setProperty('--vl-w', `${ph}px`);
@@ -353,14 +381,18 @@ export function createMobileControls({
     setTimeout(syncOrientationOverlay, 260);
   });
   window.visualViewport?.addEventListener('resize', syncOrientationOverlay);
-  document.addEventListener('fullscreenchange', () => {
+  const onFsChange = () => {
+    if (isFullscreenNow() && state.virtualLandscape) {
+      applyVirtualLandscape(false, { silent: true });
+    }
+    syncOrientationOverlay();
     syncFsButton();
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
-  });
-  document.addEventListener('webkitfullscreenchange', () => {
-    syncFsButton();
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
-  });
+    setTimeout(() => { syncOrientationOverlay(); window.dispatchEvent(new Event('resize')); }, 100);
+    setTimeout(() => { syncOrientationOverlay(); window.dispatchEvent(new Event('resize')); }, 360);
+    setTimeout(() => { syncOrientationOverlay(); window.dispatchEvent(new Event('resize')); }, 720);
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
 
   // 在点击加载页「进入初雪山谷」时自动借由用户手势尝试全屏横屏，一步到位！
   document.getElementById('xl-enter')?.addEventListener('click', () => {

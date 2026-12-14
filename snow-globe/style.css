@@ -27,8 +27,10 @@ html:fullscreen,
 body:fullscreen,
 html:-webkit-full-screen,
 body:-webkit-full-screen {
-  width: 100vw !important;
-  height: 100vh !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
 }
 ::backdrop {
   background: #040d1d;

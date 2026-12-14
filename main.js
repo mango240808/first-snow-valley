@@ -412,8 +412,9 @@ async function init(){
   }
 
   const getViewportWH = () => {
-    const rawW = Math.max(1, Math.round(Math.max(innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
-    const rawH = Math.max(1, Math.round(Math.max(innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+    const rect = document.documentElement.getBoundingClientRect();
+    const rawW = Math.max(1, Math.round(rect.width || innerWidth || document.documentElement.clientWidth || 1));
+    const rawH = Math.max(1, Math.round(rect.height || innerHeight || document.documentElement.clientHeight || 1));
     if (window.__virtualLandscape && rawH > rawW + 20) {
       return { w: rawH, h: rawW };
     }
@@ -5033,9 +5034,15 @@ async function init(){
     }
   });
 
+  let _lastSyncedVpW = 0;
+  let _lastSyncedVpH = 0;
+  let _lastVpCheckAt = 0;
   function handleViewportResize() {
     try { window.scrollTo(0, 0); } catch (_) {}
     const { w, h } = getViewportWH();
+    if (w < 16 || h < 16) return;
+    _lastSyncedVpW = w;
+    _lastSyncedVpH = h;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     csm.updateFrustums();
@@ -5043,23 +5050,31 @@ async function init(){
   }
   addEventListener('resize', handleViewportResize);
   window.visualViewport?.addEventListener('resize', handleViewportResize);
+  if (typeof ResizeObserver === 'function') {
+    try {
+      new ResizeObserver(() => handleViewportResize()).observe(document.documentElement);
+    } catch (_) {}
+  }
   addEventListener('orientationchange', () => {
     handleViewportResize();
     setTimeout(handleViewportResize, 80);
     setTimeout(handleViewportResize, 240);
     setTimeout(handleViewportResize, 500);
+    setTimeout(handleViewportResize, 800);
   });
   document.addEventListener('fullscreenchange', () => {
     handleViewportResize();
     setTimeout(handleViewportResize, 80);
     setTimeout(handleViewportResize, 260);
-    setTimeout(handleViewportResize, 520);
+    setTimeout(handleViewportResize, 560);
+    setTimeout(handleViewportResize, 900);
   });
   document.addEventListener('webkitfullscreenchange', () => {
     handleViewportResize();
     setTimeout(handleViewportResize, 80);
     setTimeout(handleViewportResize, 260);
-    setTimeout(handleViewportResize, 520);
+    setTimeout(handleViewportResize, 560);
+    setTimeout(handleViewportResize, 900);
   });
   // 按持久化或默认画质档位初始化渲染管线（默认 high）
   qualityManager.init();
@@ -5643,8 +5658,16 @@ async function init(){
   renderer.setAnimationLoop(() => {
     if (shotOnce && shotFrames > 0) return;
     // 手机触控 HUD 与屏幕中心瞄准点始终同步（即使主循环因弹窗/加载页/节能休眠也不延迟）
+    const nowLoopTop = performance.now();
+    if (nowLoopTop - _lastVpCheckAt > 220) {
+      _lastVpCheckAt = nowLoopTop;
+      const curVp = getViewportWH();
+      if (Math.abs(curVp.w - _lastSyncedVpW) >= 2 || Math.abs(curVp.h - _lastSyncedVpH) >= 2) {
+        handleViewportResize();
+      }
+    }
     mobileControls?.update?.();
-    const modalActiveTop = syncCrosshairAndAim(performance.now());
+    const modalActiveTop = syncCrosshairAndAim(nowLoopTop);
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
     if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();

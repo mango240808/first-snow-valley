@@ -1226,13 +1226,28 @@ function setupPaperMobileControls() {
   paperMobile.backBtn = hud.querySelector('#pc-m-back-btn');
 
   const isEmbedded = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
-  const isWeChatPC = /MicroMessenger/i.test(navigator.userAgent || '');
-  const isIOSPC = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const pcUA = navigator.userAgent || '';
+  const isWeChatPC = /MicroMessenger/i.test(pcUA);
+  const isQQPC = /MQQBrowser|QQBrowser/i.test(pcUA) && !isWeChatPC;
+  const isIOSPC = /iPhone|iPad|iPod/i.test(pcUA);
+  const isPaperFsNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const getPaperRawWH = () => {
+    const r = document.documentElement.getBoundingClientRect();
+    return {
+      pw: Math.max(1, Math.round(r.width || window.innerWidth || document.documentElement.clientWidth || 1)),
+      ph: Math.max(1, Math.round(r.height || window.innerHeight || document.documentElement.clientHeight || 1)),
+    };
+  };
   paperMobile.virtualLandscape = false;
   const applyPaperVL = (enable) => {
-    const pw = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
-    const ph = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+    const { pw, ph } = getPaperRawWH();
     const can = !!enable && !isEmbedded && ph > pw + 20;
+    if (can && isPaperFsNow()) {
+      try {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (_) {}
+    }
     paperMobile.virtualLandscape = can;
     window.__pcVirtualLandscape = can;
     if (can) {
@@ -1249,7 +1264,7 @@ function setupPaperMobileControls() {
   };
   paperMobile.setVirtualLandscape = applyPaperVL;
 
-  // 独立页打开时，在顶栏补一颗紧凑「↻」横屏切换键（微信内随时切换横/竖屏）
+  // 独立页打开时，在顶栏补一颗紧凑「↻」横屏切换键（微信/QQ浏览器兼容，原生全屏与虚拟横屏严格互斥）
   if (!isEmbedded) {
     const topAct = document.querySelector('.top-actions');
     if (topAct && !document.getElementById('btn-pc-vl')) {
@@ -1257,7 +1272,7 @@ function setupPaperMobileControls() {
       vlBtn.id = 'btn-pc-vl';
       vlBtn.type = 'button';
       vlBtn.className = 'pill-btn ghost';
-      vlBtn.title = '切换横屏 / 全屏（微信兼容）';
+      vlBtn.title = '切换横屏 / 全屏（微信与 QQ 浏览器兼容）';
       vlBtn.innerHTML = '<span class="icon">↻</span>';
       topAct.insertBefore(vlBtn, topAct.firstChild);
       vlBtn.addEventListener('click', async (e) => {
@@ -1266,19 +1281,34 @@ function setupPaperMobileControls() {
           applyPaperVL(false);
           return;
         }
-        try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch (_) {}
-        let locked = false;
-        try { await screen.orientation?.lock?.('landscape'); locked = true; } catch (_) {}
-        if (!locked || isWeChatPC || isIOSPC) applyPaperVL(true);
-        else setTimeout(() => { if (window.innerHeight > window.innerWidth + 40) applyPaperVL(true); }, 200);
+        if (isPaperFsNow()) {
+          try {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } catch (_) {}
+          return;
+        }
+        if (isWeChatPC || isIOSPC) {
+          applyPaperVL(true);
+          return;
+        }
+        try {
+          if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+          else if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen();
+        } catch (_) {}
+        try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+        setTimeout(() => {
+          const { pw, ph } = getPaperRawWH();
+          if (ph > pw + 40 && !isPaperFsNow()) applyPaperVL(true);
+          window.dispatchEvent(new Event('resize'));
+        }, isQQPC ? 560 : 240);
       });
     }
   }
 
   const syncOrient = () => {
-    const pw = window.innerWidth || 1;
-    const ph = window.innerHeight || 1;
-    if (pw > ph + 20 && paperMobile.virtualLandscape) applyPaperVL(false);
+    const { pw, ph } = getPaperRawWH();
+    if ((pw > ph + 20 || isPaperFsNow()) && paperMobile.virtualLandscape) applyPaperVL(false);
     else if (paperMobile.virtualLandscape && ph > pw + 20) {
       document.documentElement.style.setProperty('--vl-w', `${ph}px`);
       document.documentElement.style.setProperty('--vl-h', `${pw}px`);
@@ -1291,17 +1321,30 @@ function setupPaperMobileControls() {
   syncOrient();
   window.addEventListener('resize', syncOrient);
   window.addEventListener('orientationchange', syncOrient);
+  document.addEventListener('fullscreenchange', syncOrient);
+  document.addEventListener('webkitfullscreenchange', syncOrient);
 
   hud.querySelector('#pc-m-btn-land')?.addEventListener('click', async (e) => {
     e.stopPropagation();
-    let locked = false;
-    if (!(isWeChatPC && isIOSPC)) {
-      try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch (_) {}
-      try { await screen.orientation?.lock?.('landscape'); locked = true; } catch (_) {}
-    }
     paperMobile.landscapeDismissed = true;
-    if (!locked || isWeChatPC || isIOSPC) applyPaperVL(true);
-    else setTimeout(() => { if (window.innerHeight > window.innerWidth + 40) applyPaperVL(true); }, 200);
+    if (isWeChatPC || isIOSPC) {
+      applyPaperVL(true);
+      syncOrient();
+      return;
+    }
+    try {
+      if (!isPaperFsNow()) {
+        if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+        else if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen();
+      }
+    } catch (_) {}
+    try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+    setTimeout(() => {
+      const { pw, ph } = getPaperRawWH();
+      if (ph > pw + 40 && !isPaperFsNow()) applyPaperVL(true);
+      syncOrient();
+      window.dispatchEvent(new Event('resize'));
+    }, isQQPC ? 560 : 240);
     syncOrient();
   });
   hud.querySelector('#pc-m-btn-keep')?.addEventListener('click', (e) => {
@@ -2235,15 +2278,20 @@ canvas.addEventListener('click', (e) => {
 
 const handlePaperResize = () => {
   try { window.scrollTo(0, 0); } catch (_) {}
-  const rawW = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
-  const rawH = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+  const rect = document.documentElement.getBoundingClientRect();
+  const rawW = Math.max(1, Math.round(rect.width || window.innerWidth || document.documentElement.clientWidth || 1));
+  const rawH = Math.max(1, Math.round(rect.height || window.innerHeight || document.documentElement.clientHeight || 1));
   const w = (window.__pcVirtualLandscape && rawH > rawW + 20) ? rawH : rawW;
   const h = (window.__pcVirtualLandscape && rawH > rawW + 20) ? rawW : rawH;
+  if (w < 16 || h < 16) return;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
   tiltShift.resize(w, h);
 };
+if (typeof ResizeObserver === 'function') {
+  try { new ResizeObserver(() => handlePaperResize()).observe(document.documentElement); } catch (_) {}
+}
 window.addEventListener('resize', handlePaperResize);
 window.visualViewport?.addEventListener('resize', handlePaperResize);
 window.addEventListener('orientationchange', () => {

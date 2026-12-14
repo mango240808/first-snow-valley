@@ -32,8 +32,10 @@ html:fullscreen,
 body:fullscreen,
 html:-webkit-full-screen,
 body:-webkit-full-screen {
-  width: 100vw !important;
-  height: 100vh !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
 }

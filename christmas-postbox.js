@@ -408,7 +408,7 @@ export function createChristmasPostbox({
     'background:rgba(6,12,24,0.62)', 'backdrop-filter:blur(7px)', 'padding:14px',
   ].join(';');
   modalEl.innerHTML = `
-    <div style="width:min(860px,95vw);max-height:92vh;overflow-y:auto;padding:20px 22px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;">
+    <div style="width:min(860px,95%);max-height:92%;overflow-y:auto;padding:18px 20px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <div style="font-size:17.5px;font-weight:700;letter-spacing:0.4px;">📮 初雪山谷 · 圣诞许愿邮筒明信片</div>
         <button type="button" id="postbox-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:21px;cursor:pointer;padding:2px 6px;">✕</button>
@@ -449,13 +449,17 @@ export function createChristmasPostbox({
             <input id="postbox-from-input" type="text" maxlength="16" value="初雪山谷旅人"
               style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;outline:none;" />
           </div>
-          <div style="font-size:11.5px;line-height:1.5;color:rgba(255,228,186,0.72);padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.05);">
-            点「📮 寄出并切到微信」将直接切到微信页面（可先点保存图片，或直接点「分享发微信」把明信片图发给好友）。
+          <div id="postbox-tip-box" style="font-size:11.5px;line-height:1.5;color:rgba(255,228,186,0.78);padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.05);">
+            点「💬 打开微信」将无干扰直接拉起微信 App（已自动复制图片，也可先点「💾 保存明信片」或「📤 直接分享发微信」）。
+          </div>
+          <div id="postbox-longpress-wrap" style="display:none;padding:8px;border-radius:10px;background:rgba(7,168,85,0.14);border:1px solid rgba(118,236,158,0.42);text-align:center;">
+            <div style="font-size:11.5px;color:#c8ffdc;margin-bottom:6px;">👇 长按下方明信片即可直接「发送给朋友」或「保存图片」</div>
+            <img id="postbox-longpress-img" alt="圣诞明信片（长按发微信）" style="width:100%;max-height:160px;object-fit:contain;border-radius:8px;display:block;margin:0 auto;-webkit-touch-callout:default;user-select:auto;" />
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:2px;">
             <button type="button" id="postbox-save-btn" style="padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#eef4fc;font-size:12.5px;cursor:pointer;">💾 保存明信片</button>
             <button type="button" id="postbox-share-btn" style="display:none;padding:8px 12px;border-radius:10px;border:1px solid rgba(154,210,255,0.55);background:rgba(66,134,214,0.34);color:#eef6ff;font-size:12.5px;font-weight:600;cursor:pointer;">📤 直接分享发微信</button>
-            <a id="postbox-wechat-btn" href="weixin://" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:8px 15px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(7,168,85,0.38);">📮 寄出并切到微信</a>
+            <a id="postbox-wechat-btn" href="weixin://" target="_top" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:8px 15px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(7,168,85,0.38);">💬 打开微信</a>
           </div>
         </div>
       </div>
@@ -478,22 +482,27 @@ export function createChristmasPostbox({
   const saveBtn = modalEl.querySelector('#postbox-save-btn');
   const shareBtn = modalEl.querySelector('#postbox-share-btn');
   const wechatBtn = modalEl.querySelector('#postbox-wechat-btn');
+  const tipBoxEl = modalEl.querySelector('#postbox-tip-box');
+  const longpressWrapEl = modalEl.querySelector('#postbox-longpress-wrap');
+  const longpressImgEl = modalEl.querySelector('#postbox-longpress-img');
   if (shareBtn && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     shareBtn.style.display = 'inline-flex';
   }
 
-  // 投递完成后短暂展示「💬 立即切到微信」直达条（兼容浏览器限制首次自动跳转时一键切到微信）
+  // 投递后顶部提供双协议直达条（weixin:// + Android Intent 互为兜底，且附带保存键，绝不自动下载打断系统拉起弹窗）
   const wechatJumpBar = document.createElement('div');
   wechatJumpBar.id = 'postbox-wechat-jump-bar';
   wechatJumpBar.style.cssText = [
     'position:fixed', 'left:50%', 'top:max(14px,env(safe-area-inset-top))', 'transform:translateX(-50%)',
-    'z-index:52', 'display:none', 'align-items:center', 'gap:8px', 'padding:7px 14px', 'border-radius:999px',
-    'background:rgba(10,24,18,0.92)', 'border:1px solid rgba(118,236,158,0.65)', 'color:#eafff2',
-    'font-size:12.5px', 'box-shadow:0 12px 32px rgba(0,0,0,0.52)', 'backdrop-filter:blur(10px)',
+    'z-index:52', 'display:none', 'align-items:center', 'gap:7px', 'flex-wrap:wrap', 'justify-content:center',
+    'padding:7px 12px', 'border-radius:999px', 'max-width:calc(100% - 20px)',
+    'background:rgba(10,24,18,0.94)', 'border:1px solid rgba(118,236,158,0.68)', 'color:#eafff2',
+    'font-size:12px', 'box-shadow:0 12px 32px rgba(0,0,0,0.52)', 'backdrop-filter:blur(10px)',
   ].join(';');
   wechatJumpBar.innerHTML = `
-    <span>📮 明信片已保存</span>
-    <a id="postbox-wechat-direct-link" href="weixin://" style="padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,#07a855,#18b86a);color:#fff;font-weight:600;text-decoration:none;">💬 立即切到微信</a>
+    <a id="postbox-wechat-direct-link" href="weixin://" target="_top" style="padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,#07a855,#18b86a);color:#fff;font-weight:600;text-decoration:none;">💬 打开微信</a>
+    <a id="postbox-wechat-intent-link" href="intent://#Intent;scheme=weixin;package=com.tencent.mm;end" target="_top" style="display:none;padding:4px 10px;border-radius:999px;background:rgba(24,184,106,0.24);border:1px solid rgba(118,236,158,0.55);color:#d6ffe6;font-weight:600;text-decoration:none;">📱 备用切微信</a>
+    <button type="button" id="postbox-bar-save-btn" style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.26);color:#eef6ff;font-size:11.5px;cursor:pointer;">💾 保存图片</button>
     <button type="button" id="postbox-wechat-bar-close" style="background:none;border:none;color:rgba(220,255,235,0.75);font-size:14px;cursor:pointer;padding:0 3px;">✕</button>
   `;
   document.body.appendChild(wechatJumpBar);
@@ -501,10 +510,14 @@ export function createChristmasPostbox({
   wechatJumpBar.querySelector('#postbox-wechat-bar-close')?.addEventListener('click', () => {
     wechatJumpBar.style.display = 'none';
   });
+  wechatJumpBar.querySelector('#postbox-bar-save-btn')?.addEventListener('click', () => {
+    downloadPostcardPng();
+    if (typeof onToast === 'function') onToast('💾 明信片已保存为高清图片！');
+  });
   function showWeChatJumpBanner() {
     wechatJumpBar.style.display = 'flex';
     if (wechatBarTimer) clearTimeout(wechatBarTimer);
-    wechatBarTimer = setTimeout(() => { wechatJumpBar.style.display = 'none'; }, 10000);
+    wechatBarTimer = setTimeout(() => { wechatJumpBar.style.display = 'none'; }, 14000);
   }
 
   function setPhotoFromDataUrl(dataUrl, srcKind = 'polaroid', photoId = null, label = '') {
@@ -621,23 +634,65 @@ export function createChristmasPostbox({
     }
   }
 
-  const isWeChatInApp = typeof navigator !== 'undefined' && /MicroMessenger/i.test(navigator.userAgent || '');
-  const isAndroidUA = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
+  const postboxUA = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  const isWeChatInApp = /MicroMessenger/i.test(postboxUA);
+  const isAndroidUA = /Android/i.test(postboxUA);
+  const isDomesticMobileBrowser = /MQQBrowser|QQBrowser|UCBrowser|Quark|HuaweiBrowser|MiuiBrowser|HeyTapBrowser|VivoBrowser/i.test(postboxUA);
   const WECHAT_SCHEME = 'weixin://';
   const WECHAT_ANDROID_INTENT = 'intent://#Intent;scheme=weixin;package=com.tencent.mm;end';
+  // Chrome/Edge Android 下 intent:// 是官方最稳直启协议；iOS / QQ浏览器 / 国产浏览器原生 <a href="weixin://"> 放行率最高
+  const primaryWeChatHref = (isAndroidUA && !isDomesticMobileBrowser) ? WECHAT_ANDROID_INTENT : WECHAT_SCHEME;
+  const fallbackWeChatHref = (primaryWeChatHref === WECHAT_ANDROID_INTENT) ? WECHAT_SCHEME : WECHAT_ANDROID_INTENT;
 
-  // 原生 <a href="weixin://"> 拥有最高跳转优先级；绝不在同一次点击里抢先触发下载导航吞掉深链
-  if (wechatBtn && !isWeChatInApp) {
-    wechatBtn.setAttribute('href', WECHAT_SCHEME);
+  if (wechatBtn) {
+    if (isWeChatInApp) {
+      wechatBtn.textContent = '🖼️ 生成长按转发图';
+      wechatBtn.setAttribute('href', '#');
+      if (tipBoxEl) tipBoxEl.textContent = '当前已在微信内：点「🖼️ 生成长按转发图」后长按明信片即可直接发给微信好友或保存到相册。';
+    } else {
+      wechatBtn.setAttribute('href', primaryWeChatHref);
+    }
   }
   const directWechatLink = wechatJumpBar.querySelector('#postbox-wechat-direct-link');
+  const intentWechatLink = wechatJumpBar.querySelector('#postbox-wechat-intent-link');
   if (directWechatLink) {
-    directWechatLink.setAttribute('href', isAndroidUA ? WECHAT_ANDROID_INTENT : WECHAT_SCHEME);
+    directWechatLink.setAttribute('href', WECHAT_SCHEME);
+  }
+  if (intentWechatLink && isAndroidUA) {
+    intentWechatLink.style.display = 'inline-flex';
+    intentWechatLink.setAttribute('href', WECHAT_ANDROID_INTENT);
   }
 
-  /** 切换到本地微信客户端（weixin:// / Android Intent），不被同步文件下载吞掉跳转 */
+  function tryCopyPostcardToClipboard() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+        const dataUrl = previewCanvas.toDataURL('image/png');
+        const blob = dataUrlToBlobSync(dataUrl);
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function showLongpressPostcardPreview() {
+    redrawPreview();
+    try {
+      const dataUrl = previewCanvas.toDataURL('image/png');
+      if (longpressImgEl) longpressImgEl.src = dataUrl;
+      if (longpressWrapEl) longpressWrapEl.style.display = 'block';
+    } catch (_) {}
+  }
+
+  let pendingCloseOnLeave = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && pendingCloseOnLeave) {
+      pendingCloseOnLeave = false;
+      setDialogOpen(false);
+    }
+  });
+
+  /** 切换到本地微信客户端：原生 <a> 直达，严禁同步隐藏 <a> 或用延迟下载冲断系统拉起弹窗 */
   function openWeChatAppOnly({ fromNativeAnchor = false } = {}) {
-    const schemeUrl = WECHAT_SCHEME;
+    const schemeUrl = primaryWeChatHref;
     wechatOpenCount += 1;
     lastWechatUrl = schemeUrl;
     if (typeof window.__onWeChatOpenAttempt === 'function') {
@@ -645,50 +700,44 @@ export function createChristmasPostbox({
       return schemeUrl;
     }
     if (isWeChatInApp) return schemeUrl;
-    if (fromNativeAnchor) {
-      if (isAndroidUA) {
-        const startedAt = Date.now();
-        setTimeout(() => {
-          if (!document.hidden && Date.now() - startedAt < 1200) {
-            try { window.location.href = WECHAT_ANDROID_INTENT; } catch (_) {}
-          }
-        }, 320);
-      }
-      return schemeUrl;
-    }
+    if (fromNativeAnchor) return schemeUrl;
     try {
-      window.location.href = isAndroidUA ? WECHAT_ANDROID_INTENT : schemeUrl;
+      window.location.href = schemeUrl;
     } catch (_) {
-      try { window.location.href = schemeUrl; } catch (__) {}
+      try { window.location.href = fallbackWeChatHref; } catch (__) {}
     }
     return schemeUrl;
   }
 
   function postAndOpenWeChat({ silent = false, fromNativeAnchor = false } = {}) {
-    redrawPreview();
     postedCount += 1;
     envAnimT = 0.0;
     envMesh.visible = true;
     if (!silent) playPostboxAudio('post');
     if (isWeChatInApp) {
-      downloadPostcardPng();
+      showLongpressPostcardPreview();
       if (!silent && typeof onToast === 'function') {
-        onToast('💬 你已在微信中 · 明信片已生成，可点「保存明信片」后发给好友！');
+        onToast('💬 已生成明信片！长按下方图片即可直接「发送给朋友」或保存');
       }
       return { postedCount, wechatUrl: lastWechatUrl };
     }
-    setDialogOpen(false);
-    // 先让浏览器完整执行微信协议跳转，延后 650ms 再触发图片下载，彻底避免下载导航吞掉 weixin:// 跳转
+    // 仅做轻量非导航操作（复制图片到剪贴板），绝不触发同步下载或立即隐藏正在跳转的 <a>！
+    tryCopyPostcardToClipboard();
+    pendingCloseOnLeave = true;
     openWeChatAppOnly({ fromNativeAnchor });
-    setTimeout(() => {
-      try { downloadPostcardPng(); } catch (_) {}
-    }, 650);
     if (!silent) {
       showWeChatJumpBanner();
       if (typeof onToast === 'function') {
-        onToast('📮 正在切到微信（若浏览器拦截，请点顶部绿色「立即切到微信」）');
+        onToast('💬 正在拉起微信（若系统弹窗询问请点「允许」；如被拦截可点顶部「备用切微信」或「保存图片」）');
       }
     }
+    setTimeout(() => {
+      if (!pendingCloseOnLeave) return;
+      pendingCloseOnLeave = false;
+      if (!document.hidden && dialogOpen) {
+        showLongpressPostcardPreview();
+      }
+    }, 1800);
     return { postedCount, wechatUrl: lastWechatUrl };
   }
 

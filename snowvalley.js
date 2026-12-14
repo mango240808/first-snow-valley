@@ -2315,8 +2315,17 @@ export function setupSnowValley(ctx) {
   });
   document.getElementById("fullscreen-button").addEventListener("click", async () => {
     try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-      else await document.exitFullscreen();
+      const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!inFs) {
+        const el = document.documentElement;
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      } else {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 120);
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 420);
     } catch {
       toast("浏览器未允许全屏");
     }
