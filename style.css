@@ -1977,10 +1977,6 @@ body.is-telescope-open .gesture-panel {
   font-weight: 500;
   color: rgba(255, 232, 188, 0.9);
 }
-.gp-guide li.active {
-  background: rgba(255, 210, 128, 0.22);
-  color: #ffffff;
-}
 .gp-foot {
   margin-top: 8px;
   padding-top: 7px;

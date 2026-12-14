@@ -2142,7 +2142,6 @@ class $87431ee93b037844$export$2489f9981ab0fa82 extends (0, $5Whe3$Pass1) {
             format: $5Whe3$RGBAFormat,
             type: $5Whe3$HalfFloatType,
             stencilBuffer: false,
-            depthBuffer: false,
             alpha: true
         });
         this.accumulationQuad = new (0, $e4ca8dcb0218f846$export$dcd670d73db751f5)(new $5Whe3$ShaderMaterial({
@@ -2961,7 +2960,6 @@ class $05f6997e4b65da14$export$2d57db20b5eb5e0a extends (0, $5Whe3$Pass) {
             format: $5Whe3$RGBAFormat,
             type: $5Whe3$HalfFloatType,
             stencilBuffer: false,
-            depthBuffer: false,
             alpha: true
         });
         /** @type {THREE.DataTexture} */ this.bluenoise = new $5Whe3$DataTexture((0, $06269ad78f3c5fdf$export$2e2bcd8739ae039), 128, 128);

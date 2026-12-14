@@ -339,9 +339,27 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   raycaster.params.Points.threshold = 0.05;
   const pointer = new T.Vector2();
   const interactives = [];
-  root.traverse((object) => {
-    if (object.userData && object.userData.interaction) interactives.push(object);
-  });
+  let lastAsyncInteractMask = -1;
+  function rebuildInteractives() {
+    interactives.length = 0;
+    root.traverse((object) => {
+      if (object.userData && object.userData.interaction) interactives.push(object);
+    });
+  }
+  function syncAsyncInteractives() {
+    if (!heroAssets?.getSlot) return;
+    const mask =
+      (heroAssets.getSlot("vinyl_record_crate")?.loaded ? 1 : 0) |
+      (heroAssets.getSlot("mantel_candles")?.loaded ? 2 : 0) |
+      (heroAssets.getSlot("hearth_chestnut_skillet")?.loaded ? 4 : 0) |
+      (heroAssets.getSlot("cat_fish_dish")?.loaded ? 8 : 0) |
+      (heroAssets.getSlot("cat_yarn_ball")?.loaded ? 16 : 0);
+    if (mask !== lastAsyncInteractMask) {
+      lastAsyncInteractMask = mask;
+      rebuildInteractives();
+    }
+  }
+  rebuildInteractives();
 
   const state = { fireSound: false, warmGlow: false, snowHat: false, musicBox: false };
   const sharedState = {
@@ -410,7 +428,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214g");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214h");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -629,7 +647,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261212g";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214h";
           papercraftIframeEl.setAttribute("src", targetSrc);
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
@@ -1009,7 +1027,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "snowglobe":
         invoke(fireplace, "shakeSnowGlobe");
         audio.unlock().then((ready) => ready && audio.bell());
-        setSnowglobeOpen(!sharedState.snowglobeOpen);
+        if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SG_HTML) {
+          showToast("❄️ 水晶球内飘起冬夜细雪（360° 独立水晶球页请通过在线版或本地服务打开）");
+        } else {
+          setSnowglobeOpen(!sharedState.snowglobeOpen);
+        }
         break;
       case "toggle-chandelier":
         setLightZone("chandelier", !sharedState.lights.chandelier);
@@ -1185,6 +1207,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
 
   function pickDetailed(clientX, clientY, useCenter = false) {
+    syncAsyncInteractives();
     const cam = camera || (typeof window !== "undefined" && window.__dbg && window.__dbg.camera);
     if (!cam || interactives.length === 0) return null;
     if (useCenter) {
@@ -1274,7 +1297,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       return;
     }
     if (sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
-    if (!isCenterAimMode() && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+    if (!isCenterAimMode() && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal, #mobile-hud, #campfire-roast-panel")) return;
     downPos = { x: event.clientX, y: event.clientY };
     const hitInfo = isCenterAimMode()
       ? pickDetailed(0, 0, true)
@@ -1482,6 +1505,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       clearHoverHighlight();
       setTelescopeActive(false);
       setShredTreeInspect(false);
+      setShredMsgModalOpen(false);
+      setSnowglobeOpen(false);
       setDiaryOpen(false);
       if (warmVigTimer) {
         window.clearTimeout(warmVigTimer);

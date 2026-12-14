@@ -434,6 +434,7 @@ export function createSnowCampfire({
 
   function setPanelOpen(open) {
     panelOpen = !!open;
+    window.__campfirePanelOpen = panelOpen;
     if (!panelOpen) {
       roasting = false;
       skewerPivot.visible = false;
@@ -490,6 +491,13 @@ export function createSnowCampfire({
   stokeBtn?.addEventListener('click', stokeFire);
   roastBtn?.addEventListener('click', toggleRoast);
   closeBtn?.addEventListener('click', () => setPanelOpen(false));
+  window.addEventListener('keydown', (e) => {
+    if ((e.code === 'Escape' || e.key === 'Escape') && panelOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setPanelOpen(false);
+    }
+  }, true);
 
   function update(dt, elapsed, { playerPos, indoor = false, ridgeActive = false } = {}) {
     const dtC = Math.min(dt, 0.05);

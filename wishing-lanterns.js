@@ -651,6 +651,13 @@ export function createWishingLanternSystem({
     setDialogOpen(false);
     launchLantern(txt, { user: true, variant: selectedVariantKey });
   });
+  window.addEventListener('keydown', (e) => {
+    if ((e.code === 'Escape' || e.key === 'Escape') && dialogOpen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDialogOpen(false);
+    }
+  }, true);
   wishInputEl?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

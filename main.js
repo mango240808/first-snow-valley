@@ -2796,7 +2796,7 @@ async function init(){
 
   // 锁定态通过 movementX/Y 直控视角（带异常跳变 clamp）；未锁定态按住左键拖拽环顾，短点空白画布请求锁定
   renderer.domElement.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && window.__mobileControls?.getState?.().enabled) return;
+    if (window.__mobileControls?.getState?.().enabled && (e.pointerType === 'touch' || qs.get('mobile') === '1')) return;
     if (ridgeOrbit.active || e.button !== 0) return;
     if (pointerLocked) return;
     const sh = window.__christmas?.getSharedState?.();
@@ -4316,6 +4316,12 @@ async function init(){
       setPhotoPreviewOpen(false);
       return;
     }
+    if (e.code === 'Escape' && gestureActive) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleGestureMode(false);
+      return;
+    }
     if (e.code === 'Escape' && islandTree.getFocusState().active) {
       e.preventDefault();
       e.stopPropagation();
@@ -4400,7 +4406,7 @@ async function init(){
   let outdoorDownXY = null;
   window.addEventListener('pointerdown', (e) => {
     if (snowValley.indoor || ridgeOrbit.active || window.__teddyDialogOpen || window.__wishDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || photoPreviewOpen || e.button !== 0) return;
-    if (e.target?.closest?.('button, a, .control-dock, .topbar, .tree-photo-bar, .nebula-morph-bar, .gesture-panel, .teddy-dialog, .photo-preview-modal, #wishing-lantern-modal, #christmas-postbox-modal, #firework-station-modal')) return;
+    if (e.target?.closest?.('button, a, .control-dock, .topbar, .tree-photo-bar, .nebula-morph-bar, .gesture-panel, .teddy-dialog, .photo-preview-modal, #wishing-lantern-modal, #christmas-postbox-modal, #firework-station-modal, #mobile-hud, #campfire-roast-panel')) return;
     outdoorDownXY = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener('pointerup', (e) => {
@@ -5474,7 +5480,7 @@ async function init(){
         || window.__teddyDialogOpen || window.__wishDialogOpen
         || window.__postboxDialogOpen || window.__fireworkDialogOpen
         || window.__polaroidDialogOpen || photoPreviewOpen
-        || document.getElementById('campfire-modal')?.classList.contains('is-visible')
+        || !!snowCampfire?.isPanelOpen?.() || !!window.__campfirePanelOpen
       );
     },
     isTelescopeActive: () => !!cabin.getTelescopeState?.()?.active,
@@ -5574,6 +5580,8 @@ async function init(){
   let bobPhase = 0, bobAmp = 0;
   renderer.setAnimationLoop(() => {
     if (shotOnce && shotFrames > 0) return;
+    // 手机触控 HUD 始终与弹窗显隐同步（即使主循环因立体书/水晶球/加载页休眠也不滞留遮挡）
+    mobileControls?.update?.();
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
     if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();
@@ -5590,9 +5598,11 @@ async function init(){
     }
     // 静止节能降频：流畅档且超过 3 秒无交互/移动/过场动画时跳过偶数帧，降至 ~30fps 控温防发热降频
     const nowPre = performance.now();
+    const mJoyIdle = mobileControls?.getMove?.();
     const canIdlePace = !shotOnce && !fpsProbe && !watchdog.active
       && qualityManager.getTier() === 'performance'
       && (nowPre - lastUserInputAt) > 3000
+      && (!mJoyIdle || (Math.abs(mJoyIdle.x) < 0.04 && Math.abs(mJoyIdle.y) < 0.04))
       && !keys.KeyW && !keys.KeyS && !keys.KeyA && !keys.KeyD && !keys.ArrowUp && !keys.ArrowDown && !keys.ArrowLeft && !keys.ArrowRight;
     if (canIdlePace) {
       isIdleThrottled = true;
@@ -5645,7 +5655,6 @@ async function init(){
 
     // walk: WASD / arrows, shift to sprint, slower wading in the river
     const { ml, speed } = stepPlayerPhysics(dt);
-    mobileControls?.update?.();
 
     // head bob while walking + idle breathing
     const moving = ml > 0 && player.grounded;
