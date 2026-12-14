@@ -26,9 +26,14 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 html:fullscreen,
-body:fullscreen,
-html:-webkit-full-screen,
-body:-webkit-full-screen {
+html:-webkit-full-screen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+body:fullscreen:not(.is-virtual-landscape),
+body:-webkit-full-screen:not(.is-virtual-landscape) {
   position: fixed !important;
   inset: 0 !important;
   width: 100% !important;

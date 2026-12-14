@@ -2407,12 +2407,6 @@ function applyGlobeVL(enable) {
   const pw = Math.max(1, Math.round(r.width || window.innerWidth || document.documentElement.clientWidth || 1));
   const ph = Math.max(1, Math.round(r.height || window.innerHeight || document.documentElement.clientHeight || 1));
   const can = !!enable && !isEmbeddedIframe && ph > pw + 20;
-  if (can && isGlobeFsNow()) {
-    try {
-      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } catch (_) {}
-  }
   window.__sgVirtualLandscape = can;
   if (can) {
     document.documentElement.style.setProperty('--vl-w', `${ph}px`);
@@ -2428,16 +2422,15 @@ function applyGlobeVL(enable) {
 }
 btnSgFs?.addEventListener('click', async (e) => {
   e.stopPropagation();
-  if (window.__sgVirtualLandscape) {
-    applyGlobeVL(false);
-    return;
-  }
   const inFs = isGlobeFsNow();
-  if (inFs) {
-    try {
-      if (document.exitFullscreen) await document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } catch (_) {}
+  if (window.__sgVirtualLandscape || inFs) {
+    if (window.__sgVirtualLandscape) applyGlobeVL(false);
+    if (inFs) {
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (_) {}
+    }
     setTimeout(handleGlobeResize, 120);
     setTimeout(handleGlobeResize, 420);
     return;
@@ -2456,9 +2449,9 @@ btnSgFs?.addEventListener('click', async (e) => {
     const r = document.documentElement.getBoundingClientRect();
     const pw = Math.round(r.width || window.innerWidth || 1);
     const ph = Math.round(r.height || window.innerHeight || 1);
-    if (ph > pw + 40 && !isGlobeFsNow()) applyGlobeVL(true);
+    if (ph > pw + 40 && !window.__sgVirtualLandscape) applyGlobeVL(true);
     handleGlobeResize();
-  }, isQQSG ? 560 : 240);
+  }, isQQSG ? 480 : 240);
 });
 function handleExitGlobe() {
   if (musicPlaying) {
@@ -2806,12 +2799,20 @@ function animate(now) {
 
 function handleGlobeResize() {
   try { window.scrollTo(0, 0); } catch (_) {}
-  const { w, h } = getViewportWH();
-  if (w < 16 || h < 16) return;
-  if (isGlobeFsNow() && window.__sgVirtualLandscape) {
+  const r = document.documentElement.getBoundingClientRect();
+  const pw = Math.round(r.width || window.innerWidth || 1);
+  const ph = Math.round(r.height || window.innerHeight || 1);
+  if (pw > ph + 20 && window.__sgVirtualLandscape) {
     window.__sgVirtualLandscape = false;
     document.body.classList.remove('is-virtual-landscape');
+    document.documentElement.style.removeProperty('--vl-w');
+    document.documentElement.style.removeProperty('--vl-h');
+  } else if (window.__sgVirtualLandscape && ph > pw + 20) {
+    document.documentElement.style.setProperty('--vl-w', `${ph}px`);
+    document.documentElement.style.setProperty('--vl-h', `${pw}px`);
   }
+  const { w, h } = getViewportWH();
+  if (w < 16 || h < 16) return;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);

@@ -5524,7 +5524,7 @@ async function init(){
         case 'echo': triggerEchoShout(); break;
         case 'snowman-outfit': islandSnowman?.cycleOutfit?.(); break;
         case 'ridge': document.getElementById('ridge-free-button')?.click(); break;
-        case 'exit-cabin': if (snowValley.indoor) snowValley.setInside?.(false); break;
+        case 'exit-cabin': if (snowValley.indoor) snowValley.toggleDoor?.(); break;
         case 'quality': qualityManager.cycleQuality({ persist: true, silent: false }); break;
         default: break;
       }
@@ -5652,7 +5652,7 @@ async function init(){
       _lastMobileIndoorHoverAt = nowMs;
       window.__christmas?.refreshCenterHover?.();
     }
-    return modalActive;
+    return { modalActive, shUI };
   }
 
   renderer.setAnimationLoop(() => {
@@ -5667,7 +5667,7 @@ async function init(){
       }
     }
     mobileControls?.update?.();
-    const modalActiveTop = syncCrosshairAndAim(nowLoopTop);
+    const { modalActive: modalActiveTop, shUI } = syncCrosshairAndAim(nowLoopTop);
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
     if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();

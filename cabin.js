@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261214n";
+import { createChristmasInterior } from "./christmas/index.js?v=20261214o";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -1868,6 +1868,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       pbrSuite,
       indoorEnvMap: iblSystem?.getIndoorEnvTexture?.() || null,
       heroAssets,
+      lowSpec,
     });
     if (typeof window !== "undefined") window.__christmas = christmas;
     if (typeof onIndoorReady === "function") {

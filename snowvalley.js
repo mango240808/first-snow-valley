@@ -2102,12 +2102,17 @@ export function setupSnowValley(ctx) {
     doorBusy = true;
     el.fade.style.opacity = "1";
     window.setTimeout(() => {
-      callback();
-      window.setTimeout(() => {
-        el.fade.style.opacity = "0";
-        doorBusy = false;
-      }, 180);
-    }, 260);
+      try {
+        callback();
+      } catch (err) {
+        console.error("[door-transition]", err);
+      } finally {
+        window.setTimeout(() => {
+          el.fade.style.opacity = "0";
+          doorBusy = false;
+        }, 180);
+      }
+    }, 220);
   }
   function toggleDoor() {
     if (doorBusy) return;
@@ -2132,7 +2137,9 @@ export function setupSnowValley(ctx) {
         rig.player.vy = 0;
         rig.player.grounded = true;
       });
-      rig.requestLookLock?.();
+      if (!document.body.classList.contains("is-mobile-touch")) {
+        rig.requestLookLock?.();
+      }
       toast("进入木屋");
     }
   }
@@ -2143,9 +2150,10 @@ export function setupSnowValley(ctx) {
   let pointerPrev = { x: 0, y: 0, time: 0 };
   let pinchDist = 0;
   const canvas = renderer.domElement;
+  const UI_IGNORE_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder";
 
   window.addEventListener("pointerdown", (e) => {
-    if (e.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+    if (e.target?.closest?.(UI_IGNORE_SEL)) return;
     pointerDown = true;
     pointerStart = { x: e.clientX, y: e.clientY, time: performance.now() };
     pointerPrev = { ...pointerStart };
@@ -2169,7 +2177,7 @@ export function setupSnowValley(ctx) {
   window.addEventListener("pointerup", (e) => {
     if (!pointerDown) return;
     pointerDown = false;
-    if (e.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) return;
+    if (e.target?.closest?.(UI_IGNORE_SEL)) return;
     const moved = Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
     const dur = performance.now() - pointerStart.time;
     const door = cabin.doorWorld();
@@ -2557,7 +2565,11 @@ export function setupSnowValley(ctx) {
       phaseKey: phase.blend >= 0.5 ? PHASES[phase.to].key : PHASES[phase.from].key,
     });
     const door = cabin.doorWorld();
-    const nearDoor = !cabin.isInside() && Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < 1.8;
+    const nearDoor = !cabin.isInside() && Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < 2.3;
+    if (nearDoor && el.doorHint) {
+      const mobileDoorTxt = document.body.classList.contains("is-mobile-touch") ? "点「互动」进入木屋" : "按 E 进入木屋";
+      if (el.doorHint.textContent !== mobileDoorTxt) el.doorHint.textContent = mobileDoorTxt;
+    }
     el.doorHint.classList.toggle("is-visible", nearDoor && !doorBusy);
 
     // camera bookmark tween
@@ -2674,6 +2686,7 @@ export function setupSnowValley(ctx) {
     setPerfScale,
     snowScene,
     setSnowDepthInfo,
+    toggleDoor,
     get weather() {
       return weather;
     },

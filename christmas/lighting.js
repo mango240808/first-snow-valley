@@ -1,6 +1,6 @@
 import * as THREE from "../vendor/three.module.min.js";
 
-export function createLighting(scene, anchors, textures) {
+export function createLighting(scene, anchors, textures, { lowSpec = false } = {}) {
   const group = new THREE.Group();
   group.name = "nordic-lighting";
 
@@ -16,7 +16,7 @@ export function createLighting(scene, anchors, textures) {
   windowLight.position.set(2.55, 2.38, -2.35);
   windowLight.target.position.set(-0.15, 0.28, 0.75);
   windowLight.castShadow = true;
-  windowLight.shadow.mapSize.set(1024, 1024);
+  windowLight.shadow.mapSize.set(lowSpec ? 512 : 1024, lowSpec ? 512 : 1024);
   windowLight.shadow.camera.near = 0.25;
   windowLight.shadow.camera.far = 8.4;
   windowLight.shadow.camera.left = -3.2;
@@ -41,7 +41,7 @@ export function createLighting(scene, anchors, textures) {
   fireSpot.position.copy(fireSpotBase);
   fireSpot.target.position.set(0.05, 0.36, 0.65);
   fireSpot.castShadow = true;
-  fireSpot.shadow.mapSize.set(2048, 2048);
+  fireSpot.shadow.mapSize.set(lowSpec ? 1024 : 2048, lowSpec ? 1024 : 2048);
   fireSpot.shadow.camera.near = 0.2;
   fireSpot.shadow.camera.far = 7.8;
   fireSpot.shadow.bias = -0.00025;

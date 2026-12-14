@@ -80,7 +80,7 @@ function buildPBRSet(w, h, drawAlbedo, opts = {}) {
       const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
       const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * strength;
       const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * strength;
-      const inv = 1 / Math.hypot(dx, dy, 1.0);
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
       const idx = (y * pw + x) * 4;
       nd[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
       nd[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
@@ -713,40 +713,46 @@ function drawPaper(ctx, w, h, seed) {
   }
 }
 
-export function createProceduralTextures() {
-  const oak = buildPBRSet(1024, 1024, (c, w, h) => drawOakFloor(c, w, h, 17), {
-    repeatX: 2.2, repeatY: 2.2, normalStrength: 2.5, roughMin: 0.44, roughMax: 0.88,
+export function createProceduralTextures({ lowSpec = false } = {}) {
+  const hi = lowSpec ? 512 : 1024;
+  const mid = lowSpec ? 256 : 512;
+  const pbrHi = lowSpec ? 256 : 512;
+  const pbrMid = lowSpec ? 128 : 256;
+  const aniso = lowSpec ? 4 : 8;
+
+  const oak = buildPBRSet(hi, hi, (c, w, h) => drawOakFloor(c, w, h, 17), {
+    repeatX: 2.2, repeatY: 2.2, normalStrength: 2.5, roughMin: 0.44, roughMax: 0.88, pbrDim: pbrHi, anisotropy: aniso,
   });
-  const wall = buildPBRSet(1024, 1024, (c, w, h) => drawSpruceWall(c, w, h, 29), {
-    repeatX: 2.0, repeatY: 1.35, normalStrength: 3.4, roughMin: 0.54, roughMax: 0.94,
+  const wall = buildPBRSet(hi, hi, (c, w, h) => drawSpruceWall(c, w, h, 29), {
+    repeatX: 2.0, repeatY: 1.35, normalStrength: 3.4, roughMin: 0.54, roughMax: 0.94, pbrDim: pbrHi, anisotropy: aniso,
   });
-  const stone = buildPBRSet(1024, 1024, (c, w, h) => drawStoneWall(c, w, h, 37), {
-    repeatX: 1.4, repeatY: 1.8, normalStrength: 3.8, roughMin: 0.78, roughMax: 0.98,
+  const stone = buildPBRSet(hi, hi, (c, w, h) => drawStoneWall(c, w, h, 37), {
+    repeatX: 1.4, repeatY: 1.8, normalStrength: 3.8, roughMin: 0.78, roughMax: 0.98, pbrDim: pbrHi, anisotropy: aniso,
   });
-  const rug = buildPBRSet(1024, 1024, (c, w, h) => drawWoolRug(c, w, h, 41), {
+  const rug = buildPBRSet(hi, hi, (c, w, h) => drawWoolRug(c, w, h, 41), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
-    normalStrength: 2.8, roughMin: 0.84, roughMax: 0.99,
+    normalStrength: 2.8, roughMin: 0.84, roughMax: 0.99, pbrDim: pbrHi, anisotropy: aniso,
   });
-  const linen = buildPBRSet(512, 512, (c, w, h) => drawLinen(c, w, h, 53, "#c4b8a6"), {
-    repeatX: 2.2, repeatY: 2.2, normalStrength: 2.0, roughMin: 0.82, roughMax: 0.98, pbrDim: 256,
+  const linen = buildPBRSet(mid, mid, (c, w, h) => drawLinen(c, w, h, 53, "#c4b8a6"), {
+    repeatX: 2.2, repeatY: 2.2, normalStrength: 2.0, roughMin: 0.82, roughMax: 0.98, pbrDim: pbrMid, anisotropy: aniso,
   });
-  const plaid = buildPBRSet(512, 512, (c, w, h) => drawPlaid(c, w, h, 61), {
-    repeatX: 1.5, repeatY: 1.5, normalStrength: 2.0, roughMin: 0.84, roughMax: 0.98, pbrDim: 256,
+  const plaid = buildPBRSet(mid, mid, (c, w, h) => drawPlaid(c, w, h, 61), {
+    repeatX: 1.5, repeatY: 1.5, normalStrength: 2.0, roughMin: 0.84, roughMax: 0.98, pbrDim: pbrMid, anisotropy: aniso,
   });
-  const leather = buildPBRSet(512, 512, (c, w, h) => drawLeather(c, w, h, 71), {
-    repeatX: 2.0, repeatY: 2.0, normalStrength: 2.2, roughMin: 0.46, roughMax: 0.68, pbrDim: 256,
+  const leather = buildPBRSet(mid, mid, (c, w, h) => drawLeather(c, w, h, 71), {
+    repeatX: 2.0, repeatY: 2.0, normalStrength: 2.2, roughMin: 0.46, roughMax: 0.68, pbrDim: pbrMid, anisotropy: aniso,
   });
-  const paper = buildPBRSet(512, 512, (c, w, h) => drawPaper(c, w, h, 83), {
+  const paper = buildPBRSet(mid, mid, (c, w, h) => drawPaper(c, w, h, 83), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
-    normalStrength: 1.2, roughMin: 0.82, roughMax: 0.96, pbrDim: 256,
+    normalStrength: 1.2, roughMin: 0.82, roughMax: 0.96, pbrDim: pbrMid, anisotropy: aniso,
   });
 
-  const needleCanvas = makeCanvas(256, 256, drawNeedleFrond);
+  const needleCanvas = makeCanvas(lowSpec ? 192 : 256, lowSpec ? 192 : 256, drawNeedleFrond);
   const needleMap = wrapTex(needleCanvas, {
-    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 8,
+    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: aniso,
   });
-  const painting = wrapTex(makeCanvas(768, 512, (c, w, h) => drawPainting(c, w, h, 97)), {
-    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: 8,
+  const painting = wrapTex(makeCanvas(lowSpec ? 512 : 768, lowSpec ? 342 : 512, (c, w, h) => drawPainting(c, w, h, 97)), {
+    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: aniso,
   });
   const glow = wrapTex(makeCanvas(128, 128, drawGlow), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: true,

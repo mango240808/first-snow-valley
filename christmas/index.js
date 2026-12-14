@@ -87,10 +87,11 @@ const COCOA_QUOTES = [
 
 const FIRE_LEVEL_NAMES = { 1: "微火余烬", 2: "温暖常燃", 3: "熊熊旺火" };
 
-export function createChristmasInterior({ THREE: T, parent, floorY, camera, renderer, pbrSuite = null, indoorEnvMap = null, heroAssets = null }) {
+export function createChristmasInterior({ THREE: T, parent, floorY, camera, renderer, pbrSuite = null, indoorEnvMap = null, heroAssets = null, lowSpec = false }) {
   const scale = 1.0; // 1:1 真实物理净空（5.84m × 4.40m，檐高 2.48m，屋脊 3.46m）
+  const isMobileIndoor = !!(lowSpec || (typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch")));
 
-  const textures = createProceduralTextures();
+  const textures = createProceduralTextures({ lowSpec: isMobileIndoor });
   const envMap = indoorEnvMap || createInteriorEnvMap(renderer);
   const materials = createMaterials(textures, envMap, pbrSuite);
 
@@ -127,6 +128,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       window: outside.windowAnchor,
     },
     textures,
+    { lowSpec: isMobileIndoor },
   );
 
   // ── Phase 2: 在静态合批前为木屋建筑与主要静态家具分配确定性非重叠 uv1 光照贴图图集 ──
@@ -428,7 +430,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214n");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214o");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -647,7 +649,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214n";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214o";
           papercraftIframeEl.setAttribute("src", targetSrc);
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}

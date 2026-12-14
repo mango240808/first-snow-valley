@@ -218,9 +218,51 @@ export class GestureController {
   async start() {
     if (this.running) return;
     this.running = true;
+    const isMob = typeof document !== 'undefined' && document.body?.classList?.contains('is-mobile-touch');
+    const fallbackHint = isMob ? '请授权相机权限，或用右上角菜单操控' : '可用 G/T/Y/H 键操控';
     try {
-      this.onStatus('loading', '正在加载本地手势模型…');
+      // 1) 关键修复：先同步在用户点击手势栈内申请摄像头并立即显示画面，防止先下 8MB 模型导致手机浏览器权限过期黑屏！
+      this.onStatus('loading', '正在打开前置摄像头…');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        this.onStatus('error', `当前浏览器不支持摄像头 · ${fallbackHint}`);
+        return;
+      }
+      let stream = null;
+      const tryConstraints = isMob
+        ? [
+            { video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: 'user' }, audio: false },
+            { video: { facingMode: 'user' }, audio: false },
+            { video: true, audio: false },
+          ]
+        : [
+            { video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false },
+            { video: true, audio: false },
+          ];
+      let lastCamErr = null;
+      for (const c of tryConstraints) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(c);
+          break;
+        } catch (err) {
+          lastCamErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) break;
+        }
+      }
+      if (!stream) throw lastCamErr || new Error('camera_unavailable');
+      if (!this.running) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      this.stream = stream;
+      this.video.setAttribute('playsinline', '');
+      this.video.setAttribute('webkit-playsinline', '');
+      this.video.muted = true;
+      this.video.srcObject = stream;
+      try { await this.video.play(); } catch (_) {}
+
+      // 2) 摄像头已出画面，后台加载本地手势模型
       if (!this.recognizer) {
+        this.onStatus('loading', '相机已开启 · 加载手势模型…');
         const { FilesetResolver, GestureRecognizer } = await import('@mediapipe/tasks-vision');
         if (!this.running) return;
         const base = new URL('./', document.baseURI).href;
@@ -244,23 +286,7 @@ export class GestureController {
       }
       if (!this.running) return;
 
-      this.onStatus('loading', '正在请求本地摄像头权限…');
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        this.onStatus('error', '未检测到摄像头 · 可用 G/T/Y/H 键操控');
-        return;
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-        audio: false,
-      });
-      if (!this.running) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      this.stream = stream;
-      this.video.srcObject = stream;
-      await this.video.play();
-      this.onStatus('ok', '本地双手识别已开启（仅本地推理）');
+      this.onStatus('ok', isMob ? '手势识别已就绪 · 对准前置镜头' : '本地双手识别已开启（仅本地推理）');
       this.loop();
     } catch (e) {
       if (!this.running) return;
@@ -269,8 +295,8 @@ export class GestureController {
       this.onStatus(
         'error',
         denied
-          ? '摄像头权限未授予 · 可用 G/T/Y/H 键操控'
-          : (noDev ? '未找到摄像头 · 可用 G/T/Y/H 键操控' : '摄像头不可用 · 可用 G/T/Y/H 键操控'),
+          ? `未授予摄像头权限 · ${fallbackHint}`
+          : (noDev ? `未找到摄像头 · ${fallbackHint}` : `摄像头开启失败 · ${fallbackHint}`),
       );
     }
   }

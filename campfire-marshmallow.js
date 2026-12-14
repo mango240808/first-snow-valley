@@ -380,9 +380,10 @@ export function createSnowCampfire({
   const panelEl = document.createElement('div');
   panelEl.id = 'campfire-roast-panel';
   panelEl.style.cssText = [
-    'position:fixed', 'left:50%', 'bottom:86px', 'transform:translateX(-50%)', 'z-index:38',
-    'display:none', 'flex-direction:column', 'gap:8px', 'min-width:308px', 'padding:14px 16px',
-    'border-radius:16px', 'background:rgba(24,14,10,0.90)', 'backdrop-filter:blur(10px)',
+    'position:fixed', 'left:50%', 'bottom:max(18px,env(safe-area-inset-bottom))', 'transform:translateX(-50%)', 'z-index:38',
+    'display:none', 'flex-direction:column', 'gap:7px', 'width:min(330px,calc(100% - 24px))', 'max-height:90%', 'overflow-y:auto',
+    'padding:12px 14px',
+    'border-radius:16px', 'background:rgba(24,14,10,0.92)', 'backdrop-filter:blur(10px)',
     'border:1px solid rgba(255,186,98,0.48)', 'box-shadow:0 14px 36px rgba(0,0,0,0.48)',
     'color:#ffeed6', 'font-family:inherit',
   ].join(';');

@@ -241,8 +241,8 @@ export function createMobileControls({
   function syncFsButton() {
     if (!fsBtn) return;
     const on = isFullscreenNow() || state.virtualLandscape;
-    fsBtn.textContent = on ? '🗗' : (state.isWeChat ? '↻' : '⛶');
-    fsBtn.title = on ? '退出横屏 / 全屏' : (state.isWeChat ? '一键开启横屏（微信兼容）' : '切换全屏横屏');
+    fsBtn.textContent = on ? '🗗' : ((state.isWeChat || state.isQQBrowser) ? '↻' : '⛶');
+    fsBtn.title = on ? '退出横屏 / 全屏' : ((state.isWeChat || state.isQQBrowser) ? '一键开启横屏全屏' : '切换全屏横屏');
     fsBtn.classList.toggle('is-active', on);
   }
 
@@ -250,13 +250,7 @@ export function createMobileControls({
     const { pw, ph } = getPhysicalWH();
     const canVirtual = !!enable && ph > pw + 20;
     const changed = canVirtual !== state.virtualLandscape;
-    // 严禁原生全屏与 CSS 90° 虚拟横屏叠加（QQ 浏览器叠加会导致黑块、裁切与坐标错乱）
-    if (canVirtual && isFullscreenNow()) {
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
-      } catch (_) {}
-    }
+    // 允许在 html:fullscreen（竖屏全屏，如 QQ 浏览器锁定竖屏时）内部旋转 body，实现“真全屏无地址栏 + 强制横屏”！
     state.virtualLandscape = canVirtual;
     window.__virtualLandscape = canVirtual;
     if (canVirtual) {
@@ -308,20 +302,15 @@ export function createMobileControls({
       syncFsButton();
       return;
     }
-    // 先清理可能残留的虚拟横屏，确保原生全屏在干净布局下进入（根治 QQ 浏览器全屏双旋转与偏移）
     if (state.virtualLandscape) applyVirtualLandscape(false, { silent: true });
 
-    let enteredNativeFs = isFullscreenNow();
     let lockedNative = false;
     try {
-      if (!enteredNativeFs) {
-        // QQ 浏览器 X5 内核不兼容带 options 对象的 requestFullscreen，使用无参标准调用更稳
+      if (!isFullscreenNow()) {
         if (el.requestFullscreen) {
           await (state.isQQBrowser ? el.requestFullscreen() : el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen()));
-          enteredNativeFs = isFullscreenNow();
         } else if (el.webkitRequestFullscreen) {
           el.webkitRequestFullscreen();
-          enteredNativeFs = isFullscreenNow();
         }
       }
     } catch (_) {}
@@ -337,15 +326,14 @@ export function createMobileControls({
     syncOrientationOverlay();
     syncFsButton();
 
-    // QQ 浏览器 / Android 浏览器全屏与旋屏动画耗时 350~550ms：等待动画落地后再做尺寸同步，绝不在中途抢套虚拟横屏
-    const settleDelay = (enteredNativeFs || lockedNative || state.isQQBrowser) ? 560 : 220;
+    // 等待浏览器旋屏/全屏动画落地后检查物理宽高：若浏览器（尤其是 QQ 浏览器）进入竖屏全屏但未物理转横，则自动旋转 body 进入虚拟横屏！
+    const settleDelay = (lockedNative && !state.isQQBrowser) ? 260 : 480;
     fsFallbackTimer = setTimeout(() => {
       fsFallbackTimer = null;
       const { pw, ph } = getPhysicalWH();
-      if (ph > pw + 40 && !isFullscreenNow() && !state.virtualLandscape) {
-        // 仅在原生全屏本身未生效且仍竖屏时，才启用软件虚拟横屏兜底
+      if (ph > pw + 40 && !state.virtualLandscape) {
         applyVirtualLandscape(true);
-      } else if (pw >= ph && state.virtualLandscape) {
+      } else if (pw > ph + 20 && state.virtualLandscape) {
         applyVirtualLandscape(false, { silent: true });
       }
       syncOrientationOverlay();
@@ -359,8 +347,8 @@ export function createMobileControls({
 
   function syncOrientationOverlay() {
     const { pw, ph } = getPhysicalWH();
-    // 进入原生全屏或系统已物理转横时，强制撤销虚拟横屏，防止 QQ 浏览器双叠加错位
-    if ((pw > ph + 20 || isFullscreenNow()) && state.virtualLandscape) {
+    // 仅当物理视口真正变为横屏时才撤销虚拟横屏（绝不因进入竖屏全屏而撤销，根治 QQ 浏览器无法横屏）
+    if (pw > ph + 20 && state.virtualLandscape) {
       applyVirtualLandscape(false, { silent: true });
     } else if (state.virtualLandscape && ph > pw + 20) {
       document.documentElement.style.setProperty('--vl-w', `${ph}px`);
@@ -382,9 +370,6 @@ export function createMobileControls({
   });
   window.visualViewport?.addEventListener('resize', syncOrientationOverlay);
   const onFsChange = () => {
-    if (isFullscreenNow() && state.virtualLandscape) {
-      applyVirtualLandscape(false, { silent: true });
-    }
     syncOrientationOverlay();
     syncFsButton();
     setTimeout(() => { syncOrientationOverlay(); window.dispatchEvent(new Event('resize')); }, 100);
@@ -540,17 +525,53 @@ export function createMobileControls({
     window.addEventListener('pointercancel', onLookEnd, { passive: true });
   }
 
-  // ── 5. 右侧精简动作按钮绑定 ────────────────────────────────────────────────
-  interactBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onInteract?.();
-  });
-  jumpBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onJump?.();
-  });
-  escBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  // ── 5. 右侧精简动作按钮绑定（独立 pointerId 多点触控，左手推摇杆时右手点击 100% 灵敏不吞触控） ──
+  function bindMultiTouchTap(el, handler) {
+    if (!el) return;
+    let downId = null;
+    let sx = 0;
+    let sy = 0;
+    let lastFireAt = 0;
+    const invoke = (e) => {
+      const now = performance.now();
+      if (now - lastFireAt < 340) return;
+      lastFireAt = now;
+      handler(e);
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      downId = e.pointerId;
+      sx = e.clientX;
+      sy = e.clientY;
+      el.classList.add('is-pressed');
+      try { el.setPointerCapture?.(e.pointerId); } catch (_) {}
+    });
+    el.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== downId) return;
+      e.stopPropagation();
+      e.preventDefault();
+      downId = null;
+      el.classList.remove('is-pressed');
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) < 32) invoke(e);
+    });
+    const cancel = (e) => {
+      if (downId !== null && (!e || e.pointerId === downId)) {
+        downId = null;
+        el.classList.remove('is-pressed');
+      }
+    };
+    el.addEventListener('pointercancel', cancel);
+    el.addEventListener('lostpointercapture', () => { downId = null; el.classList.remove('is-pressed'); });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      invoke(e);
+    });
+  }
+
+  bindMultiTouchTap(interactBtn, () => { onInteract?.(); });
+  bindMultiTouchTap(jumpBtn, () => { onJump?.(); });
+  bindMultiTouchTap(escBtn, () => {
     if (state.drawerOpen) toggleDrawer(false);
     onEscape?.();
   });

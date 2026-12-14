@@ -1242,12 +1242,6 @@ function setupPaperMobileControls() {
   const applyPaperVL = (enable) => {
     const { pw, ph } = getPaperRawWH();
     const can = !!enable && !isEmbedded && ph > pw + 20;
-    if (can && isPaperFsNow()) {
-      try {
-        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      } catch (_) {}
-    }
     paperMobile.virtualLandscape = can;
     window.__pcVirtualLandscape = can;
     if (can) {
@@ -1299,16 +1293,16 @@ function setupPaperMobileControls() {
         try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
         setTimeout(() => {
           const { pw, ph } = getPaperRawWH();
-          if (ph > pw + 40 && !isPaperFsNow()) applyPaperVL(true);
+          if (ph > pw + 40 && !paperMobile.virtualLandscape) applyPaperVL(true);
           window.dispatchEvent(new Event('resize'));
-        }, isQQPC ? 560 : 240);
+        }, isQQPC ? 480 : 240);
       });
     }
   }
 
   const syncOrient = () => {
     const { pw, ph } = getPaperRawWH();
-    if ((pw > ph + 20 || isPaperFsNow()) && paperMobile.virtualLandscape) applyPaperVL(false);
+    if (pw > ph + 20 && paperMobile.virtualLandscape) applyPaperVL(false);
     else if (paperMobile.virtualLandscape && ph > pw + 20) {
       document.documentElement.style.setProperty('--vl-w', `${ph}px`);
       document.documentElement.style.setProperty('--vl-h', `${pw}px`);
@@ -1341,10 +1335,10 @@ function setupPaperMobileControls() {
     try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
     setTimeout(() => {
       const { pw, ph } = getPaperRawWH();
-      if (ph > pw + 40 && !isPaperFsNow()) applyPaperVL(true);
+      if (ph > pw + 40 && !paperMobile.virtualLandscape) applyPaperVL(true);
       syncOrient();
       window.dispatchEvent(new Event('resize'));
-    }, isQQPC ? 560 : 240);
+    }, isQQPC ? 480 : 240);
     syncOrient();
   });
   hud.querySelector('#pc-m-btn-keep')?.addEventListener('click', (e) => {
