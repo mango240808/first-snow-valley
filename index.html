@@ -17,7 +17,7 @@
       name="description"
       content="First Snow Valley — glacial valley merged with an aurora cabin. Three.js, personal study."
     />
-    <link rel="stylesheet" href="./style.css?v=20261214p" />
+    <link rel="stylesheet" href="./style.css?v=20261214r" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>初雪山谷 · First Snow Valley</title>
     <script type="importmap">
@@ -130,40 +130,6 @@
         </div>
       </div>
 
-      <div class="loading xmas-loading" id="load">
-        <div class="xmas-loader-card">
-          <div class="xmas-loader-head">
-            <span class="xmas-loader-brand">✳ 初雪山谷 · FIRST SNOW VALLEY</span>
-            <div class="xmas-loader-tools">
-              <button type="button" class="xl-chip is-active" id="xl-mode-2" title="圣诞老人送礼物">🎅 送礼物</button>
-              <button type="button" class="xl-chip" id="xl-mode-1" title="雪球追小熊">⛄ 滚雪球</button>
-              <button type="button" class="xl-chip xl-icon" id="xl-sound" aria-pressed="true" title="开关音效">🔊</button>
-            </div>
-          </div>
-          <div class="xmas-loader-stage">
-            <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="圣诞加载动画"></canvas>
-          </div>
-          <div class="xmas-loader-status" aria-live="polite">
-            <span class="xl-stage-text" id="xl-stage-text">正在唤醒初雪山谷…</span>
-            <span class="xl-stage-pct" id="xl-stage-pct">0%</span>
-          </div>
-          <div class="xmas-loader-foot">
-            <div class="xl-quality-bar" id="xl-quality-bar" role="group" aria-label="进场画质预选">
-              <span class="xl-q-label">画质</span>
-              <button type="button" class="xl-q-btn" data-q="performance">流畅</button>
-              <button type="button" class="xl-q-btn" data-q="high">高画质</button>
-              <button type="button" class="xl-q-btn" data-q="cinematic">电影级</button>
-              <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
-            </div>
-            <button type="button" class="xl-enter-btn" id="xl-enter" hidden>进入初雪山谷 →</button>
-          </div>
-        </div>
-        <div class="loading-compat-sr" aria-hidden="true">
-          <span id="loadbar"></span>
-          <span id="loadmsg">正在唤醒山谷</span>
-        </div>
-      </div>
-
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
       <div class="warm-vignette" id="warm-vignette" aria-hidden="true"></div>
       <div class="heart-flash-vignette" id="heart-flash-vignette" aria-hidden="true"></div>
@@ -203,6 +169,41 @@
       </div>
       <div class="photo-focus-capsule" id="photo-focus-capsule" aria-hidden="true"></div>
       <div id="err"></div>
+    </div>
+
+    <div class="loading xmas-loading" id="load">
+      <div class="xmas-loader-card">
+        <div class="xmas-loader-head">
+          <span class="xmas-loader-brand">✳ 初雪山谷 · FIRST SNOW VALLEY</span>
+          <div class="xmas-loader-tools">
+            <button type="button" class="xl-chip xl-device-chip" id="xl-device-badge" title="点击可手动切换电脑端 / 手机端模式">💻 电脑端</button>
+            <button type="button" class="xl-chip is-active" id="xl-mode-2" title="圣诞老人送礼物">🎅 送礼物</button>
+            <button type="button" class="xl-chip" id="xl-mode-1" title="雪球追小熊">⛄ 滚雪球</button>
+            <button type="button" class="xl-chip xl-icon" id="xl-sound" aria-pressed="true" title="开关音效">🔊</button>
+          </div>
+        </div>
+        <div class="xmas-loader-stage">
+          <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="圣诞加载动画"></canvas>
+        </div>
+        <div class="xmas-loader-status" aria-live="polite">
+          <span class="xl-stage-text" id="xl-stage-text">正在唤醒初雪山谷…</span>
+          <span class="xl-stage-pct" id="xl-stage-pct">0%</span>
+        </div>
+        <div class="xmas-loader-foot">
+          <div class="xl-quality-bar" id="xl-quality-bar" role="group" aria-label="进场画质预选">
+            <span class="xl-q-label">画质</span>
+            <button type="button" class="xl-q-btn" data-q="performance">流畅</button>
+            <button type="button" class="xl-q-btn" data-q="high">高画质</button>
+            <button type="button" class="xl-q-btn" data-q="cinematic">电影级</button>
+            <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
+          </div>
+          <button type="button" class="xl-enter-btn" id="xl-enter" hidden>进入初雪山谷 →</button>
+        </div>
+      </div>
+      <div class="loading-compat-sr" aria-hidden="true">
+        <span id="loadbar"></span>
+        <span id="loadmsg">正在唤醒山谷</span>
+      </div>
     </div>
 
     <div class="photo-preview-modal" id="photo-preview-modal" role="dialog" aria-modal="true" aria-hidden="true">
@@ -283,11 +284,11 @@
           class="papercraft-iframe"
           title="初雪山谷的守灯人手记 · 3D 纸艺立体书"
           loading="eager"
-          data-src="./snow-valley-papercraft/index.html?v=20261214p"
+          data-src="./snow-valley-papercraft/index.html?v=20261214r"
         ></iframe>
         <div class="papercraft-hint" id="papercraft-hint" hidden>
           立体书正在加载…（若长时间空白，请按 <b>Ctrl+Shift+R</b> 强制刷新，或
-          <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261214p" target="_blank" rel="noopener">在新标签页打开</a>
+          <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261214r" target="_blank" rel="noopener">在新标签页打开</a>
           ）
         </div>
       </div>
@@ -300,7 +301,7 @@
           class="papercraft-iframe"
           title="冬日极光水晶球 · Snow Globe - Winter Dream"
           loading="lazy"
-          data-src="./snow-globe/index.html?v=20261214p"
+          data-src="./snow-globe/index.html?v=20261214r"
         ></iframe>
       </div>
     </div>
@@ -329,7 +330,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261214p"></script>
-    <script type="module" src="./main.js?v=20261214p"></script>
+    <script src="./christmas-loader.js?v=20261214r"></script>
+    <script type="module" src="./main.js?v=20261214r"></script>
   </body>
 </html>

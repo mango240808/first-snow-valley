@@ -113,7 +113,21 @@ scene.add(hemiLight);
 const keyLight = new THREE.DirectionalLight(0xd8eeff, 1.62);
 keyLight.position.set(4.8, 7.6, 5.4);
 keyLight.castShadow = true;
-const isMobileSG = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(window.innerWidth, window.innerHeight) < 640;
+const sgQs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const sgModeParam = (sgQs?.get('mode') || '').toLowerCase();
+let sgParentDevice = null;
+try {
+  if (window.parent && window.parent !== window && window.parent.FirstSnowDevice) {
+    sgParentDevice = window.parent.FirstSnowDevice;
+  }
+} catch (_) {}
+const isMobileSG = sgModeParam === 'desktop' || sgQs?.get('desktop') === '1' || sgQs?.get('mobile') === '0' || (sgParentDevice && sgParentDevice.isDesktop)
+  ? false
+  : (
+    sgModeParam === 'mobile' || sgQs?.get('mobile') === '1' || (sgParentDevice && sgParentDevice.isMobile)
+    || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+    || Math.min(window.innerWidth, window.innerHeight) < 640
+  );
 keyLight.shadow.mapSize.set(isMobileSG ? 1024 : 2048, isMobileSG ? 1024 : 2048);
 keyLight.shadow.camera.near = 1.5;
 keyLight.shadow.camera.far = 24;
@@ -2394,7 +2408,7 @@ if (exitGlobeLabel) {
   exitGlobeLabel.textContent = isEmbeddedIframe ? '返回木屋' : '返回山谷';
 }
 const btnSgFs = document.getElementById('btn-sg-fullscreen');
-if (!isEmbeddedIframe && (isMobileSG || window.matchMedia?.('(pointer: coarse)')?.matches)) {
+if (!isEmbeddedIframe && isMobileSG) {
   document.body.classList.add('is-sg-mobile-standalone');
 }
 const sgUA = navigator.userAgent || '';
@@ -2402,6 +2416,18 @@ const isWeChatSG = /MicroMessenger/i.test(sgUA);
 const isQQSG = /MQQBrowser|QQBrowser/i.test(sgUA) && !isWeChatSG;
 const isIOSSG = /iPhone|iPad|iPod/i.test(sgUA);
 const isGlobeFsNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const SVG_SG_ENTER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+const SVG_SG_EXIT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+function syncSgFsBtn() {
+  if (!btnSgFs) return;
+  const on = isGlobeFsNow() || !!window.__sgVirtualLandscape;
+  btnSgFs.innerHTML = on ? `${SVG_SG_EXIT}` : `${SVG_SG_ENTER}`;
+  btnSgFs.title = on ? '退出横屏 / 全屏' : '切换全屏横屏';
+  btnSgFs.setAttribute('aria-label', btnSgFs.title);
+}
+syncSgFsBtn();
+document.addEventListener('fullscreenchange', syncSgFsBtn);
+document.addEventListener('webkitfullscreenchange', syncSgFsBtn);
 function applyGlobeVL(enable) {
   const r = document.documentElement.getBoundingClientRect();
   const pw = Math.max(1, Math.round(r.width || window.innerWidth || document.documentElement.clientWidth || 1));
@@ -2417,6 +2443,7 @@ function applyGlobeVL(enable) {
     document.documentElement.style.removeProperty('--vl-h');
     document.body.classList.remove('is-virtual-landscape');
   }
+  syncSgFsBtn();
   handleGlobeResize();
   return can;
 }

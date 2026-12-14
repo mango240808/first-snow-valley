@@ -25,13 +25,17 @@ export function createMobileControls({
   getPromptState,
 } = {}) {
   const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const forceMobile = params?.get('mobile') === '1';
-  const isTouchDevice = forceMobile
-    || (typeof window !== 'undefined' && (
-      window.matchMedia?.('(pointer: coarse)')?.matches
-      || ('ontouchstart' in window && navigator.maxTouchPoints > 0)
-      || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
-    ));
+  const forceMobile = params?.get('mobile') === '1' || params?.get('mode') === 'mobile';
+  const isTouchDevice = typeof window !== 'undefined' && window.FirstSnowDevice
+    ? window.FirstSnowDevice.isMobile
+    : (
+      forceMobile
+      || (typeof window !== 'undefined' && (
+        window.matchMedia?.('(pointer: coarse)')?.matches
+        || ('ontouchstart' in window && navigator.maxTouchPoints > 0)
+        || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+      ))
+    );
 
   let savedSens = 'mid';
   try {
@@ -122,7 +126,7 @@ export function createMobileControls({
 
     <div class="mc-top-right" id="mc-menu-wrap">
       <button type="button" class="mc-top-pill mc-back-pill is-hidden" id="mc-esc-btn" title="返回 / 退出">✕ 返回</button>
-      <button type="button" class="mc-top-pill mc-fs-pill" id="mc-fs-btn" title="切换全屏横屏" aria-label="切换全屏">⛶</button>
+      <button type="button" class="mc-top-pill mc-fs-pill" id="mc-fs-btn" title="切换全屏横屏" aria-label="切换全屏"></button>
       <button type="button" class="mc-top-pill mc-menu-toggle" id="mc-menu-toggle" aria-expanded="false" aria-label="全部功能">☰</button>
       <div class="mc-drawer" id="mc-drawer" aria-hidden="true">
         <div class="mc-drawer-sec">
@@ -238,11 +242,18 @@ export function createMobileControls({
     return !!(document.fullscreenElement || document.webkitFullscreenElement);
   }
 
+  const SVG_FS_ENTER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+  const SVG_FS_EXIT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
+
   function syncFsButton() {
     if (!fsBtn) return;
     const on = isFullscreenNow() || state.virtualLandscape;
-    fsBtn.textContent = on ? '🗗' : ((state.isWeChat || state.isQQBrowser) ? '↻' : '⛶');
+    const enterLbl = (state.isWeChat || state.isQQBrowser) ? '横屏' : '全屏';
+    fsBtn.innerHTML = on
+      ? `${SVG_FS_EXIT}<span class="mc-fs-txt">退出</span>`
+      : `${SVG_FS_ENTER}<span class="mc-fs-txt">${enterLbl}</span>`;
     fsBtn.title = on ? '退出横屏 / 全屏' : ((state.isWeChat || state.isQQBrowser) ? '一键开启横屏全屏' : '切换全屏横屏');
+    fsBtn.setAttribute('aria-label', fsBtn.title);
     fsBtn.classList.toggle('is-active', on);
   }
 
@@ -270,7 +281,7 @@ export function createMobileControls({
     if (changed && !silent) {
       window.__merged?.toast?.(
         canVirtual
-          ? '↻ 已开启横屏模式 · 请将手机逆时针横握（点右上角 🗗 可切回竖屏）'
+          ? '已开启横屏模式 · 请将手机逆时针横握（点右上角「退出」可切回竖屏）'
           : '已切回竖屏模式'
       );
     }
@@ -356,7 +367,8 @@ export function createMobileControls({
     }
     const isPhysicalPortrait = ph > pw + 40;
     const effectivePortrait = isPhysicalPortrait && !state.virtualLandscape;
-    const show = effectivePortrait && !state.landscapeTipDismissed && !forceMobile;
+    const loaderStillVisible = !!(document.getElementById('load') && window.FirstSnowLoader?.isVisible?.());
+    const show = effectivePortrait && !state.landscapeTipDismissed && !forceMobile && !loaderStillVisible;
     rotateOverlay.classList.toggle('is-visible', show);
     rotateOverlay.setAttribute('aria-hidden', String(!show));
     document.body.classList.toggle('is-mobile-landscape', !effectivePortrait);
@@ -646,7 +658,8 @@ export function createMobileControls({
   let lastHudHidden = false;
   let lastBackShown = false;
   function update() {
-    const overlayOn = !!isOverlayActive?.();
+    const loaderVisible = !!(document.getElementById('load') && window.FirstSnowLoader?.isVisible?.());
+    const overlayOn = loaderVisible || !!isOverlayActive?.();
     if (overlayOn !== lastHudHidden) {
       lastHudHidden = overlayOn;
       root.classList.toggle('is-overlay-active', overlayOn);
@@ -664,6 +677,7 @@ export function createMobileControls({
       if (raw) {
         const clean = raw
           .replace(/^.*·\s*/, '')
+          .replace(/点此或「互动」/g, '')
           .replace(/点「互动」/g, '')
           .replace(/按\s*[A-Z]\s*/g, '')
           .trim()

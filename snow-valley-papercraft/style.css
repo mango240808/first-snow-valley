@@ -670,18 +670,28 @@ body:-webkit-full-screen:not(.is-virtual-landscape) {
   pointer-events: none;
 }
 .pc-m-back-btn {
-  width: 34px;
+  min-width: 36px;
   height: 34px;
-  border-radius: 50%;
-  border: 1px solid rgba(240, 204, 132, 0.45);
-  background: rgba(20, 28, 52, 0.62);
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 204, 132, 0.55);
+  background: rgba(20, 28, 52, 0.76);
   color: #fff2d4;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   pointer-events: auto;
   backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36);
   cursor: pointer;
+}
+.pc-m-back-btn.is-in-sub {
+  background: linear-gradient(135deg, rgba(211, 158, 67, 0.92), rgba(156, 109, 34, 0.92));
+  border-color: rgba(255, 232, 168, 0.85);
+  color: #fffaf0;
 }
 .pc-m-interact-btn {
   width: 50px;
@@ -731,9 +741,24 @@ body:-webkit-full-screen:not(.is-virtual-landscape) {
 body.is-pc-mobile .walk-tip,
 body.is-pc-mobile .cib-tip,
 body.is-pc-mobile .brand-badge,
-body.is-pc-mobile .cabin-hint,
 body.is-pc-mobile .portal-hint,
 body.is-pc-mobile .teddy-hint {
+  display: none !important;
+}
+/* 手机端靠近木屋时保留紧凑可点击进入提示（离开木屋或进入任意支线后自动隐藏） */
+body.is-pc-mobile .cabin-hint {
+  top: max(42px, calc(env(safe-area-inset-top) + 34px)) !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 20;
+}
+body.is-pc-mobile .cabin-hint.is-hidden {
   display: none !important;
 }
 body.is-pc-mobile .top-bar {
@@ -810,16 +835,11 @@ body.is-pc-mobile .cabin-interior-bar {
   gap: 5px;
   transition: opacity 0.16s ease;
 }
-/* 非行走纯点选子模式（木屋/冰窟/工坊/藏书票）下摇杆已隐藏，机关栏向左扩宽并隐藏重复返回键 */
+/* 非行走纯点选子模式（木屋/冰窟/工坊/藏书票）下摇杆已隐藏，机关栏向左扩宽并保留各支线返回主谷按键 */
 body.is-pc-mobile.is-pc-submode-static .cabin-interior-bar {
   left: max(10px, env(safe-area-inset-left));
-  max-width: calc(100vw - 68px);
+  max-width: calc(100vw - 88px);
 }
-body.is-pc-mobile #btn-r1-return,
-body.is-pc-mobile #btn-r2-return,
-body.is-pc-mobile #btn-r3-return,
-body.is-pc-mobile #btn-r4-return,
-body.is-pc-mobile #btn-r5-return,
 body.is-pc-mobile #btn-close-cabin {
   display: none !important;
 }

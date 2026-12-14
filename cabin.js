@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261214p";
+import { createChristmasInterior } from "./christmas/index.js?v=20261214r";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -608,9 +608,10 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     return tex;
   }
 
-  // ── 阶段 1 & 任务四：高清晰原木 PBR 套件（快速整数哈希 + 自适应分辨率，根治 14s 启动卡顿）──
+  // ── 阶段 1 & 任务四：原木 PBR 套件（电脑端恢复原版 1024px 高清，手机端/低配自适应 256/512）──
   function buildCabinWoodPBR(mode) {
-    const size = lowSpec ? 256 : 512;
+    const isMobCabin = typeof window !== "undefined" && !!window.FirstSnowDevice?.isMobile;
+    const size = isMobCabin ? (lowSpec ? 256 : 512) : (lowSpec ? 512 : 1024);
     const c = document.createElement("canvas");
     c.width = size; c.height = size;
     const ctx = c.getContext("2d");

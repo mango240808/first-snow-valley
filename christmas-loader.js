@@ -14,6 +14,60 @@
   const qs = new URLSearchParams(window.location.search);
   const INSTANT_EXIT = qs.has('shot') || qs.has('norender');
 
+  // ── 加载页前置设备检测：明确独立区分「手机端」与「电脑端」，检测后再进入对应场景 ──
+  function detectDeviceProfile() {
+    const modeParam = (qs.get('mode') || '').toLowerCase();
+    if (modeParam === 'desktop' || qs.get('desktop') === '1' || qs.get('mobile') === '0') {
+      return { mode: 'desktop', isMobile: false, isDesktop: true, reason: 'url' };
+    }
+    if (modeParam === 'mobile' || qs.get('mobile') === '1') {
+      return { mode: 'mobile', isMobile: true, isDesktop: false, reason: 'url' };
+    }
+    const ua = navigator.userAgent || '';
+    const isMobileUA = /Android|iPhone|iPad|iPod|Mobile|MicroMessenger|MQQBrowser|QQBrowser/i.test(ua);
+    const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    const coarse = !!window.matchMedia?.('(pointer: coarse)')?.matches;
+    const isMobile = isMobileUA || (coarse && hasTouch && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 920);
+    return {
+      mode: isMobile ? 'mobile' : 'desktop',
+      isMobile,
+      isDesktop: !isMobile,
+      reason: isMobileUA ? 'ua' : (coarse ? 'coarse-pointer' : 'desktop'),
+    };
+  }
+  const deviceProfile = detectDeviceProfile();
+  window.__FSV_DEVICE_MODE = deviceProfile.mode;
+  window.FirstSnowDevice = {
+    mode: deviceProfile.mode,
+    isMobile: deviceProfile.isMobile,
+    isDesktop: deviceProfile.isDesktop,
+    reason: deviceProfile.reason,
+    switchMode(targetMode) {
+      const next = targetMode === 'mobile' ? 'mobile' : 'desktop';
+      const u = new URL(window.location.href);
+      u.searchParams.delete('mobile');
+      u.searchParams.delete('desktop');
+      u.searchParams.set('mode', next);
+      window.location.href = u.toString();
+    },
+  };
+  document.documentElement.classList.toggle('fsv-mode-mobile', deviceProfile.isMobile);
+  document.documentElement.classList.toggle('fsv-mode-desktop', deviceProfile.isDesktop);
+  document.body?.classList?.toggle('fsv-mode-mobile', deviceProfile.isMobile);
+  document.body?.classList?.toggle('fsv-mode-desktop', deviceProfile.isDesktop);
+
+  const deviceBadgeBtn = document.getElementById('xl-device-badge');
+  if (deviceBadgeBtn) {
+    deviceBadgeBtn.textContent = deviceProfile.isMobile ? '📱 手机端' : '💻 电脑端';
+    deviceBadgeBtn.title = deviceProfile.isMobile
+      ? '已检测为手机端独立体验（点此可切换至电脑端）'
+      : '已检测为电脑端原版体验（点此可切换至手机端）';
+    deviceBadgeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.FirstSnowDevice.switchMode(deviceProfile.isMobile ? 'desktop' : 'mobile');
+    });
+  }
+
   const W = 640;
   const H = 300;
   canvas.width = W;
@@ -1348,25 +1402,43 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  // ── 交互处理（点击进度条礼物盒 / 悬停反馈 / 方案一互动） ────────────────────
+  // ── 交互处理（点击进度条礼物盒 / 悬停反馈 / 方案一互动，支持正常与 90° 虚拟横屏触控） ──
   function getCanvasCoords(ev) {
     const rect = canvas.getBoundingClientRect();
+    const rw = Math.max(1, rect.width);
+    const rh = Math.max(1, rect.height);
+    if (document.body.classList.contains('is-virtual-landscape') && window.innerHeight > window.innerWidth + 20) {
+      return {
+        x: ((ev.clientY - rect.top) / rh) * W,
+        y: (1 - (ev.clientX - rect.left) / rw) * H,
+      };
+    }
     return {
-      x: ((ev.clientX - rect.left) / rect.width) * W,
-      y: ((ev.clientY - rect.top) / rect.height) * H,
+      x: ((ev.clientX - rect.left) / rw) * W,
+      y: ((ev.clientY - rect.top) / rh) * H,
     };
   }
 
   function findGiftAt(mx, my) {
     if (state.mode !== 2) return -1;
+    const padX = deviceProfile.isMobile ? 34 : 24;
+    const padY = deviceProfile.isMobile ? 34 : 26;
+    let bestIdx = -1;
+    let bestDist = Infinity;
     for (const g of state.gifts) {
-      if (!g.dropped || g.dropT < 1) continue;
-      const hitY = g.opened ? TRACK_Y - 26 : TRACK_Y - 10;
-      if (Math.abs(mx - g.x) <= 22 && Math.abs(my - hitY) <= 24) {
-        return g.idx;
+      if (!g.dropped || g.dropT < 0.65) continue;
+      const hitY = g.opened ? TRACK_Y - 26 : TRACK_Y - 12;
+      const dx = Math.abs(mx - g.x);
+      const dy = Math.abs(my - hitY);
+      if (dx <= padX && dy <= padY) {
+        const d = dx * dx + dy * dy;
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = g.idx;
+        }
       }
     }
-    return -1;
+    return bestIdx;
   }
 
   function markUserInteracted() {
@@ -1385,7 +1457,11 @@
     canvas.style.cursor = idx >= 0 || state.mode === 1 ? 'pointer' : 'default';
   }
 
-  function onCanvasClick(ev) {
+  let lastCanvasTapAt = 0;
+  function handleCanvasActivate(ev, fromPointer) {
+    const now = performance.now();
+    if (!fromPointer && (now - lastCanvasTapAt) < 550) return;
+    if (fromPointer) lastCanvasTapAt = now;
     ensureAudio();
     const { x, y } = getCanvasCoords(ev);
     if (state.mode === 2) {
@@ -1396,7 +1472,7 @@
         return;
       }
       // 点击小熊也可互动跳一下
-      if (Math.abs(x - 594) < 28 && Math.abs(y - 220) < 34) {
+      if (Math.abs(x - 594) < 34 && Math.abs(y - 220) < 38) {
         markUserInteracted();
         state.bearHop = 12;
         SFX.hop();
@@ -1411,7 +1487,16 @@
     }
   }
 
+  function onCanvasPointerDown(ev) {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    handleCanvasActivate(ev, true);
+  }
+  function onCanvasClick(ev) {
+    handleCanvasActivate(ev, false);
+  }
+
   canvas.addEventListener('mousemove', onCanvasMove);
+  canvas.addEventListener('pointerdown', onCanvasPointerDown);
   canvas.addEventListener('click', onCanvasClick);
 
   // ── 模式切换 & 进入按钮 ────────────────────────────────────────────────────
@@ -1506,6 +1591,7 @@
     if (rafId) cancelAnimationFrame(rafId);
     if (state.autoDismissTimer) clearTimeout(state.autoDismissTimer);
     canvas.removeEventListener('mousemove', onCanvasMove);
+    canvas.removeEventListener('pointerdown', onCanvasPointerDown);
     canvas.removeEventListener('click', onCanvasClick);
     try {
       if (audioCtx && audioCtx.state !== 'closed') audioCtx.close().catch(() => {});

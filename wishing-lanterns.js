@@ -550,7 +550,9 @@ export function createWishingLanternSystem({
     'position:fixed', 'inset:0', 'z-index:45', 'display:none', 'align-items:center', 'justify-content:center',
     'background:rgba(6,12,24,0.52)', 'backdrop-filter:blur(6px)',
   ].join(';');
-  modalEl.innerHTML = `
+  const isMobWish = !!(typeof window !== 'undefined' && window.FirstSnowDevice?.isMobile);
+  modalEl.innerHTML = isMobWish
+    ? `
     <div style="width:min(490px,93%);max-height:92%;overflow-y:auto;padding:14px 16px;border-radius:18px;background:linear-gradient(160deg,rgba(26,18,16,0.95),rgba(14,22,36,0.95));border:1px solid rgba(245,198,118,0.42);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
         <div style="font-size:15.5px;font-weight:700;letter-spacing:0.4px;">🎄 圣诞河岸许愿灯台</div>
@@ -567,6 +569,26 @@ export function createWishingLanternSystem({
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button type="button" id="wish-cancel-btn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">稍后再放</button>
         <button type="button" id="wish-launch-btn" style="padding:7px 16px;border-radius:10px;border:1px solid rgba(255,214,132,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fffaf0;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(217,138,43,0.38);">🔔 敲铃放圣诞河灯</button>
+      </div>
+    </div>
+  `
+    : `
+    <div style="width:min(490px,93vw);padding:22px 24px 20px;border-radius:20px;background:linear-gradient(160deg,rgba(26,18,16,0.94),rgba(14,22,36,0.94));border:1px solid rgba(245,198,118,0.42);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div style="font-size:17px;font-weight:700;letter-spacing:0.4px;">🎄 圣诞河岸许愿灯台</div>
+        <button type="button" id="wish-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.7);font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <div style="font-size:12.5px;line-height:1.55;color:rgba(255,236,208,0.82);margin-bottom:10px;">
+        挑选一款喜欢的圣诞许愿河灯，写下冬日心愿，敲响铜铃推入冰川长河。
+      </div>
+      <div style="font-size:12px;color:rgba(255,222,165,0.85);margin-bottom:6px;font-weight:600;">选择河灯样式（4 款精雕圣诞河灯）</div>
+      <div id="wish-variant-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;"></div>
+      <input id="wish-text-input" type="text" maxlength="28" placeholder="写下你的圣诞心愿（最多 28 字）…"
+        style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:12px;border:1px solid rgba(245,198,118,0.45);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:14px;outline:none;margin-bottom:10px;" />
+      <div id="wish-preset-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" id="wish-cancel-btn" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:13px;cursor:pointer;">稍后再放</button>
+        <button type="button" id="wish-launch-btn" style="padding:8px 18px;border-radius:10px;border:1px solid rgba(255,214,132,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fffaf0;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(217,138,43,0.38);">🔔 敲铃放圣诞河灯</button>
       </div>
     </div>
   `;

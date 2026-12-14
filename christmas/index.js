@@ -89,7 +89,17 @@ const FIRE_LEVEL_NAMES = { 1: "微火余烬", 2: "温暖常燃", 3: "熊熊旺�
 
 export function createChristmasInterior({ THREE: T, parent, floorY, camera, renderer, pbrSuite = null, indoorEnvMap = null, heroAssets = null, lowSpec = false }) {
   const scale = 1.0; // 1:1 真实物理净空（5.84m × 4.40m，檐高 2.48m，屋脊 3.46m）
-  const isMobileIndoor = !!(lowSpec || (typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch")));
+  const isMobileIndoor = !!(
+    typeof window !== "undefined" && window.FirstSnowDevice
+      ? window.FirstSnowDevice.isMobile
+      : (typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch"))
+  );
+  const appendModeToUrl = (url) => {
+    if (!url || typeof url !== "string") return url;
+    const modeTag = isMobileIndoor ? "mobile" : "desktop";
+    if (/[?&]mode=/.test(url)) return url;
+    return `${url}${url.includes("?") ? "&" : "?"}mode=${modeTag}`;
+  };
 
   const textures = createProceduralTextures({ lowSpec: isMobileIndoor });
   const envMap = indoorEnvMap || createInteriorEnvMap(renderer);
@@ -433,7 +443,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214p");
+          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214r";
+          snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -662,8 +673,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214p";
-          papercraftIframeEl.setAttribute("src", targetSrc);
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214r";
+          papercraftIframeEl.setAttribute("src", appendModeToUrl(targetSrc));
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -1375,10 +1386,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         const dsy = event.clientY - telescopeState.lastY;
         telescopeState.lastX = event.clientX;
         telescopeState.lastY = event.clientY;
-        const isVL = typeof window !== "undefined" && !!window.__virtualLandscape && window.innerHeight > window.innerWidth + 20;
+        const isVL = isMobileIndoor && typeof window !== "undefined" && !!window.__virtualLandscape && window.innerHeight > window.innerWidth + 20;
         const dx = isVL ? dsy : dsx;
         const dy = isVL ? -dsx : dsy;
-        telescopeState.yawOffset = Math.max(-0.55, Math.min(0.55, telescopeState.yawOffset + dx * 0.0014));
+        const yawSign = isMobileIndoor ? 1 : -1;
+        telescopeState.yawOffset = Math.max(-0.55, Math.min(0.55, telescopeState.yawOffset + yawSign * dx * 0.0014));
         telescopeState.pitchOffset = Math.max(-0.18, Math.min(0.32, telescopeState.pitchOffset - dy * 0.0012));
       }
       return;

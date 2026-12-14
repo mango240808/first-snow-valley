@@ -2095,6 +2095,10 @@ export function setupSnowValley(ctx) {
     window.setTimeout(() => el.frost.classList.remove("is-visible"), 360);
   }
 
+  const isMobileValley = () => !!(
+    (typeof window !== "undefined" && window.FirstSnowDevice?.isMobile)
+    || document.body.classList.contains("is-mobile-touch")
+  );
   // ── door flow ──────────────────────────────────────────────────────────────
   let doorBusy = false;
   let doorCooldownUntil = 0;
@@ -2111,14 +2115,13 @@ export function setupSnowValley(ctx) {
         window.setTimeout(() => {
           el.fade.style.opacity = "0";
           doorBusy = false;
-          // 进/出门完成后 900ms 防误回弹冷却，杜绝低配手机进屋耗时期间的延迟点击把玩家立刻弹回室外
-          doorCooldownUntil = performance.now() + 900;
+          if (isMobileValley()) doorCooldownUntil = performance.now() + 900;
         }, 180);
       }
-    }, 220);
+    }, isMobileValley() ? 220 : 260);
   }
   function toggleDoor() {
-    if (doorBusy || performance.now() < doorCooldownUntil) return;
+    if (doorBusy || (isMobileValley() && performance.now() < doorCooldownUntil)) return;
     if (cabin.isInside()) {
       fadeTo(() => {
         cabin.setInside(false);
@@ -2140,7 +2143,7 @@ export function setupSnowValley(ctx) {
         rig.player.vy = 0;
         rig.player.grounded = true;
       });
-      if (!document.body.classList.contains("is-mobile-touch")) {
+      if (!isMobileValley()) {
         rig.requestLookLock?.();
       }
       toast("进入木屋");
@@ -2184,7 +2187,7 @@ export function setupSnowValley(ctx) {
     const moved = Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
     const dur = performance.now() - pointerStart.time;
     const door = cabin.doorWorld();
-    const nearDoor = Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < 2.2 && !cabin.isInside();
+    const nearDoor = Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < (isMobileValley() ? 3.6 : 2.2) && !cabin.isInside();
     if (nearDoor && moved < 8) {
       toggleDoor();
     } else if (!rig.isPointerLocked?.() && !cabin.isInside() && moved < 6 && dur < 450 && e.button === 2) {
@@ -2263,13 +2266,20 @@ export function setupSnowValley(ctx) {
       const door = cabin.doorWorld();
       const near =
         Math.hypot(rig.player.x - door.x, rig.player.z - door.z) <
-        (cabin.isInside() ? 2.8 : 2.3);
+        (cabin.isInside() ? 2.8 : (isMobileValley() ? 3.8 : 2.3));
       if (near) toggleDoor();
     }
     if (e.code === "KeyF" && !anyModalOpen && (e.shiftKey || cabin.isInside())) {
       const fs = document.getElementById("fullscreen-button");
       if (fs) fs.click();
     }
+  });
+
+  el.doorHint?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const door = cabin.doorWorld();
+    const d = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
+    if (d < (cabin.isInside() ? 2.8 : 3.8)) toggleDoor();
   });
 
   document.querySelectorAll("#snow-controls button").forEach((btn) => {
@@ -2569,14 +2579,14 @@ export function setupSnowValley(ctx) {
     });
     const door = cabin.doorWorld();
     const doorDist = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
-    const inDoorNear = cabin.isInside() && doorDist < 2.6 && !window.__christmas?.hasActiveOverlay?.();
-    const outDoorNear = !cabin.isInside() && doorDist < 2.3;
+    const isMobDoor = isMobileValley();
+    const inDoorNear = isMobDoor && cabin.isInside() && doorDist < 2.6 && !window.__christmas?.hasActiveOverlay?.();
+    const outDoorNear = !cabin.isInside() && doorDist < (isMobDoor ? 3.8 : 1.8);
     const nearDoor = outDoorNear || inDoorNear;
     if (nearDoor && el.doorHint) {
-      const isMobDoor = document.body.classList.contains("is-mobile-touch");
       const mobileDoorTxt = cabin.isInside()
-        ? (isMobDoor ? "点「互动」走出木屋" : "按 E 走出木屋")
-        : (isMobDoor ? "点「互动」进入木屋" : "按 E 进入木屋");
+        ? "🚪 靠近大门 · 点此或「互动」走出木屋"
+        : (isMobDoor ? "🏠 靠近木屋 · 点此或「互动」进入木屋" : "按 E 进入木屋");
       if (el.doorHint.textContent !== mobileDoorTxt) el.doorHint.textContent = mobileDoorTxt;
     }
     el.doorHint.classList.toggle("is-visible", nearDoor && !doorBusy);

@@ -411,7 +411,19 @@ async function init(){
     });
   }
 
+  const isMobileMode = typeof window !== 'undefined' && window.FirstSnowDevice
+    ? !!window.FirstSnowDevice.isMobile
+    : (
+      hwDetect.reason === 'mobile'
+      || qs.get('mobile') === '1'
+      || qs.get('mode') === 'mobile'
+      || window.matchMedia?.('(pointer: coarse)')?.matches
+      || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+    );
   const getViewportWH = () => {
+    if (!isMobileMode) {
+      return { w: Math.max(1, innerWidth || 1), h: Math.max(1, innerHeight || 1) };
+    }
     const rect = document.documentElement.getBoundingClientRect();
     const rawW = Math.max(1, Math.round(rect.width || innerWidth || document.documentElement.clientWidth || 1));
     const rawH = Math.max(1, Math.round(rect.height || innerHeight || document.documentElement.clientHeight || 1));
@@ -420,10 +432,7 @@ async function init(){
     }
     return { w: rawW, h: rawH };
   };
-  const isMobileResolutionBoost = hwDetect.reason === 'mobile'
-    || qs.get('mobile') === '1'
-    || window.matchMedia?.('(pointer: coarse)')?.matches
-    || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  const isMobileResolutionBoost = isMobileMode;
   let baseDpr = Math.min(devicePixelRatio, isMobileResolutionBoost ? 1.75 : (initialResolvedTier === 'performance' ? 1.0 : 1.5));
   let resScale = 1.0;
   renderer.setPixelRatio(baseDpr);
@@ -431,7 +440,7 @@ async function init(){
     const vp0 = getViewportWH();
     renderer.setSize(vp0.w, vp0.h, false);
   }
-  renderer.domElement.style.touchAction = 'none';
+  if (isMobileMode) renderer.domElement.style.touchAction = 'none';
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -1511,10 +1520,12 @@ async function init(){
       addBox(mid, dir.multiplyScalar(L * 0.5), up.multiplyScalar(halfThick), right.multiplyScalar(halfThick), seed, kind);
     }
 
-    // 异步分行程序化 PBR 纹理工具（整数位哈希 + 自适应分辨率：流畅 256px / 高与电影 512px，杜绝 5.3s 卡顿）
+    // 异步分行程序化 PBR 纹理工具（电脑端保留原版 1024/512 高清分辨率；手机端自适应 512/256 省显存）
     async function makeIslandPBRTexAsync(mode, p0, p1, label) {
       const activeEarlyTier = loaderPickedQuality || initialResolvedTier;
-      const S = activeEarlyTier === 'performance' ? 256 : 512;
+      const S = isMobileMode
+        ? (activeEarlyTier === 'performance' ? 256 : 512)
+        : (activeEarlyTier === 'performance' ? 512 : 1024);
       const c = document.createElement('canvas'); c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       const img = ctx.createImageData(S, S); const d = img.data;
@@ -2718,13 +2729,23 @@ async function init(){
   aoPass.enabled = initialResolvedTier !== 'performance';
   try {
     const cfg = aoPass.configuration;
-    cfg.intensity = 1.15;
-    cfg.aoRadius = 1.45;
-    cfg.distanceFalloff = 1.6;
-    cfg.aoSamples = 10;
-    cfg.denoiseSamples = 3;
-    cfg.halfRes = true;
-    cfg.screenSpaceRadius = false;
+    if (isMobileMode) {
+      cfg.intensity = 1.15;
+      cfg.aoRadius = 1.45;
+      cfg.distanceFalloff = 1.6;
+      cfg.aoSamples = 10;
+      cfg.denoiseSamples = 3;
+      cfg.halfRes = true;
+      cfg.screenSpaceRadius = false;
+    } else {
+      cfg.intensity = 1.45;
+      cfg.aoRadius = 1.45;
+      cfg.distanceFalloff = 1.6;
+      cfg.aoSamples = 16;
+      cfg.denoiseSamples = 4;
+      cfg.halfRes = false;
+      cfg.screenSpaceRadius = false;
+    }
   } catch (e) { /* configuration shape differs between n8ao versions */ }
   aoPass.setDepthTexture?.(null);
   // 修复 N8AOPostPass 透明渲染阶段（renderTransparency）误触发 3 级 CSM 阴影重绘的冗余开销（-36 Draw Calls）
@@ -2838,8 +2859,9 @@ async function init(){
     dragLook.lastX = e.clientX;
     dragLook.lastY = e.clientY;
     dragLook.moved += Math.hypot(dx, dy);
-    targetYaw += dx * 0.0036;
-    targetPitch = clamp(targetPitch - dy * 0.0032, -1.42, 1.42);
+    // 电脑端完全恢复原版拖拽方向
+    targetYaw -= dx * 0.0036;
+    targetPitch = clamp(targetPitch + dy * 0.0032, -1.42, 1.42);
     yawBase = targetYaw;
   });
 
@@ -2926,8 +2948,9 @@ async function init(){
     const dy = e.clientY - ridgeOrbit.dragY;
     ridgeOrbit.dragX = e.clientX;
     ridgeOrbit.dragY = e.clientY;
-    ridgeOrbit.yaw += dx * 0.0042;
-    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch - dy * 0.0036, -0.55, 0.42);
+    // 电脑端完全恢复原版山脊自由视角拖拽方向
+    ridgeOrbit.yaw -= dx * 0.0042;
+    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch + dy * 0.0036, -0.55, 0.42);
   });
   const endOrbitPointer = (e) => {
     ridgeOrbit.pointers.delete(e.pointerId);
@@ -3366,8 +3389,8 @@ async function init(){
     const W = gestureCanvas.width;
     const H = gestureCanvas.height;
     gestureCtx.clearRect(0, 0, W, H);
-    // 同步镜像绘制实时视频帧到 Canvas（在微信/QQ 浏览器 X5 与 90° 虚拟横屏下永不黑屏或消失）
-    if (gestureVideo && gestureVideo.readyState >= 2 && gestureVideo.videoWidth > 0) {
+    // 仅手机端在 2D Canvas 同步镜像绘制实时视频帧（兼容 X5 与 90° 虚拟横屏）；电脑端保持原生 <video> 渲染
+    if (isMobileMode && gestureVideo && gestureVideo.readyState >= 2 && gestureVideo.videoWidth > 0) {
       try {
         gestureCtx.save();
         gestureCtx.translate(W, 0);
@@ -3647,15 +3670,14 @@ async function init(){
   function toggleGestureMode(forceState, { manual = false } = {}) {
     const targetOn = typeof forceState === 'boolean' ? forceState : !gestureActive;
     if (targetOn === gestureActive) return gestureActive;
-    // 防误关保护：刚打开手势识别 1200ms 内，忽略来自全屏退出/延迟合成点击/误触 Escape 的自动关闭（点右上角 × 始终立即关闭）
-    if (!targetOn && !manual && (performance.now() - gestureOpenedAt) < 1200) {
+    // 仅手机端启用 1200ms 防误关与退出全屏放行相机权限；电脑端保持原版即开即关
+    if (isMobileMode && !targetOn && !manual && (performance.now() - gestureOpenedAt) < 1200) {
       return gestureActive;
     }
     gestureActive = targetOn;
-    if (gestureActive) {
+    if (isMobileMode && gestureActive) {
       gestureOpenedAt = performance.now();
-      // 手机端若正处于原生全屏，退出原生全屏（保留虚拟横屏），防止 Android/QQ 浏览器在全屏态拦截相机权限或销毁小窗视频
-      if (document.body.classList.contains('is-mobile-touch') && (document.fullscreenElement || document.webkitFullscreenElement)) {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
         try {
           if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
           else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
@@ -5507,8 +5529,8 @@ async function init(){
   }
   window.__dbg.stepPlayerPhysics = stepPlayerPhysics;
 
-  // ── 手机端横屏多点触控系统（摇杆 + 右半屏环顾 + 100% 桌面端功能映射） ────
-  const mobileControls = createMobileControls({
+  // ── 手机端横屏多点触控系统（仅检测为手机端时独立挂载；电脑端完全不加载移动 HUD，保持原版纯净体验） ────
+  const mobileControls = isMobileMode ? createMobileControls({
     canvas: renderer.domElement,
     onLookDelta: (dx, dy) => {
       if (ridgeOrbit.active) return;
@@ -5589,7 +5611,7 @@ async function init(){
       if (p3 && p3.classList.contains('is-visible') && p3.textContent) return { text: p3.textContent };
       return { text: '' };
     },
-  });
+  }) : null;
   window.__mobileControls = mobileControls;
 
   // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测 ───────────
@@ -5687,7 +5709,7 @@ async function init(){
     if (shotOnce && shotFrames > 0) return;
     // 手机触控 HUD 与屏幕中心瞄准点始终同步（即使主循环因弹窗/加载页/节能休眠也不延迟）
     const nowLoopTop = performance.now();
-    if (nowLoopTop - _lastVpCheckAt > 220) {
+    if (isMobileMode && nowLoopTop - _lastVpCheckAt > 220) {
       _lastVpCheckAt = nowLoopTop;
       const curVp = getViewportWH();
       if (Math.abs(curVp.w - _lastSyncedVpW) >= 2 || Math.abs(curVp.h - _lastSyncedVpH) >= 2) {
@@ -5758,9 +5780,9 @@ async function init(){
       lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modalActive && !immersive);
     }
 
-    // 平滑跟踪目标朝向（锁定态与手机触控态均极速跟手，零粘滞感）
-    const touchLooking = !!mobileControls?.isLooking?.();
-    const lookSmooth = (pointerLocked || touchLooking) ? Math.min(dt * 28, 1) : Math.min(dt * 16, 1);
+    // 平滑跟踪目标朝向（电脑端恢复原版 28/12 曲线；手机触控态极速跟手）
+    const touchLooking = !!(isMobileMode && mobileControls?.isLooking?.());
+    const lookSmooth = (pointerLocked || touchLooking) ? Math.min(dt * 28, 1) : Math.min(dt * 12, 1);
     yaw   += (targetYaw - yaw) * lookSmooth;
     pitch += (targetPitch - pitch) * lookSmooth;
 

@@ -243,13 +243,17 @@ export class GestureController {
   async start() {
     if (this.running) return;
     this.running = true;
-    const isMob = typeof document !== 'undefined' && document.body?.classList?.contains('is-mobile-touch');
+    const isMob = !!(
+      typeof window !== 'undefined' && window.FirstSnowDevice
+        ? window.FirstSnowDevice.isMobile
+        : (typeof document !== 'undefined' && document.body?.classList?.contains('is-mobile-touch'))
+    );
     const fallbackHint = isMob ? '请授权相机权限，或用右上角菜单操控' : '可用 G/T/Y/H 键操控';
     try {
       // 1) 关键修复：先同步在用户点击手势栈内申请摄像头并立即显示画面，防止先下 8MB 模型导致手机浏览器权限过期黑屏！
-      this.onStatus('loading', '正在打开前置摄像头…');
+      this.onStatus('loading', isMob ? '正在打开前置摄像头…' : '正在请求本地摄像头权限…');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        this.onStatus('error', `当前浏览器不支持摄像头 · ${fallbackHint}`);
+        this.onStatus('error', `${isMob ? '当前浏览器不支持摄像头' : '未检测到摄像头'} · ${fallbackHint}`);
         return;
       }
       let stream = null;
@@ -279,15 +283,17 @@ export class GestureController {
         return;
       }
       this.stream = stream;
-      this.video.setAttribute('playsinline', '');
-      this.video.setAttribute('webkit-playsinline', '');
-      this.video.setAttribute('x5-playsinline', 'true');
-      this.video.setAttribute('x5-video-player-type', 'h5-page');
-      this.video.setAttribute('x5-video-player-fullscreen', 'false');
+      if (isMob) {
+        this.video.setAttribute('playsinline', '');
+        this.video.setAttribute('webkit-playsinline', '');
+        this.video.setAttribute('x5-playsinline', 'true');
+        this.video.setAttribute('x5-video-player-type', 'h5-page');
+        this.video.setAttribute('x5-video-player-fullscreen', 'false');
+      }
       this.video.muted = true;
       this.video.srcObject = stream;
       try { await this.video.play(); } catch (_) {}
-      this._startPreviewMirror();
+      if (isMob) this._startPreviewMirror();
 
       // 2) 摄像头已出画面，后台加载本地手势模型
       if (!this.recognizer) {

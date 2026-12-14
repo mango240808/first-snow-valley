@@ -401,14 +401,23 @@ export function createChristmasPostbox({
   let selectedPhotoId = null;
   let uploadedCount = 0;
 
+  const isMobilePostbox = !!(
+    typeof window !== 'undefined' && window.FirstSnowDevice
+      ? window.FirstSnowDevice.isMobile
+      : (typeof document !== 'undefined' && document.body?.classList?.contains('is-mobile-touch'))
+  );
+
   const modalEl = document.createElement('div');
   modalEl.id = 'christmas-postbox-modal';
   modalEl.style.cssText = [
     'position:fixed', 'inset:0', 'z-index:46', 'display:none', 'align-items:center', 'justify-content:center',
     'background:rgba(6,12,24,0.62)', 'backdrop-filter:blur(7px)', 'padding:14px',
   ].join(';');
+  const pbCardStyle = isMobilePostbox
+    ? 'width:min(860px,95%);max-height:92%;overflow-y:auto;padding:18px 20px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;'
+    : 'width:min(860px,95vw);max-height:92vh;overflow-y:auto;padding:20px 22px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;';
   modalEl.innerHTML = `
-    <div style="width:min(860px,95%);max-height:92%;overflow-y:auto;padding:18px 20px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;">
+    <div style="${pbCardStyle}">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <div style="font-size:17.5px;font-weight:700;letter-spacing:0.4px;">📮 初雪山谷 · 圣诞许愿邮筒明信片</div>
         <button type="button" id="postbox-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:21px;cursor:pointer;padding:2px 6px;">✕</button>
@@ -485,8 +494,13 @@ export function createChristmasPostbox({
   const tipBoxEl = modalEl.querySelector('#postbox-tip-box');
   const longpressWrapEl = modalEl.querySelector('#postbox-longpress-wrap');
   const longpressImgEl = modalEl.querySelector('#postbox-longpress-img');
-  if (shareBtn && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+  if (shareBtn && isMobilePostbox && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     shareBtn.style.display = 'inline-flex';
+  }
+  if (!isMobilePostbox) {
+    if (saveBtn) saveBtn.textContent = '💾 仅保存图片';
+    if (wechatBtn) wechatBtn.textContent = '📮 寄出并打开微信';
+    if (tipBoxEl) tipBoxEl.textContent = '点击「寄出并打开微信」后将保存高清明信片并仅为你唤起微信客户端，不会自动发送任何内容。';
   }
 
   // 投递后顶部提供「请求打开微信」横/竖屏通用直达提示条（weixin:// + Android Intent 互为兜底，且附带保存键）
@@ -746,6 +760,16 @@ export function createChristmasPostbox({
     envAnimT = 0.0;
     envMesh.visible = true;
     if (!silent) playPostboxAudio('post');
+    if (!isMobilePostbox) {
+      // 电脑端恢复修改前原版逻辑：保存高清明信片 + 唤起微信客户端 + 关闭弹窗
+      downloadPostcardPng();
+      openWeChatAppOnly({ fromNativeAnchor });
+      setDialogOpen(false);
+      if (!silent && typeof onToast === 'function') {
+        onToast('📮 明信片已保存，正在为你打开微信客户端（需手动选择好友发送）！');
+      }
+      return { postedCount, wechatUrl: lastWechatUrl };
+    }
     if (isWeChatInApp) {
       showLongpressPostcardPreview();
       if (!silent && typeof onToast === 'function') {

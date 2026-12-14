@@ -196,6 +196,39 @@ function clearPortalAndCabinHints() {
   activeNearPortal = null;
   if (portalHintEl) portalHintEl.classList.add('is-hidden');
   if (cabinHintEl) cabinHintEl.classList.add('is-hidden');
+  if (btnEnterCabin) btnEnterCabin.classList.add('is-hidden');
+}
+
+function isInAnySubMode() {
+  return cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM
+    || route1FSM.state !== 'INACTIVE'
+    || route2FSM.state !== 'INACTIVE'
+    || route3FSM.state !== 'INACTIVE'
+    || route4FSM.state !== 'INACTIVE'
+    || route5FSM.state !== 'INACTIVE'
+    || teddyDialogOpen;
+}
+
+function syncTopCloseBookBtn() {
+  if (!btnClose) return;
+  const span = btnClose.querySelector('span') || btnClose;
+  if (paperMobile.enabled && isInAnySubMode()) {
+    span.textContent = '↩ 返回主谷';
+  } else {
+    const isEmb = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+    span.textContent = isEmb ? '合上书本 / 返回木屋' : '合上书本 / 返回木屋';
+  }
+}
+
+function exitCurrentSubMode() {
+  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) { exitCabin(); return true; }
+  if (route1FSM.state !== 'INACTIVE') { exitRoute1(); return true; }
+  if (route2FSM.state !== 'INACTIVE') { exitRoute2(); return true; }
+  if (route3FSM.state !== 'INACTIVE') { exitRoute3(); return true; }
+  if (route4FSM.state !== 'INACTIVE') { exitRoute4(); return true; }
+  if (route5FSM.state !== 'INACTIVE') { exitRoute5(); return true; }
+  if (teddyDialogOpen) { setTeddyDialog(false); return true; }
+  return false;
 }
 
 function leaveAllSubModes(except = '') {
@@ -237,6 +270,7 @@ function syncRoute1UI() {
       ? '支线 1 · 乘红金折纸缆车登上北岭'
       : `支线 1 · 北岭星穹观星台（${route1.getCurrentSkyMode().label}）`;
   }
+  syncCabinUI();
 }
 
 function enterRoute1({ instant = false } = {}) {
@@ -387,6 +421,7 @@ function syncRoute2UI() {
   if (inCave && zoneSubEl) {
     zoneSubEl.textContent = '支线 2 · 冰窟隧道书与水晶八音盒秘境';
   }
+  syncCabinUI();
 }
 
 function syncRoute2Camera(instant = false, dt = 0.016) {
@@ -508,6 +543,7 @@ function syncRoute3UI() {
   if (inVillage && zoneSubEl) {
     zoneSubEl.textContent = '支线 3 · 糖果拱桥与圣诞精灵工坊小镇';
   }
+  syncCabinUI();
 }
 
 function syncRoute3Camera(instant = false, dt = 0.016) {
@@ -783,6 +819,7 @@ function syncRoute5UI() {
       zoneSubEl.textContent = `支线 5 · 书页背面烫金藏书票星图（${st.count}/${st.total}）`;
     }
   }
+  syncCabinUI();
 }
 
 function syncRoute5Camera(instant = false, dt = 0.016) {
@@ -1175,7 +1212,16 @@ function triggerPaperMobileInteract() {
 
 function setupPaperMobileControls() {
   const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const forceMobile = qs?.get('mobile') === '1';
+  const modeParam = (qs?.get('mode') || '').toLowerCase();
+  let parentDevice = null;
+  try {
+    if (window.parent && window.parent !== window && window.parent.FirstSnowDevice) {
+      parentDevice = window.parent.FirstSnowDevice;
+    }
+  } catch (_) {}
+  const forceDesktop = modeParam === 'desktop' || qs?.get('desktop') === '1' || qs?.get('mobile') === '0' || (parentDevice && parentDevice.isDesktop);
+  if (forceDesktop) return;
+  const forceMobile = modeParam === 'mobile' || qs?.get('mobile') === '1' || (parentDevice && parentDevice.isMobile);
   const isTouch = forceMobile
     || window.matchMedia?.('(pointer: coarse)')?.matches
     || ('ontouchstart' in window && navigator.maxTouchPoints > 0)
@@ -1258,32 +1304,40 @@ function setupPaperMobileControls() {
   };
   paperMobile.setVirtualLandscape = applyPaperVL;
 
-  // 独立页打开时，在顶栏补一颗紧凑「↻」横屏切换键（微信/QQ浏览器兼容，原生全屏与虚拟横屏严格互斥）
+  // 独立页打开时，在顶栏补一颗紧凑全屏/横屏 SVG 切换键（永不缺字，微信/QQ浏览器兼容）
   if (!isEmbedded) {
     const topAct = document.querySelector('.top-actions');
     if (topAct && !document.getElementById('btn-pc-vl')) {
+      const SVG_PC_ENTER = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>';
+      const SVG_PC_EXIT = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>';
       const vlBtn = document.createElement('button');
       vlBtn.id = 'btn-pc-vl';
       vlBtn.type = 'button';
       vlBtn.className = 'pill-btn ghost';
-      vlBtn.title = '切换横屏 / 全屏（微信与 QQ 浏览器兼容）';
-      vlBtn.innerHTML = '<span class="icon">↻</span>';
+      const syncPcVlBtn = () => {
+        const on = paperMobile.virtualLandscape || isPaperFsNow();
+        vlBtn.innerHTML = on ? `${SVG_PC_EXIT}<span>退出</span>` : `${SVG_PC_ENTER}<span>横屏</span>`;
+        vlBtn.title = on ? '退出横屏 / 全屏' : '切换横屏 / 全屏（微信与 QQ 浏览器兼容）';
+      };
+      syncPcVlBtn();
+      paperMobile.syncVlBtn = syncPcVlBtn;
       topAct.insertBefore(vlBtn, topAct.firstChild);
       vlBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (paperMobile.virtualLandscape) {
-          applyPaperVL(false);
-          return;
-        }
-        if (isPaperFsNow()) {
-          try {
-            if (document.exitFullscreen) await document.exitFullscreen();
-            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-          } catch (_) {}
+        if (paperMobile.virtualLandscape || isPaperFsNow()) {
+          if (paperMobile.virtualLandscape) applyPaperVL(false);
+          if (isPaperFsNow()) {
+            try {
+              if (document.exitFullscreen) await document.exitFullscreen();
+              else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            } catch (_) {}
+          }
+          syncPcVlBtn();
           return;
         }
         if (isWeChatPC || isIOSPC) {
           applyPaperVL(true);
+          syncPcVlBtn();
           return;
         }
         try {
@@ -1291,9 +1345,11 @@ function setupPaperMobileControls() {
           else if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen();
         } catch (_) {}
         try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+        syncPcVlBtn();
         setTimeout(() => {
           const { pw, ph } = getPaperRawWH();
           if (ph > pw + 40 && !paperMobile.virtualLandscape) applyPaperVL(true);
+          syncPcVlBtn();
           window.dispatchEvent(new Event('resize'));
         }, isQQPC ? 480 : 240);
       });
@@ -1311,6 +1367,7 @@ function setupPaperMobileControls() {
     const show = isPortrait && !paperMobile.landscapeDismissed && !isEmbedded && !forceMobile;
     paperMobile.rotateOverlay?.classList.toggle('is-visible', show);
     paperMobile.rotateOverlay?.setAttribute('aria-hidden', String(!show));
+    paperMobile.syncVlBtn?.();
   };
   syncOrient();
   window.addEventListener('resize', syncOrient);
@@ -1408,18 +1465,8 @@ function setupPaperMobileControls() {
     triggerPaperMobileInteract();
   });
   bindMobileTap(paperMobile.backBtn, () => {
-    if (
-      cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM
-      && route1FSM.state === 'INACTIVE'
-      && route2FSM.state === 'INACTIVE'
-      && route3FSM.state === 'INACTIVE'
-      && route4FSM.state === 'INACTIVE'
-      && route5FSM.state === 'INACTIVE'
-      && !teddyDialogOpen
-    ) {
+    if (!exitCurrentSubMode()) {
       closeWorld();
-    } else {
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
     }
   });
 
@@ -1453,6 +1500,14 @@ function updatePaperMobileUI() {
     && route4FSM.state === 'INACTIVE'
     && route5FSM.state === 'INACTIVE';
   paperMobile.interactBtn?.classList.toggle('is-hidden', !inMain || teddyDialogOpen);
+  if (paperMobile.backBtn) {
+    const inSub = !inMain || teddyDialogOpen;
+    paperMobile.backBtn.classList.toggle('is-in-sub', inSub);
+    const desiredBackText = inSub ? '↩ 返回' : '↩';
+    if (paperMobile.backBtn.textContent !== desiredBackText) {
+      paperMobile.backBtn.textContent = desiredBackText;
+    }
+  }
 
   if (inMain && !teddyDialogOpen) {
     if (activeNearPortal) {
@@ -1511,16 +1566,20 @@ function getZoneIdx(z) {
 }
 
 function closeWorld() {
-  if (cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM) {
-    exitCabin({ instant: true });
-  }
+  leaveAllSubModes();
   foley.setFireplaceCrackle(false);
   try {
     if (window.parent && window.parent !== window) {
       window.parent.postMessage({ type: 'close-papercraft' }, '*');
       window.parent.postMessage({ type: 'close-papercraft-book' }, '*');
+      return;
     }
   } catch (_) {}
+  if (window.history.length > 1 && document.referrer && document.referrer.includes('first-snow-valley')) {
+    window.history.back();
+  } else {
+    window.location.href = '../index.html';
+  }
 }
 
 /* ==================== 4B. 确定性五态剖面木屋状态机、微距运镜与机关交互 ==================== */
@@ -1637,22 +1696,36 @@ function syncLanternButtonUI() {
 
 function syncCabinUI() {
   const inInterior = cabinFSM.state !== CABIN_STATES.EXTERIOR_ROAM;
-  const showEnter = !inInterior && (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1) && !teddyDialogOpen;
+  const inMainRoam = !inInterior
+    && route1FSM.state === 'INACTIVE'
+    && route2FSM.state === 'INACTIVE'
+    && route3FSM.state === 'INACTIVE'
+    && route4FSM.state === 'INACTIVE'
+    && route5FSM.state === 'INACTIVE';
+  const nearOrDesktopHover = paperMobile.enabled
+    ? cabinFSM.near
+    : (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1);
+  const showEnter = inMainRoam && nearOrDesktopHover && !teddyDialogOpen;
   if (btnEnterCabin) btnEnterCabin.classList.toggle('is-hidden', !showEnter);
   if (btnCloseCabin) btnCloseCabin.classList.toggle('is-hidden', !inInterior);
   if (cabinInteriorBarEl) {
     const showDock = cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE;
     cabinInteriorBarEl.classList.toggle('is-hidden', !showDock);
   }
-  if (bottomBarEl) bottomBarEl.classList.toggle('is-cabin-hidden', inInterior);
+  if (bottomBarEl) bottomBarEl.classList.toggle('is-cabin-hidden', !inMainRoam);
   if (cabinHintEl) {
-    const showHint = !inInterior && (cabinFSM.near || cabinFSM.hovered) && !teddyDialogOpen;
+    const showHint = inMainRoam && nearOrDesktopHover && !teddyDialogOpen;
     cabinHintEl.classList.toggle('is-hidden', !showHint);
+    if (showHint && paperMobile.enabled) {
+      const mobTxt = '🏠 靠近木屋 · 点此或「进木屋」掀开内景';
+      if (cabinHintEl.textContent !== mobTxt) cabinHintEl.textContent = mobTxt;
+    }
   }
   if (!inInterior) {
     updateHoverTagUI(null);
   }
   syncLanternButtonUI();
+  syncTopCloseBookBtn();
 }
 
 function enterCabin({ instant = false } = {}) {
@@ -1930,7 +2003,13 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
-btnClose.addEventListener('click', closeWorld);
+btnClose.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!exitCurrentSubMode()) {
+    closeWorld();
+  }
+});
+syncTopCloseBookBtn();
 let userBarHidden = !!paperMobile.enabled;
 function setMobileDirHidden(hidden) {
   userBarHidden = !!hidden;
@@ -2074,7 +2153,7 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
-  if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && cabin.entry.spring.x > 0.15) {
+  if (!paperMobile.enabled && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && !isInAnySubMode() && cabin.entry.spring.x > 0.15) {
     ndc.set(nx, ny);
     raycaster.setFromCamera(ndc, camera);
     const hitCabin = raycaster.intersectObjects([cabin.ctrl.exteriorHitBox, cabin.ctrl.root], true).length > 0;

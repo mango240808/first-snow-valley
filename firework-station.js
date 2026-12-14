@@ -248,7 +248,9 @@ export function createFireworkStation({
     'position:fixed', 'inset:0', 'z-index:46', 'display:none', 'align-items:center', 'justify-content:center',
     'background:rgba(6,12,24,0.56)', 'backdrop-filter:blur(6px)',
   ].join(';');
-  modalEl.innerHTML = `
+  const isMobFw = !!(typeof window !== 'undefined' && window.FirstSnowDevice?.isMobile);
+  modalEl.innerHTML = isMobFw
+    ? `
     <div style="width:min(480px,93%);max-height:92%;overflow-y:auto;padding:14px 16px;border-radius:18px;background:linear-gradient(155deg,rgba(28,16,18,0.95),rgba(14,20,38,0.95));border:1px solid rgba(255,196,112,0.46);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
         <div style="font-size:15.5px;font-weight:700;letter-spacing:0.4px;">🎆 北欧圣诞烟花发射站</div>
@@ -261,6 +263,22 @@ export function createFireworkStation({
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button type="button" id="fw-cancel-btn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">暂不发射</button>
         <button type="button" id="fw-ignite-btn" style="padding:7px 16px;border-radius:10px;border:1px solid rgba(255,204,112,0.78);background:linear-gradient(135deg,#c2242c,#e58b24);color:#fffaf0;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(229,139,36,0.42);">🔥 点燃引信发射！</button>
+      </div>
+    </div>
+  `
+    : `
+    <div style="width:min(480px,93vw);padding:22px 24px 20px;border-radius:20px;background:linear-gradient(155deg,rgba(28,16,18,0.95),rgba(14,20,38,0.95));border:1px solid rgba(255,196,112,0.46);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div style="font-size:17px;font-weight:700;letter-spacing:0.4px;">🎆 北欧圣诞烟花发射站</div>
+        <button type="button" id="fw-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <div style="font-size:12.5px;line-height:1.55;color:rgba(255,236,208,0.82);margin-bottom:12px;">
+        从木桶中装填圣诞礼花弹，用炭火盆点燃引信，看缤纷礼花从发射筒直冲初雪极光夜空！
+      </div>
+      <div id="fw-pattern-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px;"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" id="fw-cancel-btn" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:13px;cursor:pointer;">暂不发射</button>
+        <button type="button" id="fw-ignite-btn" style="padding:8px 18px;border-radius:10px;border:1px solid rgba(255,204,112,0.78);background:linear-gradient(135deg,#c2242c,#e58b24);color:#fffaf0;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(229,139,36,0.42);">🔥 点燃引信发射！</button>
       </div>
     </div>
   `;
