@@ -213,6 +213,31 @@ export class GestureController {
     this.stream = null;
     this._rafId = 0;
     this._vfcId = 0;
+    this._previewRafId = 0;
+    this._lastPreviewDraw = 0;
+  }
+
+  _startPreviewMirror() {
+    this._stopPreviewMirror();
+    const tick = (now) => {
+      if (!this.running) return;
+      if (now - this._lastPreviewDraw >= 55) {
+        this._lastPreviewDraw = now;
+        // 即使模型尚未加载完成，也持续将镜像摄像头帧推入 2D Canvas，避免 X5 / 虚拟横屏 90° 旋转导致 <video> 首帧后黑屏
+        if (!this.recognizer && this.video && this.video.readyState >= 2) {
+          this.onLandmarks([], null, 0);
+        }
+      }
+      this._previewRafId = requestAnimationFrame(tick);
+    };
+    this._previewRafId = requestAnimationFrame(tick);
+  }
+
+  _stopPreviewMirror() {
+    if (this._previewRafId) {
+      cancelAnimationFrame(this._previewRafId);
+      this._previewRafId = 0;
+    }
   }
 
   async start() {
@@ -256,9 +281,13 @@ export class GestureController {
       this.stream = stream;
       this.video.setAttribute('playsinline', '');
       this.video.setAttribute('webkit-playsinline', '');
+      this.video.setAttribute('x5-playsinline', 'true');
+      this.video.setAttribute('x5-video-player-type', 'h5-page');
+      this.video.setAttribute('x5-video-player-fullscreen', 'false');
       this.video.muted = true;
       this.video.srcObject = stream;
       try { await this.video.play(); } catch (_) {}
+      this._startPreviewMirror();
 
       // 2) 摄像头已出画面，后台加载本地手势模型
       if (!this.recognizer) {
@@ -287,6 +316,7 @@ export class GestureController {
       if (!this.running) return;
 
       this.onStatus('ok', isMob ? '手势识别已就绪 · 对准前置镜头' : '本地双手识别已开启（仅本地推理）');
+      this._stopPreviewMirror();
       this.loop();
     } catch (e) {
       if (!this.running) return;
@@ -303,6 +333,7 @@ export class GestureController {
 
   stop() {
     this.running = false;
+    this._stopPreviewMirror();
     if (this._rafId) {
       cancelAnimationFrame(this._rafId);
       this._rafId = 0;

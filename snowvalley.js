@@ -2097,6 +2097,7 @@ export function setupSnowValley(ctx) {
 
   // ── door flow ──────────────────────────────────────────────────────────────
   let doorBusy = false;
+  let doorCooldownUntil = 0;
   function fadeTo(callback) {
     if (doorBusy) return;
     doorBusy = true;
@@ -2110,12 +2111,14 @@ export function setupSnowValley(ctx) {
         window.setTimeout(() => {
           el.fade.style.opacity = "0";
           doorBusy = false;
+          // 进/出门完成后 900ms 防误回弹冷却，杜绝低配手机进屋耗时期间的延迟点击把玩家立刻弹回室外
+          doorCooldownUntil = performance.now() + 900;
         }, 180);
       }
     }, 220);
   }
   function toggleDoor() {
-    if (doorBusy) return;
+    if (doorBusy || performance.now() < doorCooldownUntil) return;
     if (cabin.isInside()) {
       fadeTo(() => {
         cabin.setInside(false);
@@ -2565,9 +2568,15 @@ export function setupSnowValley(ctx) {
       phaseKey: phase.blend >= 0.5 ? PHASES[phase.to].key : PHASES[phase.from].key,
     });
     const door = cabin.doorWorld();
-    const nearDoor = !cabin.isInside() && Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < 2.3;
+    const doorDist = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
+    const inDoorNear = cabin.isInside() && doorDist < 2.6 && !window.__christmas?.hasActiveOverlay?.();
+    const outDoorNear = !cabin.isInside() && doorDist < 2.3;
+    const nearDoor = outDoorNear || inDoorNear;
     if (nearDoor && el.doorHint) {
-      const mobileDoorTxt = document.body.classList.contains("is-mobile-touch") ? "点「互动」进入木屋" : "按 E 进入木屋";
+      const isMobDoor = document.body.classList.contains("is-mobile-touch");
+      const mobileDoorTxt = cabin.isInside()
+        ? (isMobDoor ? "点「互动」走出木屋" : "按 E 走出木屋")
+        : (isMobDoor ? "点「互动」进入木屋" : "按 E 进入木屋");
       if (el.doorHint.textContent !== mobileDoorTxt) el.doorHint.textContent = mobileDoorTxt;
     }
     el.doorHint.classList.toggle("is-visible", nearDoor && !doorBusy);

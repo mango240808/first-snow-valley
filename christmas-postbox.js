@@ -489,20 +489,21 @@ export function createChristmasPostbox({
     shareBtn.style.display = 'inline-flex';
   }
 
-  // 投递后顶部提供双协议直达条（weixin:// + Android Intent 互为兜底，且附带保存键，绝不自动下载打断系统拉起弹窗）
+  // 投递后顶部提供「请求打开微信」横/竖屏通用直达提示条（weixin:// + Android Intent 互为兜底，且附带保存键）
   const wechatJumpBar = document.createElement('div');
   wechatJumpBar.id = 'postbox-wechat-jump-bar';
   wechatJumpBar.style.cssText = [
-    'position:fixed', 'left:50%', 'top:max(14px,env(safe-area-inset-top))', 'transform:translateX(-50%)',
-    'z-index:52', 'display:none', 'align-items:center', 'gap:7px', 'flex-wrap:wrap', 'justify-content:center',
-    'padding:7px 12px', 'border-radius:999px', 'max-width:calc(100% - 20px)',
-    'background:rgba(10,24,18,0.94)', 'border:1px solid rgba(118,236,158,0.68)', 'color:#eafff2',
-    'font-size:12px', 'box-shadow:0 12px 32px rgba(0,0,0,0.52)', 'backdrop-filter:blur(10px)',
+    'position:fixed', 'left:50%', 'top:max(8px,env(safe-area-inset-top))', 'transform:translateX(-50%)',
+    'z-index:62', 'display:none', 'align-items:center', 'gap:6px', 'flex-wrap:wrap', 'justify-content:center',
+    'padding:6px 12px', 'border-radius:14px', 'max-width:calc(100% - 16px)',
+    'background:rgba(10,24,18,0.96)', 'border:1.5px solid rgba(118,236,158,0.78)', 'color:#eafff2',
+    'font-size:12px', 'box-shadow:0 14px 36px rgba(0,0,0,0.62)', 'backdrop-filter:blur(10px)',
   ].join(';');
   wechatJumpBar.innerHTML = `
-    <a id="postbox-wechat-direct-link" href="weixin://" target="_top" style="padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,#07a855,#18b86a);color:#fff;font-weight:600;text-decoration:none;">💬 打开微信</a>
-    <a id="postbox-wechat-intent-link" href="intent://#Intent;scheme=weixin;package=com.tencent.mm;end" target="_top" style="display:none;padding:4px 10px;border-radius:999px;background:rgba(24,184,106,0.24);border:1px solid rgba(118,236,158,0.55);color:#d6ffe6;font-weight:600;text-decoration:none;">📱 备用切微信</a>
-    <button type="button" id="postbox-bar-save-btn" style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.26);color:#eef6ff;font-size:11.5px;cursor:pointer;">💾 保存图片</button>
+    <span style="font-weight:600;color:#d6ffe6;">💬 请求打开微信</span>
+    <a id="postbox-wechat-direct-link" href="weixin://" target="_top" style="padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,#07a855,#18b86a);color:#fff;font-weight:600;text-decoration:none;">允许打开微信</a>
+    <a id="postbox-wechat-intent-link" href="intent://#Intent;scheme=weixin;package=com.tencent.mm;end" target="_top" style="display:none;padding:4px 10px;border-radius:999px;background:rgba(24,184,106,0.24);border:1px solid rgba(118,236,158,0.55);color:#d6ffe6;font-weight:600;text-decoration:none;">📱 备用打开</a>
+    <button type="button" id="postbox-bar-save-btn" style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.26);color:#eef6ff;font-size:11.5px;cursor:pointer;">💾 保存</button>
     <button type="button" id="postbox-wechat-bar-close" style="background:none;border:none;color:rgba(220,255,235,0.75);font-size:14px;cursor:pointer;padding:0 3px;">✕</button>
   `;
   document.body.appendChild(wechatJumpBar);
@@ -690,7 +691,23 @@ export function createChristmasPostbox({
     }
   });
 
-  /** 切换到本地微信客户端：原生 <a> 直达，严禁同步隐藏 <a> 或用延迟下载冲断系统拉起弹窗 */
+  function exitNativeFullscreenForExternalApp() {
+    // 关键修复：Android / QQ 浏览器在 HTML5 全屏态（document.fullscreenElement）下会静默屏蔽「请求打开微信」系统弹窗！
+    // 退出原生全屏后（虚拟横屏 / 物理横屏仍保持横屏不变），横屏下也能 100% 正常弹出系统「请求打开微信」确认框
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+        return true;
+      }
+      if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /** 切换到本地微信客户端：原生 <a> 直达，若当前处于原生全屏则先退出全屏放行系统「请求打开微信」弹窗 */
   function openWeChatAppOnly({ fromNativeAnchor = false } = {}) {
     const schemeUrl = primaryWeChatHref;
     wechatOpenCount += 1;
@@ -700,12 +717,27 @@ export function createChristmasPostbox({
       return schemeUrl;
     }
     if (isWeChatInApp) return schemeUrl;
-    if (fromNativeAnchor) return schemeUrl;
-    try {
-      window.location.href = schemeUrl;
-    } catch (_) {
-      try { window.location.href = fallbackWeChatHref; } catch (__) {}
+    const wasFs = exitNativeFullscreenForExternalApp();
+    if (fromNativeAnchor) {
+      // 若点击瞬间刚退出全屏，延迟 180ms 再补发一次深链，确保浏览器退出全屏后顺利弹出「请求打开微信」提示
+      if (wasFs) {
+        setTimeout(() => {
+          if (!document.hidden) {
+            try { window.location.href = schemeUrl; } catch (_) {}
+          }
+        }, 180);
+      }
+      return schemeUrl;
     }
+    const launch = () => {
+      try {
+        window.location.href = schemeUrl;
+      } catch (_) {
+        try { window.location.href = fallbackWeChatHref; } catch (__) {}
+      }
+    };
+    if (wasFs) setTimeout(launch, 160);
+    else launch();
     return schemeUrl;
   }
 
@@ -776,6 +808,10 @@ export function createChristmasPostbox({
     if (dialogOpen) {
       if (document.pointerLockElement) {
         try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      // 手机横屏全屏打开邮筒时，预先退出原生全屏（保持横屏视觉不变），确保后续点击「打开微信」立即弹出浏览器原生「请求打开微信」提示！
+      if (document.body.classList.contains('is-mobile-touch')) {
+        exitNativeFullscreenForExternalApp();
       }
       renderStashStrip();
       const stashList = typeof getPolaroidPhotos === 'function' ? (getPolaroidPhotos() || []) : [];

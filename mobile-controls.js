@@ -500,6 +500,7 @@ export function createMobileControls({
         return;
       }
       if (e.pointerId !== state.lookPointerId) return;
+      if (window.__cabinWipingFrost) return;
       const dsx = e.clientX - state.lookLastX;
       const dsy = e.clientY - state.lookLastY;
       state.lookLastX = e.clientX;
@@ -525,18 +526,25 @@ export function createMobileControls({
     window.addEventListener('pointercancel', onLookEnd, { passive: true });
   }
 
-  // ── 5. 右侧精简动作按钮绑定（独立 pointerId 多点触控，左手推摇杆时右手点击 100% 灵敏不吞触控） ──
+  // ── 5. 右侧精简动作按钮绑定（独立 pointerId 多点触控，左手推摇杆时右手点击 100% 灵敏不吞触控，且屏蔽延迟合成 click 双触发） ──
   function bindMultiTouchTap(el, handler) {
     if (!el) return;
     let downId = null;
     let sx = 0;
     let sy = 0;
-    let lastFireAt = 0;
-    const invoke = (e) => {
+    let lastPointerFireAt = 0;
+    let lastAnyFireAt = 0;
+    const invoke = (e, fromPointer) => {
       const now = performance.now();
-      if (now - lastFireAt < 340) return;
-      lastFireAt = now;
-      handler(e);
+      if (!fromPointer && (now - lastPointerFireAt) < 950) return;
+      if ((now - lastAnyFireAt) < 220) return;
+      lastAnyFireAt = now;
+      if (fromPointer) lastPointerFireAt = now;
+      try {
+        handler(e);
+      } finally {
+        if (fromPointer) lastPointerFireAt = performance.now();
+      }
     };
     el.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -553,7 +561,7 @@ export function createMobileControls({
       e.preventDefault();
       downId = null;
       el.classList.remove('is-pressed');
-      if (Math.hypot(e.clientX - sx, e.clientY - sy) < 32) invoke(e);
+      if (Math.hypot(e.clientX - sx, e.clientY - sy) < 32) invoke(e, true);
     });
     const cancel = (e) => {
       if (downId !== null && (!e || e.pointerId === downId)) {
@@ -565,7 +573,7 @@ export function createMobileControls({
     el.addEventListener('lostpointercapture', () => { downId = null; el.classList.remove('is-pressed'); });
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      invoke(e);
+      invoke(e, false);
     });
   }
 
@@ -654,7 +662,12 @@ export function createMobileControls({
     if (raw !== lastPromptText) {
       lastPromptText = raw;
       if (raw) {
-        const clean = raw.replace(/^.*·\s*/, '').replace(/按\s*[A-Z]\s*/g, '').slice(0, 6);
+        const clean = raw
+          .replace(/^.*·\s*/, '')
+          .replace(/点「互动」/g, '')
+          .replace(/按\s*[A-Z]\s*/g, '')
+          .trim()
+          .slice(0, 6);
         interactLabel.textContent = clean || '互动';
         interactBtn.classList.add('is-highlighted');
       } else {

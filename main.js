@@ -3366,6 +3366,16 @@ async function init(){
     const W = gestureCanvas.width;
     const H = gestureCanvas.height;
     gestureCtx.clearRect(0, 0, W, H);
+    // 同步镜像绘制实时视频帧到 Canvas（在微信/QQ 浏览器 X5 与 90° 虚拟横屏下永不黑屏或消失）
+    if (gestureVideo && gestureVideo.readyState >= 2 && gestureVideo.videoWidth > 0) {
+      try {
+        gestureCtx.save();
+        gestureCtx.translate(W, 0);
+        gestureCtx.scale(-1, 1);
+        gestureCtx.drawImage(gestureVideo, 0, 0, W, H);
+        gestureCtx.restore();
+      } catch (_) {}
+    }
     if (!landmarks || landmarks.length === 0) {
       if (gpCamBadge) gpCamBadge.textContent = '双手骨骼追踪';
       return;
@@ -3417,6 +3427,7 @@ async function init(){
   }
 
   let gestureActive = false;
+  let gestureOpenedAt = 0;
   let gestureCtrl = null;
   let treeAimed = false;
   let treeNear = false;
@@ -3633,10 +3644,27 @@ async function init(){
     return gestureCtrl;
   }
 
-  function toggleGestureMode(forceState) {
+  function toggleGestureMode(forceState, { manual = false } = {}) {
     const targetOn = typeof forceState === 'boolean' ? forceState : !gestureActive;
     if (targetOn === gestureActive) return gestureActive;
+    // 防误关保护：刚打开手势识别 1200ms 内，忽略来自全屏退出/延迟合成点击/误触 Escape 的自动关闭（点右上角 × 始终立即关闭）
+    if (!targetOn && !manual && (performance.now() - gestureOpenedAt) < 1200) {
+      return gestureActive;
+    }
     gestureActive = targetOn;
+    if (gestureActive) {
+      gestureOpenedAt = performance.now();
+      // 手机端若正处于原生全屏，退出原生全屏（保留虚拟横屏），防止 Android/QQ 浏览器在全屏态拦截相机权限或销毁小窗视频
+      if (document.body.classList.contains('is-mobile-touch') && (document.fullscreenElement || document.webkitFullscreenElement)) {
+        try {
+          if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } catch (_) {}
+      }
+      if (gpPanel && gpPanel.parentElement !== document.body) {
+        document.body.appendChild(gpPanel);
+      }
+    }
     if (gpPanel) {
       gpPanel.classList.toggle('is-visible', gestureActive);
       gpPanel.setAttribute('aria-hidden', String(!gestureActive));
@@ -3660,7 +3688,7 @@ async function init(){
   });
   document.getElementById('gp-close-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    toggleGestureMode(false);
+    toggleGestureMode(false, { manual: true });
   });
 
   // ── 河心小岛边缘：3D 纸艺守林小熊 NPC「泰迪 (Teddy)」与多轮童话对话系统 ──

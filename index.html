@@ -17,7 +17,7 @@
       name="description"
       content="First Snow Valley — glacial valley merged with an aurora cabin. Three.js, personal study."
     />
-    <link rel="stylesheet" href="./style.css?v=20261214o" />
+    <link rel="stylesheet" href="./style.css?v=20261214p" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>初雪山谷 · First Snow Valley</title>
     <script type="importmap">
@@ -202,133 +202,134 @@
         <input type="file" id="tree-photo-pack-input" accept=".json,application/json" style="display:none" />
       </div>
       <div class="photo-focus-capsule" id="photo-focus-capsule" aria-hidden="true"></div>
-      <div class="photo-preview-modal" id="photo-preview-modal" role="dialog" aria-modal="true" aria-hidden="true">
-        <div class="ppm-polaroid">
-          <button type="button" class="ppm-close" id="photo-preview-close" aria-label="关闭大图">×</button>
-          <img id="photo-preview-img" class="ppm-img" alt="圣诞树挂件照片大图" />
-          <div class="ppm-caption" id="photo-preview-caption">冬日记忆</div>
-        </div>
-      </div>
-      <aside class="gesture-panel" id="gesture-panel" aria-live="polite" aria-hidden="true">
-        <div class="gp-header">
-          <span class="gp-dot" id="gp-dot"></span>
-          <span class="gp-title">圣诞手势控制</span>
-          <span class="gp-theme" id="gp-theme">经典红金</span>
-          <button type="button" class="gp-hdr-btn" id="gp-guide-toggle" title="展开/收起手势指南" aria-expanded="false">指南</button>
-          <button type="button" class="gp-hdr-btn gp-hdr-close" id="gp-close-btn" title="关闭手势识别" aria-label="关闭手势识别">×</button>
-        </div>
-        <div class="gp-status" id="gp-status">按 E 开启摄像头手势识别</div>
-        <div class="gp-cam-wrap" id="gp-cam-wrap">
-          <video id="gesture-video" class="gp-cam-video" playsinline webkit-playsinline autoplay muted></video>
-          <canvas id="gesture-canvas" class="gp-cam-canvas" width="212" height="118"></canvas>
-          <span class="gp-cam-badge" id="gp-cam-badge">双手骨骼追踪</span>
-        </div>
-        <div class="gp-live" id="gp-live">
-          <span class="gp-live-ico" id="gp-live-ico">✨</span>
-          <span class="gp-live-name" id="gp-live-name">等待手势</span>
-        </div>
-        <div class="gp-quick-strip" id="gp-quick-strip">✊聚 · 🖐散 · 👍变 · 🫶心</div>
-        <ul class="gp-guide" id="gp-guide">
-          <li data-g="FIST"><span>✊ 握拳</span><b>聚拢成树</b></li>
-          <li data-g="OPEN"><span>🖐️ 张掌</span><b>散开星云</b></li>
-          <li data-g="MORPH"><span>👍 竖拇指</span><b>切换形态 (M)</b></li>
-          <li data-g="HEART"><span>🫶 比心</span><b>星云害羞 (H)</b></li>
-          <li data-g="GRAB"><span>↔️ 左右</span><b>控制旋转</b></li>
-          <li data-g="ONE"><span>☝️ 一指</span><b>切换配色 (T)</b></li>
-          <li data-g="TWO"><span>✌️ 两指</span><b>开关大雪</b></li>
-          <li data-g="THREE"><span>🤟 三指</span><b>烟花表演 (Y)</b></li>
-        </ul>
-        <div class="gp-foot">键盘替代：G 聚散 · M 变形 · H 比心 · T 换色 · Y 烟花 · E 关闭</div>
-        <div class="gp-photo-actions">
-          <button type="button" class="gp-photo-btn" id="gp-photo-upload-btn">📷 上传照片挂上圣诞树</button>
-          <button type="button" class="gp-photo-btn is-muted" id="gp-photo-clear-btn">清空</button>
-        </div>
-      </aside>
-      <div class="telescope-overlay" id="telescope-overlay" aria-hidden="true">
-        <div class="telescope-reticle"></div>
-        <div class="telescope-zoom-readout" id="telescope-zoom-readout">放大倍率：1.8×</div>
-        <div class="telescope-tip" id="telescope-tip">放大倍率：1.8× · 滚轮 / W S / +/- 缩放 · 拖动微调 · Esc 退出</div>
-      </div>
-      <div class="teddy-bubble" id="teddy-bubble" aria-hidden="true">
-        <span class="tb-ico">🏮</span>
-        <span>左键 / E · 与守林小熊泰迪交谈</span>
-      </div>
-      <div class="teddy-dialog" id="teddy-dialog" role="dialog" aria-modal="true" aria-hidden="true">
-        <div class="teddy-paper-card">
-          <div class="teddy-left">
-            <div class="teddy-portrait-frame">
-              <img id="teddy-portrait" class="teddy-portrait" src="./assets/npc-teddy-bear.png" alt="守林小熊泰迪" />
-            </div>
-            <div class="teddy-badge">守灯人 · 泰迪 (Teddy)</div>
-          </div>
-          <div class="teddy-right">
-            <div class="teddy-head">
-              <span class="teddy-kicker">初雪山谷 · 河心小岛守林人</span>
-              <button type="button" class="teddy-close-x" id="teddy-close" aria-label="挥手告别">挥手告别 (Esc) ×</button>
-            </div>
-            <p class="teddy-text" id="teddy-text"></p>
-            <div class="teddy-tip" id="teddy-tip"></div>
-            <div class="teddy-options" id="teddy-options"></div>
-          </div>
-        </div>
-      </div>
-      <div class="diary-modal papercraft-modal" id="diary-modal" role="dialog" aria-modal="true" aria-hidden="true">
-        <div class="papercraft-frame-wrap">
-          <button type="button" class="papercraft-modal-close" id="papercraft-modal-close" aria-label="关闭立体书">×</button>
-          <iframe
-            id="papercraft-iframe"
-            class="papercraft-iframe"
-            title="初雪山谷的守灯人手记 · 3D 纸艺立体书"
-            loading="eager"
-            data-src="./snow-valley-papercraft/index.html?v=20261214o"
-          ></iframe>
-          <div class="papercraft-hint" id="papercraft-hint" hidden>
-            立体书正在加载…（若长时间空白，请按 <b>Ctrl+Shift+R</b> 强制刷新，或
-            <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261214o" target="_blank" rel="noopener">在新标签页打开</a>
-            ）
-          </div>
-        </div>
-      </div>
-      <div class="diary-modal papercraft-modal" id="snowglobe-modal" role="dialog" aria-modal="true" aria-hidden="true">
-        <div class="papercraft-frame-wrap">
-          <button type="button" class="papercraft-modal-close" id="snowglobe-modal-close" aria-label="关闭水晶球">×</button>
-          <iframe
-            id="snowglobe-iframe"
-            class="papercraft-iframe"
-            title="冬日极光水晶球 · Snow Globe - Winter Dream"
-            loading="lazy"
-            data-src="./snow-globe/index.html?v=20261214o"
-          ></iframe>
-        </div>
-      </div>
-      <div class="shred-tree-hud" id="shred-tree-hud" role="region" aria-label="碎纸照片树手办控制" aria-hidden="true">
-        <div class="shred-tree-progress" id="shred-tree-progress">划动鼠标摇散全部树叶 · 0%</div>
-        <div class="shred-tree-actions">
-          <button type="button" class="sth-btn sth-accent" id="shred-upload-btn">📷 上传照片</button>
-          <button type="button" class="sth-btn" id="shred-msg-btn">✒️ 写背面寄语</button>
-          <button type="button" class="sth-btn" id="shred-shake-btn">🍃 一键轻摇</button>
-          <button type="button" class="sth-btn sth-accent" id="shred-flip-btn" style="display:none">🔄 翻看背面寄语</button>
-          <button type="button" class="sth-btn" id="shred-regrow-btn">🌳 重新成树</button>
-          <button type="button" class="sth-btn sth-close" id="shred-close-btn">返回木屋 (Esc)</button>
-        </div>
-        <input type="file" id="shred-photo-input" accept="image/*" style="display:none" />
-      </div>
-      <div class="shred-msg-modal" id="shred-msg-modal" role="dialog" aria-modal="true" aria-hidden="true">
-        <div class="shred-msg-card">
-          <div class="smc-title">✒️ 书写明信片背面寄语</div>
-          <label class="smc-label">称呼<input type="text" id="shred-msg-salutation" maxlength="32" placeholder="亲爱的冬夜旅人：" /></label>
-          <label class="smc-label">寄语正文（支持换行）<textarea id="shred-msg-body" rows="5" maxlength="260" placeholder="写下你想珍藏的冬日心意……"></textarea></label>
-          <label class="smc-label">落款<input type="text" id="shred-msg-signature" maxlength="32" placeholder="守灯人 · 初雪山谷" /></label>
-          <div class="smc-actions">
-            <button type="button" class="smc-btn" id="shred-msg-cancel">取消</button>
-            <button type="button" class="smc-btn is-primary" id="shred-msg-save">保存并写入明信片</button>
-          </div>
-        </div>
-      </div>
       <div id="err"></div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261214o"></script>
-    <script type="module" src="./main.js?v=20261214o"></script>
+    <div class="photo-preview-modal" id="photo-preview-modal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="ppm-polaroid">
+        <button type="button" class="ppm-close" id="photo-preview-close" aria-label="关闭大图">×</button>
+        <img id="photo-preview-img" class="ppm-img" alt="圣诞树挂件照片大图" />
+        <div class="ppm-caption" id="photo-preview-caption">冬日记忆</div>
+      </div>
+    </div>
+    <aside class="gesture-panel" id="gesture-panel" aria-live="polite" aria-hidden="true">
+      <div class="gp-header">
+        <span class="gp-dot" id="gp-dot"></span>
+        <span class="gp-title">圣诞手势控制</span>
+        <span class="gp-theme" id="gp-theme">经典红金</span>
+        <button type="button" class="gp-hdr-btn" id="gp-guide-toggle" title="展开/收起手势指南" aria-expanded="false">指南</button>
+        <button type="button" class="gp-hdr-btn gp-hdr-close" id="gp-close-btn" title="关闭手势识别" aria-label="关闭手势识别">×</button>
+      </div>
+      <div class="gp-status" id="gp-status">按 E 开启摄像头手势识别</div>
+      <div class="gp-cam-wrap" id="gp-cam-wrap">
+        <video id="gesture-video" class="gp-cam-video" playsinline webkit-playsinline x5-playsinline="true" x5-video-player-type="h5-page" x5-video-player-fullscreen="false" autoplay muted></video>
+        <canvas id="gesture-canvas" class="gp-cam-canvas" width="212" height="118"></canvas>
+        <span class="gp-cam-badge" id="gp-cam-badge">双手骨骼追踪</span>
+      </div>
+      <div class="gp-live" id="gp-live">
+        <span class="gp-live-ico" id="gp-live-ico">✨</span>
+        <span class="gp-live-name" id="gp-live-name">等待手势</span>
+      </div>
+      <div class="gp-quick-strip" id="gp-quick-strip">✊聚 · 🖐散 · 👍变 · 🫶心</div>
+      <ul class="gp-guide" id="gp-guide">
+        <li data-g="FIST"><span>✊ 握拳</span><b>聚拢成树</b></li>
+        <li data-g="OPEN"><span>🖐️ 张掌</span><b>散开星云</b></li>
+        <li data-g="MORPH"><span>👍 竖拇指</span><b>切换形态 (M)</b></li>
+        <li data-g="HEART"><span>🫶 比心</span><b>星云害羞 (H)</b></li>
+        <li data-g="GRAB"><span>↔️ 左右</span><b>控制旋转</b></li>
+        <li data-g="ONE"><span>☝️ 一指</span><b>切换配色 (T)</b></li>
+        <li data-g="TWO"><span>✌️ 两指</span><b>开关大雪</b></li>
+        <li data-g="THREE"><span>🤟 三指</span><b>烟花表演 (Y)</b></li>
+      </ul>
+      <div class="gp-foot">键盘替代：G 聚散 · M 变形 · H 比心 · T 换色 · Y 烟花 · E 关闭</div>
+      <div class="gp-photo-actions">
+        <button type="button" class="gp-photo-btn" id="gp-photo-upload-btn">📷 上传照片挂上圣诞树</button>
+        <button type="button" class="gp-photo-btn is-muted" id="gp-photo-clear-btn">清空</button>
+      </div>
+    </aside>
+    <div class="telescope-overlay" id="telescope-overlay" aria-hidden="true">
+      <div class="telescope-reticle"></div>
+      <div class="telescope-zoom-readout" id="telescope-zoom-readout">放大倍率：1.8×</div>
+      <div class="telescope-tip" id="telescope-tip">放大倍率：1.8× · 滚轮 / W S / +/- 缩放 · 拖动微调 · Esc 退出</div>
+    </div>
+    <div class="teddy-bubble" id="teddy-bubble" aria-hidden="true">
+      <span class="tb-ico">🏮</span>
+      <span>左键 / E · 与守林小熊泰迪交谈</span>
+    </div>
+    <div class="teddy-dialog" id="teddy-dialog" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="teddy-paper-card">
+        <div class="teddy-left">
+          <div class="teddy-portrait-frame">
+            <img id="teddy-portrait" class="teddy-portrait" src="./assets/npc-teddy-bear.png" alt="守林小熊泰迪" />
+          </div>
+          <div class="teddy-badge">守灯人 · 泰迪 (Teddy)</div>
+        </div>
+        <div class="teddy-right">
+          <div class="teddy-head">
+            <span class="teddy-kicker">初雪山谷 · 河心小岛守林人</span>
+            <button type="button" class="teddy-close-x" id="teddy-close" aria-label="挥手告别">挥手告别 (Esc) ×</button>
+          </div>
+          <p class="teddy-text" id="teddy-text"></p>
+          <div class="teddy-tip" id="teddy-tip"></div>
+          <div class="teddy-options" id="teddy-options"></div>
+        </div>
+      </div>
+    </div>
+    <div class="diary-modal papercraft-modal" id="diary-modal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="papercraft-frame-wrap">
+        <button type="button" class="papercraft-modal-close" id="papercraft-modal-close" aria-label="关闭立体书">×</button>
+        <iframe
+          id="papercraft-iframe"
+          class="papercraft-iframe"
+          title="初雪山谷的守灯人手记 · 3D 纸艺立体书"
+          loading="eager"
+          data-src="./snow-valley-papercraft/index.html?v=20261214p"
+        ></iframe>
+        <div class="papercraft-hint" id="papercraft-hint" hidden>
+          立体书正在加载…（若长时间空白，请按 <b>Ctrl+Shift+R</b> 强制刷新，或
+          <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261214p" target="_blank" rel="noopener">在新标签页打开</a>
+          ）
+        </div>
+      </div>
+    </div>
+    <div class="diary-modal papercraft-modal" id="snowglobe-modal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="papercraft-frame-wrap">
+        <button type="button" class="papercraft-modal-close" id="snowglobe-modal-close" aria-label="关闭水晶球">×</button>
+        <iframe
+          id="snowglobe-iframe"
+          class="papercraft-iframe"
+          title="冬日极光水晶球 · Snow Globe - Winter Dream"
+          loading="lazy"
+          data-src="./snow-globe/index.html?v=20261214p"
+        ></iframe>
+      </div>
+    </div>
+    <div class="shred-tree-hud" id="shred-tree-hud" role="region" aria-label="碎纸照片树手办控制" aria-hidden="true">
+      <div class="shred-tree-progress" id="shred-tree-progress">划动鼠标摇散全部树叶 · 0%</div>
+      <div class="shred-tree-actions">
+        <button type="button" class="sth-btn sth-accent" id="shred-upload-btn">📷 上传照片</button>
+        <button type="button" class="sth-btn" id="shred-msg-btn">✒️ 写背面寄语</button>
+        <button type="button" class="sth-btn" id="shred-shake-btn">🍃 一键轻摇</button>
+        <button type="button" class="sth-btn sth-accent" id="shred-flip-btn" style="display:none">🔄 翻看背面寄语</button>
+        <button type="button" class="sth-btn" id="shred-regrow-btn">🌳 重新成树</button>
+        <button type="button" class="sth-btn sth-close" id="shred-close-btn">返回木屋 (Esc)</button>
+      </div>
+      <input type="file" id="shred-photo-input" accept="image/*" style="display:none" />
+    </div>
+    <div class="shred-msg-modal" id="shred-msg-modal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="shred-msg-card">
+        <div class="smc-title">✒️ 书写明信片背面寄语</div>
+        <label class="smc-label">称呼<input type="text" id="shred-msg-salutation" maxlength="32" placeholder="亲爱的冬夜旅人：" /></label>
+        <label class="smc-label">寄语正文（支持换行）<textarea id="shred-msg-body" rows="5" maxlength="260" placeholder="写下你想珍藏的冬日心意……"></textarea></label>
+        <label class="smc-label">落款<input type="text" id="shred-msg-signature" maxlength="32" placeholder="守灯人 · 初雪山谷" /></label>
+        <div class="smc-actions">
+          <button type="button" class="smc-btn" id="shred-msg-cancel">取消</button>
+          <button type="button" class="smc-btn is-primary" id="shred-msg-save">保存并写入明信片</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="./christmas-loader.js?v=20261214p"></script>
+    <script type="module" src="./main.js?v=20261214p"></script>
   </body>
 </html>

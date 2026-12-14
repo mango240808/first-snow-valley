@@ -424,13 +424,16 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       snowglobeModalEl.setAttribute("aria-hidden", next ? "false" : "true");
     }
     if (next) {
+      if (sharedState.diaryOpen) setDiaryOpen(false);
+      if (sharedState.shredTreeActive) setShredTreeInspect(false);
+      if (telescopeState.active) setTelescopeActive(false);
       if (typeof document !== "undefined" && document.pointerLockElement) {
         try { document.exitPointerLock?.(); } catch (_) {}
       }
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214o");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214p");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -490,7 +493,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ? "✉️ 明信片背面 · 点击或横向拖拽翻回照片正面"
           : "🖼️ 完整明信片 · 点击或横向拖拽翻面阅读背面寄语";
       } else {
-        shredProgressEl.textContent = `划动鼠标摇散全部树叶 · ${cur.detachPercent}%`;
+        const isMobShred = typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch");
+        shredProgressEl.textContent = `${isMobShred ? "划动屏幕" : "划动鼠标"}摇散全部树叶 · ${cur.detachPercent}%`;
       }
     }
     if (shredFlipBtn) {
@@ -524,6 +528,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (next) {
       setTelescopeActive(false);
       setDiaryOpen(false);
+      setSnowglobeOpen(false);
       if (typeof document !== "undefined" && document.pointerLockElement) {
         try { document.exitPointerLock?.(); } catch (_) {}
       }
@@ -603,8 +608,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
 
   function syncTelescopeHud() {
     const zTxt = telescopeState.zoom.toFixed(1);
+    const isMobScope = typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch");
     if (scopeZoomReadoutEl) scopeZoomReadoutEl.textContent = `放大倍率：${zTxt}×`;
-    if (scopeTipEl) scopeTipEl.textContent = `放大倍率：${zTxt}× · 滚轮 / W S / +/- 缩放 · 拖动微调 · Esc 退出`;
+    if (scopeTipEl) {
+      scopeTipEl.textContent = isMobScope
+        ? `放大倍率：${zTxt}× · 双指缩放 · 单指拖动微调 · 右上「返回」退出`
+        : `放大倍率：${zTxt}× · 滚轮 / W S / +/- 缩放 · 拖动微调 · Esc 退出`;
+    }
   }
 
   function setTelescopeZoom(nextZoom) {
@@ -642,6 +652,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       diaryModalEl.setAttribute("aria-hidden", next ? "false" : "true");
     }
     if (next) {
+      if (sharedState.snowglobeOpen) setSnowglobeOpen(false);
+      if (sharedState.shredTreeActive) setShredTreeInspect(false);
+      if (telescopeState.active) setTelescopeActive(false);
       // 打开立体书时自动释放指针锁定，懒加载 iframe 并暂停主场景 3D 渲染省 GPU
       if (typeof document !== "undefined" && document.pointerLockElement) {
         try { document.exitPointerLock?.(); } catch (_) {}
@@ -649,7 +662,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214o";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214p";
           papercraftIframeEl.setAttribute("src", targetSrc);
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
@@ -993,7 +1006,16 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     return action;
   }
 
+  let lastInteractAction = "";
+  let lastInteractAt = 0;
   function interactWithScene(action, hit = null) {
+    // 280ms 同动作防重入保护（window-frost 连续擦霜除外），杜绝手机端一次点击误触发两次开关回弹
+    const nowAct = performance.now();
+    if (action !== "window-frost" && action === lastInteractAction && (nowAct - lastInteractAt) < 280) {
+      return action;
+    }
+    lastInteractAction = action;
+    lastInteractAt = nowAct;
     switch (action) {
       case "add-firewood":
         addFirewood();
@@ -1259,10 +1281,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     return res ? res.action : null;
   }
 
-  const isCenterAimMode = () => !!(
-    (typeof document !== "undefined" && (document.pointerLockElement || document.body?.classList?.contains("is-mobile-touch")))
+  const isDesktopPointerLocked = () => !!(
+    (typeof document !== "undefined" && document.pointerLockElement)
     || (typeof window !== "undefined" && window.__dbg?.isPointerLocked?.())
   );
+  const isMobileTouchIndoor = () => !!(typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch"));
+  const isCenterAimMode = () => isDesktopPointerLocked() || isMobileTouchIndoor();
+  const CABIN_UI_BLOCK_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, #snowglobe-modal, #mobile-hud, .mobile-hud, .vinyl-now-playing, .shred-tree-hud, .shred-msg-modal, .gesture-panel, #campfire-roast-panel, #christmas-postbox-modal, #postbox-wechat-jump-bar";
 
   function refreshCenterHover() {
     if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive) {
@@ -1287,7 +1312,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (!root.visible) return;
     if (sharedState.shredTreeActive) {
       if (shredMsgOpen) return;
-      if (event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar")) return;
+      if (event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar, #mobile-hud")) return;
       if (event.button === 0) {
         const m = mapClientXY(event.clientX, event.clientY);
         shredDragStart = { x: m.x, y: m.y };
@@ -1301,7 +1326,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         setTelescopeActive(false);
         return;
       }
-      if (event.button === 0) {
+      if (event.button === 0 && !event.target?.closest?.("#mobile-hud, button, a")) {
         telescopeState.dragging = true;
         telescopeState.lastX = event.clientX;
         telescopeState.lastY = event.clientY;
@@ -1309,13 +1334,18 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       return;
     }
     if (sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
-    if (!isCenterAimMode() && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal, #mobile-hud, #campfire-roast-panel")) return;
+    const desktopLocked = isDesktopPointerLocked();
+    if (!desktopLocked && event.target?.closest?.(CABIN_UI_BLOCK_SEL)) {
+      downPos = null;
+      return;
+    }
     downPos = { x: event.clientX, y: event.clientY };
-    const hitInfo = isCenterAimMode()
+    const hitInfo = desktopLocked
       ? pickDetailed(0, 0, true)
       : pickDetailed(event.clientX, event.clientY, false);
     if (hitInfo && hitInfo.action === "window-frost") {
       isWipingFrost = true;
+      window.__cabinWipingFrost = true;
       interactWithScene("window-frost", hitInfo.hit);
     }
   }
@@ -1327,7 +1357,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       const m = mapClientXY(event.clientX, event.clientY);
       const nx = (m.x / m.w) * 2 - 1;
       const ny = -(m.y / m.h) * 2 + 1;
-      // 在树冠摇散阶段鼠标滑过即物理扫掠树叶；明信片视图则实时驱动 ±7° 视差微倾并支持横向拖拽翻转
+      // 在树冠摇散阶段鼠标/手指滑过即物理扫掠树叶；明信片视图则实时驱动 ±7° 视差微倾并支持横向拖拽翻转
       const st = shreddedTree.getState();
       if (st.state === "POSTCARD_VIEW" && shredDragStart && !shredDraggedFlip) {
         if (Math.abs(m.x - shredDragStart.x) > 42) {
@@ -1357,9 +1387,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       clearHoverHighlight();
       return;
     }
-    const locked = isCenterAimMode();
+    const desktopLocked = isDesktopPointerLocked();
     if (isWipingFrost) {
-      const hitInfo = locked
+      const hitInfo = desktopLocked
         ? pickDetailed(0, 0, true)
         : pickDetailed(event.clientX, event.clientY, false);
       if (hitInfo && hitInfo.action === "window-frost" && hitInfo.hit?.uv) {
@@ -1368,7 +1398,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       return;
     }
-    const res = locked
+    if (isMobileTouchIndoor()) return;
+    const res = desktopLocked
       ? pickDetailed(0, 0, true)
       : (pickDetailed(event.clientX, event.clientY, false) || pickDetailed(0, 0, true));
     if (res) applyHoverHighlight(res.object, res.action);
@@ -1383,8 +1414,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       const st = shreddedTree.getState();
       if (st.state === "POSTCARD_VIEW" && shredDragStart && !shredDraggedFlip) {
-        const moved = Math.hypot(event.clientX - shredDragStart.x, event.clientY - shredDragStart.y);
-        if (moved < 18 && !event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar")) {
+        const mUp = mapClientXY(event.clientX, event.clientY);
+        const moved = Math.hypot(mUp.x - shredDragStart.x, mUp.y - shredDragStart.y);
+        if (moved < 18 && !event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar, #mobile-hud")) {
           shreddedTree.flipPostcard();
           syncShredHud();
         }
@@ -1399,21 +1431,24 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     }
     if (isWipingFrost) {
       isWipingFrost = false;
+      window.__cabinWipingFrost = false;
       downPos = null;
       return;
     }
     if (!root.visible || sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
-    const locked = isCenterAimMode();
-    if (!locked && event.target?.closest?.("button, a, .control-dock, .topbar, .diary-modal")) {
-      downPos = null;
-      return;
-    }
-    if (!locked && downPos && Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) > 14) {
-      downPos = null;
-      return;
+    const desktopLocked = isDesktopPointerLocked();
+    if (!desktopLocked) {
+      if (!downPos || event.target?.closest?.(CABIN_UI_BLOCK_SEL)) {
+        downPos = null;
+        return;
+      }
+      if (Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) > 14) {
+        downPos = null;
+        return;
+      }
     }
     downPos = null;
-    const res = locked
+    const res = desktopLocked
       ? pickDetailed(0, 0, true)
       : (pickDetailed(event.clientX, event.clientY, false) || pickDetailed(0, 0, true));
     if (res) interactWithScene(res.action, res.hit);
@@ -1435,7 +1470,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
 
   function onKeyDown(event) {
-    if (!root.visible) return;
+    const anyOverlayOpen = !!(telescopeState.active || shredMsgOpen || sharedState.shredTreeActive || sharedState.snowglobeOpen || sharedState.diaryOpen);
+    if (!root.visible && !anyOverlayOpen) return;
     if (telescopeState.active) {
       if (event.code === "Escape") {
         event.preventDefault();
@@ -1528,6 +1564,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       if (warmVigEl) warmVigEl.classList.remove("is-visible");
       isWipingFrost = false;
+      window.__cabinWipingFrost = false;
       if (state.musicBox) stopGramophone(true);
       syncVinylHud();
       if (state.fireSound) {
