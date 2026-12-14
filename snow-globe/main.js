@@ -28,8 +28,8 @@ const renderer = new THREE.WebGLRenderer({
   alpha: false,
 });
 const getViewportWH = () => ({
-  w: Math.max(1, Math.round(window.visualViewport?.width || document.documentElement.clientWidth || window.innerWidth)),
-  h: Math.max(1, Math.round(window.visualViewport?.height || document.documentElement.clientHeight || window.innerHeight)),
+  w: Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0))),
+  h: Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0))),
 });
 const vpInit = getViewportWH();
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -402,71 +402,283 @@ scene.add(groundMesh);
 
 // 远景 360° 阿尔卑斯覆雪山峰环带（赋予任意视角电影级景深与天际线轮廓）
 {
+  // 高精 28×10 细分阿尔卑斯褶皱雪峰（自然山脊刃脊 + 坡度/海拔混合雪线顶点着色，彻底告别 7 边圆锥）
   const mtnGroup = new THREE.Group();
   const peakMat = new THREE.MeshStandardMaterial({
-    color: 0x163156,
-    roughness: 0.90,
+    vertexColors: true,
+    roughness: 0.86,
     metalness: 0.04,
-    flatShading: true,
   });
-  const snowPeakMat = new THREE.MeshStandardMaterial({
-    color: 0xaed4f6,
-    roughness: 0.80,
-    metalness: 0.04,
-    flatShading: true,
-  });
+  const rockCol = new THREE.Color(0x132a4b);
+  const slopeCol = new THREE.Color(0x284e7c);
+  const snowCol = new THREE.Color(0xbce0fb);
+  const tmpCol = new THREE.Color();
+
+  function buildAlpinePeakGeo(rad, h, seed) {
+    const geo = new THREE.ConeGeometry(rad, h, 28, 10, true);
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const yNorm = (vy + h * 0.5) / h; // 0(bottom) .. 1(peak)
+      const ang = Math.atan2(vz, vx);
+      const ridge1 = Math.abs(Math.sin(ang * 3.0 + seed * 1.7 + yNorm * 1.1));
+      const ridge2 = Math.sin(ang * 7.0 - seed * 2.3 + yNorm * 2.6) * 0.5 + 0.5;
+      const ridge3 = Math.cos(ang * 11.0 + seed * 4.1 - yNorm * 3.4) * 0.5 + 0.5;
+      const radialMul = 1.0 + (ridge1 * 0.24 + ridge2 * 0.14 + ridge3 * 0.06 - 0.20) * (1.0 - yNorm * 0.72);
+      const nx = vx * radialMul;
+      const nz = vz * radialMul;
+      const ny = vy + (ridge1 - 0.5) * 0.55 * yNorm * (1.0 - yNorm * 0.5);
+      pos.setXYZ(i, nx, ny, nz);
+    }
+    geo.computeVertexNormals();
+    const nrm = geo.attributes.normal;
+    for (let i = 0; i < pos.count; i++) {
+      const yNorm = (pos.getY(i) + h * 0.5) / h;
+      const up = Math.max(0, nrm.getY(i));
+      const snowMix = THREE.MathUtils.clamp((yNorm - 0.36) * 1.85 + (up - 0.38) * 0.85, 0, 1);
+      tmpCol.copy(rockCol).lerp(slopeCol, THREE.MathUtils.clamp(yNorm * 1.1, 0, 1)).lerp(snowCol, snowMix * snowMix);
+      cols[i * 3] = tmpCol.r;
+      cols[i * 3 + 1] = tmpCol.g;
+      cols[i * 3 + 2] = tmpCol.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return geo;
+  }
+
   const peakCount = 24;
   for (let i = 0; i < peakCount; i++) {
     const ang = (i / peakCount) * Math.PI * 2 + (i % 3) * 0.06;
     const dist = 36 + (i % 4) * 5.2;
-    const h = 11.5 + ((i * 29) % 10) * 1.45;
-    const rad = 7.2 + ((i * 17) % 5) * 1.35;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 7), peakMat);
-    cone.position.set(Math.cos(ang) * dist, -2.2 + h * 0.45, Math.sin(ang) * dist);
-    cone.rotation.y = ang * 1.9;
-    mtnGroup.add(cone);
-
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.46, h * 0.44, 7), snowPeakMat);
-    cap.position.set(cone.position.x, cone.position.y + h * 0.29, cone.position.z);
-    cap.rotation.y = cone.rotation.y;
-    mtnGroup.add(cap);
+    const h = 11.8 + ((i * 29) % 10) * 1.48;
+    const rad = 7.6 + ((i * 17) % 5) * 1.45;
+    const peakGeo = buildAlpinePeakGeo(rad, h, i * 1.37 + 0.5);
+    const peakMesh = new THREE.Mesh(peakGeo, peakMat);
+    peakMesh.position.set(Math.cos(ang) * dist, -2.3 + h * 0.45, Math.sin(ang) * dist);
+    peakMesh.rotation.y = ang * 1.9;
+    mtnGroup.add(peakMesh);
   }
   scene.add(mtnGroup);
 }
 
-// 远景环绕三层立体覆雪松林（InstancedMesh 树身 + 蓬松白雪顶冠，彻底告别单调光秃圆锥）
+// 远景环绕高精多分支雪松林（合并 6 层辐射下垂松枝瓣 + 厚雪覆瓣 + 实木树干，单棵 ~2000 面，仅 3 Draw Calls）
 {
+  function mergeNonIndexedGeos(list) {
+    let totalVerts = 0;
+    const prepared = list.map((g) => {
+      const ni = g.index ? g.toNonIndexed() : g.clone();
+      if (!ni.attributes.normal) ni.computeVertexNormals();
+      totalVerts += ni.attributes.position.count;
+      return ni;
+    });
+    const pos = new Float32Array(totalVerts * 3);
+    const nrm = new Float32Array(totalVerts * 3);
+    const col = new Float32Array(totalVerts * 3);
+    let offset = 0;
+    for (const g of prepared) {
+      const cnt = g.attributes.position.count;
+      pos.set(g.attributes.position.array, offset * 3);
+      nrm.set(g.attributes.normal.array, offset * 3);
+      if (g.attributes.color) {
+        col.set(g.attributes.color.array, offset * 3);
+      } else {
+        for (let k = 0; k < cnt * 3; k++) col[offset * 3 + k] = 1.0;
+      }
+      offset += cnt;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    out.computeBoundingBox();
+    out.computeBoundingSphere();
+    return out;
+  }
+
+  function colorizeGeo(geo, fn) {
+    const pos = geo.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      fn(pos.getX(i), pos.getY(i), pos.getZ(i), c);
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return geo;
+  }
+
+  // 构建一棵高精北欧覆雪冷杉（树干 + 6 层交错辐射松枝簇 + 蓬松覆雪枝瓣）
+  function buildHighPolyPineGeometries() {
+    const trunkGeos = [];
+    const foliageGeos = [];
+    const snowGeos = [];
+
+    // 1) 真实圆柱渐细树干（带自然根部外扩）
+    const trunk = new THREE.CylinderGeometry(0.08, 0.23, 2.3, 12, 4);
+    trunk.translate(0, 1.15, 0);
+    {
+      const p = trunk.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i);
+        const rootFlare = y < 0.55 ? 1.0 + Math.pow(1.0 - y / 0.55, 2) * 0.32 : 1.0;
+        p.setX(i, p.getX(i) * rootFlare);
+        p.setZ(i, p.getZ(i) * rootFlare);
+      }
+      trunk.computeVertexNormals();
+    }
+    trunkGeos.push(colorizeGeo(trunk, (_x, y, _z, c) => {
+      c.setHex(0x2a1c14).multiplyScalar(0.75 + Math.min(1, y / 2.2) * 0.35);
+    }));
+
+    // 2) 6 层辐射松枝簇 + 枝梢蓬松雪帽
+    const layers = [
+      { y: 1.08, r: 1.52, h: 1.18, boughs: 9, droop: 0.36, snowThk: 0.24 },
+      { y: 1.98, r: 1.32, h: 1.08, boughs: 8, droop: 0.32, snowThk: 0.23 },
+      { y: 2.82, r: 1.10, h: 0.96, boughs: 8, droop: 0.28, snowThk: 0.22 },
+      { y: 3.58, r: 0.88, h: 0.84, boughs: 7, droop: 0.24, snowThk: 0.20 },
+      { y: 4.24, r: 0.64, h: 0.72, boughs: 6, droop: 0.19, snowThk: 0.18 },
+      { y: 4.82, r: 0.42, h: 0.62, boughs: 5, droop: 0.14, snowThk: 0.16 },
+    ];
+    const _m = new THREE.Matrix4();
+    const _q = new THREE.Quaternion();
+    const _e = new THREE.Euler();
+    const _p = new THREE.Vector3();
+    const _s = new THREE.Vector3();
+
+    const innerPine = new THREE.Color(0x071a2b);
+    const outerPine = new THREE.Color(0x18485e);
+    const tipPine = new THREE.Color(0x276278);
+
+    for (let li = 0; li < layers.length; li++) {
+      const L = layers[li];
+      // 每层中心厚实针叶裙摆（18 边波形锯齿轮廓，无硬直圆锥感）
+      const skirt = new THREE.ConeGeometry(L.r * 0.82, L.h, 18, 3);
+      {
+        const sp = skirt.attributes.position;
+        for (let i = 0; i < sp.count; i++) {
+          const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+          const ang = Math.atan2(z, x);
+          const yFrac = (y + L.h * 0.5) / L.h; // 0 bottom .. 1 top
+          const frill = 1.0 + Math.sin(ang * L.boughs + li * 1.4) * 0.18 * (1.0 - yFrac)
+            + Math.cos(ang * (L.boughs * 2) - li) * 0.06 * (1.0 - yFrac);
+          const sag = (1.0 - yFrac) * L.droop * (0.55 + 0.45 * Math.sin(ang * L.boughs + li * 1.4));
+          sp.setXYZ(i, x * frill, y - sag * 0.45, z * frill);
+        }
+        skirt.computeVertexNormals();
+      }
+      skirt.translate(0, L.y + L.h * 0.35, 0);
+      foliageGeos.push(colorizeGeo(skirt, (x, y, z, c) => {
+        const rr = Math.min(1, Math.hypot(x, z) / Math.max(0.2, L.r));
+        c.copy(innerPine).lerp(outerPine, rr).lerp(tipPine, Math.max(0, rr - 0.65) * 1.2);
+      }));
+
+      // 放射状独立下垂大松枝（每根枝条为有机压扁针叶束 + 顶面蓬松覆雪瓣）
+      for (let bi = 0; bi < L.boughs; bi++) {
+        const ang = (bi / L.boughs) * Math.PI * 2 + li * 0.52 + ((bi * 7 + li * 3) % 5) * 0.04;
+        const bLen = L.r * (0.76 + ((bi * 13 + li * 5) % 4) * 0.09);
+        const bRad = L.r * 0.25;
+
+        const bough = new THREE.ConeGeometry(bRad, bLen, 7, 2);
+        bough.rotateZ(-Math.PI * 0.5); // 尖端沿 +X 伸出
+        bough.translate(bLen * 0.42, 0, 0);
+        // 微微向上弯翘的北欧云杉枝梢 + 压扁截面
+        {
+          const bp = bough.attributes.position;
+          for (let i = 0; i < bp.count; i++) {
+            const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+            const t = Math.max(0, Math.min(1, x / Math.max(0.1, bLen)));
+            const arcY = -Math.sin(t * Math.PI * 0.85) * L.droop * 0.65 + t * t * 0.12;
+            bp.setXYZ(i, x, y * 0.56 + arcY, z * 1.18);
+          }
+          bough.computeVertexNormals();
+        }
+        _e.set(0, -ang, -0.18 - L.droop * 0.32, 'YXZ');
+        _q.setFromEuler(_e);
+        _p.set(Math.cos(ang) * (L.r * 0.16), L.y + 0.12, Math.sin(ang) * (L.r * 0.16));
+        _s.set(1, 1, 1);
+        _m.compose(_p, _q, _s);
+        bough.applyMatrix4(_m);
+        foliageGeos.push(colorizeGeo(bough, (x, _y, z, c) => {
+          const rr = Math.min(1, Math.hypot(x, z) / Math.max(0.25, L.r));
+          c.copy(innerPine).lerp(outerPine, 0.35 + rr * 0.65).lerp(tipPine, Math.max(0, rr - 0.55));
+        }));
+
+        // 覆盖在松枝上表面的蓬松白雪垫
+        const snowPad = new THREE.SphereGeometry(bRad * 0.82, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.62);
+        snowPad.scale(bLen / (bRad * 1.75), L.snowThk / (bRad * 0.82), 1.15);
+        snowPad.translate(bLen * 0.46, bRad * 0.32, 0);
+        snowPad.applyMatrix4(_m);
+        snowGeos.push(colorizeGeo(snowPad, (x, y, z, c) => {
+          const rr = Math.min(1, Math.hypot(x, z) / Math.max(0.25, L.r));
+          c.setRGB(0.82 + rr * 0.14, 0.90 + rr * 0.08, 0.98);
+        }));
+      }
+    }
+
+    // 3) 树顶纤细雪冠尖梢
+    const spire = new THREE.ConeGeometry(0.28, 0.92, 12, 3);
+    spire.translate(0, 5.55, 0);
+    foliageGeos.push(colorizeGeo(spire, (_x, y, _z, c) => {
+      c.copy(outerPine).lerp(tipPine, Math.min(1, (y - 5.1) / 0.9));
+    }));
+    const spireSnow = new THREE.ConeGeometry(0.24, 0.56, 12, 2);
+    spireSnow.translate(0, 5.76, 0);
+    snowGeos.push(colorizeGeo(spireSnow, (_x, _y, _z, c) => { c.setRGB(0.92, 0.96, 1.0); }));
+
+    return {
+      trunkGeo: mergeNonIndexedGeos(trunkGeos),
+      foliageGeo: mergeNonIndexedGeos(foliageGeos),
+      snowGeo: mergeNonIndexedGeos(snowGeos),
+    };
+  }
+
   const treeCount = 96;
-  const pineMat = new THREE.MeshStandardMaterial({ color: 0x0e2c44, roughness: 0.88, metalness: 0.02 });
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xdaf0ff, roughness: 0.74, metalness: 0.04 });
-  const tierDefs = [
-    { r: 1.35, h: 2.8, y: 1.4, snow: false },
-    { r: 1.05, h: 2.5, y: 2.9, snow: false },
-    { r: 0.72, h: 2.1, y: 4.3, snow: false },
-    { r: 0.92, h: 1.2, y: 3.55, snow: true },
-    { r: 0.62, h: 1.05, y: 4.85, snow: true },
-  ];
+  const { trunkGeo, foliageGeo, snowGeo } = buildHighPolyPineGeometries();
+  const trunkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.02 });
+  const pineMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0.03 });
+  const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68, metalness: 0.05 });
+
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  const foliageInst = new THREE.InstancedMesh(foliageGeo, pineMat, treeCount);
+  const snowInst = new THREE.InstancedMesh(snowGeo, snowMat, treeCount);
+
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const eu = new THREE.Euler();
   const p = new THREE.Vector3();
   const s = new THREE.Vector3();
-  for (const td of tierDefs) {
-    const geo = new THREE.ConeGeometry(td.r, td.h, 8);
-    geo.translate(0, td.y, 0);
-    const mesh = new THREE.InstancedMesh(geo, td.snow ? snowMat : pineMat, treeCount);
-    for (let i = 0; i < treeCount; i++) {
-      const ang = (i / treeCount) * Math.PI * 2 + (i % 5) * 0.045;
-      const rad = 14.2 + (i % 8) * 2.55;
-      const sc = 0.72 + ((i * 23) % 10) * 0.11;
-      const baseY = -2.55 + Math.max(0, (rad - 13.5) * 0.20);
-      p.set(Math.cos(ang) * rad, baseY, Math.sin(ang) * rad);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang * 1.7 + td.y);
-      s.set(sc * 0.9, sc, sc * 0.9);
-      m4.compose(p, q, s);
-      mesh.setMatrixAt(i, m4);
-    }
-    mesh.instanceMatrix.needsUpdate = true;
-    scene.add(mesh);
+  const tint = new THREE.Color();
+  for (let i = 0; i < treeCount; i++) {
+    const ang = (i / treeCount) * Math.PI * 2 + (i % 5) * 0.045;
+    const rad = 13.8 + (i % 8) * 2.55;
+    const sc = 0.74 + ((i * 23) % 10) * 0.115;
+    const baseY = -2.55 + Math.max(0, (rad - 13.2) * 0.20);
+    p.set(Math.cos(ang) * rad, baseY, Math.sin(ang) * rad);
+    const tiltX = (((i * 19) % 11) - 5) * 0.012;
+    const tiltZ = (((i * 29) % 11) - 5) * 0.012;
+    eu.set(tiltX, ang * 1.7 + (i % 7) * 0.9, tiltZ, 'YXZ');
+    q.setFromEuler(eu);
+    s.set(sc * (0.86 + (i % 3) * 0.08), sc * (0.94 + (i % 4) * 0.05), sc * (0.86 + ((i + 1) % 3) * 0.08));
+    m4.compose(p, q, s);
+    trunkInst.setMatrixAt(i, m4);
+    foliageInst.setMatrixAt(i, m4);
+    snowInst.setMatrixAt(i, m4);
+    const shade = 0.84 + ((i * 37) % 10) * 0.032;
+    tint.setRGB(shade, shade * 1.03, shade * 1.06);
+    foliageInst.setColorAt(i, tint);
+  }
+  for (const inst of [trunkInst, foliageInst, snowInst]) {
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.computeBoundingBox();
+    inst.computeBoundingSphere();
+    inst.frustumCulled = false;
+    scene.add(inst);
   }
 }
 
@@ -1797,6 +2009,17 @@ class FrostGlassEffect extends Effect {
 
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
+const lastSceneRender = { calls: 0, triangles: 0 };
+const _origSgRenderPass = renderPass.render.bind(renderPass);
+renderPass.render = (ren, inputBuffer, outputBuffer, deltaTime, stencilTest) => {
+  const prevAutoReset = ren.info.autoReset;
+  ren.info.autoReset = false;
+  ren.info.reset();
+  _origSgRenderPass(ren, inputBuffer, outputBuffer, deltaTime, stencilTest);
+  lastSceneRender.calls = ren.info.render.calls;
+  lastSceneRender.triangles = ren.info.render.triangles;
+  ren.info.autoReset = prevAutoReset;
+};
 const bloomEffect = new BloomEffect({
   luminanceThreshold: 1.06,
   luminanceSmoothing: 0.26,
@@ -2517,6 +2740,7 @@ function animate(now) {
 }
 
 function handleGlobeResize() {
+  try { window.scrollTo(0, 0); } catch (_) {}
   const { w, h } = getViewportWH();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -2527,11 +2751,20 @@ window.addEventListener('resize', handleGlobeResize);
 window.visualViewport?.addEventListener('resize', handleGlobeResize);
 window.addEventListener('orientationchange', () => {
   handleGlobeResize();
-  setTimeout(handleGlobeResize, 120);
-  setTimeout(handleGlobeResize, 320);
+  setTimeout(handleGlobeResize, 80);
+  setTimeout(handleGlobeResize, 240);
+  setTimeout(handleGlobeResize, 480);
 });
-document.addEventListener('fullscreenchange', () => setTimeout(handleGlobeResize, 100));
-document.addEventListener('webkitfullscreenchange', () => setTimeout(handleGlobeResize, 100));
+document.addEventListener('fullscreenchange', () => {
+  handleGlobeResize();
+  setTimeout(handleGlobeResize, 80);
+  setTimeout(handleGlobeResize, 260);
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  handleGlobeResize();
+  setTimeout(handleGlobeResize, 80);
+  setTimeout(handleGlobeResize, 260);
+});
 
 // 调试与自动化测试探针
 window.__snowGlobe = {
@@ -2563,8 +2796,8 @@ window.__snowGlobe = {
         swirlOmega: +fluidSwirlOmega.toFixed(3),
       },
       exitButtonPresent: !!document.getElementById('btn-exit-globe'),
-      renderCalls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
+      renderCalls: lastSceneRender.calls || renderer.info.render.calls,
+      triangles: lastSceneRender.triangles || renderer.info.render.triangles,
     };
   },
   setSnowMode,

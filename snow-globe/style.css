@@ -8,9 +8,12 @@
 
 html,
 body {
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
-  height: 100dvh;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
   background: #040d1d;
   color: #eef6ff;
@@ -19,6 +22,16 @@ body {
   -webkit-user-select: none;
   touch-action: none;
   overscroll-behavior: none;
+}
+html:fullscreen,
+body:fullscreen,
+html:-webkit-full-screen,
+body:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+}
+::backdrop {
+  background: #040d1d;
 }
 
 #stage-root {

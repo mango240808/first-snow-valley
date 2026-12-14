@@ -412,8 +412,8 @@ async function init(){
   }
 
   const getViewportWH = () => ({
-    w: Math.max(1, Math.round(window.visualViewport?.width || document.documentElement.clientWidth || innerWidth)),
-    h: Math.max(1, Math.round(window.visualViewport?.height || document.documentElement.clientHeight || innerHeight)),
+    w: Math.max(1, Math.round(Math.max(innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0))),
+    h: Math.max(1, Math.round(Math.max(innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0))),
   });
   const isMobileResolutionBoost = hwDetect.reason === 'mobile'
     || qs.get('mobile') === '1'
@@ -4701,7 +4701,7 @@ async function init(){
         }
       }
     }
-    if (!isIn && crosshairEl && (pointerLocked || crosshairPreview)) {
+    if (!isIn && crosshairEl && (pointerLocked || crosshairPreview || mobileControls?.enabled)) {
       crosshairEl.classList.toggle('is-hover', nextPromptVis);
     }
   }
@@ -5030,6 +5030,7 @@ async function init(){
   });
 
   function handleViewportResize() {
+    try { window.scrollTo(0, 0); } catch (_) {}
     const { w, h } = getViewportWH();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -5040,16 +5041,21 @@ async function init(){
   window.visualViewport?.addEventListener('resize', handleViewportResize);
   addEventListener('orientationchange', () => {
     handleViewportResize();
-    setTimeout(handleViewportResize, 120);
-    setTimeout(handleViewportResize, 320);
+    setTimeout(handleViewportResize, 80);
+    setTimeout(handleViewportResize, 240);
+    setTimeout(handleViewportResize, 500);
   });
   document.addEventListener('fullscreenchange', () => {
     handleViewportResize();
-    setTimeout(handleViewportResize, 100);
+    setTimeout(handleViewportResize, 80);
+    setTimeout(handleViewportResize, 260);
+    setTimeout(handleViewportResize, 520);
   });
   document.addEventListener('webkitfullscreenchange', () => {
     handleViewportResize();
-    setTimeout(handleViewportResize, 100);
+    setTimeout(handleViewportResize, 80);
+    setTimeout(handleViewportResize, 260);
+    setTimeout(handleViewportResize, 520);
   });
   // 按持久化或默认画质档位初始化渲染管线（默认 high）
   qualityManager.init();
@@ -5608,11 +5614,33 @@ async function init(){
   const fpsProbe = qs.has('fps');
   const shotOnce = qs.has('shot');
   let shotFrames = 0;
+  let _lastMobileIndoorHoverAt = 0;
   let bobPhase = 0, bobAmp = 0;
+  function syncCrosshairAndAim(nowMs) {
+    const shUI = window.__christmas?.getSharedState?.();
+    const modalActive = !!(
+      (shUI && (shUI.diaryOpen || shUI.snowglobeOpen || shUI.telescopeActive || shUI.shredTreeActive))
+      || window.__teddyDialogOpen || window.__wishDialogOpen
+      || window.__postboxDialogOpen || window.__fireworkDialogOpen
+      || window.__polaroidDialogOpen || window.__polaroidActive
+      || photoPreviewOpen || !!window.__campfirePanelOpen
+    );
+    const loadVisible = !!(document.getElementById('load') && window.FirstSnowLoader?.isVisible?.());
+    const mobileAimVisible = !!(mobileControls?.enabled && !loadVisible && !ridgeOrbit.active && !modalActive);
+    const showCrosshair = ((pointerLocked || crosshairPreview) && !ridgeOrbit.active && !modalActive) || mobileAimVisible;
+    if (crosshairEl) crosshairEl.classList.toggle('is-visible', showCrosshair);
+    if (mobileAimVisible && snowValley.indoor && (nowMs - (_lastMobileIndoorHoverAt || 0)) > 110) {
+      _lastMobileIndoorHoverAt = nowMs;
+      window.__christmas?.refreshCenterHover?.();
+    }
+    return modalActive;
+  }
+
   renderer.setAnimationLoop(() => {
     if (shotOnce && shotFrames > 0) return;
-    // 手机触控 HUD 始终与弹窗显隐同步（即使主循环因立体书/水晶球/加载页休眠也不滞留遮挡）
+    // 手机触控 HUD 与屏幕中心瞄准点始终同步（即使主循环因弹窗/加载页/节能休眠也不延迟）
     mobileControls?.update?.();
+    const modalActiveTop = syncCrosshairAndAim(performance.now());
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
     if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();
@@ -5620,7 +5648,7 @@ async function init(){
     }
     // 加载页展示且已完成 3 帧预热时暂停后台 3D 连续渲染，零 GPU 争抢
     if (loaderHolding) {
-      if (!window.FirstSnowLoader?.isVisible?.()) {
+      if (!document.getElementById('load') || !window.FirstSnowLoader?.isVisible?.()) {
         wakeSceneFromLoader();
       } else {
         lastT = performance.now();
@@ -5668,11 +5696,8 @@ async function init(){
       U.uAurora.value = Math.min(2.6, U.uAurora.value + auroraPulseBoost);
     }
 
-    // 同步 Minecraft 风格反色十字准星与未锁定引导提示（仅第一人称锁定态显示）
-    const shUI = window.__christmas?.getSharedState?.();
-    const modalActive = !!(shUI && (shUI.diaryOpen || shUI.snowglobeOpen || shUI.telescopeActive || shUI.shredTreeActive));
-    const showCrosshair = (pointerLocked || crosshairPreview) && !ridgeOrbit.active && !modalActive;
-    if (crosshairEl) crosshairEl.classList.toggle('is-visible', showCrosshair);
+    // 同步未锁定引导提示（准星与手机端瞄准点已在帧顶 syncCrosshairAndAim 完成同步）
+    const modalActive = modalActiveTop;
     if (lockHintEl) {
       const immersive = !!uiLayerEl?.classList.contains('is-immersive');
       lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modalActive && !immersive);

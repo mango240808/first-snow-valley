@@ -428,7 +428,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214j");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214k");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -647,7 +647,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214j";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214k";
           papercraftIframeEl.setAttribute("src", targetSrc);
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
@@ -1250,7 +1250,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
 
   const isCenterAimMode = () => !!(
-    (typeof document !== "undefined" && document.pointerLockElement)
+    (typeof document !== "undefined" && (document.pointerLockElement || document.body?.classList?.contains("is-mobile-touch")))
     || (typeof window !== "undefined" && window.__dbg?.isPointerLocked?.())
   );
 

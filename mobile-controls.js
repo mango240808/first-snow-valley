@@ -254,12 +254,13 @@ export function createMobileControls({
         await screen.orientation.lock('landscape');
       }
     } catch (_) {}
-    try { window.scrollTo(0, 1); } catch (_) {}
+    try { window.scrollTo(0, 0); } catch (_) {}
     state.landscapeTipDismissed = true;
     syncOrientationOverlay();
     syncFsButton();
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
+    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 80);
+    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 240);
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 500);
   }
 
   function syncOrientationOverlay() {
@@ -307,8 +308,8 @@ export function createMobileControls({
     requestLandscapeFullscreen({ toggleExit: true });
   });
 
-  // ── 3. 左手小巧多点独立虚拟摇杆（视觉精致 78px，触控热区 118px） ──────────
-  const JOY_MAX_R = 30;
+  // ── 3. 左手多点独立虚拟摇杆（黄金手感 94px 底座，128px 热区，半透明防遮挡） ──
+  const JOY_MAX_R = 36;
   let joyOriginX = 0;
   let joyOriginY = 0;
 

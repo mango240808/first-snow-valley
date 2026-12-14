@@ -1151,7 +1151,7 @@ function setupPaperMobileControls() {
     syncOrient();
   });
 
-  const JOY_R = 28;
+  const JOY_R = 33;
   let ox = 0, oy = 0;
   const setJoy = (nx, ny) => {
     paperMobile.moveX = THREE.MathUtils.clamp(nx, -1, 1);
@@ -1252,6 +1252,7 @@ function updatePaperMobileUI() {
     || route4FSM.state === 'EXPLORE'
   );
   paperMobile.joyZone?.classList.toggle('is-hidden', !canWalk);
+  document.body.classList.toggle('is-pc-submode-static', !canWalk);
   if (!canWalk && (paperMobile.moveX !== 0 || paperMobile.moveY !== 0)) {
     paperMobile.resetJoy?.();
   }
@@ -1735,18 +1736,22 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 btnClose.addEventListener('click', closeWorld);
 let userBarHidden = !!paperMobile.enabled;
-if (userBarHidden) {
-  bottomBarEl?.classList.add('is-user-hidden');
-  const lbl0 = btnToggleBar?.querySelector('.label');
-  if (lbl0) lbl0.textContent = '目录';
+function setMobileDirHidden(hidden) {
+  userBarHidden = !!hidden;
+  bottomBarEl?.classList.toggle('is-user-hidden', userBarHidden);
+  const lbl = btnToggleBar?.querySelector('.label');
+  if (lbl) lbl.textContent = paperMobile.enabled ? (userBarHidden ? '目录' : '收起') : (userBarHidden ? '显底栏' : '藏底栏');
 }
+if (userBarHidden) setMobileDirHidden(true);
 btnToggleBar?.addEventListener('click', (e) => {
   e.stopPropagation();
-  userBarHidden = !userBarHidden;
-  bottomBarEl?.classList.toggle('is-user-hidden', userBarHidden);
-  const lbl = btnToggleBar.querySelector('.label');
-  if (lbl) lbl.textContent = paperMobile.enabled ? (userBarHidden ? '目录' : '收起') : (userBarHidden ? '显底栏' : '藏底栏');
+  setMobileDirHidden(!userBarHidden);
 });
+if (paperMobile.enabled) {
+  document.querySelectorAll('.j-stop').forEach((b) => {
+    b.addEventListener('click', () => setMobileDirHidden(true));
+  });
+}
 btnSound.addEventListener('click', () => {
   foley.enabled = !foley.enabled;
   if (!foley.enabled) foley.setFireplaceCrackle(false);
@@ -2058,8 +2063,9 @@ canvas.addEventListener('click', (e) => {
 });
 
 const handlePaperResize = () => {
-  const w = Math.max(1, Math.round(window.visualViewport?.width || window.innerWidth));
-  const h = Math.max(1, Math.round(window.visualViewport?.height || window.innerHeight));
+  try { window.scrollTo(0, 0); } catch (_) {}
+  const w = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
+  const h = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
@@ -2069,8 +2075,14 @@ window.addEventListener('resize', handlePaperResize);
 window.visualViewport?.addEventListener('resize', handlePaperResize);
 window.addEventListener('orientationchange', () => {
   handlePaperResize();
+  setTimeout(handlePaperResize, 80);
+  setTimeout(handlePaperResize, 240);
+  setTimeout(handlePaperResize, 480);
+});
+document.addEventListener('fullscreenchange', () => {
+  handlePaperResize();
   setTimeout(handlePaperResize, 120);
-  setTimeout(handlePaperResize, 300);
+  setTimeout(handlePaperResize, 320);
 });
 
 /* ==================== 5. 初始同步与主循环 ==================== */
