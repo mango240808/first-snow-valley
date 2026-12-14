@@ -13,11 +13,13 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-night);
   color: var(--paper-cream);
   font-family: var(--font-serif);
   user-select: none;
+  touch-action: none;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -29,8 +31,9 @@ html, body {
 
 #world-canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
   cursor: pointer;
 }
 
@@ -582,10 +585,10 @@ html, body {
 
 .pc-m-joy-zone {
   position: fixed;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px));
-  width: 118px;
-  height: 118px;
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(56px, calc(env(safe-area-inset-bottom) + 50px));
+  width: 98px;
+  height: 98px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -600,90 +603,92 @@ html, body {
 }
 .pc-m-joy-base {
   position: relative;
-  width: 98px;
-  height: 98px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(250, 240, 218, 0.22), rgba(22, 29, 52, 0.72));
-  border: 1.5px solid rgba(240, 204, 132, 0.64);
-  box-shadow: 0 8px 24px rgba(4, 8, 22, 0.48), inset 0 0 14px rgba(244, 212, 148, 0.16);
+  background: radial-gradient(circle, rgba(250, 240, 218, 0.18), rgba(22, 29, 52, 0.54));
+  border: 1.2px solid rgba(240, 204, 132, 0.50);
+  box-shadow: 0 6px 18px rgba(4, 8, 22, 0.36);
   display: flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(6px);
+  opacity: 0.58;
+  transition: opacity 0.16s ease;
 }
 .pc-m-joy-base.is-active {
+  opacity: 0.96;
   border-color: #ffe29e;
-  box-shadow: 0 8px 28px rgba(4, 8, 22, 0.56), inset 0 0 20px rgba(255, 222, 146, 0.32);
+  box-shadow: 0 8px 24px rgba(4, 8, 22, 0.52), inset 0 0 16px rgba(255, 222, 146, 0.28);
 }
 .pc-m-joy-ring {
   position: absolute;
-  inset: 12px;
+  inset: 10px;
   border-radius: 50%;
-  border: 1px dashed rgba(244, 214, 152, 0.34);
+  border: 1px dashed rgba(244, 214, 152, 0.26);
   pointer-events: none;
 }
 .pc-m-joy-knob {
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff8e8, #dfad56);
-  border: 1.5px solid #fff6de;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+  border: 1px solid #fff6de;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
   pointer-events: none;
   will-change: transform;
 }
 
 .pc-m-actions {
   position: fixed;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px));
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: 7px;
   pointer-events: none;
 }
 .pc-m-back-btn {
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  border: 1.4px solid rgba(240, 204, 132, 0.55);
-  background: rgba(20, 28, 52, 0.78);
+  border: 1px solid rgba(240, 204, 132, 0.45);
+  background: rgba(20, 28, 52, 0.62);
   color: #fff2d4;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 700;
   pointer-events: auto;
   backdrop-filter: blur(8px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
   cursor: pointer;
 }
 .pc-m-interact-btn {
-  width: 66px;
-  height: 66px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
-  border: 1.5px solid rgba(244, 206, 132, 0.68);
-  background: radial-gradient(circle at 35% 30%, rgba(196, 128, 48, 0.88), rgba(118, 58, 28, 0.90));
+  border: 1.2px solid rgba(244, 206, 132, 0.62);
+  background: radial-gradient(circle at 35% 30%, rgba(196, 128, 48, 0.78), rgba(118, 58, 28, 0.82));
   color: #fff9ec;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   pointer-events: auto;
   backdrop-filter: blur(8px);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 }
 .pc-m-interact-btn.is-highlighted {
   border-color: #ffeaaf;
-  box-shadow: 0 0 22px rgba(255, 210, 118, 0.68), 0 8px 22px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 0 18px rgba(255, 210, 118, 0.68), 0 6px 18px rgba(0, 0, 0, 0.42);
 }
 .pc-m-interact-btn.is-hidden {
   opacity: 0;
   pointer-events: none;
 }
-.pc-m-ia-ico { font-size: 18px; line-height: 1; }
-.pc-m-ia-lbl { font-size: 10.5px; font-weight: 700; max-width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-m-ia-ico { font-size: 14px; line-height: 1; }
+.pc-m-ia-lbl { font-size: 9.5px; font-weight: 700; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 立体书手机端紧凑横屏布局（腾出最大 3D 纸艺舞台视野） */
 body.is-pc-mobile .walk-tip,

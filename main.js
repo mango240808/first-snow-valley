@@ -411,10 +411,18 @@ async function init(){
     });
   }
 
+  const getViewportWH = () => ({
+    w: Math.max(1, Math.round(window.visualViewport?.width || document.documentElement.clientWidth || innerWidth)),
+    h: Math.max(1, Math.round(window.visualViewport?.height || document.documentElement.clientHeight || innerHeight)),
+  });
   let baseDpr = Math.min(devicePixelRatio, initialResolvedTier === 'performance' ? 1.0 : 1.5);
   let resScale = 1.0;
   renderer.setPixelRatio(baseDpr);
-  renderer.setSize(innerWidth, innerHeight);
+  {
+    const vp0 = getViewportWH();
+    renderer.setSize(vp0.w, vp0.h, false);
+  }
+  renderer.domElement.style.touchAction = 'none';
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -4850,13 +4858,14 @@ async function init(){
   let activeMaxPixels = initPresetCfg.maxPixels || 2100000;
   let activeCsmSkip = initPresetCfg.csm?.updateSkip || 1;
   function syncRenderTargets() {
+    const { w, h } = getViewportWH();
     const maxPx = hwDetect.isSafari ? Math.min(activeMaxPixels, 920000) : activeMaxPixels;
-    const cssPixels = Math.max(1, innerWidth * innerHeight);
+    const cssPixels = Math.max(1, w * h);
     const pixelCapPr = Math.sqrt(maxPx / cssPixels);
     const pr = Math.max(0.5, Math.min(baseDpr * resScale, pixelCapPr));
     renderer.setPixelRatio(pr);
-    renderer.setSize(innerWidth, innerHeight, false);
-    composer.setSize(innerWidth, innerHeight, false);
+    renderer.setSize(w, h, false);
+    composer.setSize(w, h, false);
     renderer.getDrawingBufferSize(_dbSize);
     const dbW = Math.max(1, _dbSize.x);
     const dbH = Math.max(1, _dbSize.y);
@@ -4990,11 +4999,27 @@ async function init(){
     }
   });
 
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth/innerHeight;
+  function handleViewportResize() {
+    const { w, h } = getViewportWH();
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
     csm.updateFrustums();
     syncRenderTargets();
+  }
+  addEventListener('resize', handleViewportResize);
+  window.visualViewport?.addEventListener('resize', handleViewportResize);
+  addEventListener('orientationchange', () => {
+    handleViewportResize();
+    setTimeout(handleViewportResize, 120);
+    setTimeout(handleViewportResize, 320);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    handleViewportResize();
+    setTimeout(handleViewportResize, 100);
+  });
+  document.addEventListener('webkitfullscreenchange', () => {
+    handleViewportResize();
+    setTimeout(handleViewportResize, 100);
   });
   // 按持久化或默认画质档位初始化渲染管线（默认 high）
   qualityManager.init();
@@ -5399,8 +5424,9 @@ async function init(){
     onLookDelta: (dx, dy) => {
       if (ridgeOrbit.active) return;
       rigLock = false;
-      targetYaw -= dx * 0.0048;
-      targetPitch = clamp(targetPitch + dy * 0.0042, -1.42, 1.42);
+      // 显著提升手机端触控滑动视角灵敏度（2.4× + 非线性速度加速 + 可调低/中/高档）
+      targetYaw -= dx * 0.0115;
+      targetPitch = clamp(targetPitch + dy * 0.0092, -1.42, 1.42);
       yawBase = targetYaw;
     },
     onInteract: () => {
@@ -5452,6 +5478,12 @@ async function init(){
       );
     },
     isTelescopeActive: () => !!cabin.getTelescopeState?.()?.active,
+    isBackVisible: () => !!(
+      ridgeOrbit.active
+      || gestureActive
+      || cabin.getTelescopeState?.()?.active
+      || islandTree.getFocusState?.()?.active
+    ),
     onTelescopeZoomDelta: (delta) => {
       const st = cabin.getTelescopeState?.();
       if (st?.active && typeof window.__christmas?.setTelescopeZoom === 'function') {
@@ -5605,8 +5637,9 @@ async function init(){
       lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modalActive && !immersive);
     }
 
-    // 平滑跟踪目标朝向（锁定态极速跟手，拖拽态丝滑柔和）
-    const lookSmooth = pointerLocked ? Math.min(dt * 28, 1) : Math.min(dt * 12, 1);
+    // 平滑跟踪目标朝向（锁定态与手机触控态均极速跟手，零粘滞感）
+    const touchLooking = !!mobileControls?.isLooking?.();
+    const lookSmooth = (pointerLocked || touchLooking) ? Math.min(dt * 28, 1) : Math.min(dt * 16, 1);
     yaw   += (targetYaw - yaw) * lookSmooth;
     pitch += (targetPitch - pitch) * lookSmooth;
 

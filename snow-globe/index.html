@@ -2,10 +2,14 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#040d1d" />
     <title>冬日极光水晶球 · Snow Globe - Winter Dream</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23c8ecff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./style.css?v=20261214c" />
+    <link rel="stylesheet" href="./style.css?v=20261214g" />
     <script type="importmap">
       {
         "imports": {
@@ -26,6 +30,9 @@
         <span class="exit-ico">←</span>
         <span id="exit-globe-label">退出返回</span>
       </button>
+
+      <!-- 右上角手机独立页全屏横屏按钮（仅独立页触屏设备显示） -->
+      <button type="button" class="sg-fs-pill" id="btn-sg-fullscreen" title="切换全屏横屏" aria-label="切换全屏">⛶</button>
 
       <!-- 冰霜玻璃擦拭覆盖层（中心标题与结晶雪花，实际冰霜折射由 WebGL Shader 实时渲染） -->
       <div id="frost-overlay" class="frost-overlay is-active" aria-label="滑动擦除窗上冰霜">
@@ -98,6 +105,6 @@
       </div>
     </div>
 
-    <script type="module" src="./main.js?v=20261214c"></script>
+    <script type="module" src="./main.js?v=20261214g"></script>
   </body>
 </html>

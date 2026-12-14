@@ -10,6 +10,7 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #040d1d;
   color: #eef6ff;
@@ -17,10 +18,12 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 #stage-root {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -28,8 +31,9 @@ body {
 
 #globe-canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
+  touch-action: none;
   cursor: grab;
 }
 
@@ -395,13 +399,120 @@ body {
   color: #ffe3a6;
 }
 
+.sg-fs-pill {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 45;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 236, 255, 0.32);
+  background: rgba(12, 28, 56, 0.56);
+  color: #f3f9ff;
+  font-size: 13px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+body.is-sg-mobile-standalone .sg-fs-pill {
+  display: inline-flex;
+}
+
 @media (max-width: 780px) {
   .music-capsule {
-    bottom: 70px;
-    width: calc(100vw - 28px);
+    bottom: max(54px, calc(env(safe-area-inset-bottom) + 46px));
+    width: calc(100vw - 24px);
+    min-width: 0;
   }
   .corner-controls {
-    right: 14px;
-    bottom: 16px;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
+
+/* 手机横屏 / 矮屏极简紧凑布局（小巧半透明按钮 + 安全区适配，零遮挡水晶球主体） */
+@media (max-height: 500px), (pointer: coarse) and (max-width: 960px) {
+  .top-hint {
+    display: none !important;
+  }
+  .exit-pill {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    height: 30px;
+    padding: 0 11px 0 9px;
+    gap: 5px;
+    font-size: 11.5px;
+    background: rgba(12, 28, 56, 0.52);
+  }
+  .exit-ico {
+    font-size: 13px;
+  }
+  .frost-center {
+    gap: 10px;
+  }
+  .frost-title {
+    font-size: clamp(18px, 4vw, 24px);
+  }
+  .frost-flake {
+    width: 64px;
+    height: 64px;
+  }
+  .frost-hint {
+    font-size: 11.5px;
+    padding: 4px 12px;
+  }
+  .music-capsule {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    transform: none;
+    width: min(310px, calc(100vw - 208px));
+    min-width: 170px;
+    padding: 5px 9px;
+    gap: 6px;
+    background: rgba(14, 29, 54, 0.48);
+  }
+  .mc-btn {
+    width: 24px;
+    height: 24px;
+    font-size: 10.5px;
+  }
+  .mc-play {
+    width: 26px;
+    height: 26px;
+  }
+  .mc-title-row {
+    font-size: 10.5px;
+    gap: 4px;
+  }
+  .mc-time {
+    display: none;
+  }
+  .corner-controls {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .glass-pill {
+    height: 30px;
+    padding: 0 10px;
+    gap: 4px;
+    font-size: 11.5px;
+    background: rgba(16, 36, 68, 0.50);
+  }
+  .pill-icon {
+    font-size: 12px;
+  }
+  .snow-popover {
+    min-width: 104px;
+    padding: 4px;
+    border-radius: 11px;
+  }
+  .sp-item {
+    padding: 5px 8px;
+    font-size: 11.5px;
   }
 }

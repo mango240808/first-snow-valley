@@ -1,5 +1,12 @@
-// 手机端横屏全功能触控系统（独立多点触控虚拟摇杆 + 右半屏视角环顾 + 100% 桌面端功能映射）
+// 手机端极简横屏全功能触控系统（小巧半透明浮层 + 多点独立摇杆 + 高灵敏顺滑视角 + 100% 桌面端功能收纳）
 // 仅在触屏设备或 ?mobile=1 测试模式下激活，对桌面键鼠 0 干扰
+
+const SENS_STORAGE_KEY = 'fsv_mobile_look_sens';
+const SENS_PRESETS = {
+  low:  { label: '低', mul: 0.72 },
+  mid:  { label: '中', mul: 1.00 },
+  high: { label: '高', mul: 1.45 },
+};
 
 export function createMobileControls({
   canvas,
@@ -13,6 +20,7 @@ export function createMobileControls({
   onAction,
   isOverlayActive,
   isTelescopeActive,
+  isBackVisible,
   onTelescopeZoomDelta,
   getPromptState,
 } = {}) {
@@ -25,13 +33,21 @@ export function createMobileControls({
       || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
     ));
 
+  let savedSens = 'mid';
+  try {
+    const s = window.localStorage?.getItem(SENS_STORAGE_KEY);
+    if (s && SENS_PRESETS[s]) savedSens = s;
+  } catch (_) {}
+
   const state = {
     enabled: !!isTouchDevice,
-    moveX: 0,      // -1 (left) .. +1 (right)
-    moveY: 0,      // -1 (back) .. +1 (forward)
+    moveX: 0,
+    moveY: 0,
     sprint: false,
     drawerOpen: false,
     landscapeTipDismissed: false,
+    sensKey: savedSens,
+    sensMul: SENS_PRESETS[savedSens].mul,
     joyPointerId: null,
     lookPointerId: null,
     lookLastX: 0,
@@ -47,6 +63,8 @@ export function createMobileControls({
     return {
       enabled: false,
       getMove: () => ({ x: 0, y: 0, sprint: false }),
+      getLookSensitivity: () => 1.0,
+      isLooking: () => false,
       update: () => {},
       getState: () => ({ enabled: false }),
       setJoystick: () => {},
@@ -57,7 +75,7 @@ export function createMobileControls({
   document.documentElement.classList.add('is-mobile-touch');
   document.body.classList.add('is-mobile-touch');
 
-  // ── 1. 构建移动端 HUD DOM（横屏引导 + 左摇杆 + 右动作组 + 顶部全功能抽屉） ──
+  // ── 1. 极简半透明手游级 HUD（只占极少屏幕边缘，全部功能收纳进抽屉） ──
   const root = document.createElement('div');
   root.id = 'mobile-hud';
   root.className = 'mobile-hud';
@@ -65,8 +83,8 @@ export function createMobileControls({
     <div class="mc-rotate-overlay" id="mc-rotate-overlay" aria-hidden="true">
       <div class="mc-rotate-card">
         <div class="mc-rotate-ico">📱↻</div>
-        <div class="mc-rotate-title">建议横屏漫游初雪山谷</div>
-        <div class="mc-rotate-sub">左手摇杆行走 · 右手滑动环顾 · 完整支持电脑端全部互动与彩蛋</div>
+        <div class="mc-rotate-title">横屏全屏漫游体验更佳</div>
+        <div class="mc-rotate-sub">左手摇杆行走 · 右手自由划屏环顾 · 顶部菜单含全部功能</div>
         <div class="mc-rotate-btns">
           <button type="button" class="mc-rot-btn is-primary" id="mc-btn-landscape">↻ 一键横屏全屏</button>
           <button type="button" class="mc-rot-btn" id="mc-btn-keep-portrait">继续当前方向</button>
@@ -83,11 +101,9 @@ export function createMobileControls({
     </div>
 
     <div class="mc-right-pad" id="mc-right-pad">
-      <div class="mc-sub-actions">
-        <button type="button" class="mc-circle-btn" id="mc-esc-btn" title="返回 / 退出 (Esc)">✕</button>
-        <button type="button" class="mc-circle-btn" id="mc-breath-btn" title="呼出冬日白雾">💨</button>
-        <button type="button" class="mc-circle-btn" id="mc-snowball-btn" title="长按蓄力扔雪球 (F)">⛄</button>
-        <button type="button" class="mc-circle-btn" id="mc-jump-btn" title="跳跃 (Space)">↑</button>
+      <div class="mc-sub-arc">
+        <button type="button" class="mc-mini-btn" id="mc-snowball-btn" title="长按蓄力扔雪球">⛄</button>
+        <button type="button" class="mc-mini-btn" id="mc-jump-btn" title="跳跃">↑</button>
       </div>
       <button type="button" class="mc-interact-btn" id="mc-interact-btn" aria-label="互动">
         <span class="mc-ia-ico">✨</span>
@@ -95,9 +111,40 @@ export function createMobileControls({
       </button>
     </div>
 
-    <div class="mc-menu-wrap" id="mc-menu-wrap">
-      <button type="button" class="mc-menu-toggle" id="mc-menu-toggle" aria-expanded="false">☰ 全部功能</button>
+    <div class="mc-top-right" id="mc-menu-wrap">
+      <button type="button" class="mc-top-pill mc-back-pill is-hidden" id="mc-esc-btn" title="返回 / 退出">✕ 返回</button>
+      <button type="button" class="mc-top-pill mc-fs-pill" id="mc-fs-btn" title="切换全屏横屏" aria-label="切换全屏">⛶</button>
+      <button type="button" class="mc-top-pill mc-menu-toggle" id="mc-menu-toggle" aria-expanded="false" aria-label="全部功能">☰</button>
       <div class="mc-drawer" id="mc-drawer" aria-hidden="true">
+        <div class="mc-drawer-sec">
+          <div class="mc-drawer-hd">🎚️ 视角灵敏度</div>
+          <div class="mc-seg-row" id="mc-sens-row">
+            <button type="button" class="mc-seg-btn" data-sens="low">低</button>
+            <button type="button" class="mc-seg-btn" data-sens="mid">中</button>
+            <button type="button" class="mc-seg-btn" data-sens="high">高</button>
+          </div>
+        </div>
+        <div class="mc-drawer-sec">
+          <div class="mc-drawer-hd">🌤️ 降雪 · 时段 · 取景 · 画质</div>
+          <div class="mc-seg-row">
+            <button type="button" class="mc-seg-btn" data-act="snow:stopped">停雪</button>
+            <button type="button" class="mc-seg-btn" data-act="snow:fine">细雪</button>
+            <button type="button" class="mc-seg-btn" data-act="snow:heavy">大雪</button>
+            <button type="button" class="mc-seg-btn" data-act="snow:blizzard">风雪</button>
+          </div>
+          <div class="mc-seg-row" style="margin-top:5px;">
+            <button type="button" class="mc-seg-btn" data-act="phase:1">雪夜</button>
+            <button type="button" class="mc-seg-btn" data-act="phase:2">晨曦</button>
+            <button type="button" class="mc-seg-btn" data-act="phase:3">正午</button>
+            <button type="button" class="mc-seg-btn" data-act="phase:4">暮色</button>
+          </div>
+          <div class="mc-seg-row" style="margin-top:5px;">
+            <button type="button" class="mc-seg-btn" data-act="view:valley">山谷</button>
+            <button type="button" class="mc-seg-btn" data-act="view:cabin">木屋</button>
+            <button type="button" class="mc-seg-btn" data-act="view:ridge">山脊</button>
+            <button type="button" class="mc-seg-btn" data-act="quality">画质</button>
+          </div>
+        </div>
         <div class="mc-drawer-sec">
           <div class="mc-drawer-hd">🎄 圣诞树 & 星云</div>
           <div class="mc-drawer-grid">
@@ -108,6 +155,7 @@ export function createMobileControls({
             <button type="button" class="mc-d-btn" data-act="tree-fw">🎆 烟花表演</button>
             <button type="button" class="mc-d-btn" data-act="tree-gesture">🖐️ 手势识别</button>
             <button type="button" class="mc-d-btn" data-act="tree-photo">📷 上传照片</button>
+            <button type="button" class="mc-d-btn" data-act="breath">💨 呼出白雾</button>
           </div>
         </div>
         <div class="mc-drawer-sec">
@@ -116,9 +164,7 @@ export function createMobileControls({
             <button type="button" class="mc-d-btn" data-act="polaroid">📸 拍立得</button>
             <button type="button" class="mc-d-btn" data-act="echo">🗣️ 山谷回声</button>
             <button type="button" class="mc-d-btn" data-act="snowman-outfit">🎩 雪人换装</button>
-            <button type="button" class="mc-d-btn" data-act="ridge">🏔️ 山脊视角</button>
-            <button type="button" class="mc-d-btn" data-act="quality">⚙️ 切换画质</button>
-            <button type="button" class="mc-d-btn" data-act="landscape">↻ 横屏全屏</button>
+            <button type="button" class="mc-d-btn" data-act="ridge">🏔️ 山脊自由视角</button>
           </div>
         </div>
       </div>
@@ -136,17 +182,63 @@ export function createMobileControls({
   const interactBtn = root.querySelector('#mc-interact-btn');
   const interactLabel = root.querySelector('#mc-ia-label');
   const snowballBtn = root.querySelector('#mc-snowball-btn');
-  const breathBtn = root.querySelector('#mc-breath-btn');
   const jumpBtn = root.querySelector('#mc-jump-btn');
   const escBtn = root.querySelector('#mc-esc-btn');
+  const fsBtn = root.querySelector('#mc-fs-btn');
   const menuToggle = root.querySelector('#mc-menu-toggle');
   const drawer = root.querySelector('#mc-drawer');
+  const sensBtns = [...root.querySelectorAll('.mc-seg-btn[data-sens]')];
 
-  // ── 2. 横屏全屏检测与引导 ──────────────────────────────────────────────────
-  async function requestLandscapeFullscreen() {
+  function syncSensUI() {
+    for (const b of sensBtns) {
+      b.classList.toggle('is-active', b.dataset.sens === state.sensKey);
+    }
+  }
+  syncSensUI();
+  for (const b of sensBtns) {
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const k = b.dataset.sens;
+      if (!SENS_PRESETS[k]) return;
+      state.sensKey = k;
+      state.sensMul = SENS_PRESETS[k].mul;
+      try { window.localStorage?.setItem(SENS_STORAGE_KEY, k); } catch (_) {}
+      syncSensUI();
+      window.__merged?.toast?.(`视角滑动灵敏度：${SENS_PRESETS[k].label}`);
+    });
+  }
+
+  // ── 2. 真全屏 + 横屏锁定 + 视口同步（兼容 Android Chrome / 华为 / 小米 / Safari） ──
+  function isFullscreenNow() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function syncFsButton() {
+    if (!fsBtn) return;
+    const on = isFullscreenNow();
+    fsBtn.textContent = on ? '🗗' : '⛶';
+    fsBtn.classList.toggle('is-active', on);
+  }
+
+  async function requestLandscapeFullscreen({ toggleExit = false } = {}) {
+    if (toggleExit && isFullscreenNow()) {
+      try {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } catch (_) {}
+      try { screen.orientation?.unlock?.(); } catch (_) {}
+      syncFsButton();
+      window.dispatchEvent(new Event('resize'));
+      return;
+    }
+    const el = document.documentElement;
     try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
+      if (!isFullscreenNow()) {
+        if (el.requestFullscreen) {
+          await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
       }
     } catch (_) {}
     try {
@@ -154,33 +246,61 @@ export function createMobileControls({
         await screen.orientation.lock('landscape');
       }
     } catch (_) {}
+    try { window.scrollTo(0, 1); } catch (_) {}
     state.landscapeTipDismissed = true;
     syncOrientationOverlay();
+    syncFsButton();
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
   }
 
   function syncOrientationOverlay() {
-    const isPortrait = window.innerHeight > window.innerWidth + 40;
+    const vw = window.visualViewport?.width || window.innerWidth;
+    const vh = window.visualViewport?.height || window.innerHeight;
+    const isPortrait = vh > vw + 40;
     const show = isPortrait && !state.landscapeTipDismissed && !forceMobile;
     rotateOverlay.classList.toggle('is-visible', show);
     rotateOverlay.setAttribute('aria-hidden', String(!show));
     document.body.classList.toggle('is-mobile-landscape', !isPortrait);
+    syncFsButton();
   }
   syncOrientationOverlay();
   window.addEventListener('resize', syncOrientationOverlay);
-  window.addEventListener('orientationchange', syncOrientationOverlay);
+  window.addEventListener('orientationchange', () => {
+    setTimeout(syncOrientationOverlay, 80);
+    setTimeout(syncOrientationOverlay, 260);
+  });
+  window.visualViewport?.addEventListener('resize', syncOrientationOverlay);
+  document.addEventListener('fullscreenchange', () => {
+    syncFsButton();
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
+  });
+  document.addEventListener('webkitfullscreenchange', () => {
+    syncFsButton();
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 80);
+  });
+
+  // 在点击加载页「进入初雪山谷」时自动借由用户手势尝试全屏横屏，一步到位！
+  document.getElementById('xl-enter')?.addEventListener('click', () => {
+    requestLandscapeFullscreen({ toggleExit: false });
+  }, { passive: true });
 
   btnLandscape?.addEventListener('click', (e) => {
     e.stopPropagation();
-    requestLandscapeFullscreen();
+    requestLandscapeFullscreen({ toggleExit: false });
   });
   btnKeepPortrait?.addEventListener('click', (e) => {
     e.stopPropagation();
     state.landscapeTipDismissed = true;
     syncOrientationOverlay();
   });
+  fsBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    requestLandscapeFullscreen({ toggleExit: true });
+  });
 
-  // ── 3. 左手多点独立浮动虚拟摇杆 ────────────────────────────────────────────
-  const JOY_MAX_R = 46;
+  // ── 3. 左手小巧多点独立虚拟摇杆（视觉精致 78px，触控热区 118px） ──────────
+  const JOY_MAX_R = 30;
   let joyOriginX = 0;
   let joyOriginY = 0;
 
@@ -200,6 +320,17 @@ export function createMobileControls({
     setJoystickVisual(0, 0, false);
   }
 
+  function updateJoystickFromPointer(cx, cy) {
+    const dx = cx - joyOriginX;
+    const dy = cy - joyOriginY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(JOY_MAX_R, dist);
+    const ang = Math.atan2(dy, dx);
+    const nx = dist > 4 ? (Math.cos(ang) * clamped) / JOY_MAX_R : 0;
+    const ny = dist > 4 ? (-Math.sin(ang) * clamped) / JOY_MAX_R : 0;
+    setJoystickVisual(nx, ny, dist > JOY_MAX_R * 0.85);
+  }
+
   joyZone.addEventListener('pointerdown', (e) => {
     if (isOverlayActive?.() || state.joyPointerId !== null) return;
     e.preventDefault();
@@ -212,17 +343,6 @@ export function createMobileControls({
     joyBase.classList.add('is-active');
     updateJoystickFromPointer(e.clientX, e.clientY);
   });
-
-  function updateJoystickFromPointer(cx, cy) {
-    const dx = cx - joyOriginX;
-    const dy = cy - joyOriginY;
-    const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(JOY_MAX_R, dist);
-    const ang = Math.atan2(dy, dx);
-    const nx = dist > 6 ? (Math.cos(ang) * clamped) / JOY_MAX_R : 0;
-    const ny = dist > 6 ? (-Math.sin(ang) * clamped) / JOY_MAX_R : 0;
-    setJoystickVisual(nx, ny, dist > JOY_MAX_R * 0.86);
-  }
 
   joyZone.addEventListener('pointermove', (e) => {
     if (e.pointerId !== state.joyPointerId) return;
@@ -242,12 +362,14 @@ export function createMobileControls({
     if (state.joyPointerId !== null) resetJoystick();
   });
 
-  // ── 4. 右半屏触控视角环顾 + 双指望远镜缩放（与左摇杆完全解耦） ──────────
+  // ── 4. 高灵敏丝滑触控视角环顾（轻度非线性加速 + 零浏览器手势抢占 + 双指缩放） ──
   if (canvas) {
+    canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && !forceMobile) return;
       if (isOverlayActive?.()) return;
       if (e.pointerId === state.joyPointerId) return;
+      if (state.drawerOpen) toggleDrawer(false);
       state.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (state.activeTouches.size === 2 && isTelescopeActive?.()) {
         const pts = [...state.activeTouches.values()];
@@ -260,6 +382,7 @@ export function createMobileControls({
         state.lookDownX = state.lookLastX = e.clientX;
         state.lookDownY = state.lookLastY = e.clientY;
         state.lookMoved = 0;
+        try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
       }
     }, { passive: true });
 
@@ -270,7 +393,7 @@ export function createMobileControls({
         const pts = [...state.activeTouches.values()];
         const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (state.pinchDist > 0) {
-          onTelescopeZoomDelta?.((d - state.pinchDist) * 0.012);
+          onTelescopeZoomDelta?.((d - state.pinchDist) * 0.015);
         }
         state.pinchDist = d;
         return;
@@ -280,8 +403,12 @@ export function createMobileControls({
       const dy = e.clientY - state.lookLastY;
       state.lookLastX = e.clientX;
       state.lookLastY = e.clientY;
-      state.lookMoved += Math.hypot(dx, dy);
-      onLookDelta?.(dx, dy);
+      const step = Math.hypot(dx, dy);
+      state.lookMoved += step;
+      // 轻度非线性加速：慢划精准对准目标，快划一指顺滑 180° 转身
+      const accel = 1.0 + Math.min(0.65, step * 0.022);
+      const gain = state.sensMul * accel;
+      onLookDelta?.(dx * gain, dy * gain);
     }, { passive: true });
 
     const onLookEnd = (e) => {
@@ -295,7 +422,7 @@ export function createMobileControls({
     window.addEventListener('pointercancel', onLookEnd, { passive: true });
   }
 
-  // ── 5. 右侧主交互与快捷动作按钮绑定 ──────────────────────────────────────
+  // ── 5. 右侧精简动作按钮绑定 ────────────────────────────────────────────────
   interactBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     onInteract?.();
@@ -304,17 +431,12 @@ export function createMobileControls({
     e.stopPropagation();
     onJump?.();
   });
-  breathBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onBreath?.();
-  });
   escBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (state.drawerOpen) toggleDrawer(false);
     onEscape?.();
   });
 
-  // 扔雪球支持长按蓄力、松手掷出（1:1 复刻电脑端长按 F 键手感）
   let snowballHolding = false;
   snowballBtn?.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -333,13 +455,14 @@ export function createMobileControls({
   snowballBtn?.addEventListener('pointerup', endSnowball);
   snowballBtn?.addEventListener('pointercancel', endSnowball);
 
-  // ── 6. 顶部全功能折叠抽屉（100% 映射桌面端所有快捷键与玩法） ────────────
+  // ── 6. 顶部全功能折叠抽屉（100% 桌面端功能 + 降雪/时段/取景/画质/灵敏度） ──
   function toggleDrawer(force) {
     const next = typeof force === 'boolean' ? force : !state.drawerOpen;
     state.drawerOpen = next;
     drawer?.classList.toggle('is-open', next);
     drawer?.setAttribute('aria-hidden', String(!next));
     menuToggle?.setAttribute('aria-expanded', String(next));
+    menuToggle?.classList.toggle('is-active', next);
     return next;
   }
 
@@ -348,24 +471,33 @@ export function createMobileControls({
     toggleDrawer();
   });
 
-  drawer?.querySelectorAll('.mc-d-btn[data-act]').forEach((btn) => {
+  drawer?.querySelectorAll('[data-act]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const act = btn.dataset.act;
-      if (act === 'landscape') {
-        requestLandscapeFullscreen();
+      if (act === 'breath') {
+        onBreath?.();
+        toggleDrawer(false);
+      } else if (act.startsWith('snow:')) {
+        document.querySelector(`#snow-controls button[data-snow="${act.slice(5)}"]`)?.click();
+      } else if (act.startsWith('phase:')) {
+        document.querySelector(`#phase-controls button[data-phase="${act.slice(6)}"]`)?.click();
+      } else if (act.startsWith('view:')) {
+        document.querySelector(`#view-controls button[data-view="${act.slice(5)}"]`)?.click();
+        toggleDrawer(false);
       } else {
         onAction?.(act);
-      }
-      if (act !== 'tree-morph' && act !== 'tree-theme' && act !== 'quality') {
-        toggleDrawer(false);
+        if (act !== 'tree-morph' && act !== 'tree-theme' && act !== 'quality') {
+          toggleDrawer(false);
+        }
       }
     });
   });
 
-  // ── 7. 每帧轻量 UI 状态同步（跟随主场景互动提示与弹窗显隐） ─────────────
+  // ── 7. 每帧轻量同步（上下文提示 + 返回键按需显隐） ─────────────────────────
   let lastPromptText = '';
   let lastHudHidden = false;
+  let lastBackShown = false;
   function update() {
     const overlayOn = !!isOverlayActive?.();
     if (overlayOn !== lastHudHidden) {
@@ -373,13 +505,17 @@ export function createMobileControls({
       root.classList.toggle('is-overlay-active', overlayOn);
       if (overlayOn) resetJoystick();
     }
+    const showBack = !!isBackVisible?.();
+    if (showBack !== lastBackShown) {
+      lastBackShown = showBack;
+      escBtn?.classList.toggle('is-hidden', !showBack);
+    }
     const pState = getPromptState?.();
     const raw = (pState?.text || '').trim();
     if (raw !== lastPromptText) {
       lastPromptText = raw;
       if (raw) {
-        // 提取简洁行动短语显示在主互动大按钮上
-        const clean = raw.replace(/^.*·\s*/, '').replace(/按\s*[A-Z]\s*/g, '').slice(0, 7);
+        const clean = raw.replace(/^.*·\s*/, '').replace(/按\s*[A-Z]\s*/g, '').slice(0, 6);
         interactLabel.textContent = clean || '互动';
         interactBtn.classList.add('is-highlighted');
       } else {
@@ -392,8 +528,17 @@ export function createMobileControls({
   return {
     enabled: true,
     getMove: () => ({ x: state.moveX, y: state.moveY, sprint: state.sprint }),
+    getLookSensitivity: () => state.sensMul,
+    isLooking: () => state.lookPointerId !== null,
     update,
     setJoystick: (x, y, sprint = false) => setJoystickVisual(x, y, sprint),
+    setSensitivity: (k) => {
+      if (!SENS_PRESETS[k]) return state.sensMul;
+      state.sensKey = k;
+      state.sensMul = SENS_PRESETS[k].mul;
+      syncSensUI();
+      return state.sensMul;
+    },
     toggleDrawer,
     requestLandscapeFullscreen,
     getState: () => ({
@@ -402,9 +547,12 @@ export function createMobileControls({
       moveY: +state.moveY.toFixed(2),
       sprint: state.sprint,
       drawerOpen: state.drawerOpen,
-      isLandscape: window.innerWidth >= window.innerHeight,
+      sensKey: state.sensKey,
+      sensMul: state.sensMul,
+      isFullscreen: isFullscreenNow(),
+      isLandscape: (window.visualViewport?.width || window.innerWidth) >= (window.visualViewport?.height || window.innerHeight),
       interactLabel: interactLabel?.textContent || '',
-      buttonCount: root.querySelectorAll('button').length,
+      visibleCornerButtons: root.querySelectorAll('.mc-right-pad button, .mc-top-right > button:not(.is-hidden)').length,
     }),
   };
 }

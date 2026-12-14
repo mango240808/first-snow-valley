@@ -27,8 +27,14 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
   alpha: false,
 });
+const getViewportWH = () => ({
+  w: Math.max(1, Math.round(window.visualViewport?.width || document.documentElement.clientWidth || window.innerWidth)),
+  h: Math.max(1, Math.round(window.visualViewport?.height || document.documentElement.clientHeight || window.innerHeight)),
+});
+const vpInit = getViewportWH();
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(vpInit.w, vpInit.h, false);
+canvas.style.touchAction = 'none';
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
@@ -39,7 +45,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x051226);
 scene.fog = new THREE.FogExp2(0x0b2142, 0.022);
 
-const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 160);
+const camera = new THREE.PerspectiveCamera(40, vpInit.w / vpInit.h, 0.1, 160);
 
 // ── 2. 离线高清 PMREM 窗景 + 极光双环境反射贴图（赋予玻璃球、彩球与巴洛克鎏金雕花真实电影级反射） ─
 function buildStudioEnvMap() {
@@ -1837,26 +1843,38 @@ function updateCameraFromOrbit(dt) {
   camera.lookAt(0, orbit.targetY, 0);
 }
 
-// 指针事件：结霜态滑动即擦霜（悬停移动也可擦，与视频中鼠标直接划开冰霜一致！）
+// 指针事件：结霜态滑动即擦霜；清晰态支持单指高灵敏 360° 环绕 + 双指捏合缩放
 let lastWipeX = -1;
 let lastWipeY = -1;
+const activePointers = new Map();
+let pinchLastDist = 0;
 
 canvas.addEventListener('pointerdown', (e) => {
   ensureAudioReady();
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (frostState === 'frozen') {
     wipeFrostAt(e.clientX, e.clientY, 36);
     lastWipeX = e.clientX;
     lastWipeY = e.clientY;
     return;
   }
+  if (activePointers.size === 2) {
+    const pts = [...activePointers.values()];
+    pinchLastDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    orbit.dragging = false;
+    return;
+  }
   orbit.dragging = true;
   orbit.lastX = e.clientX;
   orbit.lastY = e.clientY;
   orbit.lastInteractTs = performance.now();
-  canvas.setPointerCapture?.(e.pointerId);
+  try { canvas.setPointerCapture?.(e.pointerId); } catch (_) {}
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (activePointers.has(e.pointerId)) {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
   if (frostState === 'frozen') {
     // 鼠标经过或手指滑动均可自然融化冰霜（还原视频 00:04 体验）
     if (lastWipeX >= 0) {
@@ -1873,13 +1891,26 @@ canvas.addEventListener('pointermove', (e) => {
     lastWipeY = e.clientY;
     return;
   }
+  if (activePointers.size === 2) {
+    const pts = [...activePointers.values()];
+    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (pinchLastDist > 0) {
+      orbit.targetRadius = THREE.MathUtils.clamp(orbit.targetRadius - (d - pinchLastDist) * 0.018, 3.85, 9.6);
+      orbit.lastInteractTs = performance.now();
+    }
+    pinchLastDist = d;
+    return;
+  }
   if (!orbit.dragging) return;
   const dx = e.clientX - orbit.lastX;
   const dy = e.clientY - orbit.lastY;
   orbit.lastX = e.clientX;
   orbit.lastY = e.clientY;
-  orbit.targetTheta -= dx * 0.0072;
-  orbit.targetPhi = THREE.MathUtils.clamp(orbit.targetPhi - dy * 0.0055, 0.56, 1.66);
+  const isTouch = e.pointerType === 'touch';
+  const sensX = isTouch ? 0.0125 : 0.0072;
+  const sensY = isTouch ? 0.0092 : 0.0055;
+  orbit.targetTheta -= dx * sensX;
+  orbit.targetPhi = THREE.MathUtils.clamp(orbit.targetPhi - dy * sensY, 0.56, 1.66);
   orbit.lastInteractTs = performance.now();
   // 快速环绕拖拽时向球腔流体注入真实角动量扰动（轻微扬起沉降积雪）
   if (Math.abs(dx) > 6) {
@@ -1892,8 +1923,10 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 
-const endDrag = () => {
-  orbit.dragging = false;
+const endDrag = (e) => {
+  if (e && typeof e.pointerId === 'number') activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) pinchLastDist = 0;
+  if (activePointers.size === 0) orbit.dragging = false;
   lastWipeX = -1;
   lastWipeY = -1;
 };
@@ -2119,6 +2152,26 @@ const isEmbeddedIframe = (() => {
 if (exitGlobeLabel) {
   exitGlobeLabel.textContent = isEmbeddedIframe ? '返回木屋' : '返回山谷';
 }
+const btnSgFs = document.getElementById('btn-sg-fullscreen');
+if (!isEmbeddedIframe && (isMobileSG || window.matchMedia?.('(pointer: coarse)')?.matches)) {
+  document.body.classList.add('is-sg-mobile-standalone');
+}
+btnSgFs?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  try {
+    if (inFs) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } else {
+      const el = document.documentElement;
+      if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+    }
+  } catch (_) {}
+  setTimeout(handleGlobeResize, 120);
+});
 function handleExitGlobe() {
   if (musicPlaying) {
     musicPlaying = false;
@@ -2463,14 +2516,22 @@ function animate(now) {
   composer.render(dt);
 }
 
-window.addEventListener('resize', () => {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+function handleGlobeResize() {
+  const { w, h } = getViewportWH();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  composer.setSize(w, h);
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h, false);
+}
+window.addEventListener('resize', handleGlobeResize);
+window.visualViewport?.addEventListener('resize', handleGlobeResize);
+window.addEventListener('orientationchange', () => {
+  handleGlobeResize();
+  setTimeout(handleGlobeResize, 120);
+  setTimeout(handleGlobeResize, 320);
 });
+document.addEventListener('fullscreenchange', () => setTimeout(handleGlobeResize, 100));
+document.addEventListener('webkitfullscreenchange', () => setTimeout(handleGlobeResize, 100));
 
 // 调试与自动化测试探针
 window.__snowGlobe = {

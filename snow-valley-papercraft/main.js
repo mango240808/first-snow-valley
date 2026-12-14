@@ -1151,7 +1151,7 @@ function setupPaperMobileControls() {
     syncOrient();
   });
 
-  const JOY_R = 40;
+  const JOY_R = 28;
   let ox = 0, oy = 0;
   const setJoy = (nx, ny) => {
     paperMobile.moveX = THREE.MathUtils.clamp(nx, -1, 1);
@@ -2052,11 +2052,20 @@ canvas.addEventListener('click', (e) => {
   }
 });
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+const handlePaperResize = () => {
+  const w = Math.max(1, Math.round(window.visualViewport?.width || window.innerWidth));
+  const h = Math.max(1, Math.round(window.visualViewport?.height || window.innerHeight));
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  tiltShift.resize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h, false);
+  tiltShift.resize(w, h);
+};
+window.addEventListener('resize', handlePaperResize);
+window.visualViewport?.addEventListener('resize', handlePaperResize);
+window.addEventListener('orientationchange', () => {
+  handlePaperResize();
+  setTimeout(handlePaperResize, 120);
+  setTimeout(handlePaperResize, 300);
 });
 
 /* ==================== 5. 初始同步与主循环 ==================== */
