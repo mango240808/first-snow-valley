@@ -24,10 +24,11 @@
       return { mode: 'mobile', isMobile: true, isDesktop: false, reason: 'url' };
     }
     const ua = navigator.userAgent || '';
-    const isMobileUA = /Android|iPhone|iPad|iPod|Mobile|MicroMessenger|MQQBrowser|QQBrowser/i.test(ua);
+    const isDesktopOS = /Windows NT|Macintosh|X11|CrOS/i.test(ua) && !/Mobile|Android|iPhone|iPad|iPod/i.test(ua);
+    const isMobileUA = !isDesktopOS && /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|MicroMessenger|MQQBrowser|QQBrowser/i.test(ua);
     const hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
     const coarse = !!window.matchMedia?.('(pointer: coarse)')?.matches;
-    const isMobile = isMobileUA || (coarse && hasTouch && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 920);
+    const isMobile = isMobileUA || (!isDesktopOS && coarse && hasTouch && Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 920);
     return {
       mode: isMobile ? 'mobile' : 'desktop',
       isMobile,

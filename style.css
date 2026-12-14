@@ -16,17 +16,26 @@
 }
 
 html,
-body,
-#app {
-  position: fixed;
-  inset: 0;
+body {
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
   background: #07152d;
+}
+body.is-mobile-touch {
+  position: fixed;
+  inset: 0;
   touch-action: none;
+}
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #07152d;
 }
 html:fullscreen,
 html:-webkit-full-screen {
