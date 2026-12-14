@@ -1075,6 +1075,104 @@ const paperMobile = {
   rotateOverlay: null,
 };
 
+const _tmpPropW = new THREE.Vector3();
+function findNearestExteriorProp() {
+  const candidates = [];
+  if (exteriorProps) {
+    const map = [
+      ['campfire', 'campfire', '🔥', '添柴', 9.5],
+      ['lanternCart', 'lantern-cart', '🏮', '灯车', 9.5],
+      ['forestAnimals', 'forest-animals', '🦌', '逗鹿', 9.5],
+    ];
+    for (const [key, kind, ico, lbl, rad] of map) {
+      const p = exteriorProps[key];
+      if (!p?.obj || (p.entry?.spring?.x ?? 1) <= 0.25) continue;
+      p.obj.getWorldPosition(_tmpPropW);
+      const d = Math.hypot(player.x - _tmpPropW.x, player.z - _tmpPropW.z);
+      if (d <= rad) candidates.push({ kind, ico, lbl, d });
+    }
+  }
+  if (teddy?.xmasTree) {
+    teddy.xmasTree.getWorldPosition(_tmpPropW);
+    const d = Math.hypot(player.x - _tmpPropW.x, player.z - _tmpPropW.z);
+    if (d <= 10.5) candidates.push({ kind: 'christmas-tree', ico: '🎄', lbl: '点亮树', d });
+  }
+  if (skyFX?.sleighObj && (skyFX.sleighEntry?.spring?.x ?? 0) > 0.25 && player.z < -76) {
+    candidates.push({ kind: 'santa-sleigh', ico: '🛷', lbl: '唤雪橇', d: 9.8 });
+  }
+  candidates.sort((a, b) => a.d - b.d);
+  return candidates[0] || null;
+}
+
+function bindMobileTap(el, handler) {
+  if (!el) return;
+  let downId = null;
+  let sx = 0;
+  let sy = 0;
+  let lastFireAt = 0;
+  const invoke = (e) => {
+    const now = performance.now();
+    if (now - lastFireAt < 340) return;
+    lastFireAt = now;
+    handler(e);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    downId = e.pointerId;
+    sx = e.clientX;
+    sy = e.clientY;
+    el.classList.add('is-pressed');
+    try { el.setPointerCapture?.(e.pointerId); } catch (_) {}
+  });
+  el.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== downId) return;
+    e.stopPropagation();
+    e.preventDefault();
+    downId = null;
+    el.classList.remove('is-pressed');
+    if (Math.hypot(e.clientX - sx, e.clientY - sy) < 30) {
+      invoke(e);
+    }
+  });
+  const cancel = (e) => {
+    if (downId !== null && (!e || e.pointerId === downId)) {
+      downId = null;
+      el.classList.remove('is-pressed');
+    }
+  };
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('lostpointercapture', () => { downId = null; el.classList.remove('is-pressed'); });
+  // 兜底保留原生 click（兼容自动化测试 el.click()，340ms 内自动去重不双触发）
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    invoke(e);
+  });
+}
+
+function triggerPaperMobileInteract() {
+  if (activeNearPortal) {
+    enterPortalById(activeNearPortal.id);
+    return activeNearPortal.id;
+  }
+  if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && (cabinFSM.near || cabinFSM.hovered || getZoneIdx(player.z) === 1)) {
+    enterCabin();
+    return 'cabin';
+  }
+  if (teddyNear && !teddyDialogOpen) {
+    setTeddyDialog(true);
+    return 'teddy';
+  }
+  const nearProp = findNearestExteriorProp();
+  if (nearProp) {
+    triggerExteriorProp(nearProp.kind);
+    return nearProp.kind;
+  }
+  // 空白路段点击互动：触发一阵纸艺初雪飘飞彩蛋，彻底杜绝无响应“假死”
+  triggerExteriorProp('snow-burst');
+  return 'snow-burst';
+}
+
 function setupPaperMobileControls() {
   const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
   const forceMobile = qs?.get('mobile') === '1';
@@ -1205,20 +1303,11 @@ function setupPaperMobileControls() {
   paperMobile.joyZone.addEventListener('pointercancel', endJoy);
   paperMobile.joyZone.addEventListener('lostpointercapture', () => { if (paperMobile.joyPointerId !== null) resetJoy(); });
 
-  paperMobile.interactBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (activeNearPortal) {
-      enterPortalById(activeNearPortal.id);
-    } else if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && cabinFSM.near) {
-      enterCabin();
-    } else if (teddyNear && !teddyDialogOpen) {
-      setTeddyDialog(true);
-    } else {
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true }));
-    }
+  // 使用独立 pointerId 的 pointerdown/pointerup（+ click 去重兜底），确保左手推摇杆时右手点交互/返回 100% 灵敏不吞触控
+  bindMobileTap(paperMobile.interactBtn, () => {
+    triggerPaperMobileInteract();
   });
-  paperMobile.backBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  bindMobileTap(paperMobile.backBtn, () => {
     if (
       cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM
       && route1FSM.state === 'INACTIVE'
@@ -1287,9 +1376,16 @@ function updatePaperMobileUI() {
       if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = '问好';
       paperMobile.interactBtn?.classList.add('is-highlighted');
     } else {
-      if (paperMobile.interactIco) paperMobile.interactIco.textContent = '✨';
-      if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = '互动';
-      paperMobile.interactBtn?.classList.remove('is-highlighted');
+      const nearProp = findNearestExteriorProp();
+      if (nearProp) {
+        if (paperMobile.interactIco) paperMobile.interactIco.textContent = nearProp.ico;
+        if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = nearProp.lbl;
+        paperMobile.interactBtn?.classList.add('is-highlighted');
+      } else {
+        if (paperMobile.interactIco) paperMobile.interactIco.textContent = '❄️';
+        if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = '飘雪';
+        paperMobile.interactBtn?.classList.remove('is-highlighted');
+      }
     }
   }
 }

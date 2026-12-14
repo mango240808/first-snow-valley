@@ -1492,11 +1492,11 @@ export function populateFullWorld(scene, manager, { lowSpec = false } = {}) {
     interactiveMeshes: portalInteractiveMeshes,
     starMesh: r5Star,
     entries: [
-      { id: 'route1', pos: new THREE.Vector3(9.6, 0, -24.2), radius: 2.8, label: '🚡 按 E 或点击 · 乘红金缆车登北岭星穹观星台' },
-      { id: 'route2', pos: route2.flapPos.clone(), radius: 4.8, label: '🧊 按 E 或点击 · 掀开冰面活页进入冰窟隧道书' },
-      { id: 'route4', pos: route4.pierPos.clone(), radius: 5.2, label: '⛵ 按 E 或点击 · 登折纸帆船开启冰河环岛漂流' },
-      { id: 'route3', pos: r3PortalPos.clone(), radius: 4.8, label: '🎁 按 E 或点击 · 跨过糖果拱门进入圣诞精灵工坊' },
-      { id: 'route5', pos: r5PortalPos.clone(), radius: 4.8, label: '✨ 按 E 或点击 · 穿过星门翻至书背烫金藏书票星图' },
+      { id: 'route1', pos: new THREE.Vector3(9.6, 0, -24.2), radius: 5.6, label: '🚡 按 E 或点击 · 乘红金缆车登北岭星穹观星台' },
+      { id: 'route2', pos: route2.flapPos.clone(), radius: 5.6, label: '🧊 按 E 或点击 · 掀开冰面活页进入冰窟隧道书' },
+      { id: 'route4', pos: route4.pierPos.clone(), radius: 5.8, label: '⛵ 按 E 或点击 · 登折纸帆船开启冰河环岛漂流' },
+      { id: 'route3', pos: r3PortalPos.clone(), radius: 5.6, label: '🎁 按 E 或点击 · 跨过糖果拱门进入圣诞精灵工坊' },
+      { id: 'route5', pos: r5PortalPos.clone(), radius: 5.6, label: '✨ 按 E 或点击 · 穿过星门翻至书背烫金藏书票星图' },
     ],
   };
 

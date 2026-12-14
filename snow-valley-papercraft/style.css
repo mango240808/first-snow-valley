@@ -415,6 +415,7 @@ body:-webkit-full-screen {
   border: 1.2px solid rgba(236, 198, 126, 0.52);
   backdrop-filter: blur(10px);
   box-shadow: 0 10px 28px rgba(4, 8, 20, 0.46);
+  touch-action: pan-x;
   transition: opacity 0.24s ease, transform 0.24s ease;
 }
 .cabin-interior-bar.is-hidden {
@@ -693,6 +694,12 @@ body:-webkit-full-screen {
   cursor: pointer;
   transition: transform 0.14s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 }
+.pc-m-back-btn.is-pressed,
+.pc-m-back-btn:active,
+.pc-m-interact-btn.is-pressed,
+.pc-m-interact-btn:active {
+  transform: scale(0.91);
+}
 .pc-m-interact-btn.is-highlighted {
   border-color: #ffeaaf;
   box-shadow: 0 0 18px rgba(255, 210, 118, 0.68), 0 6px 18px rgba(0, 0, 0, 0.42);
@@ -706,6 +713,14 @@ body:-webkit-full-screen {
 .pc-m-ia-lbl { font-size: 9.5px; font-weight: 700; max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 立体书手机端极简无遮挡横屏布局（默认收起15键底栏，摇杆与按钮沉底不撞栏） */
+.top-actions,
+.journey-strip,
+.teddy-pop-bubble,
+.cabin-note-bubble,
+.cib-btn,
+.pill-btn {
+  touch-action: manipulation;
+}
 body.is-pc-mobile .walk-tip,
 body.is-pc-mobile .cib-tip,
 body.is-pc-mobile .brand-badge,
