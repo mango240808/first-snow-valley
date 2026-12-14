@@ -1,0 +1,88 @@
+{
+  "version": "20261214w",
+  "totalKB": 576.3,
+  "totalMB": 0.56,
+  "totalTris": 11572,
+  "bundles": {
+    "story_core": {
+      "file": "story_core.glb",
+      "kb": 128.5,
+      "totalTris": 3648,
+      "parts": {
+        "fsv_story_ridge_crease_lod0": 96,
+        "fsv_story_bridge_page_edge_lod0": 392,
+        "fsv_story_sky_rift_lod0": 112,
+        "fsv_story_paper_doll_elias_lod0": 392,
+        "fsv_story_paper_doll_lena_lod0": 348,
+        "fsv_story_mem_wish_tag_lod0": 100,
+        "fsv_story_mem_polaroid_lod0": 56,
+        "fsv_story_mem_postcard_lod0": 44,
+        "fsv_story_mem_pinecone_lod0": 404,
+        "fsv_story_mem_snowball_lod0": 252,
+        "fsv_story_mem_confetti_pile_lod0": 216,
+        "fsv_story_mem_pen_lod0": 140,
+        "fsv_story_assembly_page_lod0": 236,
+        "fsv_story_wax_seal_stamp_lod0": 284,
+        "fsv_story_page_storm_sheet_lod0": 576
+      },
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-core.png"
+    },
+    "story_hand": {
+      "file": "story_hand.glb",
+      "kb": 252.4,
+      "totalTris": 2500,
+      "parts": {
+        "fsv_story_lina_hand_lod0": 1908,
+        "fsv_story_lina_ring_gold_lod0": 32,
+        "fsv_story_lina_ring_silver_lod0": 32,
+        "fsv_story_lina_cuff_lod0": 156,
+        "fsv_story_elias_fp_hand_lod0": 372
+      },
+      "animations": [
+        "lina_hand_enter_hover",
+        "lina_hand_touch_pause",
+        "lina_hand_straighten_tree",
+        "lina_hand_turn_page",
+        "lina_hand_close_book",
+        "lina_hand_tremble_idle"
+      ],
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-hand.png"
+    },
+    "story_room": {
+      "file": "story_room.glb",
+      "kb": 83.0,
+      "totalTris": 2636,
+      "parts": {
+        "fsv_story_outer_room_shell_lod0": 296,
+        "fsv_story_outer_desk_set_lod0": 512,
+        "fsv_story_outer_popup_book_lod0": 232,
+        "fsv_story_outer_lamp_lod0": 196,
+        "fsv_story_outer_family_frames_lod0": 168,
+        "fsv_story_outer_lena_back_lod0": 1232
+      },
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-room.png"
+    },
+    "story_props": {
+      "file": "story_props.glb",
+      "kb": 112.4,
+      "totalTris": 2788,
+      "parts": {
+        "fsv_story_theodolite_lod0": 192,
+        "fsv_story_survey_map_lod0": 56,
+        "fsv_story_knitting_set_lod0": 412,
+        "fsv_story_letter_desk_lod0": 120,
+        "fsv_story_clock_paper_gears_lod0": 568,
+        "fsv_story_teddy_lantern_lod0": 308,
+        "fsv_story_gift_star_lod0": 60,
+        "fsv_story_gift_horse_lod0": 216,
+        "fsv_story_gift_flake_lod0": 72,
+        "fsv_story_stocking_grad_0_lod0": 208,
+        "fsv_story_stocking_grad_1_lod0": 208,
+        "fsv_story_stocking_grad_2_lod0": 208,
+        "fsv_story_stocking_grad_3_lod0": 160
+      },
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-props.png"
+    }
+  },
+  "elapsedSec": 16.7
+}

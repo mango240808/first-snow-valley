@@ -2169,7 +2169,7 @@ export function setupSnowValley(ctx) {
   let pointerPrev = { x: 0, y: 0, time: 0 };
   let pinchDist = 0;
   const canvas = renderer.domElement;
-  const UI_IGNORE_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-journal-fab";
+  const UI_IGNORE_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-story-pouch, #fsv-journal-fab, #fsv-outer-room-modal, .fsv-mini-modal";
 
   window.addEventListener("pointerdown", (e) => {
     if (e.target?.closest?.(UI_IGNORE_SEL)) return;

@@ -19,6 +19,7 @@ import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js';
 import { createStoryUI } from './story-ui.js';
+import { createStory3DWorld } from './story-3d-world.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -3857,6 +3858,35 @@ async function init(){
   outdoorNodes.push(islandSnowman.root);
   window.__snowman = islandSnowman;
 
+  // 《书里的人》延迟加载 3D 剧情世界（纸边、莉娜 16 骨五档老化手、年份老化联动、书外房间尾声）
+  const story3D = createStory3DWorld({
+    scene,
+    camera,
+    renderer,
+    bridgeMidPos,
+    bridgeStart: bridgeStartWorld,
+    bridgeEnd: bridgeEndWorld,
+    islandPos: ISL,
+    islandDeckY: islandDeckInfo.deckY,
+    cabin,
+    islandSnowman,
+    lowSpec: initialResolvedTier === 'performance',
+    storyEngine,
+  });
+  window.__story3D = story3D;
+  storyEngine.setHooks({
+    onYearChanged: (year) => {
+      story3D.applyYearAging(year);
+      if (year >= 2) story3D.triggerPageTurnStorm();
+    },
+    onTruthVisuals: () => story3D.triggerTruthVisuals(),
+    onBridgeFailVisual: (kind) => story3D.triggerBridgeEdgeFeedback(kind),
+    onRidgeCrease: (sec) => story3D.revealRidgeCrease(sec),
+    onEliasHandFlash: (sec) => story3D.flashEliasHand(sec),
+    onLinaHandCue: (act, sec) => story3D.playLinaHandCue(act, sec),
+    onOuterRoomEpilogue: (opts) => story3D.openOuterRoomEpilogue(opts),
+  });
+
   // ── Phase 4：木桥岸头 → 木屋门廊林间蜿蜒雪径小路（粗凿青石踏步石 + 指路牌风铃 + 4 盏暖光柱灯）──
   const cabinTrail = buildBridgeToCabinPath({
     scene,
@@ -5913,6 +5943,11 @@ async function init(){
     seasonClock = snowValley.clockT * CYCLE;
     updateDayNight(seasonClock);
     snowValley.update(dt, t, now);
+    story3D.update(dt, t, {
+      playerPos: player,
+      indoor: !!snowValley.indoor,
+      telescopeActive: !!(snowValley.indoor && cabin.getTelescopeState?.()?.active),
+    });
     // 午夜 00:00 顺时针跨零点「初雪钟声」自动彩蛋
     if (lastClockT > 0.92 && snowValley.clockT < 0.08 && (t - lastMidnightAt) > 15.0) {
       lastMidnightAt = t;

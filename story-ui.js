@@ -1,16 +1,46 @@
+import { createStoryMinigames } from './story-minigames.js';
+
 /**
- * 《书里的人》统一剧情 UI 层（纯 DOM + 内联轻量 CSS，零额外资源加载）
+ * 《书里的人》沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
  * 包含：
- * 1. 两级展示：动态短 Toast + 底部电影字幕条（自动避让移动端横屏摇杆与控件）
- * 2. 分段故事卡片（用于真相揭晓、邮筒三封信、合书回归、双结局正文；350ms 防连点）
- * 3. 纯 CSS 烫金羊皮纸「空白页 + 极简 SVG 人形折痕压印」双结局选择层（带手写签名动效）
- * 4. 顶栏 & 移动端克制「📖 手记」入口面板（12 颗无剧透微亮雪花、4 篇莉娜手记碎片、故事/漫游开关、重开一夜）
+ * 1. 两级字幕与自言自语目标条（不设任务栏，用埃利亚斯一句话自言自语）
+ * 2. 分段故事卡片（真相揭晓 / 邮筒读信 / 6 种双结局变体，350ms 防连点）
+ * 3. 实体感「🎒 记忆袋」面板（5 件逐年老化记忆物件 + 3 选 1 工坊礼物 + 泰迪铜灯开关）
+ * 4. 「📖 测绘手记 & 怀疑日志」面板（五年年份进度 + 按住盖蜡印翻页 + 可划掉的 7 条怀疑日志 + 交互小玩法入口 + 12 雪花印记 + 4 篇莉娜碎片 + 故事/漫游/震动开关）
+ * 5. 最后一页组装台（通过 story-minigames.js 提供 5 物件摆放 + 签名描摹 + 询问莉娜意愿 + 藏书票导出）
  */
 
 const STYLE_ID = 'fsv-story-ui-style';
 
 const STORY_CSS = /* css */ `
-/* ── 底部电影字幕条（长句 > 28 字 / 开场白） ── */
+.fsv-selftalk {
+  position: fixed;
+  left: 50%;
+  bottom: 138px;
+  transform: translateX(-50%);
+  z-index: 54;
+  max-width: min(520px, calc(100vw - 60px));
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(9, 14, 26, 0.52);
+  border: 1px solid rgba(226, 200, 152, 0.18);
+  color: rgba(242, 232, 212, 0.88);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.fsv-selftalk.is-visible { opacity: 1; }
+body.is-mobile-touch .fsv-selftalk,
+body.fsv-mode-mobile .fsv-selftalk {
+  bottom: auto;
+  top: 12px;
+  max-width: min(360px, calc(100vw - 200px));
+  font-size: 11.5px;
+}
+
 .fsv-subtitle {
   position: fixed;
   left: 50%;
@@ -66,7 +96,6 @@ body.fsv-mode-mobile .fsv-subtitle {
   line-height: 1.56;
 }
 
-/* ── 故事分段卡片（真相揭晓 / 邮筒读信 / 结局演出） ── */
 .fsv-card-modal {
   position: fixed;
   inset: 0;
@@ -82,10 +111,7 @@ body.fsv-mode-mobile .fsv-subtitle {
   pointer-events: none;
   transition: opacity 0.35s ease;
 }
-.fsv-card-modal.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
+.fsv-card-modal.is-visible { opacity: 1; pointer-events: auto; }
 .fsv-card-box {
   position: relative;
   width: min(560px, 92vw);
@@ -108,26 +134,9 @@ body.fsv-mode-mobile .fsv-subtitle {
   background: linear-gradient(165deg, #27201a, #171312);
   border-color: rgba(226, 192, 128, 0.56);
 }
-.fsv-card-kicker {
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  color: #e4c385;
-  margin-bottom: 6px;
-}
-.fsv-card-title {
-  margin: 0 0 16px;
-  font-size: 20px;
-  font-weight: 500;
-  color: #fff7e8;
-  letter-spacing: 0.06em;
-}
-.fsv-card-body {
-  font-size: 15px;
-  line-height: 1.9;
-  color: #ede4d4;
-  white-space: pre-line;
-  min-height: 88px;
-}
+.fsv-card-kicker { font-size: 11px; letter-spacing: 0.24em; color: #e4c385; margin-bottom: 6px; }
+.fsv-card-title { margin: 0 0 16px; font-size: 20px; font-weight: 500; color: #fff7e8; letter-spacing: 0.06em; }
+.fsv-card-body { font-size: 15px; line-height: 1.9; color: #ede4d4; white-space: pre-line; min-height: 88px; }
 .fsv-card-sig {
   margin-top: 16px;
   padding-top: 12px;
@@ -145,28 +154,10 @@ body.fsv-mode-mobile .fsv-subtitle {
   0% { opacity: 0; clip-path: inset(0 100% 0 0); }
   100% { opacity: 1; clip-path: inset(0 0 0 0); }
 }
-.fsv-card-foot {
-  margin-top: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.fsv-card-dots {
-  display: flex;
-  gap: 6px;
-}
-.fsv-card-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(235, 218, 185, 0.26);
-  transition: background 0.25s, transform 0.25s;
-}
-.fsv-card-dot.is-active {
-  background: #e8c787;
-  transform: scale(1.25);
-}
+.fsv-card-foot { margin-top: 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fsv-card-dots { display: flex; gap: 6px; }
+.fsv-card-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(235, 218, 185, 0.26); transition: background 0.25s, transform 0.25s; }
+.fsv-card-dot.is-active { background: #e8c787; transform: scale(1.25); }
 .fsv-card-next {
   padding: 8px 20px;
   border-radius: 999px;
@@ -176,136 +167,24 @@ body.fsv-mode-mobile .fsv-subtitle {
   font-size: 13px;
   letter-spacing: 0.08em;
   cursor: pointer;
-  transition: background 0.2s, transform 0.15s;
 }
-.fsv-card-next:hover {
-  background: rgba(232, 196, 130, 0.28);
-}
+.fsv-card-next:hover { background: rgba(232, 196, 130, 0.28); }
 
-/* ── 纯 CSS 烫金羊皮纸「空白页 + 人形压痕」双结局选择层 ── */
-.fsv-ending-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 170;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  background: rgba(6, 9, 17, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.4s ease;
-}
-.fsv-ending-modal.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-.fsv-parchment {
-  position: relative;
-  width: min(600px, 94vw);
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: 28px 30px 26px;
-  border-radius: 14px;
-  background:
-    radial-gradient(circle at 50% 34%, rgba(255, 250, 238, 0.96), rgba(238, 226, 201, 0.96) 65%, rgba(222, 206, 176, 0.96)),
-    #efe3c8;
-  border: 2px solid #c9a35f;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 0 0 6px rgba(201, 163, 95, 0.18), inset 0 0 42px rgba(132, 99, 52, 0.18);
-  color: #36291e;
-  text-align: center;
-}
-.fsv-parchment-close {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  width: 30px;
-  height: 30px;
-  border: none;
-  background: transparent;
-  color: #7c6244;
-  font-size: 22px;
-  cursor: pointer;
-}
-.fsv-parchment-kicker {
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  color: #93703c;
-  margin-bottom: 4px;
-}
-.fsv-parchment-title {
-  margin: 0 0 12px;
-  font-size: 21px;
-  font-weight: 600;
-  color: #2f2318;
-  letter-spacing: 0.08em;
-}
-.fsv-imprint-wrap {
-  margin: 6px auto 14px;
-  width: 112px;
-  height: 128px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(164, 132, 86, 0.13), transparent 72%);
-}
-.fsv-imprint-svg {
-  width: 96px;
-  height: 118px;
-  filter: drop-shadow(0 1px 0 rgba(255, 252, 244, 0.9)) drop-shadow(0 -1px 1px rgba(112, 86, 52, 0.28));
-}
-.fsv-parchment-body {
-  font-size: 14.5px;
-  line-height: 1.85;
-  color: #463526;
-  white-space: pre-line;
-  margin: 0 auto 20px;
-  max-width: 460px;
-}
-.fsv-ending-btns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.fsv-ending-btn {
-  padding: 13px 14px;
-  border-radius: 12px;
-  border: 1.5px solid #b88f4c;
-  background: linear-gradient(180deg, rgba(255, 251, 240, 0.9), rgba(235, 220, 189, 0.9));
-  color: #2f2217;
-  cursor: pointer;
-  text-align: center;
-  transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s;
-}
-.fsv-ending-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(115, 83, 35, 0.22);
-  background: #fff9eb;
-}
-.fsv-ending-btn strong {
-  display: block;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  margin-bottom: 4px;
-}
-.fsv-ending-btn span {
-  display: block;
-  font-size: 12px;
-  color: #6b533b;
-  line-height: 1.45;
-}
-
-/* ── 顶栏与移动端「📖 手记」入口与面板 ── */
-.fsv-journal-fab {
+.fsv-journal-fab-group {
   display: none;
   position: fixed;
   top: 10px;
   left: 12px;
   z-index: 64;
-  padding: 6px 11px;
+  gap: 6px;
+}
+body.is-mobile-touch .fsv-journal-fab-group,
+body.fsv-mode-mobile .fsv-journal-fab-group {
+  display: inline-flex;
+  align-items: center;
+}
+.fsv-fab-pill {
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid rgba(232, 206, 158, 0.42);
   background: rgba(11, 18, 32, 0.72);
@@ -313,15 +192,9 @@ body.fsv-mode-mobile .fsv-subtitle {
   -webkit-backdrop-filter: blur(8px);
   color: #f3e8d3;
   font-size: 12px;
-  letter-spacing: 0.06em;
   cursor: pointer;
 }
-body.is-mobile-touch .fsv-journal-fab,
-body.fsv-mode-mobile .fsv-journal-fab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
+
 .fsv-journal-modal {
   position: fixed;
   inset: 0;
@@ -329,24 +202,21 @@ body.fsv-mode-mobile .fsv-journal-fab {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
-  background: rgba(6, 10, 20, 0.76);
+  padding: 16px;
+  background: rgba(6, 10, 20, 0.78);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.26s ease;
 }
-.fsv-journal-modal.is-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
+.fsv-journal-modal.is-visible { opacity: 1; pointer-events: auto; }
 .fsv-journal-sheet {
   position: relative;
-  width: min(540px, 94vw);
-  max-height: 86vh;
+  width: min(600px, 95vw);
+  max-height: 88vh;
   overflow-y: auto;
-  padding: 24px 26px 22px;
+  padding: 22px 24px 20px;
   border-radius: 18px;
   background: linear-gradient(165deg, rgba(19, 26, 42, 0.96), rgba(10, 15, 27, 0.98));
   border: 1px solid rgba(226, 198, 144, 0.36);
@@ -354,112 +224,86 @@ body.fsv-mode-mobile .fsv-journal-fab {
   color: #f1e8d8;
 }
 .fsv-journal-close {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  width: 30px;
-  height: 30px;
-  border: none;
-  background: transparent;
-  color: rgba(240, 228, 206, 0.72);
-  font-size: 22px;
-  cursor: pointer;
+  position: absolute; top: 12px; right: 14px; width: 30px; height: 30px;
+  border: none; background: transparent; color: rgba(240, 228, 206, 0.72); font-size: 22px; cursor: pointer;
 }
-.fsv-journal-kicker {
-  font-size: 11px;
-  letter-spacing: 0.22em;
-  color: #e4c385;
+.fsv-journal-kicker { font-size: 11px; letter-spacing: 0.22em; color: #e4c385; }
+.fsv-journal-title { margin: 4px 0 4px; font-size: 19px; font-weight: 500; color: #fff7e9; }
+.fsv-journal-q { margin: 0 0 12px; font-size: 13px; color: rgba(239, 224, 196, 0.82); font-style: italic; }
+
+.fsv-tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.fsv-tab {
+  padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(226, 198, 144, 0.28);
+  background: rgba(255, 255, 255, 0.04); color: #ddd0ba; font-size: 12px; cursor: pointer;
 }
-.fsv-journal-title {
-  margin: 4px 0 6px;
-  font-size: 19px;
-  font-weight: 500;
-  color: #fff7e9;
+.fsv-tab.is-active { background: rgba(232, 196, 130, 0.24); border-color: #e6c483; color: #fff8ea; }
+
+.fsv-year-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; margin-bottom: 12px;
+  background: rgba(232, 196, 130, 0.08); border: 1px solid rgba(232, 196, 130, 0.24);
 }
-.fsv-journal-q {
-  margin: 0 0 14px;
-  font-size: 13.5px;
-  color: rgba(239, 224, 196, 0.8);
-  font-style: italic;
+.fsv-wax-btn {
+  position: relative; overflow: hidden;
+  padding: 7px 14px; border-radius: 999px;
+  border: 1px solid rgba(210, 74, 68, 0.72);
+  background: linear-gradient(180deg, rgba(168, 42, 40, 0.85), rgba(114, 24, 24, 0.9));
+  color: #fff3e2; font-size: 12.5px; cursor: pointer; user-select: none;
 }
-.fsv-snow-marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-}
-.fsv-snow-mark {
-  font-size: 14px;
-  color: rgba(210, 226, 245, 0.22);
-  transition: color 0.3s, text-shadow 0.3s, transform 0.3s;
-}
-.fsv-snow-mark.is-lit {
-  color: #f0d79f;
-  text-shadow: 0 0 10px rgba(244, 211, 140, 0.65);
-}
-.fsv-frag-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-.fsv-frag-item {
-  padding: 11px 14px;
-  border-radius: 12px;
-  background: rgba(255, 248, 232, 0.045);
-  border: 1px solid rgba(226, 198, 144, 0.16);
-}
-.fsv-frag-item.is-locked {
-  opacity: 0.45;
-}
-.fsv-frag-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: #dfc088;
-  margin-bottom: 4px;
-}
-.fsv-frag-body {
-  font-size: 13.5px;
-  line-height: 1.7;
-  color: #ece2d0;
-}
-.fsv-journal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-.fsv-jbtn {
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(226, 198, 144, 0.38);
-  background: rgba(232, 196, 130, 0.12);
-  color: #f5ebd8;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.fsv-jbtn:hover {
-  background: rgba(232, 196, 130, 0.24);
-}
-.fsv-jbtn.is-primary {
-  border-color: rgba(244, 206, 128, 0.72);
-  background: rgba(244, 206, 128, 0.24);
-  color: #fff8ea;
+.fsv-wax-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  background: rgba(255, 220, 150, 0.34); pointer-events: none; transition: width 0.08s linear;
 }
 
+.fsv-snow-marks {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 8px 12px;
+  border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.fsv-snow-mark { font-size: 14px; color: rgba(210, 226, 245, 0.22); }
+.fsv-snow-mark.is-lit { color: #f0d79f; text-shadow: 0 0 10px rgba(244, 211, 140, 0.65); }
+
+.fsv-doubt-item {
+  padding: 10px 12px; border-radius: 10px; margin-bottom: 8px;
+  background: rgba(255, 248, 232, 0.045); border: 1px solid rgba(226, 198, 144, 0.16);
+}
+.fsv-doubt-title { font-size: 13.5px; color: #f4e4c4; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fsv-doubt-item.is-crossed .fsv-doubt-title span:first-child {
+  text-decoration: line-through;
+  text-decoration-color: #d96f56;
+  text-decoration-thickness: 2px;
+  opacity: 0.72;
+}
+.fsv-doubt-note { font-size: 12.5px; color: #d8ccb8; line-height: 1.6; margin-top: 4px; }
+
+.fsv-pouch-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px;
+}
+.fsv-pouch-card {
+  padding: 10px 12px; border-radius: 12px;
+  background: rgba(255, 248, 232, 0.055); border: 1px solid rgba(226, 198, 144, 0.22);
+}
+.fsv-pouch-card.is-empty { opacity: 0.42; border-style: dashed; }
+
+.fsv-frag-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+.fsv-frag-item { padding: 10px 13px; border-radius: 12px; background: rgba(255, 248, 232, 0.045); border: 1px solid rgba(226, 198, 144, 0.16); }
+.fsv-frag-item.is-locked { opacity: 0.45; }
+.fsv-frag-head { display: flex; justify-content: space-between; font-size: 12px; color: #dfc088; margin-bottom: 4px; }
+.fsv-frag-body { font-size: 13px; line-height: 1.68; color: #ece2d0; }
+
+.fsv-journal-actions {
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
+  padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.fsv-jbtn {
+  padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(226, 198, 144, 0.38);
+  background: rgba(232, 196, 130, 0.12); color: #f5ebd8; font-size: 12px; cursor: pointer;
+}
+.fsv-jbtn:hover { background: rgba(232, 196, 130, 0.24); }
+.fsv-jbtn.is-primary { border-color: rgba(244, 206, 128, 0.72); background: rgba(244, 206, 128, 0.24); color: #fff8ea; }
+
 @media (max-width: 760px) {
-  .fsv-card-box { padding: 20px 20px 18px; }
-  .fsv-card-body { font-size: 14px; line-height: 1.78; }
-  .fsv-parchment { padding: 20px 18px; }
-  .fsv-ending-btns { grid-template-columns: 1fr; }
+  .fsv-card-box { padding: 20px 18px 18px; }
+  .fsv-card-body { font-size: 14px; line-height: 1.75; }
 }
 `;
 
@@ -471,6 +315,37 @@ export function createStoryUI(engine) {
     st.id = STYLE_ID;
     st.textContent = STORY_CSS;
     document.head.appendChild(st);
+  }
+
+  let cardOpen = false;
+  let journalOpen = false;
+  let pouchOpen = false;
+  let miniOpen = false;
+
+  const syncGlobalModalFlag = () => {
+    window.__storyModalOpen = !!(cardOpen || journalOpen || pouchOpen || miniOpen);
+  };
+
+  const minigames = createStoryMinigames(engine, {
+    onModalChange: (open) => {
+      miniOpen = !!open;
+      syncGlobalModalFlag();
+    },
+  });
+
+  // ── 0. 自言自语目标微条（一句内敛心声，不做任务栏）────────────────────────────
+  const selfTalkEl = document.createElement('div');
+  selfTalkEl.id = 'fsv-story-selftalk';
+  selfTalkEl.className = 'fsv-selftalk';
+  document.body.appendChild(selfTalkEl);
+  let selfTalkTimer = null;
+
+  function flashSelfTalk(text, ms = 5400) {
+    if (!text || !engine.isEnabled()) return;
+    selfTalkEl.textContent = `“${text}”`;
+    selfTalkEl.classList.add('is-visible');
+    if (selfTalkTimer) clearTimeout(selfTalkTimer);
+    selfTalkTimer = setTimeout(() => selfTalkEl.classList.remove('is-visible'), ms);
   }
 
   // ── 1. 底部电影字幕条 ───────────────────────────────────────────────────────
@@ -485,10 +360,7 @@ export function createStoryUI(engine) {
   let subLockUntil = 0;
 
   function hideSubtitle() {
-    if (subTimer) {
-      clearTimeout(subTimer);
-      subTimer = null;
-    }
+    if (subTimer) { clearTimeout(subTimer); subTimer = null; }
     subEl.classList.remove('is-visible');
   }
 
@@ -556,7 +428,6 @@ export function createStoryUI(engine) {
   let cardSig = null;
   let cardOnDone = null;
   let cardLockUntil = 0;
-  let cardOpen = false;
 
   function renderCardPage() {
     cardBodyEl.textContent = cardPages[cardIdx] || '';
@@ -581,7 +452,7 @@ export function createStoryUI(engine) {
   function closeCard() {
     if (!cardOpen) return;
     cardOpen = false;
-    window.__storyModalOpen = !!(endingOpen || journalOpen);
+    syncGlobalModalFlag();
     cardModal.classList.remove('is-visible');
     cardModal.setAttribute('aria-hidden', 'true');
     const done = cardOnDone;
@@ -601,10 +472,7 @@ export function createStoryUI(engine) {
   }
 
   function showSequenceCard({ kicker = '', title = '', pages = [], signature = null, variant = 'default', onComplete = null } = {}) {
-    if (!pages || !pages.length) {
-      onComplete?.();
-      return;
-    }
+    if (!pages || !pages.length) { onComplete?.(); return; }
     hideSubtitle();
     if (document.pointerLockElement) {
       try { document.exitPointerLock?.(); } catch (_) {}
@@ -614,7 +482,7 @@ export function createStoryUI(engine) {
     cardSig = signature;
     cardOnDone = onComplete;
     cardOpen = true;
-    window.__storyModalOpen = true;
+    syncGlobalModalFlag();
     cardModal.dataset.variant = variant;
     cardKickerEl.textContent = kicker;
     cardTitleEl.textContent = title;
@@ -626,107 +494,139 @@ export function createStoryUI(engine) {
   }
 
   cardNextBtn.addEventListener('click', (e) => { e.stopPropagation(); advanceCard(); });
-  cardModal.addEventListener('click', (e) => {
-    if (e.target === cardModal) advanceCard();
-  });
+  cardModal.addEventListener('click', (e) => { if (e.target === cardModal) advanceCard(); });
 
-  // ── 3. 纯 CSS 烫金羊皮纸「空白页 + 人形压痕」双结局选择层 ────────────────────
-  const endingModal = document.createElement('div');
-  endingModal.id = 'fsv-story-ending';
-  endingModal.className = 'fsv-ending-modal';
-  endingModal.setAttribute('role', 'dialog');
-  endingModal.setAttribute('aria-modal', 'true');
-  endingModal.setAttribute('aria-hidden', 'true');
-  endingModal.innerHTML = `
-    <div class="fsv-parchment">
-      <button type="button" class="fsv-parchment-close" id="fsv-ending-close" aria-label="稍后再选">×</button>
-      <div class="fsv-parchment-kicker" id="fsv-ending-kicker"></div>
-      <h3 class="fsv-parchment-title" id="fsv-ending-title"></h3>
-      <div class="fsv-imprint-wrap" aria-hidden="true">
-        <svg class="fsv-imprint-svg" viewBox="0 0 100 130" fill="none">
-          <path d="M50 18 C58 18 63 24 63 32 C63 40 58 46 50 46 C42 46 37 40 37 32 C37 24 42 18 50 18 Z"
-                stroke="#9e7f54" stroke-opacity="0.45" stroke-width="1.6" stroke-dasharray="3 3"/>
-          <path d="M28 112 C29 82 33 60 40 53 C44 50 56 50 60 53 C67 60 71 82 72 112"
-                stroke="#9e7f54" stroke-opacity="0.45" stroke-width="1.6" stroke-dasharray="3 3" stroke-linecap="round"/>
-          <path d="M18 114 H82" stroke="#b6935f" stroke-opacity="0.35" stroke-width="1.1"/>
-        </svg>
-      </div>
-      <div class="fsv-parchment-body" id="fsv-ending-body"></div>
-      <div class="fsv-ending-btns">
-        <button type="button" class="fsv-ending-btn" data-choice="close_book" id="fsv-btn-close-book">
-          <strong>合上书</strong>
-          <span>在轮廓里写下名字，让这一夜安静落幕</span>
-        </button>
-        <button type="button" class="fsv-ending-btn" data-choice="turn_page" id="fsv-btn-turn-page">
-          <strong>再翻一页</strong>
-          <span>放下笔，等明年再热两次可可</span>
-        </button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(endingModal);
-
-  let endingOpen = false;
-  let endingCallback = null;
-
-  function closeEndingChoice() {
-    if (!endingOpen) return;
-    endingOpen = false;
-    window.__storyModalOpen = !!(cardOpen || journalOpen);
-    endingModal.classList.remove('is-visible');
-    endingModal.setAttribute('aria-hidden', 'true');
-  }
-
-  function showEndingChoice({ data, onChoose } = {}) {
-    if (!data) return;
-    hideSubtitle();
-    if (document.pointerLockElement) {
-      try { document.exitPointerLock?.(); } catch (_) {}
-    }
-    endingModal.querySelector('#fsv-ending-kicker').textContent = data.promptKicker;
-    endingModal.querySelector('#fsv-ending-title').textContent = data.promptTitle;
-    endingModal.querySelector('#fsv-ending-body').textContent = data.promptBody;
-    endingCallback = onChoose;
-    endingOpen = true;
-    window.__storyModalOpen = true;
-    endingModal.classList.add('is-visible');
-    endingModal.setAttribute('aria-hidden', 'false');
-  }
-
-  endingModal.querySelector('#fsv-ending-close').addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeEndingChoice();
-  });
-  endingModal.querySelectorAll('.fsv-ending-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const ch = btn.dataset.choice;
-      const cb = endingCallback;
-      closeEndingChoice();
-      cb?.(ch);
-    });
-  });
-
-  // ── 4. 顶栏 & 移动端「📖 手记」按钮与面板 ──────────────────────────────────
+  // ── 3. 顶栏 & 移动端入口按钮（「📖 手记」「🎒 记忆袋」）───────────────────────
   const topActions = document.querySelector('.top-actions');
   let topJournalBtn = null;
+  let topPouchBtn = null;
   if (topActions && !document.getElementById('story-journal-button')) {
+    topPouchBtn = document.createElement('button');
+    topPouchBtn.id = 'story-pouch-button';
+    topPouchBtn.type = 'button';
+    topPouchBtn.className = 'glass-button';
+    topPouchBtn.title = '打开记忆袋（随身物件与提灯）';
+    topPouchBtn.innerHTML = '<span>🎒 记忆袋</span>';
+
     topJournalBtn = document.createElement('button');
     topJournalBtn.id = 'story-journal-button';
     topJournalBtn.type = 'button';
     topJournalBtn.className = 'glass-button';
-    topJournalBtn.title = '打开《书里的人》守灯手记';
+    topJournalBtn.title = '打开《书里的人》测绘手记与怀疑日志';
     topJournalBtn.innerHTML = '<span>📖 手记</span>';
+
+    topActions.insertBefore(topPouchBtn, topActions.firstChild);
     topActions.insertBefore(topJournalBtn, topActions.firstChild);
   }
 
-  const mobileFab = document.createElement('button');
-  mobileFab.id = 'fsv-journal-fab';
-  mobileFab.type = 'button';
-  mobileFab.className = 'fsv-journal-fab';
-  mobileFab.innerHTML = '📖 手记';
-  document.body.appendChild(mobileFab);
+  const mobileFabGroup = document.createElement('div');
+  mobileFabGroup.id = 'fsv-journal-fab';
+  mobileFabGroup.className = 'fsv-journal-fab-group';
+  mobileFabGroup.innerHTML = `
+    <button type="button" class="fsv-fab-pill" id="fsv-fab-journal">📖 手记</button>
+    <button type="button" class="fsv-fab-pill" id="fsv-fab-pouch">🎒 记忆袋</button>
+  `;
+  document.body.appendChild(mobileFabGroup);
 
+  // ── 4. 实体感「🎒 记忆袋」弹窗 ──────────────────────────────────────────────
+  const pouchModal = document.createElement('div');
+  pouchModal.id = 'fsv-story-pouch';
+  pouchModal.className = 'fsv-journal-modal';
+  pouchModal.setAttribute('role', 'dialog');
+  pouchModal.setAttribute('aria-modal', 'true');
+  pouchModal.setAttribute('aria-hidden', 'true');
+  pouchModal.innerHTML = `
+    <div class="fsv-journal-sheet">
+      <button type="button" class="fsv-journal-close" id="fsv-pouch-close" aria-label="关闭记忆袋">×</button>
+      <div class="fsv-journal-kicker">布袋里留下的物件</div>
+      <h3 class="fsv-journal-title">🎒 记忆袋</h3>
+      <p class="fsv-journal-q" id="fsv-pouch-sub"></p>
+      <div class="fsv-pouch-grid" id="fsv-pouch-grid"></div>
+      <div style="margin-bottom:14px;">
+        <div style="font-size:12px;color:#dfc088;margin-bottom:6px;">精灵工坊手作礼物（3 选 1 · 逐年留在木屋角落）</div>
+        <div id="fsv-gift-row" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+      </div>
+      <div class="fsv-journal-actions">
+        <button type="button" class="fsv-jbtn" id="fsv-btn-lantern-toggle">🏮 提灯照纸纹：关</button>
+        <button type="button" class="fsv-jbtn is-primary" id="fsv-pouch-to-lastpage" hidden>翻开最后一页摆上物件</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(pouchModal);
+
+  function renderPouch() {
+    const st = engine.getState();
+    const yIdx = Math.max(0, Math.min(4, (st.year || 1) - 1));
+    pouchModal.querySelector('#fsv-pouch-sub').textContent = `${st.yearConfig?.title || '第一年'} · ${st.yearConfig?.lenaVoice || ''}`;
+
+    const grid = pouchModal.querySelector('#fsv-pouch-grid');
+    grid.innerHTML = '';
+    for (const def of engine.getMemoryDefs()) {
+      const has = st.memories.includes(def.id);
+      const card = document.createElement('div');
+      card.className = 'fsv-pouch-card' + (has ? '' : ' is-empty');
+      const customNote = st.memoryTexts?.[def.id];
+      card.innerHTML = `
+        <div style="font-size:14px;font-weight:500;margin-bottom:4px;">${def.icon} ${def.name}</div>
+        <div style="font-size:12px;color:#d6cab4;line-height:1.55;">${has ? def.descByYear[yIdx] : '尚未收入布袋'}</div>
+        ${has && customNote ? `<div style="margin-top:5px;font-size:11.5px;color:#e7c587;">「${customNote}」</div>` : ''}
+      `;
+      grid.appendChild(card);
+    }
+
+    const giftRow = pouchModal.querySelector('#fsv-gift-row');
+    giftRow.innerHTML = '';
+    for (const g of engine.getWorkshopGifts()) {
+      const active = st.workshopGift === g.id;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fsv-jbtn' + (active ? ' is-primary' : '');
+      b.textContent = `${g.icon} ${g.name}${active ? ' ✓' : ''}`;
+      b.title = g.note;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        engine.setWorkshopGift(g.id);
+        showSubtitle(g.note, { kicker: `工坊手作 · ${g.name}` });
+        renderPouch();
+      });
+      giftRow.appendChild(b);
+    }
+
+    const lanBtn = pouchModal.querySelector('#fsv-btn-lantern-toggle');
+    lanBtn.textContent = st.lanternHeld ? '🏮 提灯照纸纹：开（雪面显纸纹）' : '🏮 借泰迪铜灯照纸纹：关';
+    const lpBtn = pouchModal.querySelector('#fsv-pouch-to-lastpage');
+    lpBtn.hidden = !(st.enabled && (st.phase === 'truth' || st.phase === 'ending'));
+  }
+
+  function setPouchOpen(open) {
+    const next = !!open;
+    if (next === pouchOpen) return;
+    pouchOpen = next;
+    if (next) {
+      setJournalOpen(false);
+      if (document.pointerLockElement) try { document.exitPointerLock?.(); } catch (_) {}
+      renderPouch();
+    }
+    syncGlobalModalFlag();
+    pouchModal.classList.toggle('is-visible', next);
+    pouchModal.setAttribute('aria-hidden', next ? 'false' : 'true');
+  }
+
+  pouchModal.querySelector('#fsv-pouch-close').addEventListener('click', (e) => { e.stopPropagation(); setPouchOpen(false); });
+  pouchModal.addEventListener('click', (e) => { if (e.target === pouchModal) setPouchOpen(false); });
+  pouchModal.querySelector('#fsv-btn-lantern-toggle').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const on = engine.toggleLantern();
+    renderPouch();
+    if (on) showSubtitle('提着铜灯走在雪地上，暖光照出脚下淡淡的纸纤维与印刷网点。', { kicker: '提灯巡谷' });
+  });
+  pouchModal.querySelector('#fsv-pouch-to-lastpage').addEventListener('click', (e) => {
+    e.stopPropagation();
+    setPouchOpen(false);
+    engine.openEndingChoice({ source: 'pouch' });
+  });
+
+  // ── 5. 测绘手记 & 怀疑日志面板 ──────────────────────────────────────────────
   const journalModal = document.createElement('div');
   journalModal.id = 'fsv-story-journal';
   journalModal.className = 'fsv-journal-modal';
@@ -736,14 +636,42 @@ export function createStoryUI(engine) {
   journalModal.innerHTML = `
     <div class="fsv-journal-sheet">
       <button type="button" class="fsv-journal-close" id="fsv-journal-close" aria-label="关闭手记">×</button>
-      <div class="fsv-journal-kicker">初雪山谷 · 守灯手记</div>
-      <h3 class="fsv-journal-title">书里的人</h3>
+      <div class="fsv-journal-kicker" id="fsv-journal-act">初雪山谷 · 测绘手记</div>
+      <h3 class="fsv-journal-title" id="fsv-journal-title">书里的人</h3>
       <p class="fsv-journal-q" id="fsv-journal-q"></p>
-      <div class="fsv-snow-marks" id="fsv-snow-marks" aria-label="雪花印记"></div>
-      <div class="fsv-frag-list" id="fsv-frag-list"></div>
+      <div class="fsv-year-bar">
+        <div>
+          <div style="font-size:13px;color:#fff4dc;" id="fsv-year-label">第一年 · 重逢</div>
+          <div style="font-size:11.5px;color:#cbbca2;margin-top:2px;" id="fsv-year-goal"></div>
+        </div>
+        <button type="button" class="fsv-wax-btn" id="fsv-wax-stamp-btn">
+          <span class="fsv-wax-fill" id="fsv-wax-fill"></span>
+          <span style="position:relative;z-index:1;" id="fsv-wax-label">按住盖蜡印 · 翻下一年</span>
+        </button>
+      </div>
+      <div class="fsv-tabs">
+        <button type="button" class="fsv-tab is-active" data-tab="doubts">📐 怀疑日志 & 验证</button>
+        <button type="button" class="fsv-tab" data-tab="frags">📖 莉娜手记 & 雪印</button>
+      </div>
+      <div id="fsv-tab-doubts">
+        <div id="fsv-mini-launchers" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+          <button type="button" class="fsv-jbtn" data-mini="survey">📐 黄铜测绘仪</button>
+          <button type="button" class="fsv-jbtn" data-mini="doll">🎭 纸偶回忆漫步</button>
+          <button type="button" class="fsv-jbtn" data-mini="clock">🕰️ 拆钟看纸齿轮</button>
+          <button type="button" class="fsv-jbtn" data-mini="music">🎵 音乐盒补音</button>
+          <button type="button" class="fsv-jbtn" data-mini="knitting">🧶 帮她织袜</button>
+          <button type="button" class="fsv-jbtn" data-choice="choice_snow">❄️ 验雪抉择</button>
+        </div>
+        <div id="fsv-doubt-list"></div>
+      </div>
+      <div id="fsv-tab-frags" hidden>
+        <div class="fsv-snow-marks" id="fsv-snow-marks" aria-label="雪花印记"></div>
+        <div class="fsv-frag-list" id="fsv-frag-list"></div>
+      </div>
       <div class="fsv-journal-actions">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="fsv-jbtn" id="fsv-btn-toggle-story">故事模式：开</button>
+          <button type="button" class="fsv-jbtn" id="fsv-btn-toggle-haptics">触感震动：开</button>
           <button type="button" class="fsv-jbtn" id="fsv-btn-restart-story">重开这一夜</button>
         </div>
         <button type="button" class="fsv-jbtn is-primary" id="fsv-btn-open-lastpage" hidden>翻开最后一页</button>
@@ -752,14 +680,53 @@ export function createStoryUI(engine) {
   `;
   document.body.appendChild(journalModal);
 
-  let journalOpen = false;
+  let activeTab = 'doubts';
   const phaseOrder = { early: 0, mid: 1, truth_ready: 2, truth: 3, ending: 4 };
 
   function renderJournal() {
     const st = engine.getState();
+    journalModal.querySelector('#fsv-journal-act').textContent = `初雪山谷 · ${st.yearConfig?.act || '测绘手记'}`;
     journalModal.querySelector('#fsv-journal-q').textContent = st.enabled ? st.question : '（当前处于自由漫游模式，仅保留山谷探索体验）';
+    journalModal.querySelector('#fsv-year-label').textContent = st.yearConfig?.title || '第一年';
+    journalModal.querySelector('#fsv-year-goal').textContent = st.eliasGoal || '';
+    journalModal.querySelector('#fsv-wax-label').textContent = st.year < 5
+      ? `按住盖蜡印 · 翻至第 ${st.year + 1} 年`
+      : (st.truthPlayed ? '翻开最后一页' : '按住盖下第 5 枚蜡印');
 
-    // 12 颗无剧透微亮雪花印记
+    // Tab 1: 怀疑日志
+    const doubtList = journalModal.querySelector('#fsv-doubt-list');
+    doubtList.innerHTML = '';
+    const isTruth = st.phase === 'truth' || st.phase === 'ending';
+    for (const d of engine.getDoubtDefs()) {
+      const status = st.doubts[d.id] || (isTruth ? 'found' : null);
+      const item = document.createElement('div');
+      item.className = 'fsv-doubt-item' + (status === 'crossed' ? ' is-crossed' : '');
+      const visible = !!status || st.year >= d.year;
+      if (!visible) {
+        item.style.opacity = '0.42';
+        item.innerHTML = `<div class="fsv-doubt-title"><span>第 ${d.year} 年 · 未记录的异常</span></div>`;
+      } else {
+        item.innerHTML = `
+          <div class="fsv-doubt-title">
+            <span>${d.title}</span>
+            ${status !== 'crossed'
+              ? `<button type="button" class="fsv-jbtn" data-cross="${d.id}" style="padding:2px 9px;font-size:11px;">划掉</button>`
+              : `<span style="font-size:11px;color:#d69e66;">已释然</span>`}
+          </div>
+          <div class="fsv-doubt-note">${isTruth || status === 'crossed' ? d.resolvedNote : d.note}</div>
+        `;
+      }
+      doubtList.appendChild(item);
+    }
+    doubtList.querySelectorAll('[data-cross]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        engine.crossOutDoubt(b.dataset.cross);
+        renderJournal();
+      });
+    });
+
+    // Tab 2: 雪花印记 + 4 篇莉娜手记碎片
     const marksEl = journalModal.querySelector('#fsv-snow-marks');
     marksEl.innerHTML = '';
     engine.KEY_POINTS.forEach((kp) => {
@@ -769,7 +736,6 @@ export function createStoryUI(engine) {
       marksEl.appendChild(s);
     });
 
-    // 4 篇精简莉娜手记碎片
     const fragsEl = journalModal.querySelector('#fsv-frag-list');
     fragsEl.innerHTML = '';
     const curRank = phaseOrder[st.phase] ?? 0;
@@ -784,36 +750,96 @@ export function createStoryUI(engine) {
       fragsEl.appendChild(item);
     }
 
-    const toggleBtn = journalModal.querySelector('#fsv-btn-toggle-story');
-    toggleBtn.textContent = st.enabled ? '故事模式：开' : '故事模式：关（纯漫游）';
-
-    const lastPageBtn = journalModal.querySelector('#fsv-btn-open-lastpage');
-    lastPageBtn.hidden = !(st.enabled && (st.phase === 'truth' || st.phase === 'ending'));
+    journalModal.querySelector('#fsv-btn-toggle-story').textContent = st.enabled ? '故事模式：开' : '故事模式：关（纯漫游）';
+    journalModal.querySelector('#fsv-btn-toggle-haptics').textContent = st.hapticsEnabled ? '触感震动：开' : '触感震动：关';
+    journalModal.querySelector('#fsv-btn-open-lastpage').hidden = !(st.enabled && (st.phase === 'truth' || st.phase === 'ending'));
   }
 
   function setJournalOpen(open) {
     const next = !!open;
     if (next === journalOpen) return;
     journalOpen = next;
-    window.__storyModalOpen = !!(cardOpen || endingOpen || journalOpen);
     if (next) {
-      if (document.pointerLockElement) {
-        try { document.exitPointerLock?.(); } catch (_) {}
-      }
+      setPouchOpen(false);
+      if (document.pointerLockElement) try { document.exitPointerLock?.(); } catch (_) {}
       renderJournal();
     }
+    syncGlobalModalFlag();
     journalModal.classList.toggle('is-visible', next);
     journalModal.setAttribute('aria-hidden', next ? 'false' : 'true');
   }
 
+  // 按住 0.55s 盖下蜡印翻页（仪式感 + 点击也可触发）
+  const waxBtn = journalModal.querySelector('#fsv-wax-stamp-btn');
+  const waxFill = journalModal.querySelector('#fsv-wax-fill');
+  let waxHoldTimer = null;
+  let waxStartAt = 0;
+  function cancelWaxHold() {
+    if (waxHoldTimer) { clearInterval(waxHoldTimer); waxHoldTimer = null; }
+    if (waxFill) waxFill.style.width = '0%';
+  }
+  waxBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    waxStartAt = performance.now();
+    cancelWaxHold();
+    waxHoldTimer = setInterval(() => {
+      const pct = Math.min(100, ((performance.now() - waxStartAt) / 520) * 100);
+      waxFill.style.width = `${pct}%`;
+      if (pct >= 100) {
+        cancelWaxHold();
+        setJournalOpen(false);
+        engine.advanceYear();
+      }
+    }, 32);
+  });
+  waxBtn.addEventListener('pointerup', cancelWaxHold);
+  waxBtn.addEventListener('pointerleave', cancelWaxHold);
+
+  journalModal.querySelectorAll('.fsv-tab').forEach((tb) => {
+    tb.addEventListener('click', (e) => {
+      e.stopPropagation();
+      activeTab = tb.dataset.tab;
+      journalModal.querySelectorAll('.fsv-tab').forEach((x) => x.classList.toggle('is-active', x === tb));
+      journalModal.querySelector('#fsv-tab-doubts').hidden = activeTab !== 'doubts';
+      journalModal.querySelector('#fsv-tab-frags').hidden = activeTab !== 'frags';
+    });
+  });
+
+  journalModal.querySelectorAll('[data-mini]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setJournalOpen(false);
+      const m = btn.dataset.mini;
+      if (m === 'survey') minigames.openTheodoliteSurvey();
+      else if (m === 'doll') minigames.openPaperDollMemory();
+      else if (m === 'clock') minigames.openRhythmOrClockMini('clock');
+      else if (m === 'music') minigames.openRhythmOrClockMini('music');
+      else if (m === 'knitting') minigames.openRhythmOrClockMini('knitting');
+    });
+  });
+  journalModal.querySelectorAll('[data-choice]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setJournalOpen(false);
+      minigames.openKeyChoice(btn.dataset.choice);
+    });
+  });
+
   topJournalBtn?.addEventListener('click', (e) => { e.stopPropagation(); setJournalOpen(!journalOpen); });
-  mobileFab.addEventListener('click', (e) => { e.stopPropagation(); setJournalOpen(!journalOpen); });
+  topPouchBtn?.addEventListener('click', (e) => { e.stopPropagation(); setPouchOpen(!pouchOpen); });
+  mobileFabGroup.querySelector('#fsv-fab-journal').addEventListener('click', (e) => { e.stopPropagation(); setJournalOpen(!journalOpen); });
+  mobileFabGroup.querySelector('#fsv-fab-pouch').addEventListener('click', (e) => { e.stopPropagation(); setPouchOpen(!pouchOpen); });
   journalModal.querySelector('#fsv-journal-close').addEventListener('click', (e) => { e.stopPropagation(); setJournalOpen(false); });
   journalModal.addEventListener('click', (e) => { if (e.target === journalModal) setJournalOpen(false); });
 
   journalModal.querySelector('#fsv-btn-toggle-story').addEventListener('click', (e) => {
     e.stopPropagation();
     engine.setEnabled(!engine.isEnabled());
+    renderJournal();
+  });
+  journalModal.querySelector('#fsv-btn-toggle-haptics').addEventListener('click', (e) => {
+    e.stopPropagation();
+    engine.setHapticsEnabled(!engine.getState().hapticsEnabled);
     renderJournal();
   });
   journalModal.querySelector('#fsv-btn-restart-story').addEventListener('click', (e) => {
@@ -830,19 +856,23 @@ export function createStoryUI(engine) {
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') {
       if (cardOpen) { e.preventDefault(); closeCard(); }
-      else if (endingOpen) { e.preventDefault(); closeEndingChoice(); }
+      else if (miniOpen) { e.preventDefault(); minigames.closeActive(); }
       else if (journalOpen) { e.preventDefault(); setJournalOpen(false); }
+      else if (pouchOpen) { e.preventDefault(); setPouchOpen(false); }
     } else if ((e.code === 'Space' || e.code === 'Enter') && cardOpen) {
       e.preventDefault();
       advanceCard();
     }
   });
 
-  engine.subscribe(() => {
+  engine.subscribe((snap, reason) => {
     if (journalOpen) renderJournal();
+    if (pouchOpen) renderPouch();
+    if (reason === 'year' || reason === 'restart') {
+      flashSelfTalk(snap.eliasGoal, 6200);
+    }
   });
 
-  /** 动态停留短 Toast（复用现有 #toast，<= 28 字） */
   let shortToastTimer = null;
   function showShortToast(text) {
     const el = document.getElementById('toast');
@@ -858,9 +888,17 @@ export function createStoryUI(engine) {
     showShortToast,
     showSubtitle,
     hideSubtitle,
+    flashSelfTalk,
     showSequenceCard,
-    showEndingChoice,
+    showEndingChoice: (opts) => minigames.openLastPageAssembly(opts),
+    openKeyChoice: (id, opts) => minigames.openKeyChoice(id, opts),
+    openMini: (kind) => {
+      if (kind === 'survey') minigames.openTheodoliteSurvey();
+      else if (kind === 'doll') minigames.openPaperDollMemory();
+      else minigames.openRhythmOrClockMini(kind);
+    },
     setJournalOpen,
-    isAnyOpen: () => !!(cardOpen || endingOpen || journalOpen),
+    setPouchOpen,
+    isAnyOpen: () => !!(cardOpen || journalOpen || pouchOpen || miniOpen),
   };
 }

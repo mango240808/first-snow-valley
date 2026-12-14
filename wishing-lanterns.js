@@ -755,7 +755,7 @@ export function createWishingLanternSystem({
         playWishingAudio('bell');
         const fallback = `🔔 圣诞铜铃响起！${vMeta.icon} ${vMeta.name} 载着「${cleanWish}」缓缓漂向长河 ✨`;
         if (window.__story?.isEnabled?.()) {
-          window.__story.trigger('wish_lantern', { keyPoint: 'wish_lantern', fallback });
+          window.__story.trigger('wish_lantern', { keyPoint: 'wish_lantern', customWish: cleanWish, fallback });
         } else if (typeof onToast === 'function') {
           onToast(fallback);
         }

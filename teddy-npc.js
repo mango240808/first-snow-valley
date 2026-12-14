@@ -910,9 +910,15 @@ export function createTeddyNPC({
       window.__story.triggerTruthReveal({ source: 'teddy', leadText: opt.reply });
       return;
     }
+    if (opt.togglesLantern && window.__story?.toggleLantern) {
+      window.__story.toggleLantern();
+      renderOptions();
+    }
     if ((opt.id === 'tree' || opt.id === 'valley') && typeof onTreeMention === 'function') {
       onTreeMention();
     } else if (opt.id === 'pinecone') {
+      window.__story?.collectMemory?.('pinecone', '送给泰迪的雪谷松果');
+      window.__story?.recordAttitude?.('joke', { trust: 1 });
       if (typeof onToast === 'function' && !window.__story?.isEnabled?.()) {
         onToast('🌰 你送给了守林小熊泰迪一颗松果！');
       }
