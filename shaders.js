@@ -42,6 +42,7 @@ uniform mat4  uCsmMat2;
 uniform vec4  uCsmSplits;       // (cascade0Far, cascade1Far, cascade2Far, maxFar) in view-Z meters
 uniform float uCsmTexelSize;    // 1.0 / 2048.0
 uniform float uCsmEnabled;      // 1.0 outdoor, 0.0 indoor
+uniform float uCinematicOptics; // 0.0 perf · 0.35 high · 1.0 photorealistic cinematic optics
 uniform float uWaterY;
 uniform vec2  uWindDir;
 uniform float uWindStrength;
@@ -142,7 +143,7 @@ float unpackCsmDepth(vec4 v){
   const float d = 255.0 / 256.0;
   return dot(v, vec4(d, d / 256.0, d / 65536.0, 1.0 / 16777216.0));
 }
-// 单级 CSM 9-tap PCF 软阴影采样（结合法线偏移防 Shadow Acne 且严控 Peter Panning）
+// 单级 CSM 软阴影采样（电影级升级为阻挡距离感知 PCSS 旋转 Poisson 软核，近实远柔无条纹）
 float sampleCsmOne(sampler2D smap, mat4 smat, vec3 wp, vec3 N, float normalBias, float depthBias){
   vec4 sc = smat * vec4(wp + N * normalBias, 1.0);
   sc.xyz /= max(sc.w, 1e-5);
@@ -150,6 +151,43 @@ float sampleCsmOne(sampler2D smap, mat4 smat, vec3 wp, vec3 N, float normalBias,
     return 1.0;
   }
   float curD = sc.z - depthBias;
+  if (uCinematicOptics > 0.65) {
+    // 1) Blocker search（4 采样估算遮挡深度差，驱动近实远柔半影半径）
+    float searchR = uCsmTexelSize * 3.2;
+    float bSum = 0.0, bCnt = 0.0;
+    float d0 = unpackCsmDepth(texture2D(smap, sc.xy + vec2(-searchR, -searchR)));
+    if (d0 < curD) { bSum += d0; bCnt += 1.0; }
+    float d1 = unpackCsmDepth(texture2D(smap, sc.xy + vec2( searchR, -searchR)));
+    if (d1 < curD) { bSum += d1; bCnt += 1.0; }
+    float d2 = unpackCsmDepth(texture2D(smap, sc.xy + vec2(-searchR,  searchR)));
+    if (d2 < curD) { bSum += d2; bCnt += 1.0; }
+    float d3 = unpackCsmDepth(texture2D(smap, sc.xy + vec2( searchR,  searchR)));
+    if (d3 < curD) { bSum += d3; bCnt += 1.0; }
+    float penumbra = 1.05;
+    if (bCnt > 0.5) {
+      float avgBlocker = bSum / bCnt;
+      float gap = clamp((curD - avgBlocker) * 95.0, 0.0, 1.0);
+      penumbra = mix(0.85, 2.55, gap);
+    }
+    float tx = uCsmTexelSize * penumbra;
+    float ang = hash12(floor(wp.xz * 64.0 + wp.y * 37.0)) * 6.2831853;
+    float ca = cos(ang), sa = sin(ang);
+    mat2 rot = mat2(ca, -sa, sa, ca);
+    float sum = 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.94, -0.39) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.94, -0.34) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.09, -0.92) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.34,  0.29) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.81,  0.54) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.79,  0.58) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.32,  0.90) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.14, -0.42) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.46,  0.14) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.45, -0.76) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.58, -0.72) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy))                                  ? 1.0 : 0.0;
+    return sum * (1.0 / 12.0);
+  }
   float tx = uCsmTexelSize * 1.15;
   float sum = 0.0;
   sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + vec2(-tx, -tx))) ? 1.0 : 0.0;
@@ -327,13 +365,47 @@ vec3 applyAtmo(vec3 col, vec3 wp){
   mistCol = mix(mistCol, noonMist, noonF * 0.55);
   mistCol = mix(mistCol, nightMist, nightF);
 
+  // 电影级物理大气散射：Rayleigh 高海拔清透衰减 + Henyey-Greenstein Mie 前向散射光晕（写实长焦层次）
+  if (uCinematicOptics > 0.01) {
+    float gMie = 0.72;
+    float cosTheta = dot(vd, uSunDir);
+    float miePhase = (1.0 - gMie * gMie) / (4.0 * 3.14159 * safePow(max(1.0 + gMie * gMie - 2.0 * gMie * cosTheta, 0.06), 1.5));
+    float mieGlow = clamp(miePhase * 0.16, 0.0, 0.85) * (1.0 - nightF) * smoothstep(30.0, 420.0, dist);
+    vec3 mieCol = mix(uHorizonWarm * 1.15, vec3(1.0, 0.82, 0.62), duskF * 0.65);
+    hazeCol += mieCol * mieGlow * uCinematicOptics * 0.42;
+    // 远山山巅清冽 Rayleigh 蓝透视（避免发灰发糊）
+    float ridgeClarity = smoothstep(80.0, 320.0, altAboveWater) * smoothstep(200.0, 1200.0, dist);
+    hazeCol = mix(hazeCol, hazeCol * vec3(0.92, 0.97, 1.08), ridgeClarity * uCinematicOptics * 0.45);
+  }
+
   col = mix(col, hazeCol, clamp(f, 0.0, 0.68));
   col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.42, 0.58, duskF));
   return col;
 }
+// 电影级近景物理微接触阴影（沿主光方向做 6 步高度场微步进，消除 3D 石块/雪脊/脚印漂浮感）
+float sampleContactShadow(vec3 wp, vec3 lDir, float distCam){
+  if (uCinematicOptics < 0.25 || distCam > 75.0) return 1.0;
+  float fade = smoothstep(75.0, 12.0, distCam) * uCinematicOptics;
+  vec3 stepDir = safeNorm(vec3(lDir.x, max(lDir.y, 0.14), lDir.z));
+  float occ = 0.0;
+  for (int i = 1; i <= 5; i++){
+    float s = float(i) * 0.34;
+    vec3 sp = wp + stepDir * s;
+    float gh = groundH(sp.xz);
+    float diffH = gh - sp.y;
+    if (diffH > 0.015) {
+      occ = max(occ, smoothstep(0.015, 0.24, diffH) * (1.0 - float(i) * 0.15));
+    }
+  }
+  return 1.0 - occ * 0.52 * fade;
+}
 vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float rough, float ao){
   float csmVis = sampleCSM(wp, N);
-  float sv = sunVis(wp.xz) * cloudShadow(wp.xz) * csmVis;
+  float distCam = length(wp - cameraPosition);
+  float nightM = clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0);
+  vec3 moonDir = normalize(vec3(-0.42, 0.62, 0.66));
+  float contactVis = sampleContactShadow(wp, nightM > 0.5 ? moonDir : uSunDir, distCam);
+  float sv = sunVis(wp.xz) * cloudShadow(wp.xz) * csmVis * contactVis;
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = albedo * uSunColor * ndl * sv;
   // 电影级冷暖光过渡：背光面沉入清澈冷天光，迎向低阳侧叠加柔和暖地平反光
@@ -342,12 +414,10 @@ vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float roug
   float shadowMask = 1.0 - ndl * sv;
   vec3 amb = skyFill * (1.0 + shadowMask * 0.16);
   amb += uHorizonWarm * 0.14 * warmFacing;
-  // 纯粹冷蓝夜空月光/星光漫反射（接入 CSM 月光柔和实时阴影，0 绿色染色）
-  float nightM = clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0);
+  // 纯粹冷蓝夜空月光/星光漫反射（接入 CSM 月光柔和实时阴影 + 接触阴影，0 绿色染色）
   if (nightM > 0.001){
-    vec3 moonDir = normalize(vec3(-0.42, 0.62, 0.66));
     float moonNdl = max(dot(N, moonDir), 0.0);
-    float moonShadow = mix(0.32, 1.0, csmVis);
+    float moonShadow = mix(0.28, 1.0, csmVis * contactVis);
     amb += vec3(0.068, 0.105, 0.185) * nightM * clamp(N.y * 0.55 + 0.45, 0.0, 1.0);
     col += albedo * vec3(0.16, 0.25, 0.40) * moonNdl * moonShadow * nightM * ao;
   }
@@ -657,29 +727,47 @@ void main(){
   }
   vec3 col = litSurface(alb, N, vWp, vd, specAmt, rough, ao);
 
-  // 5) 厚雪光学模型：Wrap Diffuse 柔化明暗交界 + 冰川蓝次表面散射 (SSS) + 距离滤波雪晶微闪 (Snow Glint)
+  // 5) 写实厚雪物理光学：Wrap Diffuse + 次表面散射 (SSS 冷蓝阴影透射 + 逆光暖透) + 微晶雪闪 (Micro-facet Glint BRDF)
   float svHere = sunVis(vWp.xz);
   float ndlRaw = max(dot(N, uSunDir), 0.0);
   float wrapSun = max(0.0, (dot(N, uSunDir) + 0.50) / 1.50);
   float wrapFill = max(0.0, wrapSun - ndlRaw) * snowM;
-  col += alb * uSunColor * svHere * wrapFill * 0.13 * ao;
+  col += alb * uSunColor * svHere * wrapFill * (0.13 + 0.07 * uCinematicOptics) * ao;
 
   float rimSnow = safePow(1.0 - max(dot(N, -vd), 0.0), 2.8);
   float backIce = (1.0 - ndlRaw * svHere);
-  vec3 snowSSS = vec3(0.34, 0.56, 0.92) * (0.048 + 0.105 * rimSnow + 0.060 * backIce) * (0.35 + 0.65 * wrapSun) * snowM;
-  col += snowSSS * (uSkyZenith * 1.18 + uSunColor * 0.014 * svHere);
+  float sssMul = 1.0 + 0.55 * uCinematicOptics;
+  vec3 snowSSS = vec3(0.28, 0.54, 0.92) * (0.048 + 0.112 * rimSnow + 0.065 * backIce) * (0.35 + 0.65 * wrapSun) * snowM * sssMul;
+  col += snowSSS * (uSkyZenith * 1.22 + uSunColor * 0.016 * svHere);
+  // 逆光薄雪边缘暖光前向次表面透射（晨曦/暮色/低阳下雪脊通透发光）
+  if (uCinematicOptics > 0.01) {
+    float backScatter = safePow(clamp(dot(vd, uSunDir), 0.0, 1.0), 4.0) * (0.35 + 0.65 * rimSnow) * snowM;
+    col += vec3(1.0, 0.84, 0.68) * uSunColor * backScatter * svHere * 0.09 * uCinematicOptics;
+  }
 
-  float sparkM = max(snowM, wetM * 0.18) * smoothstep(46.0, 4.0, dist);
+  float sparkRange = mix(46.0, 68.0, uCinematicOptics);
+  float sparkM = max(snowM, wetM * 0.18) * smoothstep(sparkRange, 3.0, dist);
   if (sparkM > 0.003){
-    vec3 hv = safeNorm(uSunDir - vd);
-    vec2 spFine = vWp.xz * 54.0 + hv.xz * 14.0 + vec2(vd.y * 11.0, -vd.x * 9.0);
-    vec2 spBroad = vWp.xz * 24.0 - hv.xz * 8.0 + vec2(vd.z * 7.0, vd.y * 6.0);
-    float g1 = smoothstep(0.985, 0.997, hash12(floor(spFine))) * smoothstep(34.0, 3.0, dist);
+    float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
+    vec3 glintLightDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
+    vec3 hv = safeNorm(glintLightDir - vd);
+    vec2 spFine = vWp.xz * 54.0 + hv.xz * 16.0 + vec2(vd.y * 12.0, -vd.x * 10.0);
+    vec2 spBroad = vWp.xz * 24.0 - hv.xz * 9.0 + vec2(vd.z * 7.5, vd.y * 6.5);
+    float g1 = smoothstep(0.985, 0.997, hash12(floor(spFine))) * smoothstep(38.0, 2.5, dist);
     float g2 = smoothstep(0.990, 0.998, hash12(floor(spBroad))) * 0.55;
     float glint = (g1 + g2) * sparkM;
-    float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
-    vec3 glintCol = mix(uSunColor * (0.26 + 0.74 * svHere), vec3(0.45, 0.80, 0.96) * 1.70, nightS);
-    col += glintCol * glint * 0.58;
+    if (uCinematicOptics > 0.25) {
+      // 电影级超细冰晶微面元瞬闪（随相机移动产生真实针尖状星芒闪烁，受太阳/月光/近处圣诞树暖光共同激发）
+      vec2 microCell = floor(vWp.xz * 92.0 + hv.xz * 26.0);
+      vec2 rndN = hash22(microCell) * 2.0 - 1.0;
+      vec3 facetN = safeNorm(N + vec3(rndN.x * 0.45, 0.0, rndN.y * 0.45));
+      float microHit = smoothstep(0.9945, 0.9996, dot(facetN, hv)) * smoothstep(28.0, 1.8, dist);
+      glint += microHit * sparkM * 1.45 * uCinematicOptics;
+    }
+    vec3 glintCol = mix(uSunColor * (0.26 + 0.74 * svHere), vec3(0.54, 0.84, 1.0) * 1.85, nightS);
+    float nearTreeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.09) * uTreeGlow * nightS;
+    glintCol = mix(glintCol, uTreeGlowColor * 2.2, clamp(nearTreeWarm * 0.75, 0.0, 0.75));
+    col += glintCol * glint * (0.58 + 0.42 * uCinematicOptics);
   }
 
   // 正午高光软膝压缩：进一步压稳肩部曲线，确保强日光下树枝状冲沟与雪坡明暗层次毕现

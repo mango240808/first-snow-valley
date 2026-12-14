@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261214s";
+import { createChristmasInterior } from "./christmas/index.js?v=20261214t";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -557,39 +557,157 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   const nightDirCol = new THREE.Color(0x7ca6d8);
   const dayDirCol = new THREE.Color(0xfff4e2);
 
-  // 生成室外窗户暖光景深 + 边缘微霜贴图（避免平白死板的单色发光块）
+  const extGlassTimeUniforms = [];
+
+  // 生成 512² 室外双层视差窗户室内景深贴图（温暖壁炉火光、横梁、圣诞花环剪影与双侧亚麻窗帘）
   function createExteriorWindowTex() {
+    const s = 512;
+    const c = document.createElement("canvas");
+    c.width = s; c.height = s;
+    const ctx = c.getContext("2d");
+    // 1) 温暖室内纵深底光（壁炉低位琥珀火芯 -> 中层木墙暖金 -> 顶部深棕木梁）
+    const bg = ctx.createLinearGradient(0, 0, 0, s);
+    bg.addColorStop(0.0, "#3b2112");
+    bg.addColorStop(0.32, "#78421e");
+    bg.addColorStop(0.68, "#c97a36");
+    bg.addColorStop(1.0, "#5c2e14");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, s, s);
+    // 2) 中央壁炉与圣诞灯暖光晕
+    const g = ctx.createRadialGradient(s * 0.5, s * 0.62, s * 0.04, s * 0.5, s * 0.56, s * 0.62);
+    g.addColorStop(0.0, "rgba(255, 248, 220, 0.96)");
+    g.addColorStop(0.28, "rgba(255, 206, 128, 0.88)");
+    g.addColorStop(0.62, "rgba(214, 124, 52, 0.45)");
+    g.addColorStop(1.0, "rgba(52, 26, 14, 0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+    // 3) 室内原木水平墙缝与顶部深色屋梁剪影
+    ctx.fillStyle = "rgba(32, 16, 8, 0.32)";
+    for (let y = 26; y < s; y += 44) {
+      ctx.fillRect(0, y, s, 4);
+    }
+    ctx.fillStyle = "rgba(28, 14, 8, 0.58)";
+    ctx.fillRect(0, 0, s, 42);
+    // 4) 窗内悬挂的温暖圣诞花环与微光灯泡剪影
+    ctx.save();
+    ctx.strokeStyle = "rgba(26, 46, 26, 0.56)";
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(s * 0.5, s * 0.44, s * 0.14, 0, Math.PI * 2);
+    ctx.stroke();
+    const fairyPts = [
+      [0.37, 0.39], [0.43, 0.31], [0.52, 0.30], [0.60, 0.35],
+      [0.63, 0.46], [0.57, 0.56], [0.46, 0.58], [0.38, 0.51],
+      [0.26, 0.18], [0.38, 0.22], [0.50, 0.24], [0.62, 0.22], [0.74, 0.18],
+    ];
+    for (const [fx, fy] of fairyPts) {
+      const lg = ctx.createRadialGradient(s * fx, s * fy, 1, s * fx, s * fy, 16);
+      lg.addColorStop(0, "rgba(255, 250, 224, 0.98)");
+      lg.addColorStop(0.4, "rgba(255, 206, 118, 0.55)");
+      lg.addColorStop(1, "rgba(255, 176, 82, 0)");
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(s * fx, s * fy, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // 5) 两侧厚亚麻窗帘柔暗褶皱剪影
+    const sideL = ctx.createLinearGradient(0, 0, s * 0.26, 0);
+    sideL.addColorStop(0, "rgba(26, 15, 10, 0.78)");
+    sideL.addColorStop(0.55, "rgba(42, 24, 15, 0.36)");
+    sideL.addColorStop(1, "rgba(26, 15, 10, 0)");
+    ctx.fillStyle = sideL;
+    ctx.fillRect(0, 0, s * 0.26, s);
+    const sideR = ctx.createLinearGradient(s, 0, s * 0.74, 0);
+    sideR.addColorStop(0, "rgba(26, 15, 10, 0.78)");
+    sideR.addColorStop(0.55, "rgba(42, 24, 15, 0.36)");
+    sideR.addColorStop(1, "rgba(26, 15, 10, 0)");
+    ctx.fillStyle = sideR;
+    ctx.fillRect(s * 0.74, 0, s * 0.26, s);
+    // 6) 细腻木窗棂格投影（十字内格）
+    ctx.fillStyle = "rgba(30, 16, 9, 0.42)";
+    ctx.fillRect(s * 0.488, 0, s * 0.024, s);
+    ctx.fillRect(0, s * 0.488, s, s * 0.024);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  // 生成 256² 无缝高频微细节法线 + 微粗糙度纹理（供原木近景纤维、石基颗粒、锻铁锤纹复用，零网络体积）
+  function buildCabinDetailNormalTex(kind = "wood") {
     const s = 256;
     const c = document.createElement("canvas");
     c.width = s; c.height = s;
     const ctx = c.getContext("2d");
-    const g = ctx.createRadialGradient(s * 0.5, s * 0.54, s * 0.08, s * 0.5, s * 0.5, s * 0.7);
-    g.addColorStop(0.0, "#fff2d2");
-    g.addColorStop(0.45, "#f0b468");
-    g.addColorStop(0.82, "#8f5428");
-    g.addColorStop(1.0, "#3d2618");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, s, s);
-    // 两侧窗帘柔和剪影暗边 + 边缘微霜
-    const sideL = ctx.createLinearGradient(0, 0, s * 0.24, 0);
-    sideL.addColorStop(0, "rgba(24, 14, 10, 0.62)");
-    sideL.addColorStop(1, "rgba(24, 14, 10, 0)");
-    ctx.fillStyle = sideL;
-    ctx.fillRect(0, 0, s * 0.24, s);
-    const sideR = ctx.createLinearGradient(s, 0, s * 0.76, 0);
-    sideR.addColorStop(0, "rgba(24, 14, 10, 0.62)");
-    sideR.addColorStop(1, "rgba(24, 14, 10, 0)");
-    ctx.fillStyle = sideR;
-    ctx.fillRect(s * 0.76, 0, s * 0.24, s);
-    // 四角细微冰霜
-    ctx.strokeStyle = "rgba(218, 238, 255, 0.22)";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(4, 4, s - 8, s - 8);
+    const img = ctx.createImageData(s, s);
+    const d = img.data;
+    const hBuf = new Float32Array(s * s);
+    const hash2 = (ix, iy, p, seed) => {
+      const x = ((ix % p) + p) % p;
+      const y = ((iy % p) + p) % p;
+      let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1274126177)) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
+    };
+    const vnoise = (u, v, px, py, seed) => {
+      const fx = u * px, fy = v * py;
+      const ix = Math.floor(fx), iy = Math.floor(fy);
+      const tx = fx - ix, ty = fy - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = hash2(ix, iy, px, seed), b = hash2(ix + 1, iy, px, seed);
+      const c0 = hash2(ix, iy + 1, px, seed), d0 = hash2(ix + 1, iy + 1, px, seed);
+      return (a + (b - a) * sx) + ((c0 + (d0 - c0) * sx) - (a + (b - a) * sx)) * sy;
+    };
+    for (let y = 0; y < s; y++) {
+      const v = y / s;
+      for (let x = 0; x < s; x++) {
+        const u = x / s;
+        let h = 0.5;
+        if (kind === "wood") {
+          const fiber = vnoise(u, v, 8, 64, 11) * 0.55 + vnoise(u, v, 16, 128, 29) * 0.30 + vnoise(u, v, 32, 32, 47) * 0.15;
+          const pore = Math.pow(Math.max(0, 1.0 - Math.abs(vnoise(u, v, 12, 96, 61) - 0.5) * 3.8), 2.0);
+          h = fiber * 0.85 - pore * 0.25;
+        } else if (kind === "metal") {
+          const hammer = vnoise(u, v, 14, 14, 71) * 0.55 + vnoise(u, v, 32, 32, 83) * 0.30 + vnoise(u, v, 64, 64, 97) * 0.15;
+          h = hammer;
+        } else {
+          // stone / snow crystal grit
+          const grit = vnoise(u, v, 20, 20, 101) * 0.45 + vnoise(u, v, 48, 48, 113) * 0.35 + vnoise(u, v, 96, 96, 127) * 0.20;
+          h = grit;
+        }
+        hBuf[y * s + x] = h;
+      }
+    }
+    const at = (x, y) => hBuf[(((y % s) + s) % s) * s + (((x % s) + s) % s)];
+    const str = kind === "wood" ? 3.2 : (kind === "metal" ? 2.4 : 3.6);
+    for (let y = 0; y < s; y++) {
+      for (let x = 0; x < s; x++) {
+        const dx = (at(x + 1, y) - at(x - 1, y)) * str;
+        const dy = (at(x, y + 1) - at(x, y - 1)) * str;
+        const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
+        const o = (y * s + x) * 4;
+        d[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+        d[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+        d[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+        d[o + 3] = Math.round(Math.max(0, Math.min(1, hBuf[y * s + x])) * 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
     const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
     tex.needsUpdate = true;
     return tex;
   }
+
+  const woodDetailNormTex = buildCabinDetailNormalTex("wood");
+  const metalDetailNormTex = buildCabinDetailNormalTex("metal");
+  const stoneDetailNormTex = buildCabinDetailNormalTex("stone");
 
   function createSoftSmokeTex() {
     const s = 128;
@@ -1007,14 +1125,33 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     return { normalMap: wrap(nC), roughnessMap: wrap(rC) };
   }
 
-  function injectCabinSnow(mat, snowStrength, allowBaseDrift = false) {
+  function injectCabinSnow(mat, snowStrength, allowBaseDrift = false, opts = {}) {
     if (!mat || mat.userData._snowInjected) return;
     mat.userData._snowInjected = true;
+    const isWood = !!opts.isWood;
+    const isStone = !!opts.isStone;
+    const detailStr = typeof opts.detailStrength === "number" ? opts.detailStrength : (isWood ? 0.34 : (isStone ? 0.38 : 0.22));
+    const detailScale = typeof opts.detailScale === "number" ? opts.detailScale : (isWood ? 5.6 : 4.2);
+    const detailTex = isStone ? stoneDetailNormTex : woodDetailNormTex;
+    const frostAmt = typeof opts.frost === "number" ? opts.frost : (isStone ? 0.42 : (isWood ? 0.28 : 0.20));
+    const dampAmt = typeof opts.damp === "number" ? opts.damp : (isWood || isStone ? 1.0 : 0.35);
+
     const prevKey = mat.customProgramCacheKey?.bind(mat);
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "_cabinsnow2_" + snowStrength.toFixed(2) + (allowBaseDrift ? "_b" : "");
+    mat.customProgramCacheKey = () =>
+      (prevKey ? prevKey() : "") + `_cabinaaa_${snowStrength.toFixed(2)}_${allowBaseDrift ? 1 : 0}_${isWood ? "w" : (isStone ? "s" : "o")}`;
+
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uCabinSnow = { value: snowStrength };
       shader.uniforms.uAllowBaseDrift = { value: allowBaseDrift ? 1.0 : 0.0 };
+      shader.uniforms.uDetailTex = { value: detailTex };
+      shader.uniforms.uDetailStr = { value: detailStr };
+      shader.uniforms.uDetailScale = { value: detailScale };
+      shader.uniforms.uFrostAmt = { value: frostAmt };
+      shader.uniforms.uDampAmt = { value: dampAmt };
+      shader.uniforms.uWoodVar = { value: isWood ? 1.0 : 0.0 };
+      shader.uniforms.uOpticsRef = U?.uCinematicOptics || { value: 0.35 };
+      shader.uniforms.uSunDirRef = U?.uSunDir || { value: new THREE.Vector3(0.2, 0.5, 0.8) };
+
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
@@ -1028,12 +1165,21 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           vCabinWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
           vCabinWN = normalize(mat3(modelMatrix) * objectNormal);`,
         );
+
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
           `#include <common>
           uniform float uCabinSnow;
           uniform float uAllowBaseDrift;
+          uniform sampler2D uDetailTex;
+          uniform float uDetailStr;
+          uniform float uDetailScale;
+          uniform float uFrostAmt;
+          uniform float uDampAmt;
+          uniform float uWoodVar;
+          uniform float uOpticsRef;
+          uniform vec3 uSunDirRef;
           varying vec3 vCabinWP;
           varying vec3 vCabinWN;
           float _chash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1046,18 +1192,75 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
+          float _locY = vCabinWP.y - ${(groundY).toFixed(3)};
           float _sn = _cn(vCabinWP.xz * 1.45) * 0.65 + _cn(vCabinWP.xz * 4.2 + 5.1) * 0.35;
-          // 严格限制积雪仅覆盖朝上的顶面 (worldNormal.y > 0.68)，严禁漫延覆盖竖直原木墙面与柱面
+          float _snFine = _cn(vCabinWP.xz * 11.5 + vCabinWP.y * 4.2);
+
+          // 1) 四态气象基础：逐层原木自然色差 + 屋檐下微遮蔽 + 近地融雪潮湿暗化 (Damp Wood / Stone)
+          if (uWoodVar > 0.5) {
+            float _courseId = floor(_locY * 3.85);
+            float _courseRnd = _chash(vec2(_courseId, floor((vCabinWP.x + vCabinWP.z) * 0.35)));
+            float _logTint = 0.89 + 0.22 * _courseRnd;
+            float _warmShift = (_courseRnd - 0.5) * 0.08;
+            diffuseColor.rgb *= vec3(_logTint + _warmShift, _logTint, _logTint - _warmShift * 0.6);
+          }
+          float _groundDamp = (1.0 - smoothstep(0.08, 0.78, _locY)) * (0.55 + 0.45 * _sn);
+          float _eaveDrip = smoothstep(2.35, 2.85, _locY) * (1.0 - smoothstep(2.95, 3.35, _locY)) * (1.0 - abs(vCabinWN.y)) * _snFine;
+          float _dampMask = clamp(max(_groundDamp * 0.82, _eaveDrip * 0.55) * uDampAmt, 0.0, 0.78);
+          diffuseColor.rgb *= mix(1.0, 0.66, _dampMask);
+
+          // 2) 严格顶面积雪 (worldNormal.y > 0.68) + 迎风冰霜微边 (Frost Rim)
           float _snowMask = smoothstep(0.68, 0.88, vCabinWN.y + (_sn - 0.5) * 0.14) * uCabinSnow;
-          // 仅允许石基座底部叠加极薄的贴地雪脚，竖直木墙 0 刷白
-          float _baseDrift = uAllowBaseDrift * (1.0 - smoothstep(0.10, 0.42, vCabinWP.y - ${(groundY).toFixed(3)})) * smoothstep(0.12, 0.55, vCabinWN.y) * 0.55;
-          _snowMask = clamp(max(_snowMask, _baseDrift * _sn), 0.0, 0.92);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.89, 0.96), _snowMask);`,
+          float _baseDrift = uAllowBaseDrift * (1.0 - smoothstep(0.10, 0.46, _locY)) * smoothstep(0.12, 0.55, vCabinWN.y) * 0.62;
+          _snowMask = clamp(max(_snowMask, _baseDrift * _sn), 0.0, 0.94);
+
+          float _frostBand = smoothstep(0.18, 0.68, vCabinWN.y + (_snFine - 0.5) * 0.24) * (1.0 - _snowMask);
+          float _frostMask = clamp(_frostBand * smoothstep(0.46, 0.86, _snFine) * uFrostAmt, 0.0, 0.52);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.85, 0.96), _frostMask);
+
+          // 屋顶/窗台厚雪带次表面冷蓝阴影过渡（而非平白死灰）
+          float _sunFace = clamp(dot(vCabinWN, uSunDirRef) * 0.5 + 0.5, 0.0, 1.0);
+          vec3 _snowTint = mix(vec3(0.70, 0.80, 0.94), vec3(0.89, 0.93, 0.98), _sunFace * 0.65 + 0.35 * _sn);
+          diffuseColor.rgb = mix(diffuseColor.rgb, _snowTint, _snowMask);`,
         )
         .replace(
           "#include <roughnessmap_fragment>",
           `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, 0.80, _snowMask);`,
+          vec2 _detUV = (abs(vCabinWN.y) > 0.65) ? vCabinWP.xz : vec2(vCabinWP.x + vCabinWP.z, vCabinWP.y);
+          vec4 _detSample = texture2D(uDetailTex, _detUV * uDetailScale);
+          // 湿木/融水区域显著降粗糙度以捕捉暖灯反光；微冰霜压低粗糙度产生霜晶高光；厚雪微哑光
+          roughnessFactor = clamp(roughnessFactor + (_detSample.a - 0.5) * 0.14, 0.14, 0.98);
+          roughnessFactor = mix(roughnessFactor, 0.27, _dampMask * (1.0 - _snowMask));
+          roughnessFactor = mix(roughnessFactor, 0.20, _frostMask * 0.82);
+          roughnessFactor = mix(roughnessFactor, 0.82, _snowMask);`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+          float _detFade = smoothstep(26.0, 2.2, length(vCabinWP - cameraPosition));
+          if (_detFade > 0.01 && uDetailStr > 0.001) {
+            vec3 _detN = (_detSample.rgb * 2.0 - 1.0);
+            float _effDetStr = uDetailStr * _detFade * (1.0 - _snowMask * 0.72);
+            vec3 _detWorld = (abs(vCabinWN.y) > 0.65)
+              ? vec3(_detN.x, 0.0, _detN.y)
+              : vec3(_detN.x * (1.0 - abs(vCabinWN.x)), _detN.y, _detN.x * abs(vCabinWN.x));
+            vec3 _detView = normalize(mat3(viewMatrix) * (_detWorld + vec3(0.0, 0.0001, 0.0)));
+            normal = normalize(normal + _detView * _effDetStr);
+          }`,
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+          // 屋顶/窗台积雪与冰霜表面微晶星芒闪烁（仅近中景受光照与视角激发）
+          float _cabSpark = max(_snowMask, _frostMask * 0.65) * smoothstep(24.0, 1.5, length(vCabinWP - cameraPosition));
+          if (_cabSpark > 0.01) {
+            vec3 _cvd = normalize(vCabinWP - cameraPosition);
+            vec3 _clight = (uSunDirRef.y > 0.02) ? uSunDirRef : normalize(vec3(-0.42, 0.62, 0.66));
+            vec3 _chv = normalize(_clight - _cvd);
+            vec2 _cCell = floor(vCabinWP.xz * 72.0 + vCabinWP.y * 28.0 + _chv.xz * 18.0);
+            float _cGlint = smoothstep(0.988, 0.999, _chash(_cCell));
+            totalEmissiveRadiance += vec3(0.68, 0.86, 1.0) * _cGlint * _cabSpark * (0.45 + 0.65 * uOpticsRef);
+          }`,
         );
     };
     mat.needsUpdate = true;
@@ -1139,15 +1342,87 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       const m = o.material;
       if (!m) return;
       if (m.name === "glass") {
-        const g = new THREE.MeshStandardMaterial({
-          color: 0x3b281c,
+        // 3A 级双层物理视差玻璃窗：外层 IOR 1.52 真实玻璃环境反射 + 窗角冰霜粗糙度，内层双平面视差暖室景深与壁炉跳动火光
+        const g = new THREE.MeshPhysicalMaterial({
+          color: 0x261a14,
           map: extWinTex,
           emissive: new THREE.Color(0xffb868),
           emissiveMap: extWinTex,
-          emissiveIntensity: 1.25,
-          roughness: 0.22,
-          metalness: 0.08,
+          emissiveIntensity: 1.32,
+          roughness: 0.075,
+          metalness: 0.04,
+          ior: 1.52,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.055,
+          envMapIntensity: 1.75,
         });
+        const winTimeU = { value: 0 };
+        extGlassTimeUniforms.push(winTimeU);
+        g.customProgramCacheKey = () => "cabin_parallax_glass_v1";
+        g.onBeforeCompile = (shader) => {
+          shader.uniforms.uWinTime = winTimeU;
+          shader.uniforms.uFrostDet = { value: stoneDetailNormTex };
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+              varying vec3 vWinWP;
+              varying vec3 vWinWN;
+              varying vec2 vWinUv;`,
+            )
+            .replace(
+              "#include <worldpos_vertex>",
+              `#include <worldpos_vertex>
+              vWinWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+              vWinWN = normalize(mat3(modelMatrix) * objectNormal);
+              vWinUv = uv;`,
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+              uniform float uWinTime;
+              uniform sampler2D uFrostDet;
+              varying vec3 vWinWP;
+              varying vec3 vWinWN;
+              varying vec2 vWinUv;`,
+            )
+            .replace(
+              "#include <roughnessmap_fragment>",
+              `#include <roughnessmap_fragment>
+              // 窗框四角冰霜结晶：边缘粗糙度升高并微蓝，中央保持通透镜面反射户外极光雪山
+              vec2 _wEdge = abs(vWinUv - 0.5) * 2.0;
+              float _wCorner = smoothstep(0.58, 1.02, max(_wEdge.x, _wEdge.y) + (_wEdge.x * _wEdge.y) * 0.35);
+              float _wFrostN = texture2D(uFrostDet, vWinUv * 6.5).a;
+              float _wFrostMask = clamp(_wCorner * smoothstep(0.28, 0.78, _wFrostN), 0.0, 0.85);
+              roughnessFactor = mix(roughnessFactor, 0.62, _wFrostMask);`,
+            )
+            .replace(
+              "#include <emissivemap_fragment>",
+              `#include <emissivemap_fragment>
+              #ifdef USE_EMISSIVEMAP
+                // 双层视差室内映射（Parallax Interior Mapping）：走过窗前时室内壁炉与挂饰随视角自然位移
+                vec3 _wN = normalize(vWinWN);
+                vec3 _wUp = (abs(_wN.y) < 0.92) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                vec3 _wTan = normalize(cross(_wUp, _wN));
+                vec3 _wBitan = cross(_wN, _wTan);
+                vec3 _wToCam = normalize(cameraPosition - vWinWP);
+                float _wNz = max(abs(dot(_wToCam, _wN)), 0.32);
+                vec2 _wPar = clamp(vec2(dot(_wToCam, _wTan), dot(_wToCam, _wBitan)) / _wNz, -0.55, 0.55);
+                vec2 _uvDeep = clamp(vWinUv - _wPar * 0.22, 0.02, 0.98);
+                vec2 _uvMid  = clamp(vWinUv - _wPar * 0.07, 0.01, 0.99);
+                vec3 _roomDeep = texture2D(emissiveMap, _uvDeep).rgb;
+                vec3 _roomMid  = texture2D(emissiveMap, _uvMid).rgb;
+                // 壁炉暖光在深景房间内微幅摇曳 + 外层玻璃菲涅尔压暗透射凸显室外反光
+                float _hearthPulse = 0.93 + 0.07 * sin(uWinTime * 4.9 + vWinWP.x * 2.3) + 0.03 * sin(uWinTime * 11.3);
+                float _wFres = pow(1.0 - clamp(abs(dot(_wToCam, _wN)), 0.0, 1.0), 3.6);
+                vec3 _parRoom = mix(_roomMid, _roomDeep * vec3(1.08, 0.96, 0.84) * _hearthPulse, 0.66);
+                // 霜花边缘柔化室内暖光并透出淡青冰晶微光
+                vec3 _frostGlow = mix(_parRoom, _parRoom * 0.58 + vec3(0.08, 0.14, 0.22), _wFrostMask * 0.72);
+                totalEmissiveRadiance = emissive * _frostGlow * (1.0 - _wFres * 0.48);
+              #endif`,
+            );
+        };
         g.name = "glass-glow";
         o.material = g;
         o.castShadow = false;
@@ -1210,7 +1485,15 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         }
       }
       if (!/iron|reveal/i.test(m.name || "")) {
-        injectCabinSnow(m, prof.snow, !!prof.baseDrift);
+        const isStoneMat = /stone|mortar|chimney/i.test(m.name || "");
+        injectCabinSnow(m, prof.snow, !!prof.baseDrift, {
+          isWood: !!wMode,
+          isStone: isStoneMat,
+          detailStrength: wMode ? 0.36 : (isStoneMat ? 0.42 : 0.24),
+          detailScale: wMode ? 5.8 : (isStoneMat ? 4.4 : 3.6),
+          frost: isStoneMat ? 0.44 : (wMode ? 0.30 : 0.22),
+          damp: (wMode || isStoneMat) ? 1.0 : 0.35,
+        });
       }
     });
 
@@ -1220,18 +1503,52 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const localMax = root.worldToLocal(extBox.max.clone());
     const eaveY = localMin.y + (localMax.y - localMin.y) * 0.56;
 
-    // 3a) 共用室外北欧精修材质
-    const ironExtMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.44, metalness: 0.85 });
-    const brassExtMat = new THREE.MeshStandardMaterial({ color: 0xc99c4e, roughness: 0.30, metalness: 0.88 });
-    const oakExtMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1d, roughness: 0.78 });
-    const barkExtMat = new THREE.MeshStandardMaterial({ color: 0x352216, roughness: 0.92 });
-    const cutWoodMat = new THREE.MeshStandardMaterial({ color: 0x9b7248, roughness: 0.84 });
-    const pineExtMat = new THREE.MeshStandardMaterial({ color: 0x20452b, roughness: 0.88 });
-    const redExtMat = new THREE.MeshStandardMaterial({ color: 0x8a2422, roughness: 0.72 });
-    const matExtMat = new THREE.MeshStandardMaterial({ color: 0x5c4430, roughness: 0.96 });
-    const snowDriftExtMat = new THREE.MeshStandardMaterial({ color: 0xdce7f3, roughness: 0.94, metalness: 0.0 });
-    injectCabinSnow(oakExtMat, 0.55);
-    injectCabinSnow(barkExtMat, 0.65);
+    // 3a) 共用室外北欧精修全 PBR 材质（消灭门廊所有纯色无贴图塑料块）
+    const trimPbr = woodPBRSets.trim;
+    const endPbr = woodPBRSets.log_end;
+    const ironExtMat = new THREE.MeshStandardMaterial({
+      color: 0x262a31, roughness: 0.42, metalness: 0.86,
+      normalMap: metalDetailNormTex, normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: metalDetailNormTex, envMapIntensity: 1.15,
+    });
+    const brassExtMat = new THREE.MeshStandardMaterial({
+      color: 0xc99c4e, roughness: 0.30, metalness: 0.90,
+      normalMap: metalDetailNormTex, normalScale: new THREE.Vector2(0.28, 0.28),
+      envMapIntensity: 1.30,
+    });
+    const oakExtMat = new THREE.MeshStandardMaterial({
+      color: 0xe6d6c4, map: trimPbr?.map || null, normalMap: trimPbr?.normalMap || woodDetailNormTex,
+      normalScale: new THREE.Vector2(1.25, 1.25), roughnessMap: trimPbr?.roughnessMap || null,
+      roughness: trimPbr ? 1.0 : 0.78, metalness: 0.02, envMapIntensity: 0.85,
+    });
+    const barkExtMat = new THREE.MeshStandardMaterial({
+      color: 0xb89678, map: trimPbr?.map || null, normalMap: woodDetailNormTex,
+      normalScale: new THREE.Vector2(1.45, 1.45), roughness: 0.92, metalness: 0.0,
+    });
+    const cutWoodMat = new THREE.MeshStandardMaterial({
+      color: 0xf2dfc6, map: endPbr?.map || null, normalMap: endPbr?.normalMap || woodDetailNormTex,
+      normalScale: new THREE.Vector2(1.25, 1.25), roughnessMap: endPbr?.roughnessMap || null,
+      roughness: endPbr ? 1.0 : 0.84, metalness: 0.0,
+    });
+    const pineExtMat = new THREE.MeshStandardMaterial({
+      color: 0x224a2e, roughness: 0.84, normalMap: woodDetailNormTex, normalScale: new THREE.Vector2(0.75, 0.75),
+    });
+    const redExtMat = new THREE.MeshStandardMaterial({
+      color: 0x942424, roughness: 0.64, normalMap: woodDetailNormTex, normalScale: new THREE.Vector2(0.35, 0.35),
+    });
+    const matExtMat = new THREE.MeshStandardMaterial({
+      color: 0x6b5039, roughness: 0.95, normalMap: stoneDetailNormTex, normalScale: new THREE.Vector2(1.15, 1.15),
+    });
+    const snowDriftExtMat = new THREE.MeshStandardMaterial({
+      color: 0xdce7f3, roughness: 0.86, metalness: 0.0,
+      map: pbrSuite?.snow?.albedo || null,
+      normalMap: pbrSuite?.snow?.normal_gl || stoneDetailNormTex,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: pbrSuite?.snow?.orm || null,
+    });
+    injectCabinSnow(oakExtMat, 0.55, false, { isWood: true, damp: 0.85 });
+    injectCabinSnow(barkExtMat, 0.65, false, { isWood: true, damp: 0.9 });
+    injectCabinSnow(snowDriftExtMat, 0.95, true, { isStone: true, detailScale: 6.5, detailStrength: 0.25, frost: 0.35, damp: 0.0 });
 
     const addExt = (mesh, px, py, pz, rx = 0, ry = 0, rz = 0, cast = true, recv = true) => {
       mesh.position.set(px, py, pz);
@@ -1920,6 +2237,9 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       for (const gm of extGlassMats) {
         gm.emissive.copy(curGlassCol);
         gm.emissiveIntensity = glassIntensity;
+      }
+      for (const tu of extGlassTimeUniforms) {
+        tu.value = elapsed;
       }
       if (extHemiLight) {
         extHemiLight.color.copy(nightSkyLightCol).lerp(daySkyLightCol, daylight);

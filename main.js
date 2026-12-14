@@ -674,6 +674,7 @@ async function init(){
     uCsmSplits:    { value: new THREE.Vector4(28, 110, 360, 360) },
     uCsmTexelSize: { value: 1.0 / 2048.0 },
     uCsmEnabled:   { value: 1.0 },
+    uCinematicOptics: { value: QUALITY_PRESETS[initialResolvedTier]?.optics ?? 0.35 },
     uWaterY:      { value: WATER_Y },
     uWindDir:     { value: WIND },
     uWindStrength:{ value: 0.3 },
@@ -2638,6 +2639,7 @@ async function init(){
         uniform float uGrain;
         uniform float uContrast;
         uniform float uSat;
+        uniform float uCA;
         float phash(vec2 p){
           vec3 p3 = fract(vec3(p.xyx) * 0.1031);
           p3 += dot(p3, p3.yzx + 33.33);
@@ -2680,11 +2682,11 @@ async function init(){
           color = pow(max(color * slope, vec3(0.0)), power);
           float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
           color = luma + uSat * (color - luma);
-          // 电影级专属：暗部深邃冰川蓝 / 高光暖琥珀胶片分离调色 + 柔光立体反差（仅 cinematic 档激活）
-          vec3 shadowTint = vec3(0.90, 0.96, 1.12);
-          vec3 hiTint = vec3(1.10, 1.02, 0.91);
-          vec3 splitCol = color * mix(shadowTint, hiTint, smoothstep(0.16, 0.76, luma));
-          color = mix(color, splitCol, uCinematic * 0.90);
+          // 电影级写实光学微调：保留纯白雪地与自然木色，仅对暗部叠加极细腻冷透视、高光柔和胶片滚降
+          vec3 shadowTint = vec3(0.97, 0.99, 1.035);
+          vec3 hiTint = vec3(1.025, 1.005, 0.978);
+          vec3 splitCol = color * mix(shadowTint, hiTint, smoothstep(0.18, 0.78, luma));
+          color = mix(color, splitCol, uCinematic * 0.48);
           color = AGX_OUTSET * color;
           color = pow(max(vec3(0.0), color), vec3(2.2));
           return clamp(color, 0.0, 1.0);
@@ -2697,15 +2699,27 @@ async function init(){
         void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
           // 清洗任何异常 NaN / Inf，防止坏点经 HalfFloat + Bloom 糊满整个视口
           vec3 raw = inputColor.rgb;
+          vec2 centered = uv - 0.5;
+          float r2 = dot(centered, centered);
+          // 电影级镜头极边缘微色散（仅在屏幕四角以亚像素幅度显现，中心绝对锐利）
+          if (uCA > 0.00001 && r2 > 0.06) {
+            vec2 caOff = centered * (r2 * uCA * 3.2);
+            vec3 baseB = texture2D(inputBuffer, uv).rgb;
+            float rShift = texture2D(inputBuffer, clamp(uv + caOff, 0.001, 0.999)).r;
+            float bShift = texture2D(inputBuffer, clamp(uv - caOff, 0.001, 0.999)).b;
+            raw.r += clamp(rShift - baseB.r, -1.5, 1.5);
+            raw.b += clamp(bShift - baseB.b, -1.5, 1.5);
+          }
           raw.r = (raw.r >= 0.0 && raw.r <= 1e4) ? raw.r : 0.0;
           raw.g = (raw.g >= 0.0 && raw.g <= 1e4) ? raw.g : 0.0;
           raw.b = (raw.b >= 0.0 && raw.b <= 1e4) ? raw.b : 0.0;
           vec3 c = agxToneMapping(raw * uExposure);
-          // 柔和胶片暗角 + 极细微电影颗粒（在线性空间应用，最后单次精确 Linear->sRGB 输出）
-          float r = length(uv - 0.5);
-          c *= 1.0 - uVignette * r * r;
+          // 自然镜头渐晕 + 暗部加权 35mm 细腻胶片颗粒（高光雪面零噪点）
+          c *= 1.0 - uVignette * r2;
           c = linearToSRGB(clamp(c, 0.0, 1.0));
-          c += (phash(uv * vec2(1913.0, 1021.0) + fract(uT) * 7.0) - 0.5) * uGrain;
+          float srgbLuma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          float grainMask = 1.0 - smoothstep(0.18, 0.82, srgbLuma) * 0.78;
+          c += (phash(uv * vec2(1913.0, 1021.0) + fract(uT) * 7.0) - 0.5) * uGrain * grainMask;
           outputColor = vec4(clamp(c, 0.0, 1.0), 1.0);
         }
       `, { uniforms: new Map([
@@ -2716,6 +2730,7 @@ async function init(){
         ['uGrain', new THREE.Uniform(0.002)],
         ['uContrast', new THREE.Uniform(1.06)],
         ['uSat', new THREE.Uniform(1.03)],
+        ['uCA', new THREE.Uniform(0.0)],
       ]) });
     }
   }
@@ -2791,6 +2806,42 @@ async function init(){
   let crosshairPreview = false;
   let lockReleasedAt = 0;
   const dragLook = { active: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: 0 };
+  // 电脑端鼠标拖拽/山脊/望远镜视角方向偏好：默认 'intuitive'（同向直觉转头，与 Pointer Lock 100% 一致），支持切回 'grab'（抓取画面）
+  const DRAG_LOOK_STORAGE_KEY = 'fsv_drag_look_mode';
+  let dragLookMode = 'intuitive';
+  try {
+    const savedDrag = window.localStorage?.getItem(DRAG_LOOK_STORAGE_KEY);
+    if (savedDrag === 'grab' || savedDrag === 'intuitive') dragLookMode = savedDrag;
+  } catch (_) {}
+  window.__dragLookSign = dragLookMode === 'grab' ? -1 : 1;
+  const dragModeBtn = document.getElementById('drag-mode-button');
+  function syncDragModeUI() {
+    window.__dragLookSign = dragLookMode === 'grab' ? -1 : 1;
+    if (!dragModeBtn) return;
+    const isGrab = dragLookMode === 'grab';
+    const span = dragModeBtn.querySelector('span') || dragModeBtn;
+    span.textContent = isGrab ? '视角:抓取' : '视角:同向';
+    dragModeBtn.setAttribute('aria-pressed', String(isGrab));
+    dragModeBtn.classList.toggle('active', isGrab);
+  }
+  function setDragLookMode(mode, { silent = false } = {}) {
+    dragLookMode = mode === 'grab' ? 'grab' : 'intuitive';
+    try { window.localStorage?.setItem(DRAG_LOOK_STORAGE_KEY, dragLookMode); } catch (_) {}
+    syncDragModeUI();
+    if (!silent) {
+      window.__merged?.toast?.(
+        dragLookMode === 'intuitive'
+          ? '拖拽视角：同向直觉转头（往哪滑看哪边，与锁定视角一致）'
+          : '拖拽视角：抓取画面模式（拖拽移动世界画面）'
+      );
+    }
+    return dragLookMode;
+  }
+  syncDragModeUI();
+  dragModeBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDragLookMode(dragLookMode === 'intuitive' ? 'grab' : 'intuitive');
+  });
 
   function canLockPointer() {
     if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen) return false;
@@ -2859,9 +2910,10 @@ async function init(){
     dragLook.lastX = e.clientX;
     dragLook.lastY = e.clientY;
     dragLook.moved += Math.hypot(dx, dy);
-    // 电脑端完全恢复原版拖拽方向
-    targetYaw -= dx * 0.0036;
-    targetPitch = clamp(targetPitch + dy * 0.0032, -1.42, 1.42);
+    // 默认同向直觉转头（与 Pointer Lock 一致），支持通过顶部「视角」按钮或 I 键切换为抓取模式
+    const dSign = window.__dragLookSign === -1 ? -1 : 1;
+    targetYaw += dSign * dx * 0.0036;
+    targetPitch = clamp(targetPitch - dSign * dy * 0.0032, -1.42, 1.42);
     yawBase = targetYaw;
   });
 
@@ -2948,9 +3000,10 @@ async function init(){
     const dy = e.clientY - ridgeOrbit.dragY;
     ridgeOrbit.dragX = e.clientX;
     ridgeOrbit.dragY = e.clientY;
-    // 电脑端完全恢复原版山脊自由视角拖拽方向
-    ridgeOrbit.yaw -= dx * 0.0042;
-    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch + dy * 0.0036, -0.55, 0.42);
+    // 与鼠标拖拽视角偏好统一（默认同向直觉转头，可一键切回抓取模式）
+    const rSign = window.__dragLookSign === -1 ? -1 : 1;
+    ridgeOrbit.yaw += rSign * dx * 0.0042;
+    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch - rSign * dy * 0.0036, -0.55, 0.42);
   });
   const endOrbitPointer = (e) => {
     ridgeOrbit.pointers.delete(e.pointerId);
@@ -4968,6 +5021,8 @@ async function init(){
     csm.maxFar = nextFar;
     csm.fade = nextFade;
     csm.shadowMapSize = nextSize;
+    if (typeof csmCfg.lambda === 'number') csm.practicalModeLambda = csmCfg.lambda;
+    else csm.practicalModeLambda = 0.62;
     U.uCsmTexelSize.value = 1.0 / nextSize;
 
     for (let i = 0; i < csm.lights.length; i++) {
@@ -5050,6 +5105,11 @@ async function init(){
         gradeEffect.uniforms.get('uGrain').value = preset.grade.grain;
         gradeEffect.uniforms.get('uContrast').value = preset.grade.contrast;
         gradeEffect.uniforms.get('uSat').value = preset.grade.sat;
+        const caUni = gradeEffect.uniforms.get('uCA');
+        if (caUni) caUni.value = preset.grade.ca || 0.0;
+      }
+      if (U.uCinematicOptics) {
+        U.uCinematicOptics.value = typeof preset.optics === 'number' ? preset.optics : 0.0;
       }
 
       // 6. 飘雪密度倍率、雪花限径与雪线开关、5.2 万粒子圣诞树抽稀密度与室内空气微尘倍率
@@ -5076,13 +5136,20 @@ async function init(){
     });
   }
 
-  // 快捷键 Q 循环切换三档画质（不干扰输入与弹窗）
+  // 快捷键 Q 循环切换三档画质、I 切换拖拽视角方向（不干扰输入与弹窗）
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyQ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (window.__isTypingTarget?.(e)) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (window.__isTypingTarget?.(e)) return;
+    if (e.code === 'KeyQ') {
+      userManuallyPickedQuality = true;
       qualityManager.cycleQuality({ persist: true, silent: false });
+    } else if (e.code === 'KeyI' && !isMobileMode) {
+      setDragLookMode(dragLookMode === 'intuitive' ? 'grab' : 'intuitive');
     }
   });
+  document.getElementById('quality-controls')?.addEventListener('click', () => {
+    userManuallyPickedQuality = true;
+  }, true);
 
   let _lastSyncedVpW = 0;
   let _lastSyncedVpH = 0;
@@ -5212,9 +5279,13 @@ async function init(){
     window.__merged.getEasterEggCounts = () => ({ echoCount, meteorTriggerCount, midnightChimeCount });
 
     window.__merged.setQuality = (tier, opts = {}) => {
+      if (opts.persist !== false) userManuallyPickedQuality = true;
       const preset = qualityManager.setQuality(tier, { persist: opts.persist !== false, silent: !!opts.silent });
       return preset.id;
     };
+    window.__merged.getDragLookMode = () => dragLookMode;
+    window.__merged.setDragLookMode = (mode, opts) => setDragLookMode(mode, opts);
+    window.__merged.toggleDragLookMode = () => setDragLookMode(dragLookMode === 'intuitive' ? 'grab' : 'intuitive');
     window.__merged.getQualityTelemetry = () => {
       const preset = qualityManager.getPreset();
       let persisted = null;
@@ -5869,13 +5940,25 @@ async function init(){
     moteCenterU.value.set(player.x, Math.max(player.y, 3.0), player.z);
     updateIslandTreeSystem(dt, t);
 
-    // adaptive exposure: AgX + Linear->sRGB 室内物理稳定曝光 0.72；望远镜眺望时切回室外曝光
+    // 电影摄影机人眼自适应曝光 (Eye Adaptation)：跨越木屋门廊瞬间模拟瞳孔明暗过渡 + 仰望天穹自然收光圈
     const facing = Math.max(fwd.dot(SUN_DIR), 0);
     const useIndoorRender = snowValley.indoor && !scopeActive;
+    if (typeof window.__prevIndoorExp !== 'boolean') window.__prevIndoorExp = useIndoorRender;
+    if (window.__prevIndoorExp !== useIndoorRender) {
+      window.__prevIndoorExp = useIndoorRender;
+      // 室外雪夜进温暖木屋：瞳孔瞬间微过曝再收紧；暖木屋出漆黑雪夜：瞳孔短暂偏暗再逐渐适应星光
+      if ((U.uCinematicOptics?.value ?? 0) > 0.5) {
+        exposure = useIndoorRender ? Math.min(1.05, exposure + 0.16) : Math.max(0.55, exposure - 0.16);
+      }
+    }
+    const skyPitchComp = (!useIndoorRender && (U.uCinematicOptics?.value ?? 0) > 0.5)
+      ? (1.0 - clamp(fwd.y, -0.35, 0.75) * 0.14 * clamp(U.uSunDir.value.y * 2.5 + 0.2, 0.15, 1.0))
+      : 1.0;
     const target = useIndoorRender
       ? 0.74
-      : (exposureBase / (1 + 1.45*Math.pow(facing, 3))) * snowValley.exposureFactor;
-    exposure += (target - exposure) * (useIndoorRender ? 0.14 : 0.05);
+      : (exposureBase * skyPitchComp / (1 + 1.45*Math.pow(facing, 3))) * snowValley.exposureFactor;
+    const adaptRate = useIndoorRender ? Math.min(1, dt * 3.8) : Math.min(1, dt * 2.4);
+    exposure += (target - exposure) * adaptRate;
     gradeEffect.uniforms.get('uExposure').value = exposure;
 
     // pass 1: refraction source (临时挂起 shadowMap 更新避免重复渲染 3 级 CSM 阴影)
@@ -5937,7 +6020,8 @@ async function init(){
               const avgFps = watchdog.samples / Math.max(0.1, watchdog.dtSum);
               watchdog.measuredFps = +avgFps.toFixed(1);
               const curTier = qualityManager.getTier();
-              if (avgFps < 28 && (curTier === 'cinematic' || curTier === 'high')) {
+              const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
+              if (avgFps < 28 && !lockManualCinematic && (curTier === 'cinematic' || curTier === 'high')) {
                 const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
                 watchdog.triggered = true;
                 watchdog.action = `downgrade:${curTier}->${nextTier}`;
@@ -5971,12 +6055,13 @@ async function init(){
               const steps = [0.70, 0.85, 1.0];
               const curIdx = resScale < 0.77 ? 0 : (resScale < 0.92 ? 1 : 2);
               const curTier = qualityManager.getTier();
-              if (avgFps < 26 && curIdx > 0) {
+              const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
+              if (avgFps < 26 && !lockManualCinematic && curIdx > 0) {
                 resScale = steps[curIdx - 1];
                 syncRenderTargets();
                 drsState.cooldown = 3.0;
                 drsState.severeLowSec = 0;
-              } else if (avgFps < 20 && curIdx === 0 && curTier !== 'performance') {
+              } else if (avgFps < 20 && !lockManualCinematic && curIdx === 0 && curTier !== 'performance') {
                 drsState.severeLowSec += winSec;
                 if (drsState.severeLowSec >= 3.6) {
                   const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
