@@ -1923,12 +1923,19 @@ export function setupSnowValley(ctx) {
   let manualPhase = -1;
   let autoCycle = true;
   let lastPhaseIndex = 0;
+  let snowReverseTimer = 0;
+  let auroraBoostTimer = 0;
   {
     const qs = new URLSearchParams(location.search);
     if (qs.has("phase")) {
       const idx = clamp(parseInt(qs.get("phase"), 10) - 1, 0, 3);
       phaseOffset = idx * SEG_SECONDS;
       snowMode = "fine";
+    } else if (typeof window !== "undefined" && window.__story?.isEnabled?.()) {
+      // 《书里的人》剧情激活时默认静置在雪夜，仍允许玩家随时手动切换 1-4 或开启自动循环
+      manualPhase = 0;
+      autoCycle = false;
+      lastPhaseIndex = 0;
     }
   }
   let phaseKey = "";
@@ -1958,15 +1965,16 @@ export function setupSnowValley(ctx) {
     dayHours = p0.hours;
   }
 
-  function setSnowMode(mode) {
+  function setSnowMode(mode, opts = {}) {
     if (!SNOW_MODES[mode]) return;
     snowMode = mode;
+    if (!opts.silent) window.__story?.rememberSnowMode?.(mode);
     document.querySelectorAll("#snow-controls button").forEach((btn) => {
       const active = btn.dataset.snow === mode;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
-    toast(SNOW_MODES[mode].label);
+    if (!opts.silent) toast(SNOW_MODES[mode].label);
   }
 
   function syncPhaseButtons(activeIndex) {
@@ -1981,14 +1989,15 @@ export function setupSnowValley(ctx) {
     autoBtn.setAttribute("aria-pressed", String(autoCycle));
   }
 
-  function setManualPhase(idx) {
+  function setManualPhase(idx, opts = {}) {
     manualPhase = idx;
     autoCycle = false;
     lastPhaseIndex = idx;
     phaseOffset = idx * SEG_SECONDS - (currentElapsed % CYCLE_SECONDS);
     syncPhaseButtons(idx);
-    toast(`时段：${PHASES[idx].name}`);
+    if (!opts.silent) toast(`时段：${PHASES[idx].name}`);
   }
+  syncPhaseButtons(lastPhaseIndex);
 
   function setAutoCycle() {
     autoCycle = true;
@@ -2146,7 +2155,11 @@ export function setupSnowValley(ctx) {
       if (!isMobileValley()) {
         rig.requestLookLock?.();
       }
-      toast("进入木屋");
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger("cabin_enter", { fallback: "进入木屋" });
+      } else {
+        toast("进入木屋");
+      }
     }
   }
 
@@ -2156,7 +2169,7 @@ export function setupSnowValley(ctx) {
   let pointerPrev = { x: 0, y: 0, time: 0 };
   let pinchDist = 0;
   const canvas = renderer.domElement;
-  const UI_IGNORE_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder";
+  const UI_IGNORE_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-journal-fab";
 
   window.addEventListener("pointerdown", (e) => {
     if (e.target?.closest?.(UI_IGNORE_SEL)) return;
@@ -2383,7 +2396,9 @@ export function setupSnowValley(ctx) {
     clockT = phase.t;
     dayHours = phase.hours;
     exposureFactor = lerp(PHASES[phase.from].exposure, PHASES[phase.to].exposure, phase.blend);
-    const auroraInt = lerp(PHASES[phase.from].aurora, PHASES[phase.to].aurora, phase.blend);
+    if (auroraBoostTimer > 0) auroraBoostTimer = Math.max(0, auroraBoostTimer - dt);
+    if (snowReverseTimer > 0) snowReverseTimer = Math.max(0, snowReverseTimer - dt);
+    const auroraInt = Math.min(1.45, lerp(PHASES[phase.from].aurora, PHASES[phase.to].aurora, phase.blend) + (auroraBoostTimer > 0 ? Math.min(1, auroraBoostTimer / 2.2) * 0.55 : 0));
     const scopeActive = !!(cabin.isInside() && cabin.getTelescopeState?.()?.active);
     aurora.uniforms.uTime.value = elapsed;
     aurora.uniforms.uIntensity.value = scopeActive ? Math.max(0.85, auroraInt) : auroraInt;
@@ -2406,7 +2421,11 @@ export function setupSnowValley(ctx) {
     if (hudTick >= 0.25 || phase.current.key !== phaseKey) {
       hudTick = 0;
       const windBias = weather.wind * 0.08;
-      setHudText(el.clock, "clock", phase.blend > 0.001 ? formatClockHHMM(dayHours) : phase.current.time);
+      const storyClk = window.__story?.getClockDirective?.();
+      const hudTimeText = (storyClk?.locked && manualPhase === 0)
+        ? storyClk.label
+        : (phase.blend > 0.001 ? formatClockHHMM(dayHours) : phase.current.time);
+      setHudText(el.clock, "clock", hudTimeText);
       setHudText(el.altitude, "alt", `${Math.round(lerp(PHASES[phase.from].altitude, PHASES[phase.to].altitude, phase.blend)).toLocaleString("zh-CN")} m`);
       setHudText(el.temperature, "temp", `${Math.round(lerp(PHASES[phase.from].temperature, PHASES[phase.to].temperature, phase.blend))} °C`);
       setHudText(el.wind, "wind", `${(lerp(PHASES[phase.from].wind, PHASES[phase.to].wind, phase.blend) + windBias + gust * 0.5).toFixed(1)} m/s`);
@@ -2428,7 +2447,13 @@ export function setupSnowValley(ctx) {
     if (U.uWindStrength) U.uWindStrength.value = windStrength;
     snow.uniforms.uTime.value = elapsed;
     snow.uniforms.uWind.value = weather.wind + gust * 0.9;
-    snow.uniforms.uSpeed.value = weather.speed;
+    // 真相揭晓演出：雪花短暂逆升并缓缓停滞
+    let effSnowSpeed = weather.speed;
+    if (snowReverseTimer > 0) {
+      const revNorm = Math.min(1, snowReverseTimer / 3.0);
+      effSnowSpeed = lerp(0.05, -0.45, revNorm);
+    }
+    snow.uniforms.uSpeed.value = effSnowSpeed;
     snow.uniforms.uSize.value = weather.size;
     snow.uniforms.uOpacity.value = weather.opacity;
     snow.uniforms.uGust.value = gust;
@@ -2665,6 +2690,9 @@ export function setupSnowValley(ctx) {
     bookmarks,
     applyView,
     setSnowMode,
+    setManualPhase,
+    triggerSnowReverse: (sec = 3.2) => { snowReverseTimer = Math.max(snowReverseTimer, sec); },
+    triggerAuroraBoost: (sec = 4.5) => { auroraBoostTimer = Math.max(auroraBoostTimer, sec); },
     toggleSnowForGesture: () => {
       const next = snowMode === "stopped" ? "heavy" : "stopped";
       setSnowMode(next);
@@ -2706,6 +2734,8 @@ export function setupSnowValley(ctx) {
     snowScene,
     setSnowDepthInfo,
     toggleDoor,
+    triggerSnowReverse: (sec = 3.2) => { snowReverseTimer = Math.max(snowReverseTimer, sec); },
+    triggerAuroraBoost: (sec = 4.5) => { auroraBoostTimer = Math.max(auroraBoostTimer, sec); },
     get weather() {
       return weather;
     },

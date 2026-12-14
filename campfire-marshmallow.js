@@ -460,8 +460,11 @@ export function createSnowCampfire({
     fireLevel = Math.min(1.85, fireLevel + 0.42);
     stokedCount += 1;
     playCampfireAudio('stoke');
-    if (typeof onToast === 'function') {
-      onToast('🪵 添了一把干松木，篝火噼啪作响蹿高了一截！');
+    const fallback = '🪵 添了一把干松木，篝火噼啪作响蹿高了一截！';
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('campfire_wood', { fallback });
+    } else if (typeof onToast === 'function') {
+      onToast(fallback);
     }
     syncPanelUI();
   }
@@ -486,14 +489,16 @@ export function createSnowCampfire({
       smokePuffs.forEach((m) => { m.visible = false; });
       roastedCount += 1;
       playCampfireAudio('done');
-      if (typeof onToast === 'function') {
-        if (roastProgress >= 0.90) {
-          onToast('💨 咔嚓！微微烤焦冒小烟的棉花糖别有一番露营风味！');
-        } else if (roastProgress >= 0.52) {
-          onToast('✨ 外酥里嫩的焦糖金黄烤棉花糖入口即化，全身都暖了起来！');
-        } else {
-          onToast('🍡 温温软软的半熟烤棉花糖，带着松木清香！');
-        }
+      if (roastProgress >= 0.90) {
+        const fb = '💨 咔嚓！微微烤焦冒小烟的棉花糖别有一番露营风味！';
+        if (window.__story?.isEnabled?.()) window.__story.trigger('campfire_burnt', { fallback: fb });
+        else if (typeof onToast === 'function') onToast(fb);
+      } else {
+        const fb = roastProgress >= 0.52
+          ? '✨ 外酥里嫩的焦糖金黄烤棉花糖入口即化，全身都暖了起来！'
+          : '🍡 温温软软的半熟烤棉花糖，带着松木清香！';
+        if (window.__story?.isEnabled?.()) window.__story.trigger('campfire_roast', { fallback: fb });
+        else if (typeof onToast === 'function') onToast(fb);
       }
     }
     syncPanelUI();

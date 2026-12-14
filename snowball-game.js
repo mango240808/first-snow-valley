@@ -609,8 +609,11 @@ export function createSnowballGame({
 
   function interactStation() {
     playSnowballAudio('scoop', 1.1);
-    if (typeof onToast === 'function') {
-      onToast('❄️ 从补给桶抓起满满一把松软雪球！按住 F 蓄力抛掷（可砸雪人、河面、圣诞树或木屋）');
+    const fallback = '❄️ 从补给桶抓起满满一把松软雪球！按住 F 蓄力抛掷（可砸雪人、河面、圣诞树或木屋）';
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('snowball_pick', { fallback });
+    } else if (typeof onToast === 'function') {
+      onToast(fallback);
     }
     // 点击补给桶直接顺手抛出一颗或提示，这里给个轻盈小抛体验
     return true;
@@ -721,8 +724,11 @@ export function createSnowballGame({
           if (smSt === 'standing') {
             islandSnowman.knockOver(b.vel, 1.12 + b.power * 0.55);
             playSnowballAudio('snowman', 1.2);
-            if (typeof onToast === 'function') {
-              onToast('🎯 正中雪人！8 部件雪人被雪球砸得散落一地！');
+            const fallback = '🎯 正中雪人！8 部件雪人被雪球砸得散落一地！';
+            if (window.__story?.isEnabled?.()) {
+              window.__story.trigger('snowball_hit_snowman', { keyPoint: 'snowman', fallback });
+            } else if (typeof onToast === 'function') {
+              onToast(fallback);
             }
           } else {
             playSnowballAudio('splat', 1.0);
@@ -743,8 +749,11 @@ export function createSnowballGame({
           teddyJiggle = 1.0;
           spawnBurst(b.pos, 22, { speed: 3.2, colorHex: 0xf4f8ff, upBoost: 1.8, scale: 0.9 });
           playSnowballAudio('bell', 0.9);
-          if (typeof onToast === 'function') {
-            onToast('🐻 泰迪抱着毛绒耳朵缩头：“哎呀！冰凉冰凉的，别砸我的红鼻头呀！”');
+          const fallback = '🐻 泰迪抱着毛绒耳朵缩头：“哎呀！冰凉冰凉的，别砸我的红鼻头呀！”';
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger('snowball_hit_teddy', { fallback });
+          } else if (typeof onToast === 'function') {
+            onToast(fallback);
           }
         }
       }
@@ -761,8 +770,11 @@ export function createSnowballGame({
           islandTree.nudgeSpin?.(1.15);
           spawnBurst(b.pos, 28, { speed: 3.8, colorHex: 0xffd878, upBoost: 2.0, scale: 0.95, life: 1.15 });
           playSnowballAudio('bell', 1.05);
-          if (typeof onToast === 'function') {
-            onToast('🎄 雪球晃动了星云圣诞树，抖落漫天金色星尘！');
+          const fallback = '🎄 雪球晃动了星云圣诞树，抖落漫天金色星尘！';
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger('snowball_hit_tree', { fallback });
+          } else if (typeof onToast === 'function') {
+            onToast(fallback);
           }
         }
       }
@@ -786,8 +798,11 @@ export function createSnowballGame({
           spawnWallDecal(b.pos, _cabinNrm);
           spawnBurst(b.pos, 24, { speed: 3.4, colorHex: 0xf2f8ff, upBoost: 1.4, scale: 0.95 });
           playSnowballAudio('cabin', 1.1);
-          if (typeof onToast === 'function') {
-            onToast('🏡 啪叽！一团松软的雪花贴在了木屋墙面上！');
+          const fallback = '🏡 啪叽！一团松软的雪花贴在了木屋墙面上！';
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger('snowball_hit_cabin', { fallback });
+          } else if (typeof onToast === 'function') {
+            onToast(fallback);
           }
         }
       }
@@ -818,6 +833,9 @@ export function createSnowballGame({
           spawnRipple(b.pos.x, b.pos.z);
           spawnBurst(b.pos, 28, { speed: 2.8, colorHex: 0xbce6ff, upBoost: 3.3, scale: 0.85, life: 0.95 });
           playSnowballAudio('splash', 1.1);
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger('snowball_hit_water');
+          }
           if (typeof onWaterSplash === 'function') {
             onWaterSplash(b.pos, b.power);
           }

@@ -156,14 +156,53 @@ const route1FSM = {
 const _r1SkyBgColor = new THREE.Color(0x28385c);
 const _r1TargetBg = new THREE.Color(0x28385c);
 
+// ── 《书里的人》跨窗口剧情状态同步（单文件 srcdoc 安全：主窗口单一事实源 + postMessage） ──
+const isEmbeddedBook = (() => {
+  try { return window.self !== window.top; } catch (_) { return true; }
+})();
+let pcStoryState = (() => {
+  try {
+    const raw = window.localStorage?.getItem('fsv_story_state_v1');
+    if (raw) {
+      const p = JSON.parse(raw);
+      return { phase: p.phase || 'early', enabled: p.enabled !== false, truthPlayed: !!p.truthPlayed, waxSeals: Number(p.waxSeals) || 0 };
+    }
+  } catch (_) {}
+  return { phase: 'early', enabled: true, truthPlayed: false, waxSeals: 0 };
+})();
+let pcPendingFinaleNote = false;
+let pcBridgeMidShown = false;
+
+function postToStoryParent(msg) {
+  if (!isEmbeddedBook || !window.parent) return;
+  try { window.parent.postMessage(msg, '*'); } catch (_) {}
+}
+
 // ── 阶段切入仪式感：5 段主谷章节定义 + 翻页幕布 + 烫金题卡 + 统一子模式清理 ──
-const ZONE_CHAPTERS = [
+const DEFAULT_ZONE_CHAPTERS = [
   { kicker: '第一幕 · MAIN VALLEY', title: '林间初雪小径', sub: '点击营火添柴 · 沿蜿蜒雪径前行', bgHex: 0x28385c },
   { kicker: '第二幕 · MAIN VALLEY', title: '圣诞盒式木屋', sub: '按 E 或点木屋掀开剖面内景 · 右侧可登北岭缆车', bgHex: 0x303656 },
   { kicker: '第三幕 · MAIN VALLEY', title: '实体折纸木桁架桥', sub: '桥头掀冰页进冰窟 · 东岸码头登折纸小船', bgHex: 0x22385e },
   { kicker: '第四幕 · MAIN VALLEY', title: '河心圣诞平台 & 泰迪', sub: '与守林小熊交谈放烟花 · 北侧通往精灵工坊', bgHex: 0x2c3459 },
   { kicker: '第五幕 · MAIN VALLEY', title: '极光雪山与驯鹿雪橇', sub: '点击雪橇飞掠 · 翻至书背集齐藏书票印章', bgHex: 0x1d3154 },
 ];
+
+function getZoneChapter(zi) {
+  const base = DEFAULT_ZONE_CHAPTERS[zi];
+  if (!base || !pcStoryState.enabled) return base;
+  const storyChapters = [
+    { kicker: '第一幕 · 《初雪》', title: '林间初雪', sub: '雪落下来的时候，路就短了。' },
+    { kicker: '第二幕 · 《灯》', title: '盒式木屋', sub: '窗子亮着。两杯可可，一杯冒着气，一杯凉了。' },
+    { kicker: '第三幕 · 《桥》', title: '折纸木桥', sub: '有些路，走一半就够了。' },
+    { kicker: '第四幕 · 《守灯人》', title: '河心平台与泰迪', sub: '他提着灯，站在岛边。雪地上没有他的脚印。' },
+    {
+      kicker: '第五幕 · 《远山》',
+      title: '极光雪山',
+      sub: pcStoryState.phase === 'truth_ready' ? '最后一页空着，等你写。' : '山在那里，不会跑。跑的是时间。',
+    },
+  ];
+  return { ...base, ...storyChapters[zi] };
+}
 
 let chapterBannerTimer = 0;
 let _pageTurnTimer = null;
@@ -188,7 +227,7 @@ function restoreExteriorHeader() {
   const zi = getZoneIdx(player.z);
   if (zoneSubEl) zoneSubEl.textContent = getZoneLabel(player.z);
   stopBtns.forEach((b, i) => b.classList.toggle('is-active', i === zi));
-  const zc = ZONE_CHAPTERS[zi];
+  const zc = getZoneChapter(zi);
   if (zc) _r1TargetBg.setHex(zc.bgHex);
 }
 
@@ -300,7 +339,11 @@ function enterRoute1({ instant = false } = {}) {
     route1.setCableT(0.14);
     syncStageVisibility();
     triggerStageTransition('支线一 · NORTH RIDGE', '北岭星穹缆车与观星台', '红金吊厢攀升中 · 拨风车 / 转星盘 / 敲铜钟', { pageTurn: true });
-    showCabinNote('🚡 北岭星穹缆车启程', '红金折纸吊厢顺着麻绳缓缓攀升，前方旋转风车与星空观星台正从折痕弹起！');
+    if (pcStoryState.enabled) {
+      showCabinNote('支线 · 缆车观星台', '吊厢升起，山谷变小。星星排得很整齐。铜钟敲响，声音传得很远。');
+    } else {
+      showCabinNote('🚡 北岭星穹缆车启程', '红金折纸吊厢顺着麻绳缓缓攀升，前方旋转风车与星空观星台正从折痕弹起！');
+    }
   }
   syncRoute1UI();
 }
@@ -453,7 +496,11 @@ function enterRoute2({ instant = false } = {}) {
   syncRoute2Camera(true, 0.016);
   if (!instant) {
     triggerStageTransition('支线二 · TUNNEL BOOK', '冰窟隧道书与水晶八音盒', '轻点 8 根冰棱奏乐 · 唤醒北极狐 · 暗河放纸灯', { pageTurn: true });
-    showCabinNote('🧊 冰面活页掀开 · 冰窟隧道书', '六层蓝白剪纸冰拱层层展开，试着轻点洞顶 8 根冰棱柱奏响水晶八音盒吧！');
+    if (pcStoryState.enabled) {
+      showCabinNote('支线 · 冰窟隧道书', '冰页薄得透光，下面是河水和倒影。冰棱能奏乐，北极狐醒来望着他。');
+    } else {
+      showCabinNote('🧊 冰面活页掀开 · 冰窟隧道书', '六层蓝白剪纸冰拱层层展开，试着轻点洞顶 8 根冰棱柱奏响水晶八音盒吧！');
+    }
   }
   syncRoute2UI();
 }
@@ -505,7 +552,11 @@ function handleRoute2Action(actionId, payload = null) {
   if (actionId === 'launch-lantern') {
     const cnt = route2.launchCaveLantern();
     foley.playWaterPlop();
-    showCabinNote('🏮 地下暗河放纸灯', '一盏暖光纸折许愿河灯落入冰川暗河，顺着蜿蜒水波漂向远方洞口暖光！');
+    if (pcStoryState.enabled) {
+      showCabinNote('支线 · 暗河纸灯', '纸灯漂进暗河，顺着折痕漂向光亮。');
+    } else {
+      showCabinNote('🏮 地下暗河放纸灯', '一盏暖光纸折许愿河灯落入冰川暗河，顺着蜿蜒水波漂向远方洞口暖光！');
+    }
     return cnt;
   }
   return null;
@@ -575,7 +626,11 @@ function enterRoute3({ instant = false } = {}) {
   syncStageVisibility();
   if (!instant) {
     triggerStageTransition('支线三 · ELF WORKSHOP', '糖果拱桥与圣诞精灵工坊', '拉传送带 / 旋胡桃夹子 / 放纸飞机 / 喂红鼻驯鹿', { pageTurn: true });
-    showCabinNote('🎁 糖果拱桥 · 圣诞精灵工坊小镇', '跨过红白拐杖糖拱桥，剖面玩具工坊、北极星纸艺邮局与驯鹿暖棚齐齐在极光下展开！');
+    if (pcStoryState.enabled) {
+      showCabinNote('支线 · 精灵工坊', '礼物一个个滑过去。纸飞机飞得很远，消失在页边。驯鹿的红鼻亮起来。');
+    } else {
+      showCabinNote('🎁 糖果拱桥 · 圣诞精灵工坊小镇', '跨过红白拐杖糖拱桥，剖面玩具工坊、北极星纸艺邮局与驯鹿暖棚齐齐在极光下展开！');
+    }
   }
   syncRoute3UI();
 }
@@ -720,7 +775,11 @@ function enterRoute4({ instant = false } = {}) {
   syncRoute4Camera(true, 0.016);
   if (!instant) {
     triggerStageTransition('支线四 · ORIGAMI BOAT', '折纸小船冰河环岛漂流', 'W/S 控速巡航 · 船尾撒河灯 · 点击浮冰企鹅与河狸', { pageTurn: true });
-    showCabinNote('⛵ 折纸小船启航 · 环岛冰河漂流', '登船顺着冰蓝河道穿过木桥拱洞、环绕河心圣诞岛！随时点击船尾撒放暖光河灯！');
+    if (pcStoryState.enabled) {
+      showCabinNote('支线 · 折纸小船', '小船停在码头边，船头积着雪。灯亮着，人不在。船尾撒下河灯，一盏一盏。');
+    } else {
+      showCabinNote('⛵ 折纸小船启航 · 环岛冰河漂流', '登船顺着冰蓝河道穿过木桥拱洞、环绕河心圣诞岛！随时点击船尾撒放暖光河灯！');
+    }
   }
   syncRoute4UI();
 }
@@ -793,6 +852,7 @@ const btnR5Next = document.getElementById('btn-r5-next');
 const btnR5All = document.getElementById('btn-r5-all');
 const btnR5Export = document.getElementById('btn-r5-export');
 const btnR5Return = document.getElementById('btn-r5-return');
+const btnR5LastPage = document.getElementById('btn-r5-lastpage');
 const r5ProgressTipEl = document.getElementById('r5-progress-tip');
 
 const route5FSM = {
@@ -804,6 +864,10 @@ const route5FSM = {
 function syncRoute5UI() {
   const onBack = route5FSM.state !== 'INACTIVE';
   if (exlibrisBarEl) exlibrisBarEl.classList.toggle('is-hidden', !onBack);
+  if (btnR5LastPage) {
+    const canEnd = !!(pcStoryState.enabled && (pcStoryState.phase === 'truth' || pcStoryState.phase === 'ending'));
+    btnR5LastPage.classList.toggle('is-hidden', !canEnd);
+  }
   if (bottomBarEl && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && route1FSM.state === 'INACTIVE' && route2FSM.state === 'INACTIVE' && route3FSM.state === 'INACTIVE' && route4FSM.state === 'INACTIVE') {
     bottomBarEl.classList.toggle('is-cabin-hidden', onBack);
   }
@@ -851,10 +915,14 @@ function enterRoute5({ instant = false } = {}) {
   if (!instant) {
     const st = route5.getState();
     triggerStageTransition('支线五 · EX-LIBRIS', '书页背面 · 烫金藏书票星图', `已集齐 ${st.count}/${st.total} 枚雪花蜡印 · 集满解锁极光烟花冠`, { pageTurn: true });
-    showCabinNote(
-      '✨ 书页背面 · 烫金藏书票星图',
-      `当前已集齐 ${st.count}/${st.total} 枚金色雪花蜡封印章！轻点星图上的 5 处蜡印解锁终极极光纸艺大秀！`,
-    );
+    if (pcStoryState.enabled) {
+      showCabinNote('支线 · 藏书票星图', '翻到书页背面，星图展开，蜡印一枚枚亮起。');
+    } else {
+      showCabinNote(
+        '✨ 书页背面 · 烫金藏书票星图',
+        `当前已集齐 ${st.count}/${st.total} 枚金色雪花蜡封印章！轻点星图上的 5 处蜡印解锁终极极光纸艺大秀！`,
+      );
+    }
   }
   syncRoute5UI();
 }
@@ -873,6 +941,14 @@ function exitRoute5({ instant = false } = {}) {
   syncRoute5UI();
 }
 
+const STAMP_STORY_LINES = {
+  1: ['第一枚蜡印', '第一枚蜡印落下。书页轻轻响了一声。'],
+  2: ['第二枚蜡印', '第二枚蜡印落下。木屋的灯晃了晃。'],
+  3: ['第三枚蜡印', '第三枚蜡印落下。桥下的河水慢了一瞬。'],
+  4: ['第四枚蜡印', '第四枚蜡印落下。圣诞树的星星亮了，亮得很慢。'],
+  5: ['第五枚蜡印', '第五枚蜡印落下。整本书轻轻晃了一下。'],
+};
+
 function handleRoute5Action(actionId, payload = null) {
   if (!route5) return null;
   if (actionId === 'stamp') {
@@ -881,10 +957,27 @@ function handleRoute5Action(actionId, payload = null) {
       foley.playDetentClick(2);
       if (res.complete) foley.playChime(true);
       syncRoute5UI();
-      showCabinNote(
-        res.complete ? '🎆 终极极光纸艺大秀解锁！' : `${res.stamp.label} · 已盖章 (${res.count}/${res.total})`,
-        res.complete ? '五枚金色雪花蜡封印章全部点亮！中央极光烟花冠盛大绽放，点击下方导出专属纪念藏书票！' : res.stamp.hint,
-      );
+      postToStoryParent({ type: 'fsv-story-wax-seals', count: res.count });
+      if (pcStoryState.enabled) {
+        const pair = STAMP_STORY_LINES[res.count] || [`第 ${res.count} 枚蜡印`, res.stamp.hint];
+        showCabinNote(pair[0], pair[1]);
+        if (res.complete) {
+          pcPendingFinaleNote = true;
+          if (!isEmbeddedBook) {
+            setTimeout(() => {
+              if (pcPendingFinaleNote) {
+                pcPendingFinaleNote = false;
+                showCabinNote('🎆 终极极光纸艺大秀解锁！', '五枚金色雪花蜡封印章全部点亮！中央极光烟花冠盛大绽放，随时可导出专属纪念藏书票！');
+              }
+            }, 900);
+          }
+        }
+      } else {
+        showCabinNote(
+          res.complete ? '🎆 终极极光纸艺大秀解锁！' : `${res.stamp.label} · 已盖章 (${res.count}/${res.total})`,
+          res.complete ? '五枚金色雪花蜡封印章全部点亮！中央极光烟花冠盛大绽放，点击下方导出专属纪念藏书票！' : res.stamp.hint,
+        );
+      }
     }
     return res;
   }
@@ -898,7 +991,13 @@ function handleRoute5Action(actionId, payload = null) {
     const res = route5.unlockAllStamps();
     foley.playChime(true);
     syncRoute5UI();
-    showCabinNote('🎆 五枚雪花蜡印全部点亮！', '中央烫金罗盘与翠绿折纸极光烟花冠已盛大弹起，随时可导出专属纪念电子藏书票！');
+    postToStoryParent({ type: 'fsv-story-wax-seals', count: res.count || 5 });
+    if (pcStoryState.enabled && !pcStoryState.truthPlayed) {
+      pcPendingFinaleNote = true;
+      showCabinNote('第五枚蜡印', '第五枚蜡印落下。整本书轻轻晃了一下。');
+    } else {
+      showCabinNote('🎆 五枚雪花蜡印全部点亮！', '中央烫金罗盘与翠绿折纸极光烟花冠已盛大弹起，随时可导出专属纪念电子藏书票！');
+    }
     return res;
   }
   if (actionId === 'export') {
@@ -914,6 +1013,10 @@ btnRoute5Enter?.addEventListener('click', (e) => { e.stopPropagation(); enterRou
 btnR5Next?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute5Action('next-stamp'); });
 btnR5All?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute5Action('all-stamps'); });
 btnR5Export?.addEventListener('click', (e) => { e.stopPropagation(); handleRoute5Action('export', true); });
+btnR5LastPage?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  postToStoryParent({ type: 'fsv-story-open-ending', source: 'papercraft_exlibris' });
+});
 btnR5Return?.addEventListener('click', (e) => { e.stopPropagation(); exitRoute5(); });
 
 // 立体书外景新增可交互机关控制（营火/花环路灯/森林小动物/圣诞树礼盒/圣诞雪橇）
@@ -924,32 +1027,38 @@ function triggerExteriorProp(kind) {
     exteriorProps?.campfire?.trigger?.();
     route5?.unlockStamp?.('campfire');
     foley.playPopUp(1.1);
-    showCabinNote('🔥 雪谷路边营火', '添上一根松木柴，橘红纸艺火舌蹿高，木标上的知更鸟欢快鸣叫起来！');
+    if (pcStoryState.enabled) showCabinNote('《初雪》· 营火', '火苗跳起来，知更鸟叫了一声。');
+    else showCabinNote('🔥 雪谷路边营火', '添上一根松木柴，橘红纸艺火舌蹿高，木标上的知更鸟欢快鸣叫起来！');
   } else if (kind === 'lantern-cart') {
     exteriorProps?.lanternCart?.trigger?.();
     foley.playChime(true);
-    showCabinNote('🏮 复古花环礼品推车', '暖金纸艺灯笼随风轻晃，车厢里藏着寄往初雪山谷的冬日祝福贺卡！');
+    if (pcStoryState.enabled) showCabinNote('《初雪》· 推车贺卡', '推车里藏着贺卡：“圣诞快乐。明年见。”');
+    else showCabinNote('🏮 复古花环礼品推车', '暖金纸艺灯笼随风轻晃，车厢里藏着寄往初雪山谷的冬日祝福贺卡！');
   } else if (kind === 'forest-animals') {
     exteriorProps?.forestAnimals?.trigger?.();
     foley.playChime(false);
-    showCabinNote('🦌 林间小动物聚会', '铃铛驯鹿、小松鼠和雪兔齐齐弹簧雀跃，挂在鹿角上的金铃叮当作响！');
+    if (pcStoryState.enabled) showCabinNote('《初雪》· 林间小动物', '小动物跃起，又落回雪地。它们只记得圣诞夜。');
+    else showCabinNote('🦌 林间小动物聚会', '铃铛驯鹿、小松鼠和雪兔齐齐弹簧雀跃，挂在鹿角上的金铃叮当作响！');
   } else if (kind === 'christmas-tree') {
     teddy.sparkleTree?.();
     teddy.bounceGifts?.();
     skyFX.launchFireworks();
     route5?.unlockStamp?.('teddy');
     foley.playChime(true);
-    showCabinNote('🎄 河心星愿圣诞树', '树顶金星耀眼旋转，树下礼盒齐声弹跳，夜空绽放绚丽纸艺彩星烟花！');
+    if (pcStoryState.enabled) showCabinNote('《守灯人》· 星愿圣诞树', '纸烟花升空。天空的边缘有一道淡淡的折痕。');
+    else showCabinNote('🎄 河心星愿圣诞树', '树顶金星耀眼旋转，树下礼盒齐声弹跳，夜空绽放绚丽纸艺彩星烟花！');
   } else if (kind === 'santa-sleigh') {
     skyFX.triggerSleighFlyby?.();
     teddy.celebrate?.();
     route5?.unlockStamp?.('sleigh');
     foley.playChime(true);
-    showCabinNote('🛷 圣诞老人驯鹿雪橇', '叮叮当！圣诞老人驾着驯鹿雪橇凌空绕飞，洒下满天极光星屑与礼花！');
+    if (pcStoryState.enabled) showCabinNote('《远山》· 驯鹿雪橇', '雪橇绕山飞掠，星屑落在他肩上，许久不化。');
+    else showCabinNote('🛷 圣诞老人驯鹿雪橇', '叮叮当！圣诞老人驾着驯鹿雪橇凌空绕飞，洒下满天极光星屑与礼花！');
   } else if (kind === 'snow-burst') {
     snowBoostTimer = 6.0;
     foley.playPopUp(1.3);
-    showCabinNote('❄️ 漫天初雪飘飞', '山谷扬起一阵蓬松的纸艺大雪，雪花伴着极光温柔落下！');
+    if (pcStoryState.enabled) showCabinNote('《初雪》· 漫天纸雪', '雪落下来的时候，路就短了。');
+    else showCabinNote('❄️ 漫天初雪飘飞', '山谷扬起一阵蓬松的纸艺大雪，雪花伴着极光温柔落下！');
   }
   return exteriorInteractCount;
 }
@@ -999,9 +1108,39 @@ let snowBoostTimer = 0;
 const visitedChoices = new Set();
 const projVec = new THREE.Vector3();
 
+function getActivePaperTeddyChoices() {
+  if (!pcStoryState.enabled) return TEDDY_CHOICES;
+  const list = [
+    {
+      id: 'book',
+      label: '📖 聊起这本手记',
+      reply: '“手记是她写的。”泰迪说，“字越写越大，怕看不清。”',
+    },
+    {
+      id: 'tree',
+      label: '🎄 河心圣诞树的魔法',
+      reply: '“树散开的时候，照片就飞起来。”泰迪说，“那是她一生的冬天。”',
+    },
+    {
+      id: 'pinecone',
+      label: '🌰 送泰迪一颗松果',
+      reply: '纸烟花展开，落下来变成纸屑一样的雪。“明年还来吗？”他问。',
+    },
+  ];
+  if (pcStoryState.phase === 'truth' || pcStoryState.phase === 'ending') {
+    list.push({
+      id: '__last_page__',
+      label: '✦ 翻开最后一页',
+      reply: '“她翻到最后一页了。合上，还是再翻一页，你说了算。”',
+      opensEnding: true,
+    });
+  }
+  return list;
+}
+
 function renderTeddyOptions() {
   tpbOptionsEl.innerHTML = '';
-  for (const ch of TEDDY_CHOICES) {
+  for (const ch of getActivePaperTeddyChoices()) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tpb-opt' + (visitedChoices.has(ch.id) ? ' is-done' : '');
@@ -1015,7 +1154,7 @@ function renderTeddyOptions() {
 }
 
 function selectTeddyChoice(id) {
-  const ch = TEDDY_CHOICES.find((c) => c.id === id);
+  const ch = getActivePaperTeddyChoices().find((c) => c.id === id);
   if (!ch) return;
   visitedChoices.add(ch.id);
   tpbTextEl.textContent = ch.reply;
@@ -1024,6 +1163,10 @@ function selectTeddyChoice(id) {
   snowBoostTimer = 3.2;
   foley.playChime(id === 'pinecone');
   renderTeddyOptions();
+  if (ch.opensEnding) {
+    setTeddyDialog(false);
+    postToStoryParent({ type: 'fsv-story-open-ending', source: 'papercraft_teddy' });
+  }
 }
 
 function setTeddyDialog(open) {
@@ -1034,7 +1177,9 @@ function setTeddyDialog(open) {
     autoWalk = false;
     btnAutoWalk.classList.remove('is-on');
     btnAutoWalk.textContent = '自动漫步';
-    tpbTextEl.textContent = TEDDY_GREETING;
+    tpbTextEl.textContent = pcStoryState.enabled
+      ? '“你来了。”泰迪说，“她翻到这一页了。”'
+      : TEDDY_GREETING;
     renderTeddyOptions();
     teddy.celebrate();
     foley.playChime(false);
@@ -1779,7 +1924,12 @@ function enterCabin({ instant = false } = {}) {
     applyCabinCameraBlend(1.0);
   } else {
     cabinFSM.state = CABIN_STATES.OPENING_FACADE;
-    triggerStageTransition('剖面剧场 · CUTAWAY CABIN', '守灯人圣诞木屋内景', '拖拽壁炉拉条 / 转窗外夜色 / 点星树与小橘猫', { pageTurn: false });
+    if (pcStoryState.enabled) {
+      triggerStageTransition('第二幕 · 《灯》', '盒式木屋', '窗子亮着。两杯可可，一杯冒着气，一杯凉了。', { pageTurn: false });
+      showCabinNote('《灯》· 盒式木屋', '木屋像书一样打开。壁炉、袜子、椅子、猫，一样不少。只是没有人。');
+    } else {
+      triggerStageTransition('剖面剧场 · CUTAWAY CABIN', '守灯人圣诞木屋内景', '拖拽壁炉拉条 / 转窗外夜色 / 点星树与小橘猫', { pageTurn: false });
+    }
   }
   syncCabinUI();
 }
@@ -1877,14 +2027,16 @@ function handleInteriorAction(actionId) {
     foley.playPullTabSlide(r.level);
     foley.playDetentClick(r.level);
     foley.setFireplaceCrackle(true, 0.45 + r.level * 0.45);
-    showCabinNote(`🔥 壁炉添柴纸条 · ${r.label}`, r.note);
+    if (pcStoryState.enabled) showCabinNote('《灯》· 调火', '火苗随纸条升降。');
+    else showCabinNote(`🔥 壁炉添柴纸条 · ${r.label}`, r.note);
     return r;
   }
   if (actionId === 'window-volvelle') {
     const r = cabin.ctrl.triggerWindowVolvelle();
     foley.playPullTabSlide(1.4);
     foley.playChime(false);
-    showCabinNote(`🌌 六格窗夜色转盘 · ${r.label}`, r.note);
+    if (pcStoryState.enabled) showCabinNote('《灯》· 夜色转盘', '窗外一格格变暗。最后一格，星星排得很整齐。');
+    else showCabinNote(`🌌 六格窗夜色转盘 · ${r.label}`, r.note);
     return r;
   }
   if (actionId === 'paper-tree') {
@@ -1896,26 +2048,30 @@ function handleInteriorAction(actionId) {
   if (actionId === 'orange-cat') {
     const r = cabin.ctrl.triggerCat();
     foley.playChime(true);
-    showCabinNote('🐈 炉前纸艺小橘猫', r.note);
+    if (pcStoryState.enabled) showCabinNote('《灯》· 小橘猫', '猫睁开眼睛，呼噜声很轻。');
+    else showCabinNote('🐈 炉前纸艺小橘猫', r.note);
     return r;
   }
   if (actionId === 'tea-table') {
     const r = cabin.ctrl.triggerTeaTable();
     foley.playPopUp(1.3);
-    showCabinNote('☕ 守灯人的圆茶几 · 微缩碎纸树', r.note);
+    if (pcStoryState.enabled) showCabinNote('《灯》· 茶几', '可可不烫。微缩树的叶子是碎纸。');
+    else showCabinNote('☕ 守灯人的圆茶几 · 微缩碎纸树', r.note);
     return r;
   }
   if (actionId === 'wall-clock') {
     const r = cabin.ctrl.triggerClock();
     foley.playClockChime();
-    showCabinNote('🕰️ 右墙纸艺摆钟 · 23:40', r.note);
+    if (pcStoryState.enabled) showCabinNote('《灯》· 挂钟', '钟停在十一点四十七分。');
+    else showCabinNote('🕰️ 右墙纸艺摆钟 · 23:40', r.note);
     return r;
   }
   if (actionId === 'stockings') {
     const r = cabin.ctrl.triggerStockings();
     foley.playPopUp(1.18);
     foley.playChime(true);
-    showCabinNote('🧦 壁炉台圣诞袜彩蛋', r.note);
+    if (pcStoryState.enabled) showCabinNote('《灯》· 针织袜', '袜子一双比一双大。最小的一双，只有巴掌长。');
+    else showCabinNote('🧦 壁炉台圣诞袜彩蛋', r.note);
     return r;
   }
   if (actionId === 'hanging-lantern') {
@@ -2526,10 +2682,30 @@ function setBookRenderPaused(paused) {
   }
 }
 window.addEventListener('message', (e) => {
-  if (e?.data?.type === 'papercraft-visibility') {
-    setBookRenderPaused(!e.data.visible);
+  const d = e?.data;
+  if (!d || typeof d !== 'object') return;
+  if (d.type === 'papercraft-visibility') {
+    setBookRenderPaused(!d.visible);
+    if (d.visible) {
+      postToStoryParent({ type: 'fsv-story-hello' });
+      postToStoryParent({ type: 'fsv-story-papercraft-visit' });
+    }
+  } else if (d.type === 'fsv-story-state' && d.state) {
+    pcStoryState = { ...pcStoryState, ...d.state };
+    syncRoute5UI();
+    if (teddyDialogOpen) renderTeddyOptions();
+  } else if (d.type === 'fsv-story-truth-done') {
+    pcStoryState.phase = 'truth';
+    pcStoryState.truthPlayed = true;
+    syncRoute5UI();
+    if (pcPendingFinaleNote) {
+      pcPendingFinaleNote = false;
+      showCabinNote('🎆 终极极光纸艺大秀解锁！', '五枚金色雪花蜡封印章全部点亮！中央极光烟花冠盛大绽放，随时可导出专属纪念藏书票！');
+    }
   }
 });
+postToStoryParent({ type: 'fsv-story-hello' });
+postToStoryParent({ type: 'fsv-story-papercraft-visit' });
 document.addEventListener('visibilitychange', () => {
   setBookRenderPaused(document.hidden);
 });
@@ -2737,7 +2913,13 @@ function animate() {
 
   // 主谷漫游经过木屋或木桥自动盖下对应蜡封印章
   if (inExterior && route5) {
-    if (player.z < -48 && player.z > -69) route5.unlockStamp('bridge');
+    if (player.z < -48 && player.z > -69) {
+      route5.unlockStamp('bridge');
+      if (pcStoryState.enabled && !pcBridgeMidShown && player.z < -55 && player.z > -62) {
+        pcBridgeMidShown = true;
+        showCabinNote('《桥》· 桥中央', '脚印走到桥中央，停了。桥的另一端，雪面完整。纸偶小孩站在桥中央，望着对岸。');
+      }
+    }
   }
 
   if (stageMgr.group.visible) {
@@ -2812,7 +2994,7 @@ function animate() {
       lastZoneIdx = zi;
       zoneSubEl.textContent = getZoneLabel(player.z);
       stopBtns.forEach((b, i) => b.classList.toggle('is-active', i === zi));
-      const zc = ZONE_CHAPTERS[zi];
+      const zc = getZoneChapter(zi);
       if (zc) {
         _r1TargetBg.setHex(zc.bgHex);
         if (prevZi >= 0 && chapterBannerTimer <= 0.2) {

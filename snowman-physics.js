@@ -788,8 +788,11 @@ export function createInteractiveSnowman({
     const outfit = applySnowmanOutfit(outfitIndex + 1);
     spawnSnowPuffs(position.x, deckY + 1.35, position.z, 16, null, 1.4);
     playSnowmanAudio('rebuild', 0.9);
-    if (typeof onToast === 'function') {
-      onToast(`✨ 雪人 DIY 换装：${outfit.label}！`);
+    const fb = `✨ 雪人 DIY 换装：${outfit.label}！`;
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('snowman_outfit', { keyPoint: 'snowman', fallback: fb });
+    } else if (typeof onToast === 'function') {
+      onToast(fb);
     }
     return outfit;
   }
@@ -866,8 +869,11 @@ export function createInteractiveSnowman({
     spawnSnowChunks(position.x, deckY + 1.08, position.z, 64, 4.4);
     spawnSnowPuffs(position.x, deckY + 1.15, position.z, 34, dir, 3.2);
     playSnowmanAudio('thud', 1.3);
-    if (typeof onToast === 'function') {
-      onToast('⛄ 雪人“噗嗤”炸散成满地碎雪！靠近按 E / 点击重堆并自动换装');
+    const fb = '⛄ 雪人“噗嗤”炸散成满地碎雪！靠近按 E / 点击重堆并自动换装';
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('snowman_knock', { keyPoint: 'snowman', fallback: fb });
+    } else if (typeof onToast === 'function') {
+      onToast(fb);
     }
     return true;
   }
@@ -883,8 +889,11 @@ export function createInteractiveSnowman({
       p.rebuildStartQuat.copy(p.wrapperGlb.quaternion);
     }
     playSnowmanAudio('rebuild', 1.0);
-    if (typeof onToast === 'function') {
-      onToast(`✨ 雪人重新堆好并 DIY 换装：${outfit.label}！`);
+    const fb = `✨ 雪人重新堆好并 DIY 换装：${outfit.label}！`;
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('snowman_rebuild', { keyPoint: 'snowman', fallback: fb });
+    } else if (typeof onToast === 'function') {
+      onToast(fb);
     }
     return true;
   }

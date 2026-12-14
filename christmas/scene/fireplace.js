@@ -644,7 +644,12 @@ function createVintageClock(materials, heroAssets = null) {
   minHand.position.set(0, 0.205, 0.064);
   minHand.add(box(0.004, 0.038, 0.004, materials.wroughtIron, 0, 0.018, 0, { cast: false }));
   minHand.rotation.z = 1.15;
-  clk.add(hourHand, minHand);
+  const secondHand = group("clock-sec");
+  secondHand.userData.dynamic = true;
+  secondHand.position.set(0, 0.205, 0.0655);
+  secondHand.add(box(0.0014, 0.041, 0.0014, materials.brass, 0, 0.019, 0, { cast: false }));
+  secondHand.rotation.z = 0;
+  clk.add(hourHand, minHand, secondHand);
 
   const pendulum = group("clock-pendulum");
   pendulum.userData.dynamic = true;
@@ -656,7 +661,7 @@ function createVintageClock(materials, heroAssets = null) {
   clk.add(pendulum);
 
   setInteractive(clk, "clock-chime");
-  return { group: clk, pendulum, hourHand, minHand };
+  return { group: clk, pendulum, hourHand, minHand, secondHand };
 }
 
 function createSnowGlobe(materials, heroAssets = null) {
@@ -1532,15 +1537,24 @@ export function createFireplace(materials, textures, heroAssets = null) {
       const pendAmp = 0.16 + Math.min(1, chimeBoost / 2) * 0.24;
       const pendFreq = 3.2 + Math.min(1, chimeBoost / 2) * 2.4;
       clock.pendulum.rotation.z = Math.sin(elapsed * pendFreq) * pendAmp;
-      if (syncedClockT !== null) {
+      const storyClk = typeof window !== "undefined" ? window.__story?.getClockDirective?.() : null;
+      if (storyClk && storyClk.locked) {
+        const secs = storyClk.seconds + (storyClk.jitter ? Math.sin(elapsed * 5.2) * 0.18 : 0);
+        clock.hourHand.rotation.z = -((storyClk.hours % 12) / 12) * Math.PI * 2;
+        clock.minHand.rotation.z = -(storyClk.minutes / 60) * Math.PI * 2;
+        if (clock.secondHand) clock.secondHand.rotation.z = -(secs / 60) * Math.PI * 2;
+      } else if (syncedClockT !== null) {
         // 与室外 24 小时时钟精确同步（syncedClockT ∈ [0, 1) 对应 00:00..24:00）
         const hours = (syncedClockT * 24) % 24;
         const mins = (hours - Math.floor(hours)) * 60;
+        const secs = (mins - Math.floor(mins)) * 60;
         clock.hourHand.rotation.z = -((hours % 12) / 12) * Math.PI * 2;
         clock.minHand.rotation.z = -(mins / 60) * Math.PI * 2;
+        if (clock.secondHand) clock.secondHand.rotation.z = -(secs / 60) * Math.PI * 2;
       } else {
         clock.minHand.rotation.z = 1.15 - elapsed * 0.012;
         clock.hourHand.rotation.z = -0.65 - elapsed * 0.001;
+        if (clock.secondHand) clock.secondHand.rotation.z = -elapsed * 0.1;
       }
 
       for (let i = 0; i < candles.flames.length; i++) {

@@ -753,8 +753,11 @@ export function createWishingLanternSystem({
       spawnSparkles(item.slideT < 1 ? item.slideEnd : item.pos, 24);
       if (!silent) {
         playWishingAudio('bell');
-        if (typeof onToast === 'function') {
-          onToast(`🔔 圣诞铜铃响起！${vMeta.icon} ${vMeta.name} 载着「${cleanWish}」缓缓漂向长河 ✨`);
+        const fallback = `🔔 圣诞铜铃响起！${vMeta.icon} ${vMeta.name} 载着「${cleanWish}」缓缓漂向长河 ✨`;
+        if (window.__story?.isEnabled?.()) {
+          window.__story.trigger('wish_lantern', { keyPoint: 'wish_lantern', fallback });
+        } else if (typeof onToast === 'function') {
+          onToast(fallback);
         }
       }
     }

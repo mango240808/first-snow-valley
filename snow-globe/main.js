@@ -2384,10 +2384,45 @@ document.querySelectorAll('.sp-item[data-snow]').forEach((btn) => {
   });
 });
 
+// ── 《书里的人》跨页面剧情状态同步（主窗口单一事实源 + 本地只读兜底） ──
+let sgStoryState = (() => {
+  try {
+    const raw = window.localStorage?.getItem('fsv_story_state_v1');
+    if (raw) {
+      const p = JSON.parse(raw);
+      return { phase: p.phase || 'early', enabled: p.enabled !== false, truthPlayed: !!p.truthPlayed };
+    }
+  } catch (_) {}
+  return { phase: 'early', enabled: true, truthPlayed: false };
+})();
+
+let sgToastTimer = null;
+function showGlobeStoryToast(msg) {
+  if (!msg) return;
+  let el = document.getElementById('sg-story-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'sg-story-toast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:80;max-width:min(520px,90vw);padding:10px 18px;border-radius:14px;background:rgba(10,16,30,0.82);border:1px solid rgba(232,202,148,0.38);color:#f4ede0;font-size:13.5px;line-height:1.65;text-align:center;backdrop-filter:blur(8px);pointer-events:none;opacity:0;transition:opacity 0.28s ease;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = '1';
+  if (sgToastTimer) clearTimeout(sgToastTimer);
+  sgToastTimer = setTimeout(() => { el.style.opacity = '0'; }, 4200);
+}
+
 btnShakeGlobe.addEventListener('click', (e) => {
   e.stopPropagation();
   triggerGlobeShake(1.3);
   setPopoverOpen(false);
+  if (sgStoryState.enabled) {
+    if (isEmbeddedIframe && window.parent) {
+      try { window.parent.postMessage({ type: 'fsv-story-crystal-shake' }, '*'); } catch (_) {}
+    } else if (sgStoryState.phase !== 'truth_ready') {
+      showGlobeStoryToast('水晶球里雪花飘起，又慢慢落下。莉娜说：“别摇了，雪要落稳。”');
+    }
+  }
 });
 
 btnRefrost.addEventListener('click', (e) => {
@@ -2516,8 +2551,21 @@ window.addEventListener('message', (ev) => {
       musicPlaying = false;
       syncMusicUI();
     }
+    if (ev.data.visible && isEmbeddedIframe && window.parent) {
+      try { window.parent.postMessage({ type: 'fsv-story-hello' }, '*'); } catch (_) {}
+    }
+  } else if (ev.data?.type === 'fsv-story-state' && ev.data.state) {
+    sgStoryState = { ...sgStoryState, ...ev.data.state };
+  } else if (ev.data?.type === 'fsv-story-crystal-reply') {
+    if (ev.data.phase) sgStoryState.phase = ev.data.phase;
+    if (!ev.data.triggeredTruth && ev.data.text) {
+      showGlobeStoryToast(ev.data.text);
+    }
   }
 });
+if (isEmbeddedIframe && window.parent) {
+  try { window.parent.postMessage({ type: 'fsv-story-hello' }, '*'); } catch (_) {}
+}
 
 function animate(now) {
   requestAnimationFrame(animate);

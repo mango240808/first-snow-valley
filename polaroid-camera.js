@@ -301,8 +301,11 @@ export function createPolaroidCamera({
     if (resImg) resImg.src = lastDataUrl;
     setActive(false);
     setPreviewOpen(true);
-    if (typeof onToast === 'function') {
-      onToast(`📷 照片已自动暂存至拍立得相册（共 ${savedPhotos.length} 张），随时可在圣诞邮筒选用寄出`);
+    const fb = `📷 照片已自动暂存至拍立得相册（共 ${savedPhotos.length} 张），随时可在圣诞邮筒选用寄出`;
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('polaroid', { fallback: fb });
+    } else if (typeof onToast === 'function') {
+      onToast(fb);
     }
     return lastDataUrl;
   }

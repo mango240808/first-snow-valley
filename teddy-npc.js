@@ -847,10 +847,19 @@ export function createTeddyNPC({
     }
   }
 
+  function getActiveOptions() {
+    const storyData = window.__story?.getTeddyDialogData?.();
+    if (storyData && Array.isArray(storyData.options) && storyData.options.length > 0) {
+      return storyData.options;
+    }
+    return DIALOG_OPTIONS;
+  }
+
   function renderOptions() {
     if (!optsEl) return;
     optsEl.innerHTML = '';
-    for (const opt of DIALOG_OPTIONS) {
+    const activeOpts = getActiveOptions();
+    for (const opt of activeOpts) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'teddy-opt-btn' + (visitedOpts.has(opt.id) ? ' is-visited' : '');
@@ -862,28 +871,54 @@ export function createTeddyNPC({
       });
       optsEl.appendChild(btn);
     }
+    const st = window.__story?.getState?.();
+    if (st?.enabled && (st.phase === 'truth' || st.phase === 'ending')) {
+      const endBtn = document.createElement('button');
+      endBtn.type = 'button';
+      endBtn.className = 'teddy-opt-btn';
+      endBtn.dataset.optId = '__open_ending__';
+      endBtn.innerHTML = `<span class="opt-mark">✦</span><span>翻开最后一页 · 亲手决定</span>`;
+      endBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setDialogOpen(false);
+        window.__story?.openEndingChoice?.({ source: 'teddy' });
+      });
+      optsEl.appendChild(endBtn);
+    }
   }
 
   function selectOption(optId) {
-    const opt = DIALOG_OPTIONS.find((o) => o.id === optId);
+    const activeOpts = getActiveOptions();
+    const opt = activeOpts.find((o) => o.id === optId);
     if (!opt) return;
     visitedOpts.add(opt.id);
-    if (textEl) textEl.textContent = opt.reply;
-    if (tipEl) {
-      tipEl.textContent = opt.tag;
-      tipEl.classList.add('is-visible');
+    window.__story?.markKeyPoint?.('teddy');
+    if (textEl) {
+      textEl.style.whiteSpace = 'pre-line';
+      textEl.textContent = opt.reply;
     }
-    triggerMood(opt.mood);
-    playTeddyVoice(opt.mood);
+    if (tipEl) {
+      tipEl.textContent = opt.tag || '';
+      tipEl.classList.toggle('is-visible', !!opt.tag);
+    }
+    triggerMood(opt.mood || 'greet');
+    playTeddyVoice(opt.mood || 'greet');
     renderOptions();
 
-    if (opt.id === 'tree' && typeof onTreeMention === 'function') {
+    if (opt.triggersTruth && window.__story?.triggerTruthReveal) {
+      setDialogOpen(false);
+      window.__story.triggerTruthReveal({ source: 'teddy', leadText: opt.reply });
+      return;
+    }
+    if ((opt.id === 'tree' || opt.id === 'valley') && typeof onTreeMention === 'function') {
       onTreeMention();
-    } else if (opt.id === 'pinecone' && typeof onToast === 'function') {
-      onToast('🌰 你送给了守林小熊泰迪一颗松果！');
+    } else if (opt.id === 'pinecone') {
+      if (typeof onToast === 'function' && !window.__story?.isEnabled?.()) {
+        onToast('🌰 你送给了守林小熊泰迪一颗松果！');
+      }
     } else if (opt.id === 'book' && typeof onToast === 'function') {
       onToast('📖 线索已更新：木屋茶几上放着《初雪山谷的守灯人手记》');
-    } else if (opt.id === 'telescope' && typeof onToast === 'function') {
+    } else if (opt.id === 'telescope' && typeof onToast === 'function' && !window.__story?.isEnabled?.()) {
       onToast('🔭 线索已更新：用木屋窗边望远镜放大看夜空，会有圣诞老人向你招手！');
     }
   }
@@ -898,13 +933,20 @@ export function createTeddyNPC({
       dialogEl.setAttribute('aria-hidden', next ? 'false' : 'true');
     }
     if (next) {
+      window.__story?.markKeyPoint?.('teddy');
       if (document.pointerLockElement) {
         try { document.exitPointerLock?.(); } catch (_) {}
       }
       if (bubbleEl) bubbleEl.classList.remove('is-visible');
-      if (textEl) textEl.textContent = DIALOG_GREETING;
+      const storyData = window.__story?.getTeddyDialogData?.();
+      if (textEl) {
+        textEl.style.whiteSpace = 'pre-line';
+        textEl.textContent = storyData?.greeting || DIALOG_GREETING;
+      }
       if (tipEl) {
-        tipEl.textContent = '✨ 河心小岛 · 软萌守林小熊泰迪正晃着圆肚子向你挥手';
+        tipEl.textContent = storyData?.question
+          ? `✦ ${storyData.question}`
+          : '✨ 河心小岛 · 软萌守林小熊泰迪正晃着圆肚子向你挥手';
         tipEl.classList.add('is-visible');
       }
       renderOptions();

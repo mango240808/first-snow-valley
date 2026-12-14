@@ -851,6 +851,9 @@ export function createChristmasPostbox({
       } else {
         redrawPreview();
       }
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger('mailbox_open', { keyPoint: 'mailbox' });
+      }
     }
   }
 
@@ -903,8 +906,11 @@ export function createChristmasPostbox({
     envAnimT = 0.0;
     envMesh.visible = true;
     setDialogOpen(false);
-    if (typeof onToast === 'function') {
-      onToast('💾 圣诞明信片已保存为高清图片，并投入了河心岛圣诞邮筒！');
+    const fb = '💾 圣诞明信片已保存为高清图片，并投入了河心岛圣诞邮筒！';
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger('mailbox_send', { keyPoint: 'mailbox', fallback: fb });
+    } else if (typeof onToast === 'function') {
+      onToast(fb);
     }
   });
   shareBtn?.addEventListener('click', () => { sharePostcardNative(); });

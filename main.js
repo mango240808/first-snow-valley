@@ -17,6 +17,8 @@ import { createFireworkStation } from './firework-station.js';
 import { createSnowCampfire } from './campfire-marshmallow.js';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
+import { createStoryEngine } from './story-engine.js';
+import { createStoryUI } from './story-ui.js';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -3247,6 +3249,12 @@ async function init(){
     islandDeckInfo.deckY,
     (bridgeStartWorld.z + bridgeEndWorld.z) * 0.5,
   );
+  // 《书里的人》纯文字剧情状态机 + 统一 UI（零重资源、支持自由漫游切换与静默降级）
+  const storyEngine = createStoryEngine();
+  const storyUI = createStoryUI(storyEngine);
+  window.__story = storyEngine;
+  window.__storyUI = storyUI;
+
   snowValley = setupSnowValley({
     THREE, scene, camera, renderer, U, terrainMat,
     fine: { cx: fine.cx, cz: fine.cz, half: fine.half },
@@ -3259,6 +3267,27 @@ async function init(){
     islandDeckY: islandDeckInfo.deckY,
     bridgeMidPos,
     heroAssets,
+  });
+  storyEngine.setHooks({
+    showShortToast: storyUI.showShortToast,
+    showSubtitle: storyUI.showSubtitle,
+    showSequenceCard: storyUI.showSequenceCard,
+    showEndingChoice: storyUI.showEndingChoice,
+    onSnowReverse: (sec) => snowValley.triggerSnowReverse?.(sec),
+    onAuroraBoost: (sec) => snowValley.triggerAuroraBoost?.(sec),
+    onSetSnowMode: (mode, opts) => window.__merged?.setSnowMode?.(mode, opts),
+    onSetPhase: (idx, opts) => window.__merged?.setManualPhase?.(idx, opts),
+    onClockChime: () => {
+      try {
+        window.__christmas?.triggerMidnightChime?.();
+      } catch (_) {}
+    },
+    onPapercraftFinale: (source) => {
+      if (source === 'wax_seals') {
+        const pFrame = document.getElementById('papercraft-iframe');
+        try { pFrame?.contentWindow?.postMessage({ type: 'fsv-story-truth-done' }, '*'); } catch (_) {}
+      }
+    },
   });
   snowOverlayPass.bindSnow(snowValley.snowScene, snowValley.setSnowDepthInfo);
 
@@ -3576,13 +3605,15 @@ async function init(){
       islandTree.setFormTarget(1);
       highlightGesture('FIST');
       setCandidateUI('FIST');
-      notifyTree('✊ 聚拢成圣诞树');
+      if (window.__story?.isEnabled?.()) window.__story.trigger('star_tree_gather', { keyPoint: 'star_tree', fallback: '✊ 聚拢成圣诞树' });
+      else notifyTree('✊ 聚拢成圣诞树');
     },
     scatter() {
       islandTree.setFormTarget(0);
       highlightGesture('OPEN');
       setCandidateUI('OPEN');
-      notifyTree('🖐️ 散开星云 · 鸟群环绕');
+      if (window.__story?.isEnabled?.()) window.__story.trigger('star_tree_scatter', { keyPoint: 'star_tree', fallback: '🖐️ 散开星云 · 鸟群环绕' });
+      else notifyTree('🖐️ 散开星云 · 鸟群环绕');
       syncNebulaMorphUI();
     },
     toggleForm() {
@@ -3597,7 +3628,8 @@ async function init(){
         setCandidateUI('HEART');
         showShyBanner();
       } else if (!opts.silent) {
-        notifyTree(`${info.icon} 星云形态：${info.label}`);
+        if (window.__story?.isEnabled?.()) window.__story.trigger('star_tree_morph', { keyPoint: 'star_tree', fallback: `${info.icon} 星云形态：${info.label}` });
+        else notifyTree(`${info.icon} 星云形态：${info.label}`);
       }
       return info;
     },
@@ -3607,6 +3639,7 @@ async function init(){
       setCandidateUI('MORPH');
       syncNebulaMorphUI();
       if (info.id === 'shy') showShyBanner();
+      else if (window.__story?.isEnabled?.()) window.__story.trigger('star_tree_morph', { keyPoint: 'star_tree', fallback: `${info.icon} 星云形态：${info.label}` });
       else notifyTree(`${info.icon} 星云形态：${info.label}`);
       return info;
     },
@@ -3942,6 +3975,7 @@ async function init(){
     onHangToTree: async (dataUrl, name) => {
       await islandTree.addPhotoFromDataUrl(dataUrl, name, true);
       syncPhotoUI();
+      window.__story?.trigger?.('star_tree_upload', { keyPoint: 'star_tree' });
     },
     onPinToCabinWall: (dataUrl) => {
       cabin.ensureInterior?.();
@@ -4329,7 +4363,11 @@ async function init(){
     }
     syncPhotoUI();
     if (added > 0) {
-      notifyTree(`📷 已将 ${added} 张照片装裱挂上河心圣诞树（点击相框可放大，按 G 随星云悬浮）`);
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger('star_tree_upload', { keyPoint: 'star_tree', fallback: `📷 已将 ${added} 张照片装裱挂上河心圣诞树` });
+      } else {
+        notifyTree(`📷 已将 ${added} 张照片装裱挂上河心圣诞树（点击相框可放大，按 G 随星云悬浮）`);
+      }
     }
     return added;
   }
@@ -5510,6 +5548,11 @@ async function init(){
     watchdog.enteredAt = lastT;
     watchdog.samples = 0;
     watchdog.dtSum = 0;
+    if (!FAST_INIT_YIELD && !qs.has('shot')) {
+      window.setTimeout(() => {
+        window.__story?.triggerOpening?.();
+      }, 1200);
+    }
   }
   if (window.FirstSnowLoader?.onDismiss) {
     window.FirstSnowLoader.onDismiss(wakeSceneFromLoader);
@@ -5604,6 +5647,34 @@ async function init(){
     } else {
       player.grounded = false;
     }
+    // 木桥坐标与桥中央停留剧情触发器（无需新增点击）
+    const bqStory = !snowValley.indoor ? bridgeSurfaceQuery(player.x, player.z) : null;
+    if (!stepPlayerPhysics._bridge) {
+      stepPlayerPhysics._bridge = { onBridge: false, midStay: 0, lastCrossAt: -99, lastPauseAt: -99 };
+    }
+    const bs = stepPlayerPhysics._bridge;
+    if (bqStory && bqStory.u > 0.14 && bqStory.u < 0.86) {
+      const nowS = performance.now() * 0.001;
+      if (!bs.onBridge && (nowS - bs.lastCrossAt) > 14) {
+        bs.onBridge = true;
+        bs.lastCrossAt = nowS;
+        window.__story?.trigger?.('bridge_cross');
+      }
+      if (bqStory.u >= 0.36 && bqStory.u <= 0.64 && speed < 0.3) {
+        bs.midStay += dtStep;
+        if (bs.midStay >= 1.8 && (nowS - bs.lastPauseAt) > 16) {
+          bs.lastPauseAt = nowS;
+          bs.midStay = 0;
+          window.__story?.trigger?.('bridge_pause');
+        }
+      } else {
+        bs.midStay = Math.max(0, bs.midStay - dtStep * 1.5);
+      }
+    } else if (!bqStory) {
+      bs.onBridge = false;
+      bs.midStay = 0;
+    }
+
     return { ml, speed };
   }
   window.__dbg.stepPlayerPhysics = stepPlayerPhysics;
@@ -5666,6 +5737,7 @@ async function init(){
         || window.__postboxDialogOpen || window.__fireworkDialogOpen
         || window.__polaroidDialogOpen || photoPreviewOpen
         || !!snowCampfire?.isPanelOpen?.() || !!window.__campfirePanelOpen
+        || !!window.__storyModalOpen
       );
     },
     isTelescopeActive: () => !!cabin.getTelescopeState?.()?.active,

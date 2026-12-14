@@ -367,8 +367,11 @@ export function createFireworkStation({
 
     if (!silent) {
       playFuseAudio(pid === 'salvo');
-      if (typeof onToast === 'function') {
-        onToast(`🔥 引信点燃！${pMeta.icon} 「${pMeta.name}」直冲极光夜空，抬头欣赏吧！`);
+      const fb = `🔥 引信点燃！${pMeta.icon} 「${pMeta.name}」直冲极光夜空，抬头欣赏吧！`;
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger('fireworks', { keyPoint: 'fireworks', fallback: fb });
+      } else if (typeof onToast === 'function') {
+        onToast(fb);
       }
     }
     return { pattern: pid, launchedCount };

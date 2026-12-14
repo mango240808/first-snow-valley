@@ -441,9 +441,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         try { document.exitPointerLock?.(); } catch (_) {}
       }
       if (snowglobeIframeEl) {
+        window.__story?.registerIframe?.(snowglobeIframeEl);
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214u";
+          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214v";
           snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
@@ -671,9 +672,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         try { document.exitPointerLock?.(); } catch (_) {}
       }
       if (papercraftIframeEl) {
+        window.__story?.registerIframe?.(papercraftIframeEl);
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214u";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214v";
           papercraftIframeEl.setAttribute("src", appendModeToUrl(targetSrc));
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
@@ -707,6 +709,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftHintEl) papercraftHintEl.hidden = true;
       try { papercraftIframeEl?.contentWindow?.postMessage({ type: "papercraft-visibility", visible: false }, "*"); } catch (_) {}
       invoke(table, "flipDiaryPage");
+      window.__story?.onPapercraftClosed?.();
     }
   }
 
@@ -730,7 +733,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (typeof window !== "undefined") {
         window.__merged?.onTelescopeMode?.(true);
       }
-      showToast("🔭 望远镜已对准北岭夜空 · 滚动滚轮或按 W/S 放大看圣诞老人招手！");
+      const fb = "🔭 望远镜已对准北岭夜空 · 滚动滚轮或按 W/S 放大看圣诞老人招手！";
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger("telescope", { keyPoint: "telescope", fallback: fb });
+      } else {
+        showToast(fb);
+      }
     } else if (typeof window !== "undefined") {
       window.__merged?.onTelescopeMode?.(false);
     }
@@ -796,7 +804,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     lighting.setFireLevel(clamped);
     audio.setFireLevel(clamped);
     if (!silent) {
-      showToast(`壁炉火势：${FIRE_LEVEL_NAMES[clamped]}`);
+      const fireId = clamped === 1 ? "fireplace_low" : clamped === 2 ? "fireplace_med" : "fireplace_high";
+      const fb = `壁炉火势：${FIRE_LEVEL_NAMES[clamped]}`;
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger(fireId, { keyPoint: "fireplace", fallback: fb });
+      } else {
+        showToast(fb);
+      }
     }
   }
 
@@ -811,7 +825,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       audio.setFire(true);
     }
     audio.unlock().then((r) => r && audio.playAddLog());
-    showToast(next === 3 ? "添入干桦木 · 旺火映暖木屋，窗霜加速融化" : `添入一块木柴 · 火势升至${FIRE_LEVEL_NAMES[next]}`);
+    const fireId = next === 1 ? "fireplace_low" : next === 2 ? "fireplace_med" : "fireplace_high";
+    const fb = next === 3 ? "添入干桦木 · 旺火映暖木屋，窗霜加速融化" : `添入一块木柴 · 火势升至${FIRE_LEVEL_NAMES[next]}`;
+    if (window.__story?.isEnabled?.()) {
+      window.__story.trigger(fireId, { keyPoint: "fireplace", fallback: fb });
+    } else {
+      showToast(fb);
+    }
   }
 
   function setCurtainsOpen(open, silent = false) {
@@ -820,7 +840,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     lighting.setCurtainsOpen(sharedState.curtainsOpen);
     if (!silent) {
       audio.unlock().then((r) => r && audio.playWipe());
-      showToast(sharedState.curtainsOpen ? "已拉开窗帘 · 窗外极光与雪色映入屋内" : "已合上亚麻窗帘 · 屋内更加温暖静谧");
+      const cid = sharedState.curtainsOpen ? "window_curtain_open" : "window_curtain_close";
+      const fb = sharedState.curtainsOpen ? "已拉开窗帘 · 窗外极光与雪色映入屋内" : "已合上亚麻窗帘 · 屋内更加温暖静谧";
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger(cid, { keyPoint: "window", fallback: fb });
+      } else {
+        showToast(fb);
+      }
     }
   }
 
@@ -840,7 +866,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (!silent) {
       audio.unlock().then((r) => r && audio.playSwitch());
       const names = { chandelier: "锻铁吊灯", lamp: "台灯与落地灯", tree: "圣诞树串灯" };
-      showToast(`${names[zone]}${val ? "已点亮" : "已关闭"}`);
+      const lid = zone === "chandelier" ? "light_chandelier" : zone === "lamp" ? "light_lamp" : "light_tree";
+      const fb = `${names[zone]}${val ? "已点亮" : "已关闭"}`;
+      if (window.__story?.isEnabled?.() && val) {
+        window.__story.trigger(lid, { fallback: fb });
+      } else {
+        showToast(fb);
+      }
     }
   }
 
@@ -910,6 +942,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       stopGramophone(silent);
       return -1;
     }
+    const wasPlaying = !!(state.musicBox && sharedState.gramophoneTrack >= 0);
     const meta = metas[idx];
     sharedState.gramophoneTrack = idx;
     state.musicBox = true;
@@ -922,7 +955,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     });
     syncVinylHud();
     if (!silent) {
-      showToast(`💿 已换上黑胶《${meta.name}》（${meta.subtitle}）`);
+      const gid = wasPlaying ? "gramophone_switch" : "gramophone_play";
+      const fb = `💿 已换上黑胶《${meta.name}》（${meta.subtitle}）`;
+      if (window.__story?.isEnabled?.()) {
+        window.__story.trigger(gid, { fallback: fb });
+      } else {
+        showToast(fb);
+      }
     }
     return idx;
   }
@@ -1036,7 +1075,14 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         const count = invoke(outside, "wipeFrost", uv.x, uv.y) || 0;
         sharedState.frostWipes = count;
         audio.unlock().then((r) => r && audio.playWipe());
-        if (count === 1) showToast("擦开了窗上的冰霜 · 按住拖动可继续擦拭");
+        if (count === 1) {
+          const fb = "擦开了窗上的冰霜 · 按住拖动可继续擦拭";
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger("window_frost", { keyPoint: "window", fallback: fb });
+          } else {
+            showToast(fb);
+          }
+        }
         break;
       }
       case "toggle-curtains":
@@ -1060,15 +1106,26 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "telescope":
         setTelescopeActive(!telescopeState.active);
         break;
-      case "snowglobe":
+      case "snowglobe": {
         invoke(fireplace, "shakeSnowGlobe");
         audio.unlock().then((ready) => ready && audio.bell());
-        if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SG_HTML) {
-          showToast("❄️ 水晶球内飘起冬夜细雪（360° 独立水晶球页请通过在线版或本地服务打开）");
+        const stPhase = window.__story?.getState?.()?.phase;
+        if (window.__story?.isEnabled?.() && stPhase === "truth_ready") {
+          window.__story.triggerCrystalBallShake({ fromIframe: false });
+        } else if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SG_HTML) {
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger("crystal_ball", { fallback: "❄️ 水晶球内飘起冬夜细雪" });
+          } else {
+            showToast("❄️ 水晶球内飘起冬夜细雪（360° 独立水晶球页请通过在线版或本地服务打开）");
+          }
         } else {
+          if (window.__story?.isEnabled?.()) {
+            window.__story.trigger("crystal_ball");
+          }
           setSnowglobeOpen(!sharedState.snowglobeOpen);
         }
         break;
+      }
       case "toggle-chandelier":
         setLightZone("chandelier", !sharedState.lights.chandelier);
         break;
@@ -1078,46 +1135,71 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "toggle-tree-lights": {
         const res = invoke(tree, "cycleLightMode");
         audio.unlock().then((r) => r && audio.playSwitch());
-        showToast(`🎄 室内圣诞树灯光模式：${res?.name || "彩色欢快闪烁"}`);
+        const fb = `🎄 室内圣诞树灯光模式：${res?.name || "彩色欢快闪烁"}`;
+        if (window.__story?.isEnabled?.()) {
+          window.__story.trigger("light_tree", { fallback: fb });
+        } else {
+          showToast(fb);
+        }
         break;
       }
-      case "pet-cat":
+      case "pet-cat": {
         invoke(fireplace, "petCat");
         audio.unlock().then((r) => r && audio.playCatPurr());
-        showToast("🐱 壁炉前的小橘猫发出满足温柔的呼噜声……");
+        const fb = "🐱 壁炉前的小橘猫发出满足温柔的呼噜声……";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("cat_pet", { fallback: fb });
+        else showToast(fb);
         break;
-      case "play-yarn":
+      }
+      case "play-yarn": {
         invoke(fireplace, "playYarn");
         audio.unlock().then((r) => r && audio.playCatPurr());
-        showToast("🧶 毛线球滚出又弹回，小橘猫立刻抬头目送并欢快甩尾撒娇！");
+        const fb = "🧶 毛线球滚出又弹回，小橘猫立刻抬头目送并欢快甩尾撒娇！";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("cat_yarn", { fallback: fb });
+        else showToast(fb);
         break;
-      case "feed-cat":
+      }
+      case "feed-cat": {
         invoke(fireplace, "feedCat");
         audio.unlock().then((r) => r && audio.playCatPurr());
-        showToast("🐟 小橘猫闻到小鱼干香气，满足地蹭了蹭暖垫呼噜大作！");
+        const fb = "🐟 小橘猫闻到小鱼干香气，满足地蹭了蹭暖垫呼噜大作！";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("cat_feed", { fallback: fb });
+        else showToast(fb);
         break;
-      case "pour-kettle":
+      }
+      case "pour-kettle": {
         invoke(fireplace, "pourKettle");
         invoke(table, "refillCocoa");
         audio.unlock().then((r) => r && audio.playSip());
-        showToast("☕ 滚烫的铸铁水壶冒出浓郁白气，已为茶几上的热可可满满续杯！");
+        const fb = "☕ 滚烫的铸铁水壶冒出浓郁白气，已为茶几上的热可可满满续杯！";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("kettle", { fallback: fb });
+        else showToast(fb);
         break;
-      case "roast-chestnuts":
+      }
+      case "roast-chestnuts": {
         invoke(fireplace, "roastChestnuts");
         audio.unlock().then((r) => r && audio.playFireCrackle(1.25));
-        showToast("🌰 炉边烤盘里的板栗泛起暖红微光，发出清脆“啪嗒”爆壳甜香！");
+        const fb = "🌰 炉边烤盘里的板栗泛起暖红微光，发出清脆“啪嗒”爆壳甜香！";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("chestnuts", { fallback: fb });
+        else showToast(fb);
         break;
-      case "stocking-surprise":
+      }
+      case "stocking-surprise": {
         invoke(fireplace, "triggerStockings");
         audio.unlock().then((r) => r && audio.playStockingBurst());
-        showToast("🧦 圣诞袜欢快摇晃，袜口喷涌出缤纷金色星火与彩纸糖果！");
+        const fb = "🧦 圣诞袜欢快摇晃，袜口喷涌出缤纷金色星火与彩纸糖果！";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("stockings", { keyPoint: "stockings", fallback: fb });
+        else showToast(fb);
         break;
+      }
       case "carousel": {
         const on = invoke(table, "toggleCarousel");
         state.musicBox = !!on;
         if (on) {
           audio.unlock().then((r) => r && audio.startTrack(0, false));
-          showToast("🎠 迷你圣诞旋转木马欢快旋转，响起清脆八音盒旋律");
+          const fb = "🎠 迷你圣诞旋转木马欢快旋转，响起清脆八音盒旋律";
+          if (window.__story?.isEnabled?.()) window.__story.trigger("music_box", { fallback: fb });
+          else showToast(fb);
         } else {
           audio.stopMusicBox();
           showToast("🎠 旋转木马音乐盒已轻轻停下");
@@ -1127,7 +1209,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "jack-in-box": {
         const opening = invoke(table, "toggleJackInBox", false);
         audio.unlock().then((r) => r && audio.playJackWindAndPop(opening));
-        showToast(opening ? "🎁 发条咔哒上弦——一只软萌弹簧白兔猛然蹦了出来！" : "🎁 轻轻把弹簧白兔按回复古木盒里盖好");
+        const fb = opening ? "🎁 发条咔哒上弦——一只软萌弹簧白兔猛然蹦了出来！" : "🎁 轻轻把弹簧白兔按回复古木盒里盖好";
+        if (window.__story?.isEnabled?.() && opening) window.__story.trigger("jack_box", { fallback: fb });
+        else showToast(fb);
         break;
       }
       case "drink-cocoa": {
@@ -1138,12 +1222,15 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           if (warmVigTimer) window.clearTimeout(warmVigTimer);
           warmVigTimer = window.setTimeout(() => warmVigEl.classList.remove("is-visible"), 1500);
         }
-        if (res.refilled) {
-          showToast("已为你重新斟满一杯热气腾腾的肉桂热可可");
-        } else if (res.sips >= 3) {
-          showToast("最后一口浓郁热可可下肚，暖意流遍全身，稍候为你自动续满");
+        const fb = res.refilled
+          ? "已为你重新斟满一杯热气腾腾的肉桂热可可"
+          : res.sips >= 3
+            ? "最后一口浓郁热可可下肚，暖意流遍全身，稍候为你自动续满"
+            : COCOA_QUOTES[cocoaQuoteIdx++ % COCOA_QUOTES.length];
+        if (window.__story?.isEnabled?.()) {
+          window.__story.trigger("cocoa", { fallback: fb });
         } else {
-          showToast(COCOA_QUOTES[cocoaQuoteIdx++ % COCOA_QUOTES.length]);
+          showToast(fb);
         }
         break;
       }
@@ -1151,44 +1238,66 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         setDiaryOpen(!sharedState.diaryOpen);
         audio.unlock().then((r) => r && audio.playWipe());
         break;
-      case "clock-chime":
+      case "clock-chime": {
         invoke(fireplace, "chimeClock");
         audio.unlock().then((r) => r && audio.playClockChime());
-        showToast("机械摆钟敲响沉稳的冬夜整点报时");
+        const fb = "机械摆钟敲响沉稳的冬夜整点报时";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("clock", { keyPoint: "clock", fallback: fb });
+        else showToast(fb);
         break;
-      case "tree-star":
+      }
+      case "tree-star": {
         invoke(tree, "triggerStar");
         invoke(tree, "flashLights");
         audio.unlock().then((ready) => ready && audio.chime());
-        showToast("圣诞树顶星绽放出一阵暖金微光");
+        const fb = "圣诞树顶星绽放出一阵暖金微光";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("tree_star", { fallback: fb });
+        else showToast(fb);
         break;
+      }
       case "candle":
         invoke(fireplace, "jumpCandles");
         invoke(table, "jumpCandle");
+        if (window.__story?.isEnabled?.()) window.__story.trigger("candle");
         break;
-      case "nutcracker":
+      case "nutcracker": {
         invoke(table, "nodNutcracker");
         audio.unlock().then((r) => r && audio.playNutcrackerMarch());
-        showToast("💂 胡桃夹子士兵咔哒开合下巴，举起权杖向你行军礼！");
+        const fb = "💂 胡桃夹子士兵咔哒开合下巴，举起权杖向你行军礼！";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("nutcracker", { fallback: fb });
+        else showToast(fb);
         break;
-      case "musicbox-object":
+      }
+      case "musicbox-object": {
         toggleMusicBox();
-        showToast(state.musicBox ? "胡桃木八音盒流淌出清脆旋律" : "八音盒已静静停下");
+        const fb = state.musicBox ? "胡桃木八音盒流淌出清脆旋律" : "八音盒已静静停下";
+        if (window.__story?.isEnabled?.() && state.musicBox) window.__story.trigger("music_box", { fallback: fb });
+        else showToast(fb);
         break;
-      case "table-gift":
+      }
+      case "table-gift": {
         invoke(table, "triggerStarlight");
         audio.unlock().then((ready) => ready && audio.chime());
-        showToast("礼盒轻启，迸出一片温暖的金色星光");
+        const fb = "礼盒轻启，迸出一片温暖的金色星光";
+        if (window.__story?.isEnabled?.()) window.__story.trigger("gift_box", { fallback: fb });
+        else showToast(fb);
         break;
+      }
       case "popup-book":
         setDiaryOpen(true);
         break;
       case "cookies":
-        interactWithScene("drink-cocoa");
+        if (window.__story?.isEnabled?.()) {
+          audio.unlock().then((r) => r && audio.playSip());
+          window.__story.trigger("cookies", { fallback: "姜饼曲奇带着肉桂甜香，温牛奶还冒着热气" });
+        } else {
+          interactWithScene("drink-cocoa");
+        }
         break;
       case "shredded-photo-tree":
         setShredTreeInspect(true);
         audio.unlock().then((r) => r && audio.playPaperRustle?.(0.35));
+        if (window.__story?.isEnabled?.()) window.__story.trigger("shredded_tree");
         break;
       default:
         break;
