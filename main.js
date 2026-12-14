@@ -32,6 +32,7 @@ import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js';
 import { CSM } from './vendor/addons/csm/CSM.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import { EffectComposer, RenderPass, EffectPass, Effect, BloomEffect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
@@ -3163,9 +3164,16 @@ async function init(){
   markStage('bridgeAndIsland');
   let cabinModel = null;
   try {
-    cabinModel = await new GLTFLoader().loadAsync('./assets/cabin.glb');
-  } catch (modelError) {
-    console.warn('cabin.glb failed to load, using procedural cabin', modelError);
+    const cabinLoader = new GLTFLoader();
+    cabinLoader.setMeshoptDecoder(MeshoptDecoder);
+    cabinModel = await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261214u');
+  } catch (aaaError) {
+    console.warn('cabin_aaa.glb failed to load, trying legacy cabin.glb', aaaError);
+    try {
+      cabinModel = await new GLTFLoader().loadAsync('./assets/cabin.glb');
+    } catch (modelError) {
+      console.warn('cabin.glb failed to load, using procedural cabin', modelError);
+    }
   }
 
   let _indoorBound = false;

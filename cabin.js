@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261214t";
+import { createChristmasInterior } from "./christmas/index.js?v=20261214u";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -1275,6 +1275,19 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     exteriorShell.visible = false;
     exteriorDoor.visible = false;
 
+    // 0) 检测是否为 Blender 5.3 Cycles 2K 烘焙的 3A 木屋（cabin_aaa.glb）
+    let isAAACabin = false;
+    const aaaPartTris = {};
+    let aaaTotalTris = 0;
+    modelExterior.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const g = o.geometry;
+      const tris = g.index ? Math.floor(g.index.count / 3) : Math.floor((g.attributes?.position?.count || 0) / 3);
+      aaaTotalTris += tris;
+      aaaPartTris[o.name || o.material?.name || "mesh"] = (aaaPartTris[o.name || o.material?.name || "mesh"] || 0) + tris;
+      if (o.material && /^aaa_/i.test(o.material.name || "")) isAAACabin = true;
+    });
+
     // 1) 清理坐标/缩放/包围盒完全重合的冗余栏杆节点（消除 Z-fighting 闪烁）
     modelExterior.updateMatrixWorld(true);
     const seenKeys = new Map();
@@ -1427,6 +1440,68 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         o.material = g;
         o.castShadow = false;
         extGlassMats.push(g);
+        return;
+      }
+      if (isAAACabin && m.name === "aaa_icicles") {
+        // Blender 5.3 雕塑挂冰凌（4,900 tris）：通透结晶物理冰材质 + 高光清漆
+        const iceMat = new THREE.MeshPhysicalMaterial({
+          name: "aaa_icicles",
+          color: 0xdff4ff,
+          emissive: 0x355476,
+          emissiveIntensity: 0.24,
+          roughness: 0.065,
+          metalness: 0.02,
+          ior: 1.31,
+          transparent: true,
+          opacity: 0.86,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.045,
+          envMapIntensity: 1.55,
+        });
+        o.material = iceMat;
+        o.castShadow = false;
+        o.receiveShadow = true;
+        return;
+      }
+      if (isAAACabin && /^aaa_/i.test(m.name || "")) {
+        // 完整保留 Blender 5.3 Cycles 2K/1K 烘焙的 Albedo / Tangent Normal / ORM 与原始 UV 展开，严禁程序化覆写
+        if (fixedMats.has(m.uuid)) return;
+        fixedMats.add(m.uuid);
+        const targetAniso = lowSpec ? 4 : Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
+        for (const tk of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap"]) {
+          if (!m[tk]) continue;
+          m[tk].colorSpace = tk === "map" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          m[tk].anisotropy = targetAniso;
+          m[tk].needsUpdate = true;
+        }
+        if (m.aoMap) {
+          m.aoMap.channel = 0;
+          m.aoMapIntensity = 0.78;
+        }
+        const mn = m.name.toLowerCase();
+        if (mn.includes("logs")) {
+          m.normalScale = new THREE.Vector2(1.25, 1.25);
+          m.envMapIntensity = 0.85;
+          injectCabinSnow(m, 0.28, false, { isWood: true, detailStrength: 0.26, detailScale: 6.2, frost: 0.26, damp: 0.85 });
+        } else if (mn.includes("stone")) {
+          m.normalScale = new THREE.Vector2(1.32, 1.32);
+          m.envMapIntensity = 0.82;
+          injectCabinSnow(m, 0.42, true, { isStone: true, detailStrength: 0.34, detailScale: 4.8, frost: 0.38, damp: 0.90 });
+        } else if (mn.includes("shingles")) {
+          m.normalScale = new THREE.Vector2(1.28, 1.28);
+          m.envMapIntensity = 0.80;
+          injectCabinSnow(m, 0.36, false, { isWood: true, detailStrength: 0.22, detailScale: 5.2, frost: 0.30, damp: 0.45 });
+        } else if (mn.includes("door")) {
+          m.normalScale = new THREE.Vector2(1.18, 1.18);
+          m.envMapIntensity = 0.92;
+          injectCabinSnow(m, 0.08, false, { isWood: true, detailStrength: 0.18, detailScale: 6.0, frost: 0.14, damp: 0.35 });
+        } else if (mn.includes("snow")) {
+          m.normalScale = new THREE.Vector2(1.05, 1.05);
+          m.envMapIntensity = 0.95;
+          // 为 Blender 雕塑厚雪檐叠加近景冰晶微闪点与冷蓝次表面散射阴影
+          injectCabinSnow(m, 0.52, false, { isStone: true, detailStrength: 0.22, detailScale: 7.5, frost: 0.32, damp: 0.0 });
+        }
+        m.needsUpdate = true;
         return;
       }
       const wMode = woodModeFor(m.name || "");
@@ -1638,8 +1713,10 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       g.computeVertexNormals();
       return new THREE.Mesh(g, snowDriftExtMat);
     }
-    addExt(makeSnowRoll(6.55, 0.085), 0, 2.61, 3.66, 0, 0, 0, false, true);
-    addExt(makeSnowRoll(7.75, 0.095), 0, 2.72, -3.10, 0, 0, 0, false, true);
+    if (!isAAACabin) {
+      addExt(makeSnowRoll(6.55, 0.085), 0, 2.61, 3.66, 0, 0, 0, false, true);
+      addExt(makeSnowRoll(7.75, 0.095), 0, 2.72, -3.10, 0, 0, 0, false, true);
+    }
 
     // 紧贴石基座四边墙根的粗糙不规则雪坡裙边（高度极克制，与地形自然融合）
     function makeRoughSnowSkirt(w, h, d, seed) {
@@ -2026,7 +2103,8 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       }
     }
 
-    // 3f) 屋檐晶莹冰凌实例化群（76 根高低错落聚簇，精确对齐门廊前檐 Y=2.57, Z=3.66 与主屋后檐 Y=2.69, Z=-3.10）
+    // 3f) 屋檐晶莹冰凌实例化群（仅旧版 cabin.glb 启用；3A 木屋已内置 4,900 tris Blender 雕塑冰溜子 Cabin_Icicles）
+    if (!isAAACabin) {
     const icicleCount = 76;
     const icicleGeo = new THREE.ConeGeometry(0.024, 0.36, 7);
     icicleGeo.rotateX(Math.PI);
@@ -2066,6 +2144,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     icicles.instanceMatrix.needsUpdate = true;
     icicles.computeBoundingBox();
     modelExterior.add(icicles);
+    }
 
     // 4) 按材质合批 DoorPivot 之外的所有静态木屋网格与新添装饰，将 ~410 Draw Call 压到 <=18
     modelExterior.updateMatrixWorld(true);
@@ -2126,6 +2205,9 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     }
     if (extBatchGroup.children.length > 0) modelExterior.add(extBatchGroup);
     modelExterior.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) extAfterMeshes++; });
+    try {
+      window.__CABIN_AAA_INFO = { isAAACabin, totalTris: aaaTotalTris, parts: aaaPartTris, extBeforeMeshes, extAfterMeshes, hasDoorPivot: !!modelDoorPivot };
+    } catch (_) {}
 
     // 室外天光与柔和补光（当全局 3 级 CSM 启用时，由 CSM 主导木屋实时定向光与锐利阴影，避免局部无影灯冲淡阴影对比）
     extHemiLight = new THREE.HemisphereLight(0x5c84b6, 0x263142, csm ? 0.45 : 0.72);
