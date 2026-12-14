@@ -84,12 +84,12 @@ canvas.addEventListener('webglcontextlost', (e) => {
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: !isLowSpec,
-  powerPreference: isLowSpec ? 'default' : 'high-performance',
+  antialias: true,
+  powerPreference: 'high-performance',
 });
-let pcDprCap = isLowSpec ? 1.0 : 1.5;
+let pcDprCap = 1.75;
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pcDprCap));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1734,13 +1734,18 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 btnClose.addEventListener('click', closeWorld);
-let userBarHidden = false;
+let userBarHidden = !!paperMobile.enabled;
+if (userBarHidden) {
+  bottomBarEl?.classList.add('is-user-hidden');
+  const lbl0 = btnToggleBar?.querySelector('.label');
+  if (lbl0) lbl0.textContent = '目录';
+}
 btnToggleBar?.addEventListener('click', (e) => {
   e.stopPropagation();
   userBarHidden = !userBarHidden;
   bottomBarEl?.classList.toggle('is-user-hidden', userBarHidden);
   const lbl = btnToggleBar.querySelector('.label');
-  if (lbl) lbl.textContent = userBarHidden ? '显底栏' : '藏底栏';
+  if (lbl) lbl.textContent = paperMobile.enabled ? (userBarHidden ? '目录' : '收起') : (userBarHidden ? '显底栏' : '藏底栏');
 });
 btnSound.addEventListener('click', () => {
   foley.enabled = !foley.enabled;

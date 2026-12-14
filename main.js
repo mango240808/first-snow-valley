@@ -415,7 +415,11 @@ async function init(){
     w: Math.max(1, Math.round(window.visualViewport?.width || document.documentElement.clientWidth || innerWidth)),
     h: Math.max(1, Math.round(window.visualViewport?.height || document.documentElement.clientHeight || innerHeight)),
   });
-  let baseDpr = Math.min(devicePixelRatio, initialResolvedTier === 'performance' ? 1.0 : 1.5);
+  const isMobileResolutionBoost = hwDetect.reason === 'mobile'
+    || qs.get('mobile') === '1'
+    || window.matchMedia?.('(pointer: coarse)')?.matches
+    || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  let baseDpr = Math.min(devicePixelRatio, isMobileResolutionBoost ? 1.75 : (initialResolvedTier === 'performance' ? 1.0 : 1.5));
   let resScale = 1.0;
   renderer.setPixelRatio(baseDpr);
   {
@@ -2829,8 +2833,8 @@ async function init(){
     dragLook.lastX = e.clientX;
     dragLook.lastY = e.clientY;
     dragLook.moved += Math.hypot(dx, dy);
-    targetYaw -= dx * 0.0036;
-    targetPitch = clamp(targetPitch + dy * 0.0032, -1.42, 1.42);
+    targetYaw += dx * 0.0036;
+    targetPitch = clamp(targetPitch - dy * 0.0032, -1.42, 1.42);
     yawBase = targetYaw;
   });
 
@@ -2917,8 +2921,8 @@ async function init(){
     const dy = e.clientY - ridgeOrbit.dragY;
     ridgeOrbit.dragX = e.clientX;
     ridgeOrbit.dragY = e.clientY;
-    ridgeOrbit.yaw -= dx * 0.0042;
-    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch + dy * 0.0036, -0.55, 0.42);
+    ridgeOrbit.yaw += dx * 0.0042;
+    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch - dy * 0.0036, -0.55, 0.42);
   });
   const endOrbitPointer = (e) => {
     ridgeOrbit.pointers.delete(e.pointerId);
@@ -4825,6 +4829,7 @@ async function init(){
   function syncIndoorCulling(isIn) {
     if (isIn === lastIndoorFlag) return;
     lastIndoorFlag = isIn;
+    document.body.classList.toggle('is-indoor', !!isIn);
     for (const node of outdoorNodes) {
       if (csm.lights.includes(node) || csm.lights.some((l) => l.target === node)) continue;
       node.visible = !isIn;
@@ -4878,7 +4883,8 @@ async function init(){
   let activeCsmSkip = initPresetCfg.csm?.updateSkip || 1;
   function syncRenderTargets() {
     const { w, h } = getViewportWH();
-    const maxPx = hwDetect.isSafari ? Math.min(activeMaxPixels, 920000) : activeMaxPixels;
+    const safariCap = isMobileResolutionBoost ? 1280000 : 960000;
+    const maxPx = hwDetect.isSafari ? Math.min(activeMaxPixels, safariCap) : activeMaxPixels;
     const cssPixels = Math.max(1, w * h);
     const pixelCapPr = Math.sqrt(maxPx / cssPixels);
     const pr = Math.max(0.5, Math.min(baseDpr * resScale, pixelCapPr));
@@ -4940,9 +4946,14 @@ async function init(){
     controlsRoot: document.getElementById('quality-controls'),
     onToast: (msg) => window.__merged?.toast?.(msg),
     onApply: (preset) => {
-      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（原地 resize RT，0 重建）
-      baseDpr = Math.min(window.devicePixelRatio || 1, preset.dprCap);
-      activeMaxPixels = preset.maxPixels || 2100000;
+      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（手机高分屏适度提清至 1.75–2.2× DPR）
+      const effDprCap = isMobileResolutionBoost
+        ? (preset.id === 'performance' ? 1.75 : (preset.id === 'high' ? 2.0 : 2.2))
+        : preset.dprCap;
+      baseDpr = Math.min(window.devicePixelRatio || 1, effDprCap);
+      activeMaxPixels = isMobileResolutionBoost
+        ? Math.max(preset.maxPixels || 1100000, preset.id === 'performance' ? 1420000 : 2100000)
+        : (preset.maxPixels || 2100000);
       activeUseRefraction = preset.useRefraction !== false;
       activeRefrScale = preset.refrScale || 0.75;
       activeCsmSkip = preset.csm?.updateSkip || 1;
@@ -5449,9 +5460,9 @@ async function init(){
     onLookDelta: (dx, dy) => {
       if (ridgeOrbit.active) return;
       rigLock = false;
-      // 显著提升手机端触控滑动视角灵敏度（2.4× + 非线性速度加速 + 可调低/中/高档）
-      targetYaw -= dx * 0.0115;
-      targetPitch = clamp(targetPitch + dy * 0.0092, -1.42, 1.42);
+      // 同向直觉滑动：往左滑视角左转、往右滑右转、往上滑抬头（与鼠标锁定完全一致）
+      targetYaw += dx * 0.0115;
+      targetPitch = clamp(targetPitch - dy * 0.0092, -1.42, 1.42);
       yawBase = targetYaw;
     },
     onInteract: () => {
@@ -5488,6 +5499,7 @@ async function init(){
         case 'echo': triggerEchoShout(); break;
         case 'snowman-outfit': islandSnowman?.cycleOutfit?.(); break;
         case 'ridge': document.getElementById('ridge-free-button')?.click(); break;
+        case 'exit-cabin': if (snowValley.indoor) snowValley.setInside?.(false); break;
         case 'quality': qualityManager.cycleQuality({ persist: true, silent: false }); break;
         default: break;
       }

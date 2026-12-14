@@ -124,7 +124,15 @@ export function createMobileControls({
             <button type="button" class="mc-seg-btn" data-sens="high">高</button>
           </div>
         </div>
-        <div class="mc-drawer-sec">
+        <div class="mc-drawer-sec mc-indoor-only">
+          <div class="mc-drawer-hd">🏠 木屋快捷控制</div>
+          <div class="mc-drawer-grid">
+            <button type="button" class="mc-d-btn" data-act="exit-cabin">🚪 走出木屋</button>
+            <button type="button" class="mc-d-btn" data-act="polaroid">📸 拍立得</button>
+            <button type="button" class="mc-d-btn" data-act="quality">⚙️ 切换画质</button>
+          </div>
+        </div>
+        <div class="mc-drawer-sec mc-outdoor-only">
           <div class="mc-drawer-hd">🌤️ 降雪 · 时段 · 取景 · 画质</div>
           <div class="mc-seg-row">
             <button type="button" class="mc-seg-btn" data-act="snow:stopped">停雪</button>
@@ -145,7 +153,7 @@ export function createMobileControls({
             <button type="button" class="mc-seg-btn" data-act="quality">画质</button>
           </div>
         </div>
-        <div class="mc-drawer-sec">
+        <div class="mc-drawer-sec mc-outdoor-only">
           <div class="mc-drawer-hd">🎄 圣诞树 & 星云</div>
           <div class="mc-drawer-grid">
             <button type="button" class="mc-d-btn" data-act="tree-form">✊ 聚树/散开</button>
@@ -158,7 +166,7 @@ export function createMobileControls({
             <button type="button" class="mc-d-btn" data-act="breath">💨 呼出白雾</button>
           </div>
         </div>
-        <div class="mc-drawer-sec">
+        <div class="mc-drawer-sec mc-outdoor-only">
           <div class="mc-drawer-hd">❄️ 探索 & 彩蛋</div>
           <div class="mc-drawer-grid">
             <button type="button" class="mc-d-btn" data-act="polaroid">📸 拍立得</button>

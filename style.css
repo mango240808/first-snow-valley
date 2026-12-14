@@ -2788,3 +2788,87 @@ body.is-mobile-touch .xmas-loader-card {
 body.is-mobile-touch .xmas-loader-stage {
   max-height: 44dvh;
 }
+/* ── 手机端木屋室内极简交互体验：隐藏室外控件、收紧提示、零遮挡立体书/水晶球 ── */
+.mc-indoor-only {
+  display: none;
+}
+body.is-mobile-touch.is-indoor .mc-indoor-only {
+  display: block;
+}
+body.is-mobile-touch.is-indoor .mc-outdoor-only,
+body.is-mobile-touch.is-indoor .mc-sub-arc {
+  display: none !important;
+}
+body.is-mobile-touch.is-indoor .interact-prompt {
+  top: max(10px, env(safe-area-inset-top)) !important;
+  bottom: auto !important;
+  max-width: calc(100vw - 170px);
+  padding: 4px 11px;
+  font-size: 11px;
+  background: rgba(12, 16, 28, 0.62);
+}
+body.is-mobile-touch.is-indoor .door-hint {
+  bottom: max(14px, env(safe-area-inset-bottom));
+  font-size: 11px;
+  padding: 4px 10px;
+}
+body.is-mobile-touch .vinyl-now-playing {
+  left: max(10px, env(safe-area-inset-left)) !important;
+  top: max(10px, env(safe-area-inset-top)) !important;
+  bottom: auto !important;
+  padding: 4px 9px !important;
+  gap: 6px !important;
+  font-size: 10.5px !important;
+  max-width: min(215px, calc(100vw - 115px));
+}
+body.is-mobile-touch .vinyl-now-playing #vinyl-hud-title {
+  max-width: 96px !important;
+}
+body.is-mobile-touch .diary-modal {
+  padding: 0;
+}
+body.is-mobile-touch .papercraft-frame-wrap {
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+  border: 0;
+}
+body.is-mobile-touch .shred-tree-hud {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+}
+body.is-mobile-touch .shred-tree-progress {
+  padding: 4px 12px;
+  font-size: 11px;
+}
+body.is-mobile-touch .shred-tree-actions {
+  max-width: calc(100vw - 20px);
+  overflow-x: auto;
+  padding: 4px 8px;
+  gap: 5px;
+}
+body.is-mobile-touch .sth-btn {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+body.is-mobile-touch .telescope-zoom-readout {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  transform: none;
+  font-size: 11px;
+  padding: 4px 10px;
+}
+body.is-mobile-touch .telescope-tip {
+  bottom: max(12px, env(safe-area-inset-bottom));
+  font-size: 10.5px;
+  padding: 4px 10px;
+  max-width: calc(100vw - 24px);
+}
+body.is-mobile-touch #perf-hud {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  font-size: 9.5px;
+  padding: 3px 6px;
+  opacity: 0.68;
+}

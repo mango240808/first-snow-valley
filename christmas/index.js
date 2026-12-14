@@ -428,7 +428,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214i");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214j");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -647,7 +647,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214i";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214j";
           papercraftIframeEl.setAttribute("src", targetSrc);
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
@@ -825,6 +825,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   if (typeof document !== "undefined") {
     vinylHudEl = document.createElement("div");
     vinylHudEl.id = "vinyl-now-playing";
+    vinylHudEl.className = "vinyl-now-playing";
     vinylHudEl.style.cssText = [
       "position:fixed", "left:22px", "bottom:82px", "z-index:24",
       "display:none", "align-items:center", "gap:10px",
@@ -1201,7 +1202,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     }
     if (crosshairEl) crosshairEl.classList.add("is-hover");
     if (promptEl && INTERACTION_PROMPTS[action]) {
-      promptEl.textContent = INTERACTION_PROMPTS[action];
+      const rawPrompt = INTERACTION_PROMPTS[action];
+      const isMob = typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch");
+      promptEl.textContent = isMob ? rawPrompt.replace(/^(?:左键\s*\/\s*E|按住左键\s*\/\s*拖动|按\s*E)\s*·\s*/i, "") : rawPrompt;
       promptEl.classList.add("is-visible");
     }
   }
@@ -1334,7 +1337,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         const dy = event.clientY - telescopeState.lastY;
         telescopeState.lastX = event.clientX;
         telescopeState.lastY = event.clientY;
-        telescopeState.yawOffset = Math.max(-0.55, Math.min(0.55, telescopeState.yawOffset - dx * 0.0014));
+        telescopeState.yawOffset = Math.max(-0.55, Math.min(0.55, telescopeState.yawOffset + dx * 0.0014));
         telescopeState.pitchOffset = Math.max(-0.18, Math.min(0.32, telescopeState.pitchOffset - dy * 0.0012));
       }
       return;
