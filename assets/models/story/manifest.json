@@ -1,42 +1,43 @@
 {
-  "version": "20261214w",
-  "totalKB": 576.3,
-  "totalMB": 0.56,
-  "totalTris": 11572,
+  "version": "20261214y",
+  "quality": "concept_art_pbr_baked",
+  "totalKB": 2835.9,
+  "totalMB": 2.77,
+  "totalTris": 39360,
   "bundles": {
     "story_core": {
       "file": "story_core.glb",
-      "kb": 128.5,
-      "totalTris": 3648,
+      "kb": 421.2,
+      "totalTris": 11230,
       "parts": {
+        "fsv_story_bridge_page_edge_lod0": 648,
+        "fsv_story_paper_doll_elias_lod0": 2426,
+        "fsv_story_paper_doll_lena_lod0": 3034,
+        "fsv_story_mem_wish_tag_lod0": 180,
+        "fsv_story_mem_polaroid_lod0": 72,
+        "fsv_story_mem_postcard_lod0": 60,
+        "fsv_story_mem_pinecone_lod0": 2132,
+        "fsv_story_mem_snowball_lod0": 396,
+        "fsv_story_mem_confetti_pile_lod0": 296,
+        "fsv_story_mem_pen_lod0": 294,
+        "fsv_story_assembly_page_lod0": 192,
+        "fsv_story_wax_seal_stamp_lod0": 716,
+        "fsv_story_page_storm_sheet_lod0": 576,
         "fsv_story_ridge_crease_lod0": 96,
-        "fsv_story_bridge_page_edge_lod0": 392,
-        "fsv_story_sky_rift_lod0": 112,
-        "fsv_story_paper_doll_elias_lod0": 392,
-        "fsv_story_paper_doll_lena_lod0": 348,
-        "fsv_story_mem_wish_tag_lod0": 100,
-        "fsv_story_mem_polaroid_lod0": 56,
-        "fsv_story_mem_postcard_lod0": 44,
-        "fsv_story_mem_pinecone_lod0": 404,
-        "fsv_story_mem_snowball_lod0": 252,
-        "fsv_story_mem_confetti_pile_lod0": 216,
-        "fsv_story_mem_pen_lod0": 140,
-        "fsv_story_assembly_page_lod0": 236,
-        "fsv_story_wax_seal_stamp_lod0": 284,
-        "fsv_story_page_storm_sheet_lod0": 576
+        "fsv_story_sky_rift_lod0": 112
       },
       "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-core.png"
     },
     "story_hand": {
       "file": "story_hand.glb",
-      "kb": 252.4,
-      "totalTris": 2500,
+      "kb": 804.1,
+      "totalTris": 3592,
       "parts": {
-        "fsv_story_lina_hand_lod0": 1908,
-        "fsv_story_lina_ring_gold_lod0": 32,
-        "fsv_story_lina_ring_silver_lod0": 32,
-        "fsv_story_lina_cuff_lod0": 156,
-        "fsv_story_elias_fp_hand_lod0": 372
+        "fsv_story_lina_hand_lod0": 2568,
+        "fsv_story_lina_ring_gold_lod0": 96,
+        "fsv_story_lina_ring_silver_lod0": 96,
+        "fsv_story_lina_cuff_lod0": 428,
+        "fsv_story_elias_fp_hand_lod0": 404
       },
       "animations": [
         "lina_hand_enter_hover",
@@ -50,39 +51,43 @@
     },
     "story_room": {
       "file": "story_room.glb",
-      "kb": 83.0,
-      "totalTris": 2636,
+      "kb": 1008.4,
+      "totalTris": 12930,
       "parts": {
-        "fsv_story_outer_room_shell_lod0": 296,
-        "fsv_story_outer_desk_set_lod0": 512,
-        "fsv_story_outer_popup_book_lod0": 232,
-        "fsv_story_outer_lamp_lod0": 196,
-        "fsv_story_outer_family_frames_lod0": 168,
-        "fsv_story_outer_lena_back_lod0": 1232
+        "fsv_story_outer_room_shell_lod0": 5100,
+        "fsv_story_outer_desk_set_lod0": 2600,
+        "fsv_story_outer_popup_book_lod0": 932,
+        "fsv_story_outer_lamp_lod0": 524,
+        "fsv_story_outer_family_frames_lod0": 474,
+        "fsv_story_outer_lena_back_lod0": 2592,
+        "fsv_story_outer_window_glow": 12,
+        "fsv_story_outer_book_glow": 264,
+        "fsv_story_outer_lamp_shade_glow": 432
       },
       "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-room.png"
     },
     "story_props": {
       "file": "story_props.glb",
-      "kb": 112.4,
-      "totalTris": 2788,
+      "kb": 602.2,
+      "totalTris": 11608,
       "parts": {
-        "fsv_story_theodolite_lod0": 192,
-        "fsv_story_survey_map_lod0": 56,
-        "fsv_story_knitting_set_lod0": 412,
-        "fsv_story_letter_desk_lod0": 120,
-        "fsv_story_clock_paper_gears_lod0": 568,
-        "fsv_story_teddy_lantern_lod0": 308,
-        "fsv_story_gift_star_lod0": 60,
-        "fsv_story_gift_horse_lod0": 216,
-        "fsv_story_gift_flake_lod0": 72,
-        "fsv_story_stocking_grad_0_lod0": 208,
-        "fsv_story_stocking_grad_1_lod0": 208,
-        "fsv_story_stocking_grad_2_lod0": 208,
-        "fsv_story_stocking_grad_3_lod0": 160
+        "fsv_story_theodolite_lod0": 1120,
+        "fsv_story_survey_map_lod0": 192,
+        "fsv_story_knitting_set_lod0": 2624,
+        "fsv_story_letter_desk_lod0": 208,
+        "fsv_story_clock_paper_gears_lod0": 3784,
+        "fsv_story_teddy_lantern_lod0": 710,
+        "fsv_story_gift_star_lod0": 96,
+        "fsv_story_gift_horse_lod0": 658,
+        "fsv_story_gift_flake_lod0": 360,
+        "fsv_story_stocking_grad_0_lod0": 472,
+        "fsv_story_stocking_grad_1_lod0": 472,
+        "fsv_story_stocking_grad_2_lod0": 472,
+        "fsv_story_stocking_grad_3_lod0": 284,
+        "fsv_story_teddy_lantern_glow": 156
       },
       "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-props.png"
     }
   },
-  "elapsedSec": 16.7
+  "elapsedSec": 292.3
 }

@@ -477,28 +477,29 @@ function createCoffeeTableBase(materials) {
   return tbl;
 }
 
-// 1) 车削釉面陶瓷热可可杯 + 可逐步下降的可可液面 + 自定义 GLSL 柔软卷曲热气（P1 Blender 浮雕雪花粗陶杯 + 烤焦棉花糖肉桂棒 Hero GLB）
-function createCocoaMug(materials, heroAssets = null) {
-  const mug = group("cocoa-mug");
-  const cupProc = group("cocoa-cup-procedural");
-  const cupGlb = group("cocoa-cup-glb");
+// 1) 车削釉面陶瓷热可可杯 + 可逐步下降的可可液面 + 自定义 GLSL 柔软卷曲热气（支持热杯/凉杯双杯对照，对应剧情「两杯可可，一杯冒着气，一杯凉了」）
+function createCocoaMug(materials, heroAssets = null, { cooled = false } = {}) {
+  const mug = group(cooled ? "cocoa-mug-cold" : "cocoa-mug");
+  const cupProc = group(cooled ? "cocoa-cup-cold-procedural" : "cocoa-cup-procedural");
+  const cupGlb = group(cooled ? "cocoa-cup-cold-glb" : "cocoa-cup-glb");
   cupGlb.userData.noBatch = true;
   cupGlb.userData.noLightmap = true;
   cupGlb.visible = false;
   mug.add(cupProc, cupGlb);
 
+  const cupMat = cooled
+    ? Object.assign(materials.ceramicWarm.clone(), { color: new THREE.Color(0xd7d9df) })
+    : materials.ceramicWarm;
   const cup = lathe(
     [[0.038, 0], [0.044, 0.015], [0.048, 0.065], [0.045, 0.098], [0.041, 0.102], [0.038, 0.095]],
-    materials.ceramicWarm, 22,
+    cupMat, 22,
   );
   cupProc.add(cup);
-  // 弯曲杯柄
-  cupProc.add(tube([[0.044, 0.078, 0], [0.072, 0.072, 0], [0.074, 0.042, 0], [0.044, 0.026, 0]], 0.0065, materials.ceramicWarm, 14, 7));
+  cupProc.add(tube([[0.044, 0.078, 0], [0.072, 0.072, 0], [0.074, 0.042, 0], [0.044, 0.026, 0]], 0.0065, cupMat, 14, 7));
 
-  // 动态可可液面组（点击啜饮时液面与漂浮棉花糖逐步下降，3 口后自动续满）
-  const liquidGroup = group("cocoa-liquid-group");
+  const liquidGroup = group(cooled ? "cocoa-liquid-cold-group" : "cocoa-liquid-group");
   liquidGroup.userData.dynamic = true;
-  liquidGroup.position.y = 0.088;
+  liquidGroup.position.y = cooled ? 0.082 : 0.088;
   const liqProc = group("cocoa-liquid-procedural");
   const liqGlb = group("cocoa-liquid-glb");
   liqGlb.userData.noBatch = true;
@@ -506,11 +507,26 @@ function createCocoaMug(materials, heroAssets = null) {
   liqGlb.visible = false;
   liquidGroup.add(liqProc, liqGlb);
 
-  liqProc.add(cylinder(0.0405, 0.0405, 0.006, materials.cocoa, 0, 0, 0, 20, { cast: false }));
-  for (const [mx, mz, ry] of [[-0.012, 0.008, 0.4], [0.014, -0.006, 1.2], [0.0, -0.014, -0.5]]) {
-    const mm = bevelBox(0.015, 0.011, 0.015, 0.0045, materials.creamWool, mx, 0.005, mz, { cast: false, segments: 2 });
-    mm.rotation.set(0.14, ry, 0.08);
-    liqProc.add(mm);
+  const liqMat = cooled
+    ? Object.assign(materials.cocoa.clone(), { color: new THREE.Color(0x28170e), roughness: 0.42 })
+    : materials.cocoa;
+  liqProc.add(cylinder(0.0405, 0.0405, 0.006, liqMat, 0, 0, 0, 20, { cast: false }));
+  if (!cooled) {
+    for (const [mx, mz, ry] of [[-0.012, 0.008, 0.4], [0.014, -0.006, 1.2], [0.0, -0.014, -0.5]]) {
+      const mm = bevelBox(0.015, 0.011, 0.015, 0.0045, materials.creamWool, mx, 0.005, mz, { cast: false, segments: 2 });
+      mm.rotation.set(0.14, ry, 0.08);
+      liqProc.add(mm);
+    }
+  } else {
+    // 凉掉的那杯：杯沿斜搭一把静置的小黄铜勺，无热气
+    const spoon = group("cocoa-cold-spoon");
+    spoon.userData.noBatch = true;
+    const handle = cylinder(0.0022, 0.0018, 0.115, materials.brass, 0.016, 0.078, 0.0, 8, { cast: false });
+    handle.rotation.z = -0.34;
+    const bowl = sphere(0.0085, materials.brass, -0.002, 0.025, 0.0, { ws: 8, hs: 6, cast: false });
+    bowl.scale.set(1.0, 1.4, 0.45);
+    spoon.add(handle, bowl);
+    mug.add(spoon);
   }
   mug.add(liquidGroup);
 
@@ -520,10 +536,30 @@ function createCocoaMug(materials, heroAssets = null) {
       onLoaded: (root) => {
         const cupPart = root.getObjectByName("CocoaMug_Cup");
         const liqPart = root.getObjectByName("CocoaMug_Liquid");
-        if (cupPart && !cupGlb.children.includes(cupPart)) cupGlb.add(cupPart);
-        if (liqPart && !liqGlb.children.includes(liqPart)) {
-          liqPart.position.set(0, 0, 0);
-          liqGlb.add(liqPart);
+        if (cupPart && cupGlb.children.length === 0) {
+          const cClone = cooled ? cupPart.clone(true) : cupPart;
+          if (cooled) {
+            cClone.traverse((o) => {
+              if (o.isMesh && o.material) {
+                o.material = o.material.clone();
+                o.material.color?.multiplyScalar?.(0.86);
+              }
+            });
+          }
+          cupGlb.add(cClone);
+        }
+        if (liqPart && liqGlb.children.length === 0) {
+          const lClone = cooled ? liqPart.clone(true) : liqPart;
+          lClone.position.set(0, 0, 0);
+          if (cooled) {
+            lClone.traverse((o) => {
+              if (o.isMesh && o.material) {
+                o.material = o.material.clone();
+                o.material.color?.multiplyScalar?.(0.68);
+              }
+            });
+          }
+          liqGlb.add(lClone);
         }
       },
       onModeChange: (mode) => {
@@ -536,24 +572,26 @@ function createCocoaMug(materials, heroAssets = null) {
     });
   }
 
-  // 自定义 Shader 柔软卷曲半透明热气（3 张宽幅交错薄片，柔和飘逸清晰可见）
   const steamMats = [];
-  for (let i = 0; i < 3; i++) {
-    const sm = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uBoost: { value: 0.55 }, uSeed: { value: i * 1.7 + 0.3 } },
-      vertexShader: COCOA_STEAM_VERT,
-      fragmentShader: COCOA_STEAM_FRAG,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.34, 4, 16), sm);
-    sp.position.set(0, 0.255, 0);
-    sp.rotation.y = (i / 3) * Math.PI;
-    sp.renderOrder = 6;
-    sp.userData.noBatch = true;
-    mug.add(sp);
-    steamMats.push(sm);
+  if (!cooled) {
+    // 自定义 Shader 柔软卷曲半透明热气（仅冒着热气的那一杯）
+    for (let i = 0; i < 3; i++) {
+      const sm = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uBoost: { value: 0.55 }, uSeed: { value: i * 1.7 + 0.3 } },
+        vertexShader: COCOA_STEAM_VERT,
+        fragmentShader: COCOA_STEAM_FRAG,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.34, 4, 16), sm);
+      sp.position.set(0, 0.255, 0);
+      sp.rotation.y = (i / 3) * Math.PI;
+      sp.renderOrder = 6;
+      sp.userData.noBatch = true;
+      mug.add(sp);
+      steamMats.push(sm);
+    }
   }
   setInteractive(mug, "drink-cocoa");
   return { mug, liquidGroup, steamMats };
@@ -901,16 +939,19 @@ function createJackInTheBox(materials, heroAssets = null) {
   const headMesh = sphere(0.042, whitePlush, 0, 0.005, 0, { ws: 16, hs: 14 });
   headMesh.scale.set(1.06, 0.96, 0.96);
   bunnyProc.add(headMesh);
+  const paperEarMat = new THREE.MeshStandardMaterial({ color: 0xf1e7d2, roughness: 0.92, flatShading: true });
+  const paperCreaseMat = new THREE.MeshStandardMaterial({ color: 0xd3c1a4, roughness: 0.94, flatShading: true });
   for (const sx of [-1, 1]) {
-    const ear = sphere(0.016, whitePlush, sx * 0.020, 0.068, -0.004, { ws: 10, hs: 10 });
-    ear.scale.set(0.75, 2.35, 0.55);
+    const earGeo = new THREE.OctahedronGeometry(0.017, 0);
+    const ear = new THREE.Mesh(earGeo, paperEarMat);
+    ear.position.set(sx * 0.020, 0.068, -0.004);
+    ear.scale.set(0.72, 2.35, 0.38);
     ear.rotation.z = sx === -1 ? 0.16 : -0.34;
     ear.rotation.x = sx === 1 ? 0.22 : 0.04;
     bunnyProc.add(ear);
-    const earIn = sphere(0.010, pinkMat, sx * 0.020, 0.066, 0.003, { ws: 8, hs: 8, cast: false });
-    earIn.scale.set(0.65, 2.0, 0.35);
-    earIn.rotation.copy(ear.rotation);
-    bunnyProc.add(earIn);
+    const crease = box(0.0024, 0.052, 0.002, paperCreaseMat, sx * 0.020, 0.066, 0.0025, { cast: false });
+    crease.rotation.copy(ear.rotation);
+    bunnyProc.add(crease);
     bunnyProc.add(sphere(0.0075, eyeBlack, sx * 0.017, 0.012, 0.036, { cast: false }));
     bunnyProc.add(sphere(0.0022, materials.icing, sx * 0.015, 0.015, 0.042, { cast: false }));
     const blush = sphere(0.009, pinkMat, sx * 0.027, -0.002, 0.031, { cast: false });
@@ -1341,10 +1382,16 @@ export function createTable(materials, textures, opts = {}) {
   cookiesMilk.rotation.y = 0.14;
   tableGrp.add(cookiesMilk);
 
-  const { mug, liquidGroup, steamMats } = createCocoaMug(materials, opts.heroAssets || null);
-  // 防穿模校准：精确置于左中空位，与旋转木马(6.2cm)、发条盒(3.5cm)、手记(2.4cm)、曲奇盘(5cm)均留足净空
-  mug.position.set(-0.22, TABLE_TOP_Y, -0.05);
+  const { mug, liquidGroup, steamMats } = createCocoaMug(materials, opts.heroAssets || null, { cooled: false });
+  // 防穿模校准：并排两杯可可——右杯冒着热气，左后偏侧那杯已经凉了（无热气 + 小铜勺）
+  mug.position.set(-0.19, TABLE_TOP_Y, -0.02);
   tableGrp.add(mug);
+
+  const coldMugObj = createCocoaMug(materials, opts.heroAssets || null, { cooled: true });
+  coldMugObj.mug.position.set(-0.31, TABLE_TOP_Y, -0.10);
+  coldMugObj.mug.rotation.y = 2.4;
+  coldMugObj.mug.scale.setScalar(0.94);
+  tableGrp.add(coldMugObj.mug);
 
   // 中前 C 位：深蓝烫金精装《初雪山谷的守灯人手记》（P2 Hero GLB，点击无缝开启 3D 纸艺立体书，0 穿模）
   const bookObj = createOpenBook(materials, opts.heroAssets || null);

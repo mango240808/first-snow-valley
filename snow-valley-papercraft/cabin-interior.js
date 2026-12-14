@@ -1028,12 +1028,18 @@ function makeTeaTableCutoutTex() {
       ctx.restore();
     }
 
-    // 2) 陶瓷热可可杯（红白雪花纹）
+    // 2) 两只陶瓷热可可杯（呼应批注：两杯可可，一杯冒着气，一杯凉了）
     ctx.fillStyle = '#c84238';
-    ctx.beginPath(); ctx.roundRect(54, 100, 40, 38, 8); ctx.fill();
-    ctx.strokeStyle = '#3d2214'; ctx.lineWidth = 2.4; ctx.stroke();
-    ctx.beginPath(); ctx.arc(94, 118, 9, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
-    ctx.fillStyle = '#f9f4ea'; ctx.fillRect(58, 114, 32, 8);
+    ctx.beginPath(); ctx.roundRect(42, 102, 34, 34, 7); ctx.fill();
+    ctx.strokeStyle = '#3d2214'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(76, 118, 7, -Math.PI * 0.5, Math.PI * 0.5); ctx.stroke();
+    ctx.fillStyle = '#f9f4ea'; ctx.fillRect(46, 114, 26, 7);
+    // 第二只稍小的已凉可可杯（浅青灰釉 + 杯沿小勺，无热气）
+    ctx.fillStyle = '#8b99ab';
+    ctx.beginPath(); ctx.roundRect(84, 110, 26, 26, 6); ctx.fill();
+    ctx.strokeStyle = '#3d2214'; ctx.lineWidth = 2.0; ctx.stroke();
+    ctx.strokeStyle = '#c89b48'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(98, 112); ctx.lineTo(106, 98); ctx.stroke();
 
     // 3) 翻开的《守灯人手记》迷你书本
     ctx.fillStyle = '#7c4c26'; ctx.fillRect(118, 126, 88, 14);
@@ -1342,9 +1348,12 @@ function makeWallClockCutoutTex() {
       ctx.lineTo(cx + Math.cos(a) * 51, cy + Math.sin(a) * 51);
       ctx.stroke();
     }
-    // 指针（23:40 雪夜时刻）
-    drawInkStroke(ctx, cx, cy, cx - 14, cy - 26, '#362012', 4);
-    drawInkStroke(ctx, cx, cy, cx - 32, cy + 16, '#8c2c24', 3);
+    // 指针（精确 11:47 剧情定格时刻 + 细黄铜秒针）
+    const hrA = ((11 + 47 / 60) / 12) * Math.PI * 2 - Math.PI / 2;
+    const mnA = (47 / 60) * Math.PI * 2 - Math.PI / 2;
+    drawInkStroke(ctx, cx, cy, cx + Math.cos(hrA) * 28, cy + Math.sin(hrA) * 28, '#362012', 4.2);
+    drawInkStroke(ctx, cx, cy, cx + Math.cos(mnA) * 42, cy + Math.sin(mnA) * 42, '#8c2c24', 3.0);
+    drawInkStroke(ctx, cx, cy, cx, cy - 44, '#c89838', 1.4);
     ctx.fillStyle = '#d9a443';
     ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
   });
@@ -1929,7 +1938,7 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
   });
   fpGroup.add(fpArch, fpLogs, ...flameLayers);
 
-  // Patch B：左墙壁炉台 2 只立体模切圣诞袜 + 袜口内藏可弹出拐杖糖与烫金小星星
+  // Patch B：左墙壁炉台 4 只大小递增的立体模切圣诞袜（最小巴掌长 -> 最大未织完带竹针）+ 袜口内藏可弹出拐杖糖与烫金小星星
   const stockingTexRed = makeStockingCutoutTex('red');
   const stockingTexGreen = makeStockingCutoutTex('green');
   const candyGiftTex = makeMiniGiftCutoutTex('candy');
@@ -1937,25 +1946,29 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
   const stockingsGroup = new THREE.Group();
   stockingsGroup.position.set(0, 1.24, 0.068);
 
-  const buildStockingPair = (xPos, tex, giftTex) => {
+  const buildStockingPair = (xPos, tex, giftTex, scaleVal = 1.0) => {
     const swPivot = new THREE.Group();
     swPivot.position.set(xPos, 0, 0);
-    const sock = createCardstockCutout(tex, 0.34, 0.44, 0.028, {
+    swPivot.scale.setScalar(scaleVal);
+    const sock = createCardstockCutout(tex, 0.30, 0.40, 0.026, {
       anchorBottom: false, renderOrder: 7,
     });
-    sock.position.y = -0.20;
-    const gift = createCardstockCutout(giftTex, 0.24, 0.24, 0.022, {
+    sock.position.y = -0.18;
+    const gift = createCardstockCutout(giftTex, 0.22, 0.22, 0.020, {
       anchorBottom: false, castShadow: false, emissive: 0x3b2c12, emissiveIntensity: 0.22, renderOrder: 6,
     });
-    gift.position.set(0, -0.06, -0.018);
+    gift.position.set(0, -0.05, -0.018);
     gift.scale.setScalar(0.01);
     gift.visible = false;
     swPivot.add(gift, sock);
     stockingsGroup.add(swPivot);
     return { pivot: swPivot, gift };
   };
-  const stockingL = buildStockingPair(-0.36, stockingTexRed, candyGiftTex);
-  const stockingR = buildStockingPair(0.36, stockingTexGreen, starGiftTex);
+  const stocking1 = buildStockingPair(-0.56, stockingTexRed, candyGiftTex, 0.54);
+  const stockingL = buildStockingPair(-0.20, stockingTexGreen, candyGiftTex, 0.76);
+  const stockingR = buildStockingPair( 0.18, stockingTexRed, starGiftTex, 0.98);
+  const stocking4 = buildStockingPair( 0.56, stockingTexGreen, starGiftTex, 1.18);
+  const paperStockings = [stocking1, stockingL, stockingR, stocking4];
   fpGroup.add(stockingsGroup);
 
   fpGroup.userData.bendUniform = fpBend;
@@ -2311,15 +2324,15 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
       ? Math.min(1, stockingsTimer > 2.75 ? (3.2 - stockingsTimer) / 0.45 : (stockingsTimer < 0.55 ? stockingsTimer / 0.55 : 1.0))
       : 0;
     const sockRock = stockingsTimer > 0 ? Math.sin(elapsed * 11.0) * 0.14 * Math.min(1, stockingsTimer / 1.4) : Math.sin(elapsed * 1.5) * 0.025;
-    stockingL.pivot.rotation.z = sockRock;
-    stockingR.pivot.rotation.z = -sockRock * 0.92;
-    [stockingL.gift, stockingR.gift].forEach((g, idx) => {
+    paperStockings.forEach((st, idx) => {
+      st.pivot.rotation.z = sockRock * (idx % 2 === 0 ? 1 : -0.92);
+      const g = st.gift;
       g.visible = sockPop > 0.02;
       if (g.visible) {
         const sc = 0.25 + sockPop * 0.75;
         g.scale.setScalar(sc);
         g.position.y = -0.04 + sockPop * 0.24;
-        g.rotation.z = (idx === 0 ? -0.18 : 0.16) * sockPop + Math.sin(elapsed * 4.2 + idx) * 0.06;
+        g.rotation.z = (idx % 2 === 0 ? -0.18 : 0.16) * sockPop + Math.sin(elapsed * 4.2 + idx) * 0.06;
       }
     });
 

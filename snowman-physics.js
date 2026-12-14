@@ -167,11 +167,18 @@ function buildProceduralSnowmanParts(csm) {
   }));
   map.set('Snowman_Head', mkPart('Snowman_Head', [0, 1.50, 0], (g) => {
     g.add(new THREE.Mesh(new THREE.SphereGeometry(0.23, 16, 12), snowMat));
-    for (const ex of [-0.08, 0.08]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), coalMat);
-      e.position.set(ex, 0.05, 0.21);
-      g.add(e);
-    }
+    const btnMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.48 });
+    // 两颗深棕纽扣眼（右眼微斜松动 + 垂落黑棉线，呼应剧情）
+    const eyeL = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.010, 14), btnMat);
+    eyeL.rotation.x = Math.PI / 2;
+    eyeL.position.set(-0.082, 0.05, 0.215);
+    const eyeR = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.030, 0.010, 14), btnMat);
+    eyeR.rotation.set(Math.PI / 2 + 0.30, 0.22, 0.28);
+    eyeR.position.set(0.084, 0.044, 0.228);
+    const looseThread = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, 0.055, 6), coalMat);
+    looseThread.position.set(0.088, 0.015, 0.232);
+    looseThread.rotation.z = 0.20;
+    g.add(eyeL, eyeR, looseThread);
   }));
   map.set('Snowman_Nose', mkPart('Snowman_Nose', [0.02, 1.50, 0.30], (g) => {
     const c = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.22, 10), orangeMat);

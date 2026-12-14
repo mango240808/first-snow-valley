@@ -634,28 +634,83 @@ function createVintageClock(materials, heroAssets = null) {
     });
   }
 
+  // 精准校准的高清珐琅罗马数字表盘（60 格分钟刻度，中心精确对齐 mantel_clock.glb 表盘圆心 y=0.196, z=0.049）
+  const dialCvs = document.createElement("canvas");
+  dialCvs.width = dialCvs.height = 256;
+  const dctx = dialCvs.getContext("2d");
+  if (dctx) {
+    const cx = 128, cy = 128;
+    const grd = dctx.createRadialGradient(cx, cy, 10, cx, cy, 122);
+    grd.addColorStop(0, "#fcf5e3");
+    grd.addColorStop(0.84, "#efe1c2");
+    grd.addColorStop(1, "#ccb286");
+    dctx.fillStyle = grd;
+    dctx.beginPath();
+    dctx.arc(cx, cy, 122, 0, Math.PI * 2);
+    dctx.fill();
+    dctx.strokeStyle = "#8c6b32";
+    dctx.lineWidth = 4;
+    dctx.stroke();
+    // 60 格精细分钟刻度
+    for (let m = 0; m < 60; m++) {
+      const a = (m / 60) * Math.PI * 2 - Math.PI / 2;
+      const isHr = m % 5 === 0;
+      const r0 = isHr ? 96 : 104;
+      const r1 = 113;
+      dctx.strokeStyle = isHr ? "#2c1d12" : "rgba(62,42,24,0.58)";
+      dctx.lineWidth = isHr ? 3.2 : 1.4;
+      dctx.beginPath();
+      dctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      dctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      dctx.stroke();
+    }
+    // 12 个罗马数字
+    const romans = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
+    dctx.fillStyle = "#2b1b10";
+    dctx.font = '700 18px Georgia, "Times New Roman", serif';
+    dctx.textAlign = "center";
+    dctx.textBaseline = "middle";
+    for (let h = 0; h < 12; h++) {
+      const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
+      dctx.fillText(romans[h], cx + Math.cos(a) * 78, cy + Math.sin(a) * 78);
+    }
+  }
+  const dialFaceTex = new THREE.CanvasTexture(dialCvs);
+  dialFaceTex.colorSpace = THREE.SRGBColorSpace;
+  const dialFaceMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.0435, 32),
+    new THREE.MeshStandardMaterial({ map: dialFaceTex, roughness: 0.42, metalness: 0.04 }),
+  );
+  dialFaceMesh.name = "clock-enamel-dial";
+  dialFaceMesh.position.set(0, 0.196, 0.0485);
+  dialFaceMesh.userData.noBatch = true;
+  dialFaceMesh.userData.noLightmap = true;
+  clk.add(dialFaceMesh);
+
   const hourHand = group("clock-hour");
   hourHand.userData.dynamic = true;
-  hourHand.position.set(0, 0.205, 0.062);
-  hourHand.add(box(0.0055, 0.028, 0.004, materials.wroughtIron, 0, 0.012, 0, { cast: false }));
+  hourHand.position.set(0, 0.196, 0.0505);
+  hourHand.add(box(0.0046, 0.025, 0.0024, materials.wroughtIron, 0, 0.011, 0, { cast: false }));
   hourHand.rotation.z = -0.65;
   const minHand = group("clock-min");
   minHand.userData.dynamic = true;
-  minHand.position.set(0, 0.205, 0.064);
-  minHand.add(box(0.004, 0.038, 0.004, materials.wroughtIron, 0, 0.018, 0, { cast: false }));
+  minHand.position.set(0, 0.196, 0.0522);
+  minHand.add(box(0.0032, 0.035, 0.0022, materials.wroughtIron, 0, 0.016, 0, { cast: false }));
   minHand.rotation.z = 1.15;
   const secondHand = group("clock-sec");
   secondHand.userData.dynamic = true;
-  secondHand.position.set(0, 0.205, 0.0655);
-  secondHand.add(box(0.0014, 0.041, 0.0014, materials.brass, 0, 0.019, 0, { cast: false }));
+  secondHand.position.set(0, 0.196, 0.0536);
+  secondHand.add(box(0.0014, 0.038, 0.0014, materials.brass, 0, 0.017, 0, { cast: false }));
   secondHand.rotation.z = 0;
-  clk.add(hourHand, minHand, secondHand);
+  const centerPin = sphere(0.0036, materials.brass, 0, 0.196, 0.0544, { cast: false, ws: 10, hs: 8 });
+  centerPin.userData.noBatch = true;
+  clk.add(hourHand, minHand, secondHand, centerPin);
 
   const pendulum = group("clock-pendulum");
   pendulum.userData.dynamic = true;
-  pendulum.position.set(0, 0.145, 0.060);
-  pendulum.add(cylinder(0.0022, 0.0022, 0.062, materials.brass, 0, -0.031, 0, 8, { cast: false }));
-  const bob = cylinder(0.014, 0.014, 0.007, materials.gold, 0, -0.065, 0, 16, { cast: false });
+  pendulum.position.set(0, 0.135, 0.047);
+  pendulum.add(cylinder(0.0022, 0.0022, 0.058, materials.brass, 0, -0.029, 0, 8, { cast: false }));
+  const bob = cylinder(0.013, 0.013, 0.006, materials.gold, 0, -0.060, 0, 16, { cast: false });
   bob.rotation.x = Math.PI / 2;
   pendulum.add(bob);
   clk.add(pendulum);
@@ -1100,13 +1155,14 @@ export function createFireplace(materials, textures, heroAssets = null) {
     }
   }
 
-  // 4 只饱满的红底白毛边圣诞袜（整齐悬挂于壁炉台下方，点击剧烈摆动并喷涌缤纷星火、糖果与彩纸粒子！）
+  // 4 只大小递增的针织圣诞袜（呼应剧情：一双比一双大，最小巴掌长是女儿的，最大一双还没织完插着竹织针）
   const stockings = [];
+  const bambooNeedleMat = new THREE.MeshStandardMaterial({ color: 0xc9a368, roughness: 0.62, metalness: 0.05 });
   const sockSpecs = [
-    { x: -0.58, mat: materials.crimsonFabric, side: 1, ry: 0.06 },
-    { x: -0.20, mat: materials.crimsonFabric, side: 1, ry: 0.02 },
-    { x: 0.20, mat: materials.crimsonFabric, side: -1, ry: -0.02 },
-    { x: 0.58, mat: materials.crimsonFabric, side: -1, ry: -0.06 },
+    { x: -0.58, mat: materials.crimsonFabric, side: 1, ry: 0.06, scale: 0.50, unfinished: false },
+    { x: -0.22, mat: materials.forestFabric, side: 1, ry: 0.02, scale: 0.74, unfinished: false },
+    { x:  0.18, mat: materials.crimsonFabric, side: -1, ry: -0.02, scale: 0.98, unfinished: false },
+    { x:  0.58, mat: materials.forestFabric, side: -1, ry: -0.06, scale: 1.22, unfinished: true },
   ];
   for (let i = 0; i < sockSpecs.length; i++) {
     const sp = sockSpecs[i];
@@ -1114,6 +1170,23 @@ export function createFireplace(materials, textures, heroAssets = null) {
     sock.userData.dynamic = true;
     sock.position.set(sp.x, MANTLE_TOP_Y - 0.165, 0.715);
     sock.rotation.y = sp.ry;
+    sock.scale.setScalar(sp.scale);
+    if (sp.unfinished) {
+      // 最大一双未织完细节：交叉竹织针 + 歪扭毛线尾（程序化与 GLB 模式下均可见）
+      const knitExtras = group("stocking-unfinished-needles");
+      knitExtras.userData.noBatch = true;
+      const n1 = cylinder(0.0028, 0.0018, 0.22, bambooNeedleMat, 0.015, -0.22, 0.036, 8, { cast: false });
+      n1.rotation.set(0.18, 0.12, 1.15);
+      const n2 = cylinder(0.0028, 0.0018, 0.22, bambooNeedleMat, -0.015, -0.23, 0.040, 8, { cast: false });
+      n2.rotation.set(-0.15, -0.10, -1.12);
+      const yarnTail = tube(
+        [[0.02, -0.22, 0.032], [0.05, -0.27, 0.044], [0.02, -0.32, 0.034], [0.045, -0.37, 0.038]],
+        0.0042, sp.mat, 14, 6,
+      );
+      const yarnBallMini = sphere(0.022, sp.mat, 0.045, -0.38, 0.038, { ws: 10, hs: 8, cast: false });
+      knitExtras.add(n1, n2, yarnTail, yarnBallMini);
+      sock.add(knitExtras);
+    }
     setInteractive(sock, "stocking-surprise");
     fp.add(sock);
     stockings.push({ mesh: sock, baseZ: 0, phase: i * 1.15 });

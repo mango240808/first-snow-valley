@@ -3,7 +3,7 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 23,
+  "slotCount": 44,
   "totalRawMB": 83.24,
   "totalBytes": 13249956,
   "totalKB": 12939.4,
@@ -31,9 +31,9 @@
         1.18,
         0.4985
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "texture_diffuse",
@@ -81,9 +81,9 @@
         0.21,
         0.3816
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "FireplaceCatV3_albedo",
@@ -131,9 +131,9 @@
         0.86,
         0.6855
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "NordicArmchair_albedo",
@@ -181,9 +181,9 @@
         0.295,
         0.1098
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "NutcrackerSoldier_albedo",
@@ -236,17 +236,17 @@
         [
           3.55,
           1.18,
-          0.0
+          0
         ],
         [
           6.85,
           1.38,
-          0.0
+          0
         ],
         [
           10.15,
           1.56,
-          0.0
+          0
         ]
       ],
       "lanternPositions": [
@@ -266,7 +266,7 @@
         2.835,
         0.88
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 3391.6,
       "sizeKB": 883.1,
       "triangles": 22830,
@@ -303,9 +303,9 @@
         0.85,
         0.7573
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "NordicSofa_albedo",
@@ -353,9 +353,9 @@
         1.24,
         0.4444
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "VintageGramophone_albedo",
@@ -403,9 +403,9 @@
         0.36,
         0.1111
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "MantelClock_albedo",
@@ -453,9 +453,9 @@
         0.24,
         0.1965
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "HearthKettle_albedo",
@@ -503,9 +503,9 @@
         0.66,
         0.1447
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "CabinWreath_albedo",
@@ -550,12 +550,12 @@
         "Snowman_Scarf",
         "Snowman_Torso"
       ],
-      "rawTris": 17124,
-      "triangles": 15994,
-      "rawBytes": 2348108,
-      "bytes": 507568,
-      "sizeKB": 495.7,
-      "compressionRatio": 0.7838,
+      "rawTris": 17448,
+      "triangles": 15992,
+      "rawBytes": 2369128,
+      "bytes": 529344,
+      "sizeKB": 516.9,
+      "compressionRatio": 0.7766,
       "targetHeight": 1.995,
       "dimensionsXYZ": [
         1.8573,
@@ -563,8 +563,8 @@
         0.9091
       ],
       "minY": 0.01385,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "IslandSnowman_albedo",
@@ -588,7 +588,7 @@
           ]
         }
       ],
-      "seconds": 1.53
+      "seconds": 2.08
     },
     "bridge_module_kit": {
       "slot": "bridge_module_kit",
@@ -617,9 +617,9 @@
         2.1815,
         4.479
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "BridgeModuleKit_albedo",
@@ -667,9 +667,9 @@
         1.08,
         0.7545
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "SnowballStation_albedo",
@@ -717,9 +717,9 @@
         0.54,
         0.3899
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "WishingLantern_albedo",
@@ -767,9 +767,9 @@
         1.66,
         1.093
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "WishingStand_albedo",
@@ -823,9 +823,9 @@
         0.415,
         0.4058
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "vinyl_crate_albedo",
@@ -873,9 +873,9 @@
         0.42,
         0.7871
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "WishingLanternLotus_albedo",
@@ -923,9 +923,9 @@
         0.48,
         0.5452
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "WishingLanternChalet_albedo",
@@ -973,9 +973,9 @@
         0.52,
         0.4688
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "WishingLanternDome_albedo",
@@ -1023,9 +1023,9 @@
         1.58,
         0.5481
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "ChristmasPostbox_albedo",
@@ -1073,9 +1073,9 @@
         1.36,
         0.7392
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "FireworkLauncher_albedo",
@@ -1131,7 +1131,7 @@
         1.441,
         2.811
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "buildSec": 19.92
     },
     "platform_railing_kit": {
@@ -1159,9 +1159,9 @@
         1.271,
         0.362
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "Platform_Corner_Post_albedo",
@@ -1229,9 +1229,9 @@
         "GiftSnow_04",
         "GiftSnow_05"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 1814.4,
-      "sizeKB": 403.0,
+      "sizeKB": 403,
       "triangles": 8574,
       "parts": {
         "GiftBox_01_BurgundyGold": {
@@ -1241,7 +1241,7 @@
             0.289,
             0.516
           ],
-          "minZ": 0.0
+          "minZ": 0
         },
         "GiftBox_02_PineTwine": {
           "tris": 874,
@@ -1250,7 +1250,7 @@
             0.422,
             0.339
           ],
-          "minZ": 0.0
+          "minZ": 0
         },
         "GiftBox_03_NordicPlaid": {
           "tris": 1168,
@@ -1259,7 +1259,7 @@
             0.357,
             0.394
           ],
-          "minZ": 0.0
+          "minZ": 0
         },
         "GiftBox_04_NavyStarRound": {
           "tris": 1344,
@@ -1268,7 +1268,7 @@
             0.338,
             0.336
           ],
-          "minZ": 0.0
+          "minZ": 0
         },
         "GiftBox_05_KraftGrosgrain": {
           "tris": 1100,
@@ -1277,7 +1277,7 @@
             0.349,
             0.26
           ],
-          "minZ": 0.0
+          "minZ": 0
         },
         "GiftSnow_01": {
           "tris": 600,
@@ -1340,7 +1340,7 @@
         "Arch_Main",
         "Arch_LanternGlass_Glow"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 3397.4,
       "sizeKB": 1008.8,
       "triangles": 24864,
@@ -1364,11 +1364,11 @@
         "Lamp_Glass_Glow",
         "Lamp_Filament_Glow"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "lanternLocalOffset": [
         0.56,
         2.42,
-        0.0
+        0
       ],
       "rawKB": 2380.4,
       "sizeKB": 330.5,
@@ -1397,7 +1397,7 @@
         [
           0.44,
           0.3827,
-          -0.0
+          0
         ],
         [
           0.22,
@@ -1412,7 +1412,7 @@
         [
           -0.44,
           0.3827,
-          -0.0
+          0
         ],
         [
           -0.22,
@@ -1445,7 +1445,7 @@
           0.1768
         ]
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 3413.9,
       "sizeKB": 893.6,
       "triangles": 21112,
@@ -1469,11 +1469,11 @@
         "Sconce_Flame_Glow"
       ],
       "flamePosition": [
-        0.0,
+        0,
         0.1842,
         0.175
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2523.3,
       "sizeKB": 228.9,
       "triangles": 1122,
@@ -1496,7 +1496,7 @@
         "Telescope_Body",
         "Telescope_Lens_Glass"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 3036.2,
       "sizeKB": 520.2,
       "triangles": 8108,
@@ -1523,9 +1523,9 @@
         "Carousel_Horse_2",
         "Carousel_Horse_3"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2196.6,
-      "sizeKB": 464.0,
+      "sizeKB": 464,
       "triangles": 9800,
       "parts": {
         "Carousel_Base": 2224,
@@ -1550,8 +1550,8 @@
         "CookiesMilk_Body",
         "MilkGlass_Clear"
       ],
-      "groundOffsetY": 0.0,
-      "rawKB": 1840.0,
+      "groundOffsetY": 0,
+      "rawKB": 1840,
       "sizeKB": 311.5,
       "triangles": 4532,
       "parts": {
@@ -1573,7 +1573,7 @@
         "CocoaMug_Cup",
         "CocoaMug_Liquid"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 1669.9,
       "sizeKB": 205.3,
       "triangles": 1844,
@@ -1596,7 +1596,7 @@
         "Stocking_Right",
         "Stocking_Left"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2268.6,
       "sizeKB": 288.7,
       "triangles": 2676,
@@ -1621,7 +1621,7 @@
       ],
       "flamePositions": [
         [
-          0.0,
+          0,
           0.3399,
           -0.018
         ],
@@ -1636,7 +1636,7 @@
           0.022
         ]
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2279.6,
       "sizeKB": 265.9,
       "triangles": 3950,
@@ -1660,7 +1660,7 @@
         "Snowglobe_Win_Glow",
         "Snowglobe_Glass"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 8749.5,
       "sizeKB": 1597.5,
       "triangles": 33320,
@@ -1684,8 +1684,8 @@
         "Signpost_Body",
         "Signpost_Chime"
       ],
-      "groundOffsetY": 0.0,
-      "rawKB": 2553.0,
+      "groundOffsetY": 0,
+      "rawKB": 2553,
       "sizeKB": 285.5,
       "triangles": 3816,
       "parts": {
@@ -1711,17 +1711,17 @@
         "Jack_Bunny"
       ],
       "groundOffsetY": 0.0,
-      "rawKB": 2203.8,
-      "sizeKB": 334.9,
-      "triangles": 5870,
+      "rawKB": 2172.9,
+      "sizeKB": 323.7,
+      "triangles": 5302,
       "parts": {
         "Jack_Box": 1164,
         "Jack_Crank": 272,
         "Jack_Lid": 364,
         "Jack_Spring": 626,
-        "Jack_Bunny": 3444
+        "Jack_Bunny": 2876
       },
-      "buildSec": 29.06
+      "buildSec": 24.49
     },
     "open_diary_book": {
       "slot": "open_diary_book",
@@ -1736,7 +1736,7 @@
         "Diary_Book",
         "Diary_Window_Glow"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2416.6,
       "sizeKB": 186.6,
       "triangles": 2056,
@@ -1755,7 +1755,7 @@
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": false,
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2404.4,
       "sizeKB": 266.1,
       "triangles": 3212,
@@ -1775,8 +1775,8 @@
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": false,
-      "groundOffsetY": 0.0,
-      "rawKB": 2622.0,
+      "groundOffsetY": 0,
+      "rawKB": 2622,
       "sizeKB": 292.4,
       "triangles": 4616,
       "dimensionsXYZ": [
@@ -1795,7 +1795,7 @@
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": false,
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 2786.6,
       "sizeKB": 305.2,
       "triangles": 2200,
@@ -1819,9 +1819,9 @@
         "Skillet_Pan",
         "Skillet_Chestnuts"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 3132.8,
-      "sizeKB": 207.0,
+      "sizeKB": 207,
       "triangles": 3614,
       "parts": {
         "Skillet_Pan": 1202,
@@ -1841,7 +1841,7 @@
       "partNames": [
         "CatFishDish_Body"
       ],
-      "groundOffsetY": 0.0,
+      "groundOffsetY": 0,
       "rawKB": 1558.7,
       "sizeKB": 192.9,
       "triangles": 1592,
@@ -1872,5 +1872,5 @@
       "buildSec": 5.4
     }
   },
-  "generatedAt": "2026-12-14 12:59:48"
+  "generatedAt": "2026-12-15 00:25:59"
 }

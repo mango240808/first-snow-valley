@@ -464,6 +464,16 @@ function renderPostcardBackCanvas(msgObj) {
   ctx.textBaseline = "bottom";
   ctx.fillText(`—— ${signature}`, W - 102, H - 116);
 
+  if (msgObj?._eliasReply) {
+    ctx.save();
+    ctx.fillStyle = "#2b426b";
+    ctx.font = 'italic 600 42px Georgia, "Times New Roman", serif';
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(msgObj._eliasReply, W - 102, H - 178);
+    ctx.restore();
+  }
+
   ctx.fillStyle = "rgba(181,145,80,0.72)";
   ctx.font = '500 20px Georgia, serif';
   ctx.textAlign = "left";
@@ -848,13 +858,28 @@ export function createShreddedPhotoTree({ materials, textures, audio, onStateCha
   const trunkMesh = trunkBuilt.mesh;
   root.add(trunkMesh);
 
-  // ── 3) 加载持久化 / 默认照片与背面寄语 ─────────────────────────────────────
-  let messageData = { ...DEFAULT_MESSAGE };
+  // ── 3) 加载持久化 / 默认照片与背面寄语（故事模式未自定义时展示莉娜大字「雪还没停。」；真相后浮现 Elias 署名，绝不覆盖玩家自写留言）──
+  let hasCustomUserMessage = false;
+  function getDefaultBackMessage() {
+    const st = typeof window !== "undefined" ? window.__story?.getState?.() : null;
+    if (st && st.enabled) {
+      const isTruth = st.phase === "truth" || st.phase === "ending";
+      return {
+        salutation: "埃利亚斯：",
+        body: "雪还没停。\n\n（字写得很大，很慢，笔锋微微发抖。）",
+        signature: "莉娜",
+        _eliasReply: isTruth ? "Elias · 我看见了" : "",
+      };
+    }
+    return { ...DEFAULT_MESSAGE };
+  }
+  let messageData = getDefaultBackMessage();
   try {
     const rawMsg = window.localStorage?.getItem(STORAGE_MSG_KEY);
     if (rawMsg) {
       const parsed = JSON.parse(rawMsg);
       if (parsed && typeof parsed === "object") {
+        hasCustomUserMessage = true;
         messageData = {
           salutation: typeof parsed.salutation === "string" && parsed.salutation.trim() ? parsed.salutation : DEFAULT_MESSAGE.salutation,
           body: typeof parsed.body === "string" && parsed.body.trim() ? parsed.body : DEFAULT_MESSAGE.body,
@@ -873,6 +898,26 @@ export function createShreddedPhotoTree({ materials, textures, audio, onStateCha
   backTex.colorSpace = THREE.SRGBColorSpace;
   backTex.anisotropy = 4;
   backTex.needsUpdate = true;
+
+  if (typeof window !== "undefined" && window.__story?.subscribe) {
+    window.__story.subscribe(() => {
+      if (hasCustomUserMessage) return;
+      const nextDef = getDefaultBackMessage();
+      if (nextDef.body === messageData.body && nextDef._eliasReply === messageData._eliasReply) return;
+      messageData = nextDef;
+      const newBack = new THREE.CanvasTexture(renderPostcardBackCanvas(messageData));
+      newBack.colorSpace = THREE.SRGBColorSpace;
+      newBack.anisotropy = 4;
+      newBack.needsUpdate = true;
+      const oldBack = backTex;
+      backTex = newBack;
+      if (typeof backMat !== "undefined" && backMat) {
+        backMat.map = backTex;
+        backMat.needsUpdate = true;
+      }
+      if (oldBack && oldBack !== backTex) oldBack.dispose();
+    });
+  }
 
   // ── 4) 3072 + 96 片微缩照片碎纸 InstancedMesh（1 Draw Call）──────────────────
   const leafGeo = createFoldedLeafGeometry();
@@ -1587,6 +1632,7 @@ export function createShreddedPhotoTree({ materials, textures, audio, onStateCha
 
   // ── 10) 更新明信片背面自定义手写寄语（严格 dispose 旧纹理防泄漏）──────────
   function setPostcardMessage(nextMsg, persist = true) {
+    if (persist) hasCustomUserMessage = true;
     messageData = {
       salutation: typeof nextMsg?.salutation === "string" && nextMsg.salutation.trim() ? nextMsg.salutation.trim() : messageData.salutation,
       body: typeof nextMsg?.body === "string" && nextMsg.body.trim() ? nextMsg.body.trim() : messageData.body,
