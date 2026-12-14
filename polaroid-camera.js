@@ -56,13 +56,60 @@ export function createPolaroidCamera({
   composer = null,
   onHangToTree = null,
   onPinToCabinWall = null,
+  onSendToPostbox = null,
   onToast = null,
 }) {
   let active = false;
   let lastDataUrl = null;
+  let lastRawUrl = null;
   let shotCount = 0;
   let hungCount = 0;
   let pinnedCount = 0;
+
+  // 拍立得照片暂存库（自动暂存最近 16 张，支持随时去圣诞邮筒挑图寄出，并持久化到 localStorage）
+  const STASH_KEY = 'fsv_polaroid_stash_v1';
+  const MAX_STASH = 16;
+  let savedPhotos = [];
+  try {
+    const raw = window.localStorage?.getItem(STASH_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        savedPhotos = arr.filter((x) => x && typeof x.rawUrl === 'string' && x.rawUrl.startsWith('data:image/')).slice(0, MAX_STASH);
+      }
+    }
+  } catch (_) {}
+
+  function persistStash() {
+    try {
+      // 优先完整保存；若 localStorage 接近上限则逐条截断最旧照片确保不丢最新照片
+      let list = savedPhotos.slice(0, MAX_STASH);
+      while (list.length > 0) {
+        try {
+          window.localStorage?.setItem(STASH_KEY, JSON.stringify(list));
+          break;
+        } catch (_) {
+          list = list.slice(0, list.length - 1);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function stashPhoto(rawUrl, polaroidUrl, title) {
+    const item = {
+      id: `pol_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      rawUrl,
+      polaroidUrl,
+      title: title || `初雪山谷留念 #${shotCount}`,
+      date: getDateStamp(),
+      createdAt: Date.now(),
+    };
+    savedPhotos.unshift(item);
+    if (savedPhotos.length > MAX_STASH) savedPhotos.length = MAX_STASH;
+    persistStash();
+    window.dispatchEvent(new CustomEvent('fsv-polaroid-stash-updated', { detail: { count: savedPhotos.length } }));
+    return item;
+  }
 
   // 1) 取景器 HUD 覆盖层（pointer-events:none，允许自由移动视角构图，底部控制条可点击）
   const vfEl = document.createElement('div');
@@ -105,6 +152,7 @@ export function createPolaroidCamera({
         <button type="button" id="polaroid-hang-tree" style="padding:9px 10px;border-radius:10px;border:1px solid rgba(255,212,130,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fff;font-size:13px;font-weight:600;cursor:pointer;">🎄 挂上圣诞树</button>
         <button type="button" id="polaroid-pin-wall" style="padding:9px 10px;border-radius:10px;border:1px solid rgba(154,210,255,0.55);background:rgba(70,136,214,0.28);color:#eef6ff;font-size:13px;font-weight:600;cursor:pointer;">🏠 钉上木屋墙面</button>
       </div>
+      <button type="button" id="polaroid-send-postbox" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(7,168,85,0.34);">📮 已暂存至相册 · 立即用这张寄明信片</button>
       <div style="width:100%;display:flex;gap:8px;justify-content:space-between;">
         <button type="button" id="polaroid-retake" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">🔄 重新构图</button>
         <button type="button" id="polaroid-download" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">💾 保存本地</button>
@@ -120,6 +168,7 @@ export function createPolaroidCamera({
   const resClose = previewModal.querySelector('#polaroid-res-close');
   const hangBtn = previewModal.querySelector('#polaroid-hang-tree');
   const pinBtn = previewModal.querySelector('#polaroid-pin-wall');
+  const sendPostboxBtn = previewModal.querySelector('#polaroid-send-postbox');
   const retakeBtn = previewModal.querySelector('#polaroid-retake');
   const dlBtn = previewModal.querySelector('#polaroid-download');
 
@@ -197,6 +246,27 @@ export function createPolaroidCamera({
     return out.toDataURL('image/png');
   }
 
+  function composeRawLandscapeFromCanvas(srcCanvas) {
+    const out = document.createElement('canvas');
+    out.width = 960;
+    out.height = 640;
+    const ctx = out.getContext('2d');
+    const sw = srcCanvas.width || 1280;
+    const sh = srcCanvas.height || 720;
+    const targetAspect = out.width / out.height;
+    const srcAspect = sw / sh;
+    let sx = 0, sy = 0, cw = sw, ch = sh;
+    if (srcAspect > targetAspect) {
+      cw = sh * targetAspect;
+      sx = (sw - cw) * 0.5;
+    } else {
+      ch = sw / targetAspect;
+      sy = (sh - ch) * 0.5;
+    }
+    ctx.drawImage(srcCanvas, sx, sy, cw, ch, 0, 0, out.width, out.height);
+    return out.toDataURL('image/jpeg', 0.88);
+  }
+
   function snap() {
     playShutterSound();
     if (composer && typeof composer.render === 'function') {
@@ -205,10 +275,15 @@ export function createPolaroidCamera({
     const canvas = renderer?.domElement;
     if (!canvas) return null;
     lastDataUrl = composePolaroidFromCanvas(canvas);
+    lastRawUrl = composeRawLandscapeFromCanvas(canvas);
     shotCount += 1;
+    stashPhoto(lastRawUrl, lastDataUrl, `雪谷留念 #${savedPhotos.length + 1}`);
     if (resImg) resImg.src = lastDataUrl;
     setActive(false);
     setPreviewOpen(true);
+    if (typeof onToast === 'function') {
+      onToast(`📷 照片已自动暂存至拍立得相册（共 ${savedPhotos.length} 张），随时可在圣诞邮筒选用寄出`);
+    }
     return lastDataUrl;
   }
 
@@ -238,6 +313,15 @@ export function createPolaroidCamera({
     }
     if (typeof onToast === 'function') {
       onToast('🏠 拍立得合影已用黄铜图钉钉在木屋墙面地图旁！');
+    }
+  });
+
+  sendPostboxBtn?.addEventListener('click', () => {
+    const pic = lastRawUrl || lastDataUrl;
+    if (!pic) return;
+    setPreviewOpen(false);
+    if (typeof onSendToPostbox === 'function') {
+      onSendToPostbox(pic);
     }
   });
 
@@ -298,6 +382,20 @@ export function createPolaroidCamera({
     },
     isActive: () => active,
     isPreviewOpen: () => previewOpen,
-    getState: () => ({ active, previewOpen, shotCount, hungCount, pinnedCount, hasPhoto: !!lastDataUrl }),
+    getSavedPhotos: () => savedPhotos.slice(),
+    clearSavedPhotos: () => {
+      savedPhotos = [];
+      try { window.localStorage?.removeItem(STASH_KEY); } catch (_) {}
+      window.dispatchEvent(new CustomEvent('fsv-polaroid-stash-updated', { detail: { count: 0 } }));
+    },
+    getState: () => ({
+      active,
+      previewOpen,
+      shotCount,
+      hungCount,
+      pinnedCount,
+      stashedCount: savedPhotos.length,
+      hasPhoto: !!lastDataUrl,
+    }),
   };
 }

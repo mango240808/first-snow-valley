@@ -3744,6 +3744,7 @@ async function init(){
 
   // ── 候选 B：河心岛 3A 北欧圣诞许愿邮筒 & 圣诞明信片工作室 (`christmas_postbox.glb`) ──
   const pbAnc = islandDeckInfo.postboxAnchor || { x: ISL.x + 1.75, z: ISL.z + 5.2, yaw: Math.PI };
+  let polaroidCamera = null;
   const christmasPostbox = createChristmasPostbox({
     scene,
     renderer,
@@ -3753,6 +3754,8 @@ async function init(){
     volumetricPass,
     position: { x: pbAnc.x, y: islandDeckInfo.deckY, z: pbAnc.z },
     yaw: pbAnc.yaw,
+    getPolaroidPhotos: () => polaroidCamera?.getSavedPhotos?.() || [],
+    onOpenPolaroid: () => polaroidCamera?.open?.(),
     onToast: notifyTree,
   });
   outdoorNodes.push(christmasPostbox.root);
@@ -3791,8 +3794,8 @@ async function init(){
   outdoorNodes.push(snowCampfire.root);
   window.__campfire = snowCampfire;
 
-  // ── 室内外通用：胶片拍立得自由构图相机模式（按 K 开启，一键挂上圣诞树或钉在木屋墙面）──
-  const polaroidCamera = createPolaroidCamera({
+  // ── 室内外通用：胶片拍立得自由构图相机模式（按 K 开启，自动暂存并一键挂树 / 钉墙 / 邮筒寄明信片）──
+  polaroidCamera = createPolaroidCamera({
     renderer,
     composer,
     onHangToTree: async (dataUrl, name) => {
@@ -3803,9 +3806,25 @@ async function init(){
       cabin.ensureInterior?.();
       window.__christmas?.pinWallPolaroid?.(dataUrl);
     },
+    onSendToPostbox: (dataUrl) => {
+      christmasPostbox.openDialog({ photoDataUrl: dataUrl, source: 'polaroid' });
+    },
     onToast: notifyTree,
   });
   window.__polaroidCamera = polaroidCamera;
+
+  // 全室外 InstancedMesh 包围球安全护航（补齐未计算 boundingSphere 的踏步石/路灯/串灯/冰凌，根治转视角闪退掉建模）
+  scene.traverse((o) => {
+    if (o.isInstancedMesh) {
+      try {
+        if (!o.boundingBox) o.computeBoundingBox();
+        if (!o.boundingSphere) o.computeBoundingSphere();
+      } catch (_) {}
+      if (!o.name || !o.name.startsWith('forest-chunk')) {
+        o.frustumCulled = false;
+      }
+    }
+  });
 
   // ── 跨场景彩蛋：5 颗高空流星雨 + 冰川空谷回声喊话（V 键）+ 午夜 00:00 初雪钟声 ──
   let auroraPulseBoost = 0;

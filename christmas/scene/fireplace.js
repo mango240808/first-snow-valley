@@ -1178,13 +1178,20 @@ export function createFireplace(materials, textures, heroAssets = null) {
   snapToLocalY(sleepingCat.group, 0, fp);
   fp.add(contactShadowDecal(0.62, 0.62, materials.contactShadow, 0.38, 1.00, 0.0018, 0.68));
 
-  // ── 新增室内互动 1：炉边烤栗子铸铁烤盘（左前石台面，点击微光烘烤+轻响）──
+  // ── 新增室内互动 1：炉边烤栗子铸铁烤盘（左前石台面，P3-B Blender 铸铁烤锅+9 颗开口板栗 Hero GLB 热挂载）──
   const chestnutGrp = group("hearth-chestnut-skillet");
   chestnutGrp.userData.noBatch = true;
   chestnutGrp.position.set(-0.56, hearthH, 0.66);
+  const chestnutProc = group("chestnut-skillet-proc");
+  const chestnutGlb = group("chestnut-skillet-glb");
+  chestnutGlb.userData.noBatch = true;
+  chestnutGlb.userData.noLightmap = true;
+  chestnutGlb.visible = false;
+  chestnutGrp.add(chestnutProc, chestnutGlb);
+
   const pan = cylinder(0.115, 0.098, 0.026, materials.castIron, 0, 0.013, 0, 18);
   const panHandle = box(0.022, 0.012, 0.14, materials.wroughtIron, -0.02, 0.022, 0.14);
-  chestnutGrp.add(pan, panHandle);
+  chestnutProc.add(pan, panHandle);
   const chestnutMat = new THREE.MeshStandardMaterial({
     color: 0x5c2b14,
     emissive: 0xff6218,
@@ -1197,29 +1204,88 @@ export function createFireplace(materials, textures, heroAssets = null) {
     const r = i === 0 ? 0 : 0.052;
     const nut = sphere(0.022, chestnutMat, Math.cos(a) * r, 0.028, Math.sin(a) * r, { ws: 10, hs: 8 });
     nut.scale.set(1.12, 0.85, 0.96);
-    chestnutGrp.add(nut);
+    chestnutProc.add(nut);
     chestnuts.push({ mesh: nut, baseY: 0.028, phase: i * 1.1 });
+  }
+  let glbNutsMesh = null;
+  let glbNutsBaseY = 0;
+  let glbNutsMat = null;
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("hearth_chestnut_skillet", {
+      proceduralGroup: chestnutProc,
+      glbGroup: chestnutGlb,
+      attachRoot: true,
+      onLoaded: (root) => {
+        const nm = root.getObjectByName("Skillet_Chestnuts");
+        if (nm) {
+          glbNutsMesh = nm;
+          glbNutsBaseY = nm.position.y;
+          nm.traverse((o) => {
+            if (o.isMesh && o.material && !glbNutsMat) {
+              o.material = o.material.clone();
+              o.material.emissive = new THREE.Color(0xff5a14);
+              o.material.emissiveIntensity = 0.0;
+              glbNutsMat = o.material;
+            }
+          });
+        }
+      },
+    });
   }
   setInteractive(chestnutGrp, "roast-chestnuts");
   fp.add(chestnutGrp);
 
-  // ── 新增室内互动 2：橘猫身旁毛线球（点击滚出弹回，橘猫抬头目送甩尾）+ 小鱼干碟子 ──
-  const yarnMat = new THREE.MeshPhysicalMaterial({ color: 0xb82430, roughness: 0.92, sheen: 0.8, sheenColor: new THREE.Color(0xf2a090) });
-  const yarnBall = sphere(0.052, yarnMat, 0.72, 0.052, 1.12, { ws: 14, hs: 12 });
+  // ── 新增室内互动 2：橘猫身旁手绕粗毛线球（P3-B Hero GLB，保持球心滚动弹回）+ 北欧釉面小鱼干瓷碟（P3-B Hero GLB）──
+  const yarnBall = group("cat-yarn-ball");
+  yarnBall.position.set(0.72, 0.052, 1.12);
   yarnBall.userData.dynamic = true;
   yarnBall.userData.noBatch = true;
+  const yarnProc = group("yarn-ball-proc");
+  const yarnGlb = group("yarn-ball-glb");
+  yarnGlb.userData.noBatch = true;
+  yarnGlb.userData.noLightmap = true;
+  yarnGlb.visible = false;
+  const yarnMat = new THREE.MeshPhysicalMaterial({ color: 0xb82430, roughness: 0.92, sheen: 0.8, sheenColor: new THREE.Color(0xf2a090) });
+  yarnProc.add(sphere(0.052, yarnMat, 0, 0, 0, { ws: 14, hs: 12 }));
+  yarnBall.add(yarnProc, yarnGlb);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("cat_yarn_ball", {
+      proceduralGroup: yarnProc,
+      glbGroup: yarnGlb,
+      attachRoot: true,
+      onLoaded: (root) => {
+        // 居中贴合球心 (0,0,0) 以确保滚动旋转轴心自然
+        const b3 = new THREE.Box3().setFromObject(root);
+        const c = b3.getCenter(new THREE.Vector3());
+        root.position.sub(c);
+      },
+    });
+  }
   setInteractive(yarnBall, "play-yarn");
   fp.add(yarnBall);
 
   const fishDish = group("cat-fish-dish");
   fishDish.userData.noBatch = true;
   fishDish.position.set(0.02, 0, 1.16);
-  fishDish.add(cylinder(0.082, 0.068, 0.018, materials.creamWool, 0, 0.009, 0, 16));
+  const fishProc = group("cat-fish-dish-proc");
+  const fishGlb = group("cat-fish-dish-glb");
+  fishGlb.userData.noBatch = true;
+  fishGlb.userData.noLightmap = true;
+  fishGlb.visible = false;
+  fishDish.add(fishProc, fishGlb);
+  fishProc.add(cylinder(0.082, 0.068, 0.018, materials.creamWool, 0, 0.009, 0, 16));
   const fishMat = new THREE.MeshStandardMaterial({ color: 0xc29058, roughness: 0.62 });
   for (const fx of [-0.026, 0.0, 0.026]) {
     const f = sphere(0.016, fishMat, fx, 0.022, 0, { ws: 8, hs: 6 });
     f.scale.set(0.55, 0.35, 1.85);
-    fishDish.add(f);
+    fishProc.add(f);
+  }
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("cat_fish_dish", {
+      proceduralGroup: fishProc,
+      glbGroup: fishGlb,
+      attachRoot: true,
+    });
   }
   setInteractive(fishDish, "feed-cat");
   fp.add(fishDish);
@@ -1411,16 +1477,21 @@ export function createFireplace(materials, textures, heroAssets = null) {
       const targetKettleSteam = (fireLevel === 3 ? 1.15 : fireLevel === 2 ? 0.58 : 0.08) + (kettlePourTimer > 0 ? 0.95 : 0);
       hearthKettle.steamMat.uniforms.uStrength.value += (targetKettleSteam - hearthKettle.steamMat.uniforms.uStrength.value) * Math.min(1, dt * 2.6);
 
-      // 烤栗子微光与轻跳动画
+      // 烤栗子微光与轻跳动画（同步驱动程序化兜底与 P3-B GLB 板栗层）
       if (chestnutRoastTimer > 0) {
         chestnutRoastTimer = Math.max(0, chestnutRoastTimer - dt);
         const cr = Math.min(1, chestnutRoastTimer / 1.2);
-        chestnutMat.emissiveIntensity = cr * (0.95 + Math.sin(elapsed * 12) * 0.25);
+        const emVal = cr * (0.95 + Math.sin(elapsed * 12) * 0.25);
+        chestnutMat.emissiveIntensity = emVal;
         for (const c of chestnuts) {
           c.mesh.position.y = c.baseY + Math.max(0, Math.sin(elapsed * 16 + c.phase)) * 0.008 * cr;
         }
+        if (glbNutsMat) glbNutsMat.emissiveIntensity = emVal * 0.85;
+        if (glbNutsMesh) glbNutsMesh.position.y = glbNutsBaseY + Math.max(0, Math.sin(elapsed * 16)) * 0.006 * cr;
       } else {
         chestnutMat.emissiveIntensity = 0;
+        if (glbNutsMat) glbNutsMat.emissiveIntensity = 0;
+        if (glbNutsMesh) glbNutsMesh.position.y = glbNutsBaseY;
       }
 
       // 毛线球滚出弹回动画

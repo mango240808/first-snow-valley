@@ -317,6 +317,14 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     };
   }
   const batchStats = batchStaticMeshes(root);
+  // 全室内 InstancedMesh 包围球安全护航（彻底杜绝转视角时壁炉石块/花环/书架/圣诞树枝叶被错误视锥裁剪！）
+  root.traverse((o) => {
+    if (o.isInstancedMesh) {
+      if (!o.boundingBox) o.computeBoundingBox();
+      if (!o.boundingSphere) o.computeBoundingSphere();
+      o.frustumCulled = false;
+    }
+  });
 
   // ── Phase 2: 接入 Cycles 3 通道分离式 Lightmap（火光 GI / 中性窗光 GI / 多弹射 AO）──
   const lightmapRuntime = createCabinLightmapRuntime({

@@ -312,6 +312,8 @@ export function createChristmasPostbox({
   volumetricPass = null,
   position,
   yaw = 0,
+  getPolaroidPhotos = null,
+  onOpenPolaroid = null,
   onToast = null,
 }) {
   const root = new THREE.Group();
@@ -395,6 +397,9 @@ export function createChristmasPostbox({
   let wechatOpenCount = 0;
   let lastWechatUrl = null;
   let capturedPhotoImg = null;
+  let photoSource = 'live'; // 'live' | 'polaroid' | 'upload'
+  let selectedPhotoId = null;
+  let uploadedCount = 0;
 
   const modalEl = document.createElement('div');
   modalEl.id = 'christmas-postbox-modal';
@@ -403,17 +408,29 @@ export function createChristmasPostbox({
     'background:rgba(6,12,24,0.62)', 'backdrop-filter:blur(7px)', 'padding:14px',
   ].join(';');
   modalEl.innerHTML = `
-    <div style="width:min(820px,95vw);max-height:92vh;overflow-y:auto;padding:20px 22px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;">
+    <div style="width:min(860px,95vw);max-height:92vh;overflow-y:auto;padding:20px 22px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
         <div style="font-size:17.5px;font-weight:700;letter-spacing:0.4px;">📮 初雪山谷 · 圣诞许愿邮筒明信片</div>
         <button type="button" id="postbox-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:21px;cursor:pointer;padding:2px 6px;">✕</button>
       </div>
-      <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start;">
+      <div style="display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:16px;align-items:start;">
         <div>
           <canvas id="postbox-preview-canvas" width="1200" height="800" style="width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,220,158,0.35);box-shadow:0 10px 28px rgba(0,0,0,0.42);display:block;"></canvas>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
-            <span style="font-size:12px;color:rgba(255,232,196,0.72);">实时定格当前雪谷实景 · 高清 1200×800 复古明信片</span>
-            <button type="button" id="postbox-retake-btn" style="padding:5px 11px;border-radius:999px;border:1px solid rgba(245,198,118,0.42);background:rgba(245,198,118,0.14);color:#ffefd2;font-size:12px;cursor:pointer;">📷 重拍风景</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <span id="postbox-source-badge" style="font-size:11.5px;color:rgba(255,232,196,0.78);">当前配图：雪谷实景 · 1200×800 明信片</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="postbox-upload-btn" style="padding:5px 11px;border-radius:999px;border:1px solid rgba(154,210,255,0.55);background:rgba(70,136,214,0.26);color:#eef6ff;font-size:12px;font-weight:600;cursor:pointer;">🖼️ 上传本地照片</button>
+              <button type="button" id="postbox-go-polaroid-btn" style="padding:5px 11px;border-radius:999px;border:1px solid rgba(255,212,130,0.55);background:rgba(218,144,46,0.22);color:#ffefd2;font-size:12px;cursor:pointer;">🎞️ 自由拍立得</button>
+              <button type="button" id="postbox-retake-btn" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(245,198,118,0.36);background:rgba(245,198,118,0.12);color:#ffefd2;font-size:12px;cursor:pointer;">📷 拍当前视角</button>
+              <input type="file" id="postbox-upload-input" accept="image/*" style="display:none;" />
+            </div>
+          </div>
+          <div style="margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(10,16,28,0.62);border:1px solid rgba(245,198,118,0.24);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:600;color:#ffe2a8;">🎞️ 拍立得暂存相册（点击即可选作明信片配图）</span>
+              <span id="postbox-stash-count" style="font-size:11px;color:rgba(255,228,186,0.72);">0 张</span>
+            </div>
+            <div id="postbox-stash-strip" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:3px;min-height:58px;align-items:center;"></div>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
@@ -451,8 +468,68 @@ export function createChristmasPostbox({
   const fromInput = modalEl.querySelector('#postbox-from-input');
   const closeBtn = modalEl.querySelector('#postbox-close-btn');
   const retakeBtn = modalEl.querySelector('#postbox-retake-btn');
+  const uploadBtn = modalEl.querySelector('#postbox-upload-btn');
+  const uploadInput = modalEl.querySelector('#postbox-upload-input');
+  const goPolaroidBtn = modalEl.querySelector('#postbox-go-polaroid-btn');
+  const sourceBadgeEl = modalEl.querySelector('#postbox-source-badge');
+  const stashCountEl = modalEl.querySelector('#postbox-stash-count');
+  const stashStripEl = modalEl.querySelector('#postbox-stash-strip');
   const saveBtn = modalEl.querySelector('#postbox-save-btn');
   const wechatBtn = modalEl.querySelector('#postbox-wechat-btn');
+
+  function setPhotoFromDataUrl(dataUrl, srcKind = 'polaroid', photoId = null, label = '') {
+    if (!dataUrl || typeof dataUrl !== 'string') return;
+    const img = new Image();
+    img.onload = () => {
+      capturedPhotoImg = img;
+      photoSource = srcKind;
+      selectedPhotoId = photoId;
+      if (sourceBadgeEl) {
+        const tag = srcKind === 'upload'
+          ? `本地上传${label ? `（${label}）` : ''}`
+          : (srcKind === 'polaroid' ? `拍立得暂存${label ? ` · ${label}` : ''}` : '邮筒现场视角');
+        sourceBadgeEl.textContent = `当前配图：${tag} · 1200×800 明信片`;
+      }
+      renderStashStrip();
+      redrawPreview();
+    };
+    img.src = dataUrl;
+  }
+
+  function renderStashStrip() {
+    if (!stashStripEl) return;
+    const list = typeof getPolaroidPhotos === 'function' ? (getPolaroidPhotos() || []) : [];
+    if (stashCountEl) stashCountEl.textContent = `${list.length} 张`;
+    stashStripEl.innerHTML = '';
+    if (list.length === 0) {
+      const tip = document.createElement('div');
+      tip.style.cssText = 'font-size:11.5px;color:rgba(255,232,196,0.68);line-height:1.45;';
+      tip.textContent = '暂无暂存照片：点击上方「🎞️ 自由拍立得」或按 K 键在雪谷任意视角自由构图拍照，照片会自动暂存到这里；也可直接上传本地照片。';
+      stashStripEl.appendChild(tip);
+      return;
+    }
+    for (const item of list) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSel = photoSource === 'polaroid' && selectedPhotoId === item.id;
+      btn.style.cssText = [
+        'flex:0 0 auto', 'padding:2px', 'border-radius:8px', 'cursor:pointer', 'background:rgba(255,255,255,0.06)',
+        `border:2px solid ${isSel ? '#ffd26a' : 'rgba(255,220,162,0.22)'}`,
+        isSel ? 'box-shadow:0 0 10px rgba(255,210,106,0.52)' : '',
+      ].join(';');
+      btn.title = `${item.title || '拍立得照片'} (${item.date || ''})`;
+      const thumb = document.createElement('img');
+      thumb.src = item.rawUrl || item.polaroidUrl;
+      thumb.alt = item.title || '拍立得暂存图';
+      thumb.style.cssText = 'width:76px;height:50px;object-fit:cover;border-radius:5px;display:block;';
+      btn.appendChild(thumb);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setPhotoFromDataUrl(item.rawUrl || item.polaroidUrl, 'polaroid', item.id, item.title);
+      });
+      stashStripEl.appendChild(btn);
+    }
+  }
 
   function getTodayStr() {
     const d = new Date();
@@ -476,12 +553,7 @@ export function createChristmasPostbox({
       }
       const dataUrl = renderer?.domElement?.toDataURL?.('image/jpeg', 0.90);
       if (dataUrl && dataUrl.length > 100) {
-        const img = new Image();
-        img.onload = () => {
-          capturedPhotoImg = img;
-          redrawPreview();
-        };
-        img.src = dataUrl;
+        setPhotoFromDataUrl(dataUrl, 'live', null, '');
       } else {
         redrawPreview();
       }
@@ -542,9 +614,9 @@ export function createChristmasPostbox({
     return { postedCount, wechatUrl: lastWechatUrl };
   }
 
-  function setDialogOpen(open) {
+  function setDialogOpen(open, opts = {}) {
     const next = !!open;
-    if (next === dialogOpen) return;
+    if (next === dialogOpen && !opts?.photoDataUrl) return;
     dialogOpen = next;
     window.__postboxDialogOpen = dialogOpen;
     modalEl.style.display = dialogOpen ? 'flex' : 'none';
@@ -552,8 +624,20 @@ export function createChristmasPostbox({
       if (document.pointerLockElement) {
         try { document.exitPointerLock?.(); } catch (_) {}
       }
-      captureSceneSnapshot();
-      redrawPreview();
+      renderStashStrip();
+      const stashList = typeof getPolaroidPhotos === 'function' ? (getPolaroidPhotos() || []) : [];
+      if (opts?.photoDataUrl) {
+        const hit = stashList.find((x) => x.rawUrl === opts.photoDataUrl || x.polaroidUrl === opts.photoDataUrl);
+        setPhotoFromDataUrl(opts.photoDataUrl, hit ? 'polaroid' : (opts.source || 'polaroid'), hit?.id || null, hit?.title || '刚拍的拍立得');
+      } else if (stashList.length > 0 && photoSource !== 'upload') {
+        // 默认优先使用拍立得最新暂存照片，彻底解决站在邮筒旁视角局限！
+        const latest = stashList[0];
+        setPhotoFromDataUrl(latest.rawUrl || latest.polaroidUrl, 'polaroid', latest.id, latest.title);
+      } else if (!capturedPhotoImg) {
+        captureSceneSnapshot();
+      } else {
+        redrawPreview();
+      }
     }
   }
 
@@ -562,6 +646,34 @@ export function createChristmasPostbox({
   fromInput?.addEventListener('input', redrawPreview);
   closeBtn?.addEventListener('click', () => setDialogOpen(false));
   modalEl.addEventListener('click', (e) => { if (e.target === modalEl) setDialogOpen(false); });
+  uploadBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    uploadInput?.click();
+  });
+  uploadInput?.addEventListener('change', (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        uploadedCount += 1;
+        setPhotoFromDataUrl(reader.result, 'upload', null, file.name.slice(0, 14));
+        if (typeof onToast === 'function') onToast('🖼️ 已将本地照片载入圣诞明信片！');
+      }
+    };
+    reader.readAsDataURL(file);
+    uploadInput.value = '';
+  });
+  goPolaroidBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDialogOpen(false);
+    if (typeof onOpenPolaroid === 'function') {
+      onOpenPolaroid();
+    }
+  });
+  window.addEventListener('fsv-polaroid-stash-updated', () => {
+    if (dialogOpen) renderStashStrip();
+  });
   retakeBtn?.addEventListener('click', () => {
     playPostboxAudio('shutter');
     const prev = modalEl.style.display;
@@ -618,8 +730,9 @@ export function createChristmasPostbox({
     root,
     hitMesh,
     position: root.position,
-    openDialog: () => setDialogOpen(true),
+    openDialog: (opts) => setDialogOpen(true, opts),
     closeDialog: () => setDialogOpen(false),
+    setPhotoFromDataUrl,
     isDialogOpen: () => dialogOpen,
     isNear: () => nearPostbox,
     postAndOpenWeChat,
@@ -644,6 +757,10 @@ export function createChristmasPostbox({
       postedCount,
       wechatOpenCount,
       lastWechatUrl,
+      photoSource,
+      selectedPhotoId,
+      uploadedCount,
+      stashedCount: typeof getPolaroidPhotos === 'function' ? (getPolaroidPhotos()?.length || 0) : 0,
     }),
   };
 }

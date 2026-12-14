@@ -536,13 +536,14 @@ function createVinylRecordCrate(materials, heroAssets = null) {
     { idx: 3, title: "GOLDEN BELLS",   sub: "金色圣诞钟声",   bg: "#9c7022", acc: "#6b4b12", label: 0xd89d28 },
   ];
 
-  // 1) GLB 5 部件装配（Crate_Body + Record_Sleeve_0..3，每张封套可独立悬停抽拉 + 点击切歌）
+  // 1) GLB 5 部件装配（Crate_Body + Record_Sleeve_0..3，支持后台异步热挂载，每张封套可独立悬停抽拉 + 点击切歌）
   const glbSlot = heroAssets?.getSlot?.("vinyl_record_crate") || null;
   const hasGlb = !!(glbSlot && glbSlot.loaded && glbSlot.root);
   const glbSleeveAnims = [];
 
-  if (hasGlb) {
-    const cratePart = glbSlot.root.getObjectByName("Crate_Body");
+  const mountVinylCrateGlb = (glbRoot) => {
+    if (!glbRoot || glbWrap.children.length > 0) return;
+    const cratePart = glbRoot.getObjectByName("Crate_Body");
     if (cratePart) {
       const clonedCrate = cratePart.clone(true);
       clonedCrate.userData.noBatch = true;
@@ -550,7 +551,7 @@ function createVinylRecordCrate(materials, heroAssets = null) {
       glbWrap.add(clonedCrate);
     }
     for (let i = 0; i < 4; i++) {
-      const srcSleeve = glbSlot.root.getObjectByName(`Record_Sleeve_${i}`);
+      const srcSleeve = glbRoot.getObjectByName(`Record_Sleeve_${i}`);
       if (!srcSleeve) continue;
       const pivot = group(`vinyl-sleeve-glb-pivot-${i}`);
       pivot.userData.noBatch = true;
@@ -595,7 +596,8 @@ function createVinylRecordCrate(materials, heroAssets = null) {
       glbWrap.add(pivot);
       glbSleeveAnims.push({ idx: i, pivot, baseY: 0, curLift: 0 });
     }
-  }
+  };
+  if (hasGlb) mountVinylCrateGlb(glbSlot.root);
 
   // 2) 程序化兜底黑胶唱片箱（支持 procedural ↔ glb 无损热切换）
   const procSleeveAnims = [];
@@ -632,6 +634,7 @@ function createVinylRecordCrate(materials, heroAssets = null) {
       proceduralGroup: procWrap,
       glbGroup: glbWrap,
       attachRoot: false,
+      onLoaded: (r) => mountVinylCrateGlb(r),
     });
   } else {
     glbWrap.visible = hasGlb;

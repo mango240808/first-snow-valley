@@ -1805,7 +1805,72 @@
         0.458
       ],
       "buildSec": 12.79
+    },
+    "hearth_chestnut_skillet": {
+      "slot": "hearth_chestnut_skillet",
+      "file": "hearth_chestnut_skillet.glb",
+      "enabled": true,
+      "preset": "wrought_iron",
+      "source": "blender_sculpt_nordic_p3b",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": true,
+      "partNames": [
+        "Skillet_Pan",
+        "Skillet_Chestnuts"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 3132.8,
+      "sizeKB": 207.0,
+      "triangles": 3614,
+      "parts": {
+        "Skillet_Pan": 1202,
+        "Skillet_Chestnuts": 2412
+      },
+      "buildSec": 12.08
+    },
+    "cat_fish_dish": {
+      "slot": "cat_fish_dish",
+      "file": "cat_fish_dish.glb",
+      "enabled": true,
+      "preset": "painted_wood",
+      "source": "blender_sculpt_nordic_p3b",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [
+        "CatFishDish_Body"
+      ],
+      "groundOffsetY": 0.0,
+      "rawKB": 1558.7,
+      "sizeKB": 192.9,
+      "triangles": 1592,
+      "parts": {
+        "CatFishDish_Body": 1592
+      },
+      "buildSec": 6.91
+    },
+    "cat_yarn_ball": {
+      "slot": "cat_yarn_ball",
+      "file": "cat_yarn_ball.glb",
+      "enabled": true,
+      "preset": "plush",
+      "source": "blender_sculpt_nordic_p3b",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [
+        "YarnBall_Body"
+      ],
+      "groundOffsetY": 0.052,
+      "rawKB": 1275.9,
+      "sizeKB": 264.6,
+      "triangles": 5436,
+      "parts": {
+        "YarnBall_Body": 5436
+      },
+      "buildSec": 5.4
     }
   },
-  "generatedAt": "2026-12-13 23:40:46"
+  "generatedAt": "2026-12-14 12:59:48"
 }

@@ -319,16 +319,18 @@ export async function createHeroAssetSystem({
     'knit_stocking', 'mantel_candles', 'mantel_snowglobe',
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
+    'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
   ]);
   // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
     'fireplace_cat', 'nordic_armchair', 'nutcracker', 'nordic_sofa',
-    'vintage_gramophone', 'mantel_clock', 'hearth_kettle',
+    'vintage_gramophone', 'mantel_clock', 'hearth_kettle', 'vinyl_record_crate',
     'iron_chandelier', 'wall_sconce', 'brass_telescope',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles', 'mantel_snowglobe',
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
+    'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
   ]);
   const NO_SHADOW_SLOT_IDS = new Set([
     'santa_sleigh', 'iron_chandelier', 'wall_sconce',
@@ -336,6 +338,7 @@ export async function createHeroAssetSystem({
     'knit_stocking', 'mantel_candles',
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
+    'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
   ]);
 
   async function loadSingleSlot(slotId, cfg) {
@@ -436,12 +439,14 @@ export async function createHeroAssetSystem({
     }
   }
 
-  // HTTP 网址模式：仅对首屏视野核心 4 件设置最多 4.5s 预算，其余全部室外与室内 GLB 走后台流式热插拔，彻底根治 59% 卡死！
+  // HTTP 网址模式：首屏视野核心 6 件（含同步消费的北欧路灯与礼盒套装）设置最多 4.5s 预算，其余全部室外与室内 GLB 走后台流式热插拔
   const PRIORITY_OUTDOOR_SLOTS = new Set([
     'nordic_christmas_arch',
     'trail_signpost',
     'bridge_module_kit',
     'platform_railing_kit',
+    'nordic_street_lamp',
+    'gift_boxes_nordic_set',
   ]);
   const priorityEntries = loadSource === 'http_meshopt_webp'
     ? slotEntries.filter(([id]) => PRIORITY_OUTDOOR_SLOTS.has(id))

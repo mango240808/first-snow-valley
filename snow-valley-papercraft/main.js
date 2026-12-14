@@ -1058,6 +1058,242 @@ const keys = new Set();
 let holdForward = false;
 let autoWalk = false;
 
+// ── 立体书手机端横屏虚拟摇杆与触控交互状态（仅触屏或 ?mobile=1 激活）──
+const paperMobile = {
+  enabled: false,
+  moveX: 0,
+  moveY: 0,
+  joyPointerId: null,
+  landscapeDismissed: false,
+  joyZone: null,
+  joyBase: null,
+  joyKnob: null,
+  interactBtn: null,
+  interactIco: null,
+  interactLbl: null,
+  backBtn: null,
+  rotateOverlay: null,
+};
+
+function setupPaperMobileControls() {
+  const qs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  const forceMobile = qs?.get('mobile') === '1';
+  const isTouch = forceMobile
+    || window.matchMedia?.('(pointer: coarse)')?.matches
+    || ('ontouchstart' in window && navigator.maxTouchPoints > 0)
+    || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  if (!isTouch) return;
+
+  paperMobile.enabled = true;
+  document.body.classList.add('is-pc-mobile');
+
+  const hud = document.createElement('div');
+  hud.id = 'pc-mobile-hud';
+  hud.className = 'pc-mobile-hud';
+  hud.innerHTML = `
+    <div class="pc-m-rotate" id="pc-m-rotate" aria-hidden="true">
+      <div class="pc-m-rotate-card">
+        <div class="pc-m-rotate-ico">📖↻</div>
+        <div class="pc-m-rotate-title">建议横屏翻阅纸艺立体书</div>
+        <div class="pc-m-rotate-sub">左手摇杆沿雪径与北岭漫步 · 右手点击触发纸艺机关与支线入口</div>
+        <div class="pc-m-rotate-btns">
+          <button type="button" class="pc-m-rbtn is-primary" id="pc-m-btn-land">↻ 一键横屏全屏</button>
+          <button type="button" class="pc-m-rbtn" id="pc-m-btn-keep">继续当前方向</button>
+        </div>
+      </div>
+    </div>
+    <div class="pc-m-joy-zone" id="pc-m-joy-zone" aria-label="立体书漫步摇杆">
+      <div class="pc-m-joy-base" id="pc-m-joy-base">
+        <div class="pc-m-joy-ring"></div>
+        <div class="pc-m-joy-knob" id="pc-m-joy-knob"></div>
+      </div>
+    </div>
+    <div class="pc-m-actions">
+      <button type="button" class="pc-m-back-btn" id="pc-m-back-btn" title="返回 / 退出当前支线 (Esc)">↩</button>
+      <button type="button" class="pc-m-interact-btn" id="pc-m-interact-btn" aria-label="立体书互动">
+        <span class="pc-m-ia-ico" id="pc-m-ia-ico">✨</span>
+        <span class="pc-m-ia-lbl" id="pc-m-ia-lbl">互动</span>
+      </button>
+    </div>
+  `;
+  document.body.appendChild(hud);
+
+  paperMobile.rotateOverlay = hud.querySelector('#pc-m-rotate');
+  paperMobile.joyZone = hud.querySelector('#pc-m-joy-zone');
+  paperMobile.joyBase = hud.querySelector('#pc-m-joy-base');
+  paperMobile.joyKnob = hud.querySelector('#pc-m-joy-knob');
+  paperMobile.interactBtn = hud.querySelector('#pc-m-interact-btn');
+  paperMobile.interactIco = hud.querySelector('#pc-m-ia-ico');
+  paperMobile.interactLbl = hud.querySelector('#pc-m-ia-lbl');
+  paperMobile.backBtn = hud.querySelector('#pc-m-back-btn');
+
+  const isEmbedded = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+  const syncOrient = () => {
+    const isPortrait = window.innerHeight > window.innerWidth + 40;
+    const show = isPortrait && !paperMobile.landscapeDismissed && !isEmbedded && !forceMobile;
+    paperMobile.rotateOverlay?.classList.toggle('is-visible', show);
+    paperMobile.rotateOverlay?.setAttribute('aria-hidden', String(!show));
+  };
+  syncOrient();
+  window.addEventListener('resize', syncOrient);
+  window.addEventListener('orientationchange', syncOrient);
+
+  hud.querySelector('#pc-m-btn-land')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch (_) {}
+    try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+    paperMobile.landscapeDismissed = true;
+    syncOrient();
+  });
+  hud.querySelector('#pc-m-btn-keep')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    paperMobile.landscapeDismissed = true;
+    syncOrient();
+  });
+
+  const JOY_R = 40;
+  let ox = 0, oy = 0;
+  const setJoy = (nx, ny) => {
+    paperMobile.moveX = THREE.MathUtils.clamp(nx, -1, 1);
+    paperMobile.moveY = THREE.MathUtils.clamp(ny, -1, 1);
+    if (paperMobile.joyKnob) {
+      paperMobile.joyKnob.style.transform = `translate(${(paperMobile.moveX * JOY_R).toFixed(1)}px, ${(-paperMobile.moveY * JOY_R).toFixed(1)}px)`;
+    }
+  };
+  const resetJoy = () => {
+    paperMobile.joyPointerId = null;
+    paperMobile.joyBase?.classList.remove('is-active');
+    setJoy(0, 0);
+  };
+  const applyJoyPt = (cx, cy) => {
+    const dx = cx - ox, dy = cy - oy;
+    const d = Math.hypot(dx, dy);
+    const c = Math.min(JOY_R, d);
+    const a = Math.atan2(dy, dx);
+    if (d > 6) {
+      player.targetZ = null;
+      player.targetLat = null;
+      setJoy((Math.cos(a) * c) / JOY_R, (-Math.sin(a) * c) / JOY_R);
+    } else {
+      setJoy(0, 0);
+    }
+  };
+  paperMobile.joyZone.addEventListener('pointerdown', (e) => {
+    if (paperMobile.joyPointerId !== null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    paperMobile.joyPointerId = e.pointerId;
+    paperMobile.joyZone.setPointerCapture?.(e.pointerId);
+    const r = paperMobile.joyBase.getBoundingClientRect();
+    ox = r.left + r.width * 0.5;
+    oy = r.top + r.height * 0.5;
+    paperMobile.joyBase.classList.add('is-active');
+    applyJoyPt(e.clientX, e.clientY);
+  });
+  paperMobile.joyZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== paperMobile.joyPointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    applyJoyPt(e.clientX, e.clientY);
+  });
+  const endJoy = (e) => {
+    if (e.pointerId !== paperMobile.joyPointerId) return;
+    e.stopPropagation();
+    resetJoy();
+  };
+  paperMobile.joyZone.addEventListener('pointerup', endJoy);
+  paperMobile.joyZone.addEventListener('pointercancel', endJoy);
+  paperMobile.joyZone.addEventListener('lostpointercapture', () => { if (paperMobile.joyPointerId !== null) resetJoy(); });
+
+  paperMobile.interactBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (activeNearPortal) {
+      enterPortalById(activeNearPortal.id);
+    } else if (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM && cabinFSM.near) {
+      enterCabin();
+    } else if (teddyNear && !teddyDialogOpen) {
+      setTeddyDialog(true);
+    } else {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true }));
+    }
+  });
+  paperMobile.backBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (
+      cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM
+      && route1FSM.state === 'INACTIVE'
+      && route2FSM.state === 'INACTIVE'
+      && route3FSM.state === 'INACTIVE'
+      && route4FSM.state === 'INACTIVE'
+      && route5FSM.state === 'INACTIVE'
+      && !teddyDialogOpen
+    ) {
+      closeWorld();
+    } else {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true }));
+    }
+  });
+
+  paperMobile.setJoy = setJoy;
+  paperMobile.resetJoy = resetJoy;
+}
+
+function updatePaperMobileUI() {
+  if (!paperMobile.enabled) return;
+  const canWalk = (
+    (cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM
+      && route1FSM.state === 'INACTIVE'
+      && route2FSM.state === 'INACTIVE'
+      && route3FSM.state === 'INACTIVE'
+      && route4FSM.state === 'INACTIVE'
+      && route5FSM.state === 'INACTIVE'
+      && !teddyDialogOpen)
+    || route1FSM.state === 'EXPLORE'
+    || route4FSM.state === 'EXPLORE'
+  );
+  paperMobile.joyZone?.classList.toggle('is-hidden', !canWalk);
+  if (!canWalk && (paperMobile.moveX !== 0 || paperMobile.moveY !== 0)) {
+    paperMobile.resetJoy?.();
+  }
+
+  const inMain = cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM
+    && route1FSM.state === 'INACTIVE'
+    && route2FSM.state === 'INACTIVE'
+    && route3FSM.state === 'INACTIVE'
+    && route4FSM.state === 'INACTIVE'
+    && route5FSM.state === 'INACTIVE';
+  paperMobile.interactBtn?.classList.toggle('is-hidden', !inMain || teddyDialogOpen);
+
+  if (inMain && !teddyDialogOpen) {
+    if (activeNearPortal) {
+      const map = {
+        route1: ['🚡', '坐缆车'],
+        route2: ['🧊', '进冰窟'],
+        route3: ['🎁', '进工坊'],
+        route4: ['⛵', '乘小船'],
+        route5: ['✨', '藏书票'],
+      };
+      const [ico, lbl] = map[activeNearPortal.id] || ['✨', '进入'];
+      if (paperMobile.interactIco) paperMobile.interactIco.textContent = ico;
+      if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = lbl;
+      paperMobile.interactBtn?.classList.add('is-highlighted');
+    } else if (cabinFSM.near) {
+      if (paperMobile.interactIco) paperMobile.interactIco.textContent = '🏠';
+      if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = '进木屋';
+      paperMobile.interactBtn?.classList.add('is-highlighted');
+    } else if (teddyNear) {
+      if (paperMobile.interactIco) paperMobile.interactIco.textContent = '🏮';
+      if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = '问好';
+      paperMobile.interactBtn?.classList.add('is-highlighted');
+    } else {
+      if (paperMobile.interactIco) paperMobile.interactIco.textContent = '✨';
+      if (paperMobile.interactLbl) paperMobile.interactLbl.textContent = '互动';
+      paperMobile.interactBtn?.classList.remove('is-highlighted');
+    }
+  }
+}
+setupPaperMobileControls();
+
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
@@ -1997,6 +2233,7 @@ function animate() {
   if (inExterior) {
     if (keys.has('KeyW') || keys.has('ArrowUp') || holdForward || autoWalk) fwd += 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+    if (paperMobile.enabled && Math.abs(paperMobile.moveY) > 0.08) fwd += paperMobile.moveY;
 
     if (fwd === 0 && player.targetZ !== null) {
       const diff = player.targetZ - player.z;
@@ -2006,6 +2243,9 @@ function animate() {
 
     if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
+    if (paperMobile.enabled && Math.abs(paperMobile.moveX) > 0.08) strafe += paperMobile.moveX;
+    fwd = THREE.MathUtils.clamp(fwd, -1, 1);
+    strafe = THREE.MathUtils.clamp(strafe, -1, 1);
 
     const targetDiff = player.targetZ !== null ? Math.abs(player.targetZ - player.z) : 0;
     const moveSpeed = (player.targetZ !== null && targetDiff > 3.5)
@@ -2089,6 +2329,10 @@ function animate() {
       let ridgeMove = 0;
       if (keys.has('KeyD') || keys.has('ArrowRight') || keys.has('KeyW') || keys.has('ArrowUp')) ridgeMove += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft') || keys.has('KeyS') || keys.has('ArrowDown')) ridgeMove -= 1;
+      if (paperMobile.enabled && (Math.abs(paperMobile.moveX) > 0.08 || Math.abs(paperMobile.moveY) > 0.08)) {
+        ridgeMove += Math.abs(paperMobile.moveX) >= Math.abs(paperMobile.moveY) ? paperMobile.moveX : paperMobile.moveY;
+      }
+      ridgeMove = THREE.MathUtils.clamp(ridgeMove, -1, 1);
       if (ridgeMove !== 0) {
         route1FSM.walkU = THREE.MathUtils.clamp(route1FSM.walkU + ridgeMove * dt * 0.34, 0.02, 0.98);
         player.walkPhase += dt * 11.2;
@@ -2144,6 +2388,10 @@ function animate() {
     if (boatActive) {
       if (keys.has('KeyW') || keys.has('ArrowUp') || keys.has('KeyD') || keys.has('ArrowRight')) steerDir += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown') || keys.has('KeyA') || keys.has('ArrowLeft')) steerDir -= 1;
+      if (paperMobile.enabled && (Math.abs(paperMobile.moveY) > 0.08 || Math.abs(paperMobile.moveX) > 0.08)) {
+        steerDir += Math.abs(paperMobile.moveY) >= Math.abs(paperMobile.moveX) ? paperMobile.moveY : paperMobile.moveX;
+      }
+      steerDir = THREE.MathUtils.clamp(steerDir, -1, 1);
     }
     route4.update(dt, elapsed, boatActive, steerDir);
     if (boatActive) {
@@ -2270,6 +2518,7 @@ function animate() {
       _pcLastShadowCam.copy(camera.position);
     }
   }
+  updatePaperMobileUI();
   tiltShift.render(scene, camera);
   if (restoreShadow !== null) renderer.shadowMap.autoUpdate = restoreShadow;
 
@@ -2519,4 +2768,16 @@ window.__paperWorld = {
       visitedChoices: [...visitedChoices],
     };
   },
+};
+
+window.__papercraftMobile = {
+  setJoystick: (x, y) => paperMobile.setJoy?.(x, y),
+  getState: () => ({
+    enabled: paperMobile.enabled,
+    moveX: +paperMobile.moveX.toFixed(2),
+    moveY: +paperMobile.moveY.toFixed(2),
+    joyVisible: !!(paperMobile.joyZone && !paperMobile.joyZone.classList.contains('is-hidden')),
+    interactVisible: !!(paperMobile.interactBtn && !paperMobile.interactBtn.classList.contains('is-hidden')),
+    interactLabel: paperMobile.interactLbl?.textContent || '',
+  }),
 };
