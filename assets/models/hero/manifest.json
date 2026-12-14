@@ -550,12 +550,12 @@
         "Snowman_Scarf",
         "Snowman_Torso"
       ],
-      "rawTris": 17448,
-      "triangles": 15992,
-      "rawBytes": 2369128,
-      "bytes": 529344,
-      "sizeKB": 516.9,
-      "compressionRatio": 0.7766,
+      "rawTris": 18116,
+      "triangles": 15995,
+      "rawBytes": 2386600,
+      "bytes": 530524,
+      "sizeKB": 518.1,
+      "compressionRatio": 0.7777,
       "targetHeight": 1.995,
       "dimensionsXYZ": [
         1.8573,
@@ -588,7 +588,7 @@
           ]
         }
       ],
-      "seconds": 2.08
+      "seconds": 1.87
     },
     "bridge_module_kit": {
       "slot": "bridge_module_kit",
@@ -1565,46 +1565,52 @@
       "file": "cocoa_mug.glb",
       "enabled": true,
       "preset": "painted_wood",
-      "source": "blender_sculpt_nordic_p1",
+      "source": "blender_sculpt_nordic_p1_neon",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "CocoaMug_Cup",
-        "CocoaMug_Liquid"
+        "CocoaMug_Liquid",
+        "CocoaMug_Cup_Cold",
+        "CocoaMug_Liquid_Cold"
       ],
       "groundOffsetY": 0,
-      "rawKB": 1669.9,
-      "sizeKB": 205.3,
-      "triangles": 1844,
+      "rawKB": 2055.6,
+      "sizeKB": 281.8,
+      "triangles": 3806,
       "parts": {
         "CocoaMug_Cup": 1444,
-        "CocoaMug_Liquid": 400
+        "CocoaMug_Liquid": 400,
+        "CocoaMug_Cup_Cold": 1870,
+        "CocoaMug_Liquid_Cold": 92
       },
-      "buildSec": 17.43
+      "buildSec": 25.22
     },
     "knit_stocking": {
       "slot": "knit_stocking",
       "file": "knit_stocking.glb",
       "enabled": true,
       "preset": "plush",
-      "source": "blender_sculpt_nordic_p1",
+      "source": "blender_sculpt_nordic_p1_neon",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Stocking_Right",
-        "Stocking_Left"
+        "Stocking_Left",
+        "Stocking_Unfinished"
       ],
       "groundOffsetY": 0,
-      "rawKB": 2268.6,
-      "sizeKB": 288.7,
-      "triangles": 2676,
+      "rawKB": 2504,
+      "sizeKB": 329.9,
+      "triangles": 4590,
       "parts": {
         "Stocking_Right": 1338,
-        "Stocking_Left": 1338
+        "Stocking_Left": 1338,
+        "Stocking_Unfinished": 1914
       },
-      "buildSec": 14.51
+      "buildSec": 15.31
     },
     "mantel_candles": {
       "slot": "mantel_candles",
@@ -1710,18 +1716,18 @@
         "Jack_Spring",
         "Jack_Bunny"
       ],
-      "groundOffsetY": 0.0,
-      "rawKB": 2172.9,
-      "sizeKB": 323.7,
-      "triangles": 5302,
+      "groundOffsetY": 0,
+      "rawKB": 2138.7,
+      "sizeKB": 328.5,
+      "triangles": 5454,
       "parts": {
         "Jack_Box": 1164,
         "Jack_Crank": 272,
         "Jack_Lid": 364,
         "Jack_Spring": 626,
-        "Jack_Bunny": 2876
+        "Jack_Bunny": 3028
       },
-      "buildSec": 24.49
+      "buildSec": 29.79
     },
     "open_diary_book": {
       "slot": "open_diary_book",
@@ -1872,5 +1878,5 @@
       "buildSec": 5.4
     }
   },
-  "generatedAt": "2026-12-15 00:25:59"
+  "generatedAt": "2026-12-15 01:31:17"
 }

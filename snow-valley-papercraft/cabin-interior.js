@@ -1379,17 +1379,18 @@ function makeClockPendulumTex() {
 function makeStockingCutoutTex(variant) {
   return makeCanvasTex(`cabin-cutout-stocking-${variant}`, 160, 210, (ctx, w, h) => {
     ctx.clearRect(0, 0, w, h);
+    const isUnfinished = variant === 'unfinished';
     const mainCol = variant === 'red' ? '#c83b36' : '#2e6b48';
     const trimCol = variant === 'red' ? '#f6d884' : '#d64c42';
     ctx.fillStyle = '#f7f0e2';
     ctx.beginPath();
-    ctx.roundRect(38, 20, 74, 118, 18);
-    ctx.roundRect(38, 108, 106, 62, 26);
+    ctx.roundRect(38, 20, 74, isUnfinished ? 104 : 118, 18);
+    if (!isUnfinished) ctx.roundRect(38, 108, 106, 62, 26);
     ctx.fill();
     ctx.fillStyle = mainCol;
     ctx.beginPath();
-    ctx.roundRect(46, 30, 58, 104, 14);
-    ctx.roundRect(46, 116, 90, 46, 22);
+    ctx.roundRect(46, 30, 58, isUnfinished ? 90 : 104, 14);
+    if (!isUnfinished) ctx.roundRect(46, 116, 90, 46, 22);
     ctx.fill();
     ctx.strokeStyle = '#3b2112'; ctx.lineWidth = 2.8; ctx.stroke();
     ctx.fillStyle = trimCol;
@@ -1398,6 +1399,17 @@ function makeStockingCutoutTex(variant) {
     ctx.fillStyle = '#fbf5e8';
     ctx.beginPath(); ctx.roundRect(38, 22, 74, 28, 12); ctx.fill();
     ctx.strokeStyle = '#6c4a2e'; ctx.lineWidth = 2.4; ctx.stroke();
+    if (isUnfinished) {
+      // 未织完截断口：交叉竹织针 + 垂落毛线球
+      ctx.strokeStyle = '#c89e5a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(20, 136); ctx.lineTo(136, 108); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(24, 108); ctx.lineTo(132, 138); ctx.stroke();
+      ctx.strokeStyle = '#c83b36'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(76, 122); ctx.quadraticCurveTo(92, 152, 74, 174); ctx.stroke();
+      ctx.fillStyle = '#c83b36';
+      ctx.beginPath(); ctx.arc(74, 182, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#3b2112'; ctx.lineWidth = 2; ctx.stroke();
+    }
   });
 }
 
@@ -1941,6 +1953,7 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
   // Patch B：左墙壁炉台 4 只大小递增的立体模切圣诞袜（最小巴掌长 -> 最大未织完带竹针）+ 袜口内藏可弹出拐杖糖与烫金小星星
   const stockingTexRed = makeStockingCutoutTex('red');
   const stockingTexGreen = makeStockingCutoutTex('green');
+  const stockingTexUnfinished = makeStockingCutoutTex('unfinished');
   const candyGiftTex = makeMiniGiftCutoutTex('candy');
   const starGiftTex = makeMiniGiftCutoutTex('star');
   const stockingsGroup = new THREE.Group();
@@ -1967,7 +1980,7 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
   const stocking1 = buildStockingPair(-0.56, stockingTexRed, candyGiftTex, 0.54);
   const stockingL = buildStockingPair(-0.20, stockingTexGreen, candyGiftTex, 0.76);
   const stockingR = buildStockingPair( 0.18, stockingTexRed, starGiftTex, 0.98);
-  const stocking4 = buildStockingPair( 0.56, stockingTexGreen, starGiftTex, 1.18);
+  const stocking4 = buildStockingPair( 0.56, stockingTexUnfinished, starGiftTex, 1.18);
   const paperStockings = [stocking1, stockingL, stockingR, stocking4];
   fpGroup.add(stockingsGroup);
 

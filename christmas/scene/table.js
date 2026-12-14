@@ -518,7 +518,7 @@ function createCocoaMug(materials, heroAssets = null, { cooled = false } = {}) {
       liqProc.add(mm);
     }
   } else {
-    // 凉掉的那杯：杯沿斜搭一把静置的小黄铜勺，无热气
+    // 凉掉的那杯（程序化回退模式）：杯沿斜搭一把静置的小黄铜勺；GLB 模式下由专属 CocoaMug_Cup_Cold 一体雕塑勺接管
     const spoon = group("cocoa-cold-spoon");
     spoon.userData.noBatch = true;
     const handle = cylinder(0.0022, 0.0018, 0.115, materials.brass, 0.016, 0.078, 0.0, 8, { cast: false });
@@ -526,7 +526,7 @@ function createCocoaMug(materials, heroAssets = null, { cooled = false } = {}) {
     const bowl = sphere(0.0085, materials.brass, -0.002, 0.025, 0.0, { ws: 8, hs: 6, cast: false });
     bowl.scale.set(1.0, 1.4, 0.45);
     spoon.add(handle, bowl);
-    mug.add(spoon);
+    cupProc.add(spoon);
   }
   mug.add(liquidGroup);
 
@@ -534,31 +534,16 @@ function createCocoaMug(materials, heroAssets = null, { cooled = false } = {}) {
     heroAssets.bindSlot("cocoa_mug", {
       attachRoot: false,
       onLoaded: (root) => {
-        const cupPart = root.getObjectByName("CocoaMug_Cup");
-        const liqPart = root.getObjectByName("CocoaMug_Liquid");
+        const cupPart = root.getObjectByName(cooled ? "CocoaMug_Cup_Cold" : "CocoaMug_Cup") || root.getObjectByName("CocoaMug_Cup");
+        const liqPart = root.getObjectByName(cooled ? "CocoaMug_Liquid_Cold" : "CocoaMug_Liquid") || root.getObjectByName("CocoaMug_Liquid");
         if (cupPart && cupGlb.children.length === 0) {
-          const cClone = cooled ? cupPart.clone(true) : cupPart;
-          if (cooled) {
-            cClone.traverse((o) => {
-              if (o.isMesh && o.material) {
-                o.material = o.material.clone();
-                o.material.color?.multiplyScalar?.(0.86);
-              }
-            });
-          }
+          const cClone = cupPart.clone(true);
+          cClone.position.set(0, 0, 0);
           cupGlb.add(cClone);
         }
         if (liqPart && liqGlb.children.length === 0) {
-          const lClone = cooled ? liqPart.clone(true) : liqPart;
+          const lClone = liqPart.clone(true);
           lClone.position.set(0, 0, 0);
-          if (cooled) {
-            lClone.traverse((o) => {
-              if (o.isMesh && o.material) {
-                o.material = o.material.clone();
-                o.material.color?.multiplyScalar?.(0.68);
-              }
-            });
-          }
           liqGlb.add(lClone);
         }
       },

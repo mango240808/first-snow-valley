@@ -442,19 +442,85 @@ function renderPostcardBackCanvas(msgObj) {
   ctx.textBaseline = "top";
   ctx.fillText(salutation, 96, 318);
 
-  // 绘制正文
-  ctx.fillStyle = "#463322";
-  ctx.font = `500 ${fitted.fontSize}px ${fontStack}`;
-  let curY = bodyTop;
-  for (const line of fitted.lines) {
-    if (line === "__PARA_GAP__") {
-      curY += fitted.lineHeight * 0.42;
-      continue;
+  // 绘制正文（故事模式莉娜手写「雪还没停。」采用逐字微抖笔锋 + 铁胆棕墨微晕染 + 雪花邮戳）
+  if (msgObj?._isStoryLinaHand) {
+    // 复古雪花邮戳（右上角空白处）
+    ctx.save();
+    ctx.translate(W - 185, 255);
+    ctx.rotate(-0.18);
+    ctx.strokeStyle = "rgba(138, 66, 54, 0.52)";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 50, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(138, 66, 54, 0.62)";
+    ctx.font = `700 18px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("12月24日", 0, -14);
+    ctx.font = `600 16px ${fontStack}`;
+    ctx.fillText("初雪山谷", 0, 14);
+    ctx.restore();
+
+    // 莉娜苍老发抖大字（逐字基线偏移 + 微倾角 + 铁胆墨晕）
+    const chars = [..."雪还没停。"];
+    const jitters = [
+      { dy: -3, rot: -0.05, sc: 1.02 },
+      { dy:  5, rot:  0.04, sc: 0.98 },
+      { dy: -2, rot: -0.06, sc: 1.04 },
+      { dy:  6, rot:  0.05, sc: 0.96 },
+      { dy:  8, rot:  0.02, sc: 0.90 },
+    ];
+    let hx = 112;
+    const hy = bodyTop + 72;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < chars.length; i++) {
+      const jt = jitters[i % jitters.length];
+      ctx.save();
+      ctx.translate(hx, hy + jt.dy);
+      ctx.rotate(jt.rot);
+      ctx.scale(jt.sc, jt.sc);
+      ctx.font = `700 94px "KaiTi", "STKaiti", "FangSong", "Songti SC", Georgia, serif`;
+      // 柔和铁胆墨晕层
+      ctx.fillStyle = "rgba(74, 48, 30, 0.22)";
+      ctx.fillText(chars[i], 2, 2);
+      ctx.fillText(chars[i], -1, 1);
+      // 主笔锋（略微发抖的重墨）
+      ctx.fillStyle = "#342215";
+      ctx.fillText(chars[i], 0, 0);
+      ctx.restore();
+      hx += i === 3 ? 104 : 112;
     }
-    if (curY + fitted.fontSize <= bodyTop + bodyMaxH + 24) {
-      ctx.fillText(line, 96, curY);
+    // 淡淡墨渍小点
+    ctx.fillStyle = "rgba(62, 42, 26, 0.28)";
+    ctx.beginPath();
+    ctx.arc(548, hy + 46, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    // 轻柔手写批注小字
+    ctx.fillStyle = "rgba(104, 78, 52, 0.72)";
+    ctx.font = `italic 500 26px ${fontStack}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText("（字写得很大，很慢，笔锋微微发抖。）", 104, hy + 96);
+  } else {
+    ctx.fillStyle = "#463322";
+    ctx.font = `500 ${fitted.fontSize}px ${fontStack}`;
+    let curY = bodyTop;
+    for (const line of fitted.lines) {
+      if (line === "__PARA_GAP__") {
+        curY += fitted.lineHeight * 0.42;
+        continue;
+      }
+      if (curY + fitted.fontSize <= bodyTop + bodyMaxH + 24) {
+        ctx.fillText(line, 96, curY);
+      }
+      curY += fitted.lineHeight;
     }
-    curY += fitted.lineHeight;
   }
 
   // 绘制右下角落款与雪花分隔小饰符
@@ -868,6 +934,7 @@ export function createShreddedPhotoTree({ materials, textures, audio, onStateCha
         salutation: "埃利亚斯：",
         body: "雪还没停。\n\n（字写得很大，很慢，笔锋微微发抖。）",
         signature: "莉娜",
+        _isStoryLinaHand: true,
         _eliasReply: isTruth ? "Elias · 我看见了" : "",
       };
     }

@@ -634,52 +634,72 @@ function createVintageClock(materials, heroAssets = null) {
     });
   }
 
-  // 精准校准的高清珐琅罗马数字表盘（60 格分钟刻度，中心精确对齐 mantel_clock.glb 表盘圆心 y=0.196, z=0.049）
+  // 精准校准的 512×512 描金双圈珐琅罗马数字表盘（外圈 60 格铁轨分钟刻度 + 内圈描金环，中心对齐 mantel_clock.glb 表盘圆心 y=0.196, z=0.049）
   const dialCvs = document.createElement("canvas");
-  dialCvs.width = dialCvs.height = 256;
+  dialCvs.width = dialCvs.height = 512;
   const dctx = dialCvs.getContext("2d");
   if (dctx) {
-    const cx = 128, cy = 128;
-    const grd = dctx.createRadialGradient(cx, cy, 10, cx, cy, 122);
-    grd.addColorStop(0, "#fcf5e3");
-    grd.addColorStop(0.84, "#efe1c2");
-    grd.addColorStop(1, "#ccb286");
+    const cx = 256, cy = 256;
+    const grd = dctx.createRadialGradient(cx, cy - 18, 22, cx, cy, 246);
+    grd.addColorStop(0, "#fef9ec");
+    grd.addColorStop(0.76, "#f3e5c7");
+    grd.addColorStop(0.94, "#d7be92");
+    grd.addColorStop(1, "#b49464");
     dctx.fillStyle = grd;
     dctx.beginPath();
-    dctx.arc(cx, cy, 122, 0, Math.PI * 2);
+    dctx.arc(cx, cy, 244, 0, Math.PI * 2);
     dctx.fill();
-    dctx.strokeStyle = "#8c6b32";
-    dctx.lineWidth = 4;
+    // 外圈双描金边
+    dctx.strokeStyle = "#8f6b2e";
+    dctx.lineWidth = 7;
     dctx.stroke();
-    // 60 格精细分钟刻度
+    dctx.strokeStyle = "rgba(143,107,46,0.55)";
+    dctx.lineWidth = 2.5;
+    dctx.beginPath();
+    dctx.arc(cx, cy, 224, 0, Math.PI * 2);
+    dctx.stroke();
+    dctx.beginPath();
+    dctx.arc(cx, cy, 198, 0, Math.PI * 2);
+    dctx.stroke();
+    // 60 格精细铁轨分钟刻度
     for (let m = 0; m < 60; m++) {
       const a = (m / 60) * Math.PI * 2 - Math.PI / 2;
       const isHr = m % 5 === 0;
-      const r0 = isHr ? 96 : 104;
-      const r1 = 113;
-      dctx.strokeStyle = isHr ? "#2c1d12" : "rgba(62,42,24,0.58)";
-      dctx.lineWidth = isHr ? 3.2 : 1.4;
+      const r0 = isHr ? 190 : 200;
+      const r1 = 223;
+      dctx.strokeStyle = isHr ? "#22160d" : "rgba(56,38,22,0.62)";
+      dctx.lineWidth = isHr ? 5.5 : 2.2;
       dctx.beginPath();
       dctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
       dctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
       dctx.stroke();
     }
-    // 12 个罗马数字
-    const romans = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
-    dctx.fillStyle = "#2b1b10";
-    dctx.font = '700 18px Georgia, "Times New Roman", serif';
+    // 内装饰金环与柔和复古铭文
+    dctx.strokeStyle = "rgba(143,107,46,0.42)";
+    dctx.lineWidth = 2;
+    dctx.beginPath();
+    dctx.arc(cx, cy, 118, 0, Math.PI * 2);
+    dctx.stroke();
+    dctx.fillStyle = "rgba(92,66,38,0.68)";
+    dctx.font = 'italic 600 18px Georgia, "Times New Roman", serif';
     dctx.textAlign = "center";
     dctx.textBaseline = "middle";
+    dctx.fillText("VALLEY", cx, cy - 52);
+    // 12 个粗衬线罗马数字
+    const romans = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
+    dctx.fillStyle = "#24170e";
+    dctx.font = '700 34px Georgia, "Times New Roman", serif';
     for (let h = 0; h < 12; h++) {
       const a = (h / 12) * Math.PI * 2 - Math.PI / 2;
-      dctx.fillText(romans[h], cx + Math.cos(a) * 78, cy + Math.sin(a) * 78);
+      dctx.fillText(romans[h], cx + Math.cos(a) * 156, cy + Math.sin(a) * 156);
     }
   }
   const dialFaceTex = new THREE.CanvasTexture(dialCvs);
   dialFaceTex.colorSpace = THREE.SRGBColorSpace;
+  dialFaceTex.anisotropy = 4;
   const dialFaceMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(0.0435, 32),
-    new THREE.MeshStandardMaterial({ map: dialFaceTex, roughness: 0.42, metalness: 0.04 }),
+    new THREE.CircleGeometry(0.0435, 36),
+    new THREE.MeshStandardMaterial({ map: dialFaceTex, roughness: 0.36, metalness: 0.05 }),
   );
   dialFaceMesh.name = "clock-enamel-dial";
   dialFaceMesh.position.set(0, 0.196, 0.0485);
@@ -687,24 +707,53 @@ function createVintageClock(materials, heroAssets = null) {
   dialFaceMesh.userData.noLightmap = true;
   clk.add(dialFaceMesh);
 
+  // 宝玑式蓝钢烤漆指针（尖尾针身 + 镂空针眼 + 尾部配重）
+  const bluedSteelMat = new THREE.MeshStandardMaterial({ color: 0x16243a, roughness: 0.28, metalness: 0.82 });
   const hourHand = group("clock-hour");
   hourHand.userData.dynamic = true;
-  hourHand.position.set(0, 0.196, 0.0505);
-  hourHand.add(box(0.0046, 0.025, 0.0024, materials.wroughtIron, 0, 0.011, 0, { cast: false }));
+  hourHand.position.set(0, 0.196, 0.0504);
+  hourHand.add(box(0.0044, 0.017, 0.0018, bluedSteelMat, 0, 0.0085, 0, { cast: false }));
+  hourHand.add(cylinder(0.0005, 0.0024, 0.010, bluedSteelMat, 0, 0.0215, 0, 6, { cast: false }));
+  hourHand.add(box(0.0032, 0.005, 0.0016, bluedSteelMat, 0, -0.003, 0, { cast: false }));
   hourHand.rotation.z = -0.65;
+
   const minHand = group("clock-min");
   minHand.userData.dynamic = true;
-  minHand.position.set(0, 0.196, 0.0522);
-  minHand.add(box(0.0032, 0.035, 0.0022, materials.wroughtIron, 0, 0.016, 0, { cast: false }));
+  minHand.position.set(0, 0.196, 0.0520);
+  minHand.add(box(0.0030, 0.025, 0.0016, bluedSteelMat, 0, 0.0125, 0, { cast: false }));
+  minHand.add(cylinder(0.0004, 0.0018, 0.012, bluedSteelMat, 0, 0.0305, 0, 6, { cast: false }));
+  minHand.add(box(0.0024, 0.007, 0.0014, bluedSteelMat, 0, -0.004, 0, { cast: false }));
   minHand.rotation.z = 1.15;
+
   const secondHand = group("clock-sec");
   secondHand.userData.dynamic = true;
-  secondHand.position.set(0, 0.196, 0.0536);
-  secondHand.add(box(0.0014, 0.038, 0.0014, materials.brass, 0, 0.017, 0, { cast: false }));
+  secondHand.position.set(0, 0.196, 0.0534);
+  secondHand.add(box(0.0012, 0.039, 0.0012, materials.brass, 0, 0.0165, 0, { cast: false }));
+  secondHand.add(sphere(0.0022, materials.brass, 0, -0.0065, 0, { cast: false, ws: 8, hs: 6 }));
   secondHand.rotation.z = 0;
-  const centerPin = sphere(0.0036, materials.brass, 0, 0.196, 0.0544, { cast: false, ws: 10, hs: 8 });
+
+  const centerPin = sphere(0.0034, materials.brass, 0, 0.196, 0.0542, { cast: false, ws: 10, hs: 8 });
   centerPin.userData.noBatch = true;
-  clk.add(hourHand, minHand, secondHand, centerPin);
+
+  // 微微拱起的防眩玻璃表镜（高光反光增添古董钟立体感）
+  const glassDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.0445, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.24),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      roughness: 0.08,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+    }),
+  );
+  glassDome.rotation.x = Math.PI / 2;
+  glassDome.position.set(0, 0.196, 0.024);
+  glassDome.userData.noBatch = true;
+  glassDome.userData.noLightmap = true;
+  clk.add(hourHand, minHand, secondHand, centerPin, glassDome);
 
   const pendulum = group("clock-pendulum");
   pendulum.userData.dynamic = true;
@@ -1172,7 +1221,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
     sock.rotation.y = sp.ry;
     sock.scale.setScalar(sp.scale);
     if (sp.unfinished) {
-      // 最大一双未织完细节：交叉竹织针 + 歪扭毛线尾（程序化与 GLB 模式下均可见）
+      // 最大一双未织完细节（程序化回退模式下显示；GLB 模式由专属 Stocking_Unfinished 高精节点接管，零穿帮）
       const knitExtras = group("stocking-unfinished-needles");
       knitExtras.userData.noBatch = true;
       const n1 = cylinder(0.0028, 0.0018, 0.22, bambooNeedleMat, 0.015, -0.22, 0.036, 8, { cast: false });
@@ -1186,6 +1235,8 @@ export function createFireplace(materials, textures, heroAssets = null) {
       const yarnBallMini = sphere(0.022, sp.mat, 0.045, -0.38, 0.038, { ws: 10, hs: 8, cast: false });
       knitExtras.add(n1, n2, yarnTail, yarnBallMini);
       sock.add(knitExtras);
+      sock.userData._unfinishedProcExtras = knitExtras;
+      sock.userData._isUnfinished = true;
     }
     setInteractive(sock, "stocking-surprise");
     fp.add(sock);
@@ -1197,10 +1248,13 @@ export function createFireplace(materials, textures, heroAssets = null) {
       onLoaded: (root) => {
         const rightPart = root.getObjectByName("Stocking_Right");
         const leftPart = root.getObjectByName("Stocking_Left");
+        const unfinPart = root.getObjectByName("Stocking_Unfinished");
         for (const st of stockings) {
           const glbGrp = st.mesh.userData._sockGlb;
           if (!glbGrp || glbGrp.children.length > 0) continue;
-          const srcPart = st.mesh.userData._sockSide >= 0 ? rightPart : leftPart;
+          const srcPart = (st.mesh.userData._isUnfinished && unfinPart)
+            ? unfinPart
+            : (st.mesh.userData._sockSide >= 0 ? rightPart : leftPart);
           if (srcPart) {
             const clone = srcPart.clone(true);
             clone.position.set(0, 0, 0);
@@ -1213,6 +1267,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
         for (const st of stockings) {
           if (st.mesh.userData._sockProc) st.mesh.userData._sockProc.visible = !useGlb;
           if (st.mesh.userData._sockGlb) st.mesh.userData._sockGlb.visible = useGlb;
+          if (st.mesh.userData._unfinishedProcExtras) st.mesh.userData._unfinishedProcExtras.visible = !useGlb;
         }
       },
     });
@@ -1613,7 +1668,9 @@ export function createFireplace(materials, textures, heroAssets = null) {
       const storyClk = typeof window !== "undefined" ? window.__story?.getClockDirective?.() : null;
       if (storyClk && storyClk.locked) {
         const secs = storyClk.seconds + (storyClk.jitter ? Math.sin(elapsed * 5.2) * 0.18 : 0);
-        clock.hourHand.rotation.z = -((storyClk.hours % 12) / 12) * Math.PI * 2;
+        // 真实机械走时：11:47 时针精准停在 XI 与 XII 之间 78.3% 处（含分钟进位）
+        const fracHour = (storyClk.hours % 12) + (storyClk.minutes / 60);
+        clock.hourHand.rotation.z = -(fracHour / 12) * Math.PI * 2;
         clock.minHand.rotation.z = -(storyClk.minutes / 60) * Math.PI * 2;
         if (clock.secondHand) clock.secondHand.rotation.z = -(secs / 60) * Math.PI * 2;
       } else if (syncedClockT !== null) {
