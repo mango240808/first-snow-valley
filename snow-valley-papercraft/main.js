@@ -1226,8 +1226,64 @@ function setupPaperMobileControls() {
   paperMobile.backBtn = hud.querySelector('#pc-m-back-btn');
 
   const isEmbedded = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+  const isWeChatPC = /MicroMessenger/i.test(navigator.userAgent || '');
+  const isIOSPC = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  paperMobile.virtualLandscape = false;
+  const applyPaperVL = (enable) => {
+    const pw = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
+    const ph = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+    const can = !!enable && !isEmbedded && ph > pw + 20;
+    paperMobile.virtualLandscape = can;
+    window.__pcVirtualLandscape = can;
+    if (can) {
+      document.documentElement.style.setProperty('--vl-w', `${ph}px`);
+      document.documentElement.style.setProperty('--vl-h', `${pw}px`);
+      document.body.classList.add('is-virtual-landscape');
+    } else {
+      document.documentElement.style.removeProperty('--vl-w');
+      document.documentElement.style.removeProperty('--vl-h');
+      document.body.classList.remove('is-virtual-landscape');
+    }
+    window.dispatchEvent(new Event('resize'));
+    return can;
+  };
+  paperMobile.setVirtualLandscape = applyPaperVL;
+
+  // 独立页打开时，在顶栏补一颗紧凑「↻」横屏切换键（微信内随时切换横/竖屏）
+  if (!isEmbedded) {
+    const topAct = document.querySelector('.top-actions');
+    if (topAct && !document.getElementById('btn-pc-vl')) {
+      const vlBtn = document.createElement('button');
+      vlBtn.id = 'btn-pc-vl';
+      vlBtn.type = 'button';
+      vlBtn.className = 'pill-btn ghost';
+      vlBtn.title = '切换横屏 / 全屏（微信兼容）';
+      vlBtn.innerHTML = '<span class="icon">↻</span>';
+      topAct.insertBefore(vlBtn, topAct.firstChild);
+      vlBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (paperMobile.virtualLandscape) {
+          applyPaperVL(false);
+          return;
+        }
+        try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch (_) {}
+        let locked = false;
+        try { await screen.orientation?.lock?.('landscape'); locked = true; } catch (_) {}
+        if (!locked || isWeChatPC || isIOSPC) applyPaperVL(true);
+        else setTimeout(() => { if (window.innerHeight > window.innerWidth + 40) applyPaperVL(true); }, 200);
+      });
+    }
+  }
+
   const syncOrient = () => {
-    const isPortrait = window.innerHeight > window.innerWidth + 40;
+    const pw = window.innerWidth || 1;
+    const ph = window.innerHeight || 1;
+    if (pw > ph + 20 && paperMobile.virtualLandscape) applyPaperVL(false);
+    else if (paperMobile.virtualLandscape && ph > pw + 20) {
+      document.documentElement.style.setProperty('--vl-w', `${ph}px`);
+      document.documentElement.style.setProperty('--vl-h', `${pw}px`);
+    }
+    const isPortrait = ph > pw + 40 && !paperMobile.virtualLandscape;
     const show = isPortrait && !paperMobile.landscapeDismissed && !isEmbedded && !forceMobile;
     paperMobile.rotateOverlay?.classList.toggle('is-visible', show);
     paperMobile.rotateOverlay?.setAttribute('aria-hidden', String(!show));
@@ -1238,9 +1294,14 @@ function setupPaperMobileControls() {
 
   hud.querySelector('#pc-m-btn-land')?.addEventListener('click', async (e) => {
     e.stopPropagation();
-    try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch (_) {}
-    try { await screen.orientation?.lock?.('landscape'); } catch (_) {}
+    let locked = false;
+    if (!(isWeChatPC && isIOSPC)) {
+      try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch (_) {}
+      try { await screen.orientation?.lock?.('landscape'); locked = true; } catch (_) {}
+    }
     paperMobile.landscapeDismissed = true;
+    if (!locked || isWeChatPC || isIOSPC) applyPaperVL(true);
+    else setTimeout(() => { if (window.innerHeight > window.innerWidth + 40) applyPaperVL(true); }, 200);
     syncOrient();
   });
   hud.querySelector('#pc-m-btn-keep')?.addEventListener('click', (e) => {
@@ -1264,7 +1325,9 @@ function setupPaperMobileControls() {
     setJoy(0, 0);
   };
   const applyJoyPt = (cx, cy) => {
-    const dx = cx - ox, dy = cy - oy;
+    const dsx = cx - ox, dsy = cy - oy;
+    const dx = paperMobile.virtualLandscape ? dsy : dsx;
+    const dy = paperMobile.virtualLandscape ? -dsx : dsy;
     const d = Math.hypot(dx, dy);
     const c = Math.min(JOY_R, d);
     const a = Math.atan2(dy, dx);
@@ -1897,15 +1960,25 @@ stopBtns.forEach((btn) => {
   });
 });
 
+const mapPaperPointer = (clientX, clientY) => {
+  const rawW = window.innerWidth || 1;
+  const rawH = window.innerHeight || 1;
+  if (window.__pcVirtualLandscape && rawH > rawW + 20) {
+    return { x: clientY, y: rawW - clientX, w: rawH, h: rawW };
+  }
+  return { x: clientX, y: clientY, w: rawW, h: rawH };
+};
+
 canvas.addEventListener('pointerdown', (e) => {
   if (cabinFSM.state !== CABIN_STATES.INTERIOR_DIORAMA && cabinFSM.state !== CABIN_STATES.INTERIOR_NOTE) return;
-  ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  const m = mapPaperPointer(e.clientX, e.clientY);
+  ndc.x = (m.x / m.w) * 2 - 1;
+  ndc.y = -(m.y / m.h) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObjects(cabin.ctrl.interactiveMeshes, false);
   if (hits.length > 0 && hits[0].object.userData?.cabinInteract === 'pull-tab') {
     cabinFSM.pullDragging = true;
-    cabinFSM.pullDragStartX = e.clientX;
+    cabinFSM.pullDragStartX = m.x;
     cabinFSM.pullDragStartVal = cabin.ctrl.getPullAnalogValue();
     cabinFSM.pullLastTickVal = cabinFSM.pullDragStartVal;
     cabinFSM.pullDragMoved = false;
@@ -1913,13 +1986,14 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  const nx = (e.clientX / window.innerWidth) * 2 - 1;
-  const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+  const m = mapPaperPointer(e.clientX, e.clientY);
+  const nx = (m.x / m.w) * 2 - 1;
+  const ny = -(m.y / m.h) * 2 + 1;
 
   if (cabinFSM.state === CABIN_STATES.INTERIOR_DIORAMA || cabinFSM.state === CABIN_STATES.INTERIOR_NOTE) {
     // Patch C：壁炉拉条连续无级拖拽（向左拉出增大火势、向右推回减小火势）
     if (cabinFSM.pullDragging) {
-      const dx = cabinFSM.pullDragStartX - e.clientX; // 左拖为正
+      const dx = cabinFSM.pullDragStartX - m.x; // 左拖为正
       if (Math.abs(dx) > 8) {
         cabinFSM.pullDragMoved = true;
         const nextVal = THREE.MathUtils.clamp(cabinFSM.pullDragStartVal + dx / 130, 0.0, 1.0);
@@ -1982,8 +2056,9 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 canvas.addEventListener('click', (e) => {
-  ndc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  ndc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  const m = mapPaperPointer(e.clientX, e.clientY);
+  ndc.x = (m.x / m.w) * 2 - 1;
+  ndc.y = -(m.y / m.h) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
 
   // 内部纸艺微缩剧场点击机关交互
@@ -2160,8 +2235,10 @@ canvas.addEventListener('click', (e) => {
 
 const handlePaperResize = () => {
   try { window.scrollTo(0, 0); } catch (_) {}
-  const w = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
-  const h = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+  const rawW = Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
+  const rawH = Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+  const w = (window.__pcVirtualLandscape && rawH > rawW + 20) ? rawH : rawW;
+  const h = (window.__pcVirtualLandscape && rawH > rawW + 20) ? rawW : rawH;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);

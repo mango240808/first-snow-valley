@@ -39,8 +39,15 @@ export function createMobileControls({
     if (s && SENS_PRESETS[s]) savedSens = s;
   } catch (_) {}
 
+  const uaStr = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  const isWeChat = /MicroMessenger/i.test(uaStr);
+  const isIOS = /iPhone|iPad|iPod/i.test(uaStr);
+
   const state = {
     enabled: !!isTouchDevice,
+    isWeChat,
+    isIOS,
+    virtualLandscape: false,
     moveX: 0,
     moveY: 0,
     sprint: false,
@@ -83,11 +90,11 @@ export function createMobileControls({
     <div class="mc-rotate-overlay" id="mc-rotate-overlay" aria-hidden="true">
       <div class="mc-rotate-card">
         <div class="mc-rotate-ico">📱↻</div>
-        <div class="mc-rotate-title">横屏全屏漫游体验更佳</div>
-        <div class="mc-rotate-sub">左手摇杆行走 · 右手自由划屏环顾 · 顶部菜单含全部功能</div>
+        <div class="mc-rotate-title">${isWeChat ? '微信内置浏览器 · 一键强制横屏' : '横屏全屏漫游体验更佳'}</div>
+        <div class="mc-rotate-sub">${isWeChat ? '微信默认锁定竖屏，点下方按钮可直接启用软件横屏（也可点右上角 ⋯ 用系统浏览器打开）' : '左手摇杆行走 · 右手自由划屏环顾 · 顶部菜单含全部功能'}</div>
         <div class="mc-rotate-btns">
-          <button type="button" class="mc-rot-btn is-primary" id="mc-btn-landscape">↻ 一键横屏全屏</button>
-          <button type="button" class="mc-rot-btn" id="mc-btn-keep-portrait">继续当前方向</button>
+          <button type="button" class="mc-rot-btn is-primary" id="mc-btn-landscape">${isWeChat ? '↻ 一键开启横屏（微信可用）' : '↻ 一键横屏全屏'}</button>
+          <button type="button" class="mc-rot-btn" id="mc-btn-keep-portrait">继续竖屏浏览</button>
         </div>
       </div>
     </div>
@@ -216,23 +223,62 @@ export function createMobileControls({
     });
   }
 
-  // ── 2. 真全屏 + 横屏锁定 + 视口同步（兼容 Android Chrome / 华为 / 小米 / Safari） ──
+  // ── 2. 真全屏 + 横屏锁定 + 微信/iOS 虚拟横屏（软件 90° 旋转兜底，彻底解决微信锁竖屏） ──
+  function getPhysicalWH() {
+    return {
+      pw: Math.max(1, Math.round(Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0))),
+      ph: Math.max(1, Math.round(Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0))),
+    };
+  }
+
   function isFullscreenNow() {
     return !!(document.fullscreenElement || document.webkitFullscreenElement);
   }
 
   function syncFsButton() {
     if (!fsBtn) return;
-    const on = isFullscreenNow();
-    fsBtn.textContent = on ? '🗗' : '⛶';
+    const on = isFullscreenNow() || state.virtualLandscape;
+    fsBtn.textContent = on ? '🗗' : (state.isWeChat ? '↻' : '⛶');
+    fsBtn.title = on ? '退出横屏 / 全屏' : (state.isWeChat ? '一键开启横屏（微信兼容）' : '切换全屏横屏');
     fsBtn.classList.toggle('is-active', on);
   }
 
+  function applyVirtualLandscape(enable, { silent = false } = {}) {
+    const { pw, ph } = getPhysicalWH();
+    const canVirtual = !!enable && ph > pw + 20;
+    const changed = canVirtual !== state.virtualLandscape;
+    state.virtualLandscape = canVirtual;
+    window.__virtualLandscape = canVirtual;
+    if (canVirtual) {
+      document.documentElement.style.setProperty('--vl-w', `${ph}px`);
+      document.documentElement.style.setProperty('--vl-h', `${pw}px`);
+      document.body.classList.add('is-virtual-landscape', 'is-mobile-landscape');
+    } else {
+      document.documentElement.style.removeProperty('--vl-w');
+      document.documentElement.style.removeProperty('--vl-h');
+      document.body.classList.remove('is-virtual-landscape');
+    }
+    syncFsButton();
+    if (changed || canVirtual) {
+      try { window.scrollTo(0, 0); } catch (_) {}
+      window.dispatchEvent(new Event('resize'));
+    }
+    if (changed && !silent) {
+      window.__merged?.toast?.(
+        canVirtual
+          ? '↻ 已开启横屏模式 · 请将手机逆时针横握（点右上角 🗗 可切回竖屏）'
+          : '已切回竖屏模式'
+      );
+    }
+    return canVirtual;
+  }
+
   async function requestLandscapeFullscreen({ toggleExit = false } = {}) {
-    if (toggleExit && isFullscreenNow()) {
+    if (toggleExit && (isFullscreenNow() || state.virtualLandscape)) {
+      if (state.virtualLandscape) applyVirtualLandscape(false);
       try {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
       } catch (_) {}
       try { screen.orientation?.unlock?.(); } catch (_) {}
       syncFsButton();
@@ -240,37 +286,64 @@ export function createMobileControls({
       return;
     }
     const el = document.documentElement;
-    try {
-      if (!isFullscreenNow()) {
-        if (el.requestFullscreen) {
-          await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
-        } else if (el.webkitRequestFullscreen) {
-          el.webkitRequestFullscreen();
+    let lockedNative = false;
+    if (!(state.isWeChat && state.isIOS)) {
+      try {
+        if (!isFullscreenNow()) {
+          if (el.requestFullscreen) {
+            await el.requestFullscreen({ navigationUI: 'hide' }).catch(() => el.requestFullscreen());
+          } else if (el.webkitRequestFullscreen) {
+            el.webkitRequestFullscreen();
+          }
         }
-      }
-    } catch (_) {}
-    try {
-      if (screen.orientation && typeof screen.orientation.lock === 'function') {
-        await screen.orientation.lock('landscape');
-      }
-    } catch (_) {}
+      } catch (_) {}
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          await screen.orientation.lock('landscape');
+          lockedNative = true;
+        }
+      } catch (_) {}
+    }
     try { window.scrollTo(0, 0); } catch (_) {}
     state.landscapeTipDismissed = true;
+
+    // 若浏览器（微信内置浏览器 / iOS Safari / 未开横屏权限）阻止原生横屏，自动启用 CSS 虚拟横屏
+    const checkAndFallback = () => {
+      const { pw, ph } = getPhysicalWH();
+      if (ph > pw + 40 && !state.virtualLandscape) {
+        applyVirtualLandscape(true);
+      } else if (pw >= ph && state.virtualLandscape) {
+        applyVirtualLandscape(false, { silent: true });
+      }
+      syncOrientationOverlay();
+      syncFsButton();
+    };
+    if (!lockedNative || state.isWeChat || state.isIOS) {
+      checkAndFallback();
+    } else {
+      setTimeout(checkAndFallback, 200);
+    }
     syncOrientationOverlay();
     syncFsButton();
     setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 80);
-    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 240);
-    setTimeout(() => window.dispatchEvent(new Event('resize')), 500);
+    setTimeout(() => { try { window.scrollTo(0, 0); } catch (_) {} window.dispatchEvent(new Event('resize')); }, 260);
+    setTimeout(() => { checkAndFallback(); window.dispatchEvent(new Event('resize')); }, 520);
   }
 
   function syncOrientationOverlay() {
-    const vw = window.visualViewport?.width || window.innerWidth;
-    const vh = window.visualViewport?.height || window.innerHeight;
-    const isPortrait = vh > vw + 40;
-    const show = isPortrait && !state.landscapeTipDismissed && !forceMobile;
+    const { pw, ph } = getPhysicalWH();
+    if (pw > ph + 20 && state.virtualLandscape) {
+      applyVirtualLandscape(false, { silent: true });
+    } else if (state.virtualLandscape && ph > pw + 20) {
+      document.documentElement.style.setProperty('--vl-w', `${ph}px`);
+      document.documentElement.style.setProperty('--vl-h', `${pw}px`);
+    }
+    const isPhysicalPortrait = ph > pw + 40;
+    const effectivePortrait = isPhysicalPortrait && !state.virtualLandscape;
+    const show = effectivePortrait && !state.landscapeTipDismissed && !forceMobile;
     rotateOverlay.classList.toggle('is-visible', show);
     rotateOverlay.setAttribute('aria-hidden', String(!show));
-    document.body.classList.toggle('is-mobile-landscape', !isPortrait);
+    document.body.classList.toggle('is-mobile-landscape', !effectivePortrait);
     syncFsButton();
   }
   syncOrientationOverlay();
@@ -330,8 +403,10 @@ export function createMobileControls({
   }
 
   function updateJoystickFromPointer(cx, cy) {
-    const dx = cx - joyOriginX;
-    const dy = cy - joyOriginY;
+    const dsx = cx - joyOriginX;
+    const dsy = cy - joyOriginY;
+    const dx = state.virtualLandscape ? dsy : dsx;
+    const dy = state.virtualLandscape ? -dsx : dsy;
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(JOY_MAX_R, dist);
     const ang = Math.atan2(dy, dx);
@@ -408,10 +483,12 @@ export function createMobileControls({
         return;
       }
       if (e.pointerId !== state.lookPointerId) return;
-      const dx = e.clientX - state.lookLastX;
-      const dy = e.clientY - state.lookLastY;
+      const dsx = e.clientX - state.lookLastX;
+      const dsy = e.clientY - state.lookLastY;
       state.lookLastX = e.clientX;
       state.lookLastY = e.clientY;
+      const dx = state.virtualLandscape ? dsy : dsx;
+      const dy = state.virtualLandscape ? -dsx : dsy;
       const step = Math.hypot(dx, dy);
       state.lookMoved += step;
       // 轻度非线性加速：慢划精准对准目标，快划一指顺滑 180° 转身
@@ -550,8 +627,11 @@ export function createMobileControls({
     },
     toggleDrawer,
     requestLandscapeFullscreen,
+    setVirtualLandscape: (on) => applyVirtualLandscape(!!on),
     getState: () => ({
       enabled: true,
+      isWeChat: state.isWeChat,
+      virtualLandscape: state.virtualLandscape,
       moveX: +state.moveX.toFixed(2),
       moveY: +state.moveY.toFixed(2),
       sprint: state.sprint,
@@ -559,7 +639,7 @@ export function createMobileControls({
       sensKey: state.sensKey,
       sensMul: state.sensMul,
       isFullscreen: isFullscreenNow(),
-      isLandscape: (window.visualViewport?.width || window.innerWidth) >= (window.visualViewport?.height || window.innerHeight),
+      isLandscape: state.virtualLandscape || (window.visualViewport?.width || window.innerWidth) >= (window.visualViewport?.height || window.innerHeight),
       interactLabel: interactLabel?.textContent || '',
       visibleCornerButtons: root.querySelectorAll('.mc-right-pad button, .mc-top-right > button:not(.is-hidden)').length,
     }),

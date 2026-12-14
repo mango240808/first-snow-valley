@@ -846,3 +846,31 @@ body.is-pc-mobile .teddy-pop-bubble {
   width: min(240px, 46vw);
   padding: 8px 10px;
 }
+/* 立体书独立页微信兼容软件虚拟横屏 */
+body.is-virtual-landscape {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: var(--vl-w, 100vh) !important;
+  height: var(--vl-h, 100vw) !important;
+  transform-origin: 0 0 !important;
+  transform: translateX(var(--vl-h, 100vw)) rotate(90deg) !important;
+  overflow: hidden !important;
+}
+body.is-virtual-landscape .bottom-bar {
+  width: min(460px, calc(var(--vl-w, 100vh) - 24px));
+}
+body.is-virtual-landscape .cabin-interior-bar {
+  max-width: calc(var(--vl-w, 100vh) - 194px);
+}
+body.is-virtual-landscape.is-pc-submode-static .cabin-interior-bar {
+  max-width: calc(var(--vl-w, 100vh) - 68px);
+}
+body.is-virtual-landscape .cabin-note-bubble {
+  width: min(226px, calc(var(--vl-w, 100vh) * 0.56));
+}
+body.is-virtual-landscape .teddy-pop-bubble {
+  width: min(240px, calc(var(--vl-w, 100vh) * 0.46));
+}

@@ -411,10 +411,14 @@ async function init(){
     });
   }
 
-  const getViewportWH = () => ({
-    w: Math.max(1, Math.round(Math.max(innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0))),
-    h: Math.max(1, Math.round(Math.max(innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0))),
-  });
+  const getViewportWH = () => {
+    const rawW = Math.max(1, Math.round(Math.max(innerWidth || 0, document.documentElement.clientWidth || 0, window.visualViewport?.width || 0)));
+    const rawH = Math.max(1, Math.round(Math.max(innerHeight || 0, document.documentElement.clientHeight || 0, window.visualViewport?.height || 0)));
+    if (window.__virtualLandscape && rawH > rawW + 20) {
+      return { w: rawH, h: rawW };
+    }
+    return { w: rawW, h: rawH };
+  };
   const isMobileResolutionBoost = hwDetect.reason === 'mobile'
     || qs.get('mobile') === '1'
     || window.matchMedia?.('(pointer: coarse)')?.matches

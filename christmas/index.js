@@ -428,7 +428,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214l");
+          snowglobeIframeEl.setAttribute("src", snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261214m");
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
@@ -647,7 +647,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214l";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261214m";
           papercraftIframeEl.setAttribute("src", targetSrc);
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
@@ -1209,6 +1209,15 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     }
   }
 
+  function mapClientXY(clientX, clientY) {
+    const rawW = window.innerWidth || 1;
+    const rawH = window.innerHeight || 1;
+    if (typeof window !== "undefined" && window.__virtualLandscape && rawH > rawW + 20) {
+      return { x: clientY, y: rawW - clientX, w: rawH, h: rawW };
+    }
+    return { x: clientX, y: clientY, w: rawW, h: rawH };
+  }
+
   function pickDetailed(clientX, clientY, useCenter = false) {
     syncAsyncInteractives();
     const cam = camera || (typeof window !== "undefined" && window.__dbg && window.__dbg.camera);
@@ -1216,9 +1225,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (useCenter) {
       pointer.set(0, 0);
     } else {
-      const width = window.innerWidth || 1;
-      const height = window.innerHeight || 1;
-      pointer.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
+      const m = mapClientXY(clientX, clientY);
+      pointer.set((m.x / m.w) * 2 - 1, -(m.y / m.h) * 2 + 1);
     }
     raycaster.setFromCamera(pointer, cam);
     const hits = raycaster.intersectObjects(interactives, true);
@@ -1279,11 +1287,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (shredMsgOpen) return;
       if (event.target?.closest?.("button, input, textarea, .shred-tree-hud, .shred-msg-modal, .topbar")) return;
       if (event.button === 0) {
-        shredDragStart = { x: event.clientX, y: event.clientY };
+        const m = mapClientXY(event.clientX, event.clientY);
+        shredDragStart = { x: m.x, y: m.y };
         shredDraggedFlip = false;
-        const w = window.innerWidth || 1;
-        const h = window.innerHeight || 1;
-        shreddedTree.sweepPointer((event.clientX / w) * 2 - 1, -(event.clientY / h) * 2 + 1, camera);
+        shreddedTree.sweepPointer((m.x / m.w) * 2 - 1, -(m.y / m.h) * 2 + 1, camera);
       }
       return;
     }
@@ -1315,14 +1322,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (!root.visible) return;
     if (sharedState.shredTreeActive) {
       if (shredMsgOpen) return;
-      const w = window.innerWidth || 1;
-      const h = window.innerHeight || 1;
-      const nx = (event.clientX / w) * 2 - 1;
-      const ny = -(event.clientY / h) * 2 + 1;
+      const m = mapClientXY(event.clientX, event.clientY);
+      const nx = (m.x / m.w) * 2 - 1;
+      const ny = -(m.y / m.h) * 2 + 1;
       // 在树冠摇散阶段鼠标滑过即物理扫掠树叶；明信片视图则实时驱动 ±7° 视差微倾并支持横向拖拽翻转
       const st = shreddedTree.getState();
       if (st.state === "POSTCARD_VIEW" && shredDragStart && !shredDraggedFlip) {
-        if (Math.abs(event.clientX - shredDragStart.x) > 42) {
+        if (Math.abs(m.x - shredDragStart.x) > 42) {
           shredDraggedFlip = true;
           shreddedTree.flipPostcard();
           syncShredHud();
@@ -1333,10 +1339,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     }
     if (telescopeState.active) {
       if (telescopeState.dragging) {
-        const dx = event.clientX - telescopeState.lastX;
-        const dy = event.clientY - telescopeState.lastY;
+        const dsx = event.clientX - telescopeState.lastX;
+        const dsy = event.clientY - telescopeState.lastY;
         telescopeState.lastX = event.clientX;
         telescopeState.lastY = event.clientY;
+        const isVL = typeof window !== "undefined" && !!window.__virtualLandscape && window.innerHeight > window.innerWidth + 20;
+        const dx = isVL ? dsy : dsx;
+        const dy = isVL ? -dsx : dsy;
         telescopeState.yawOffset = Math.max(-0.55, Math.min(0.55, telescopeState.yawOffset + dx * 0.0014));
         telescopeState.pitchOffset = Math.max(-0.18, Math.min(0.32, telescopeState.pitchOffset - dy * 0.0012));
       }
