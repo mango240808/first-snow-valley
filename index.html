@@ -11,7 +11,7 @@
       name="description"
       content="First Snow Valley — glacial valley merged with an aurora cabin. Three.js, personal study."
     />
-    <link rel="stylesheet" href="./style.css?v=20261214h" />
+    <link rel="stylesheet" href="./style.css?v=20261214i" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>初雪山谷 · First Snow Valley</title>
     <script type="importmap">
@@ -208,10 +208,12 @@
           <span class="gp-dot" id="gp-dot"></span>
           <span class="gp-title">圣诞手势控制</span>
           <span class="gp-theme" id="gp-theme">经典红金</span>
+          <button type="button" class="gp-hdr-btn" id="gp-guide-toggle" title="展开/收起手势指南" aria-expanded="false">指南</button>
+          <button type="button" class="gp-hdr-btn gp-hdr-close" id="gp-close-btn" title="关闭手势识别" aria-label="关闭手势识别">×</button>
         </div>
         <div class="gp-status" id="gp-status">按 E 开启摄像头手势识别</div>
         <div class="gp-cam-wrap" id="gp-cam-wrap">
-          <video id="gesture-video" class="gp-cam-video" playsinline muted></video>
+          <video id="gesture-video" class="gp-cam-video" playsinline webkit-playsinline autoplay muted></video>
           <canvas id="gesture-canvas" class="gp-cam-canvas" width="212" height="118"></canvas>
           <span class="gp-cam-badge" id="gp-cam-badge">双手骨骼追踪</span>
         </div>
@@ -271,11 +273,11 @@
             class="papercraft-iframe"
             title="初雪山谷的守灯人手记 · 3D 纸艺立体书"
             loading="eager"
-            data-src="./snow-valley-papercraft/index.html?v=20261214h"
+            data-src="./snow-valley-papercraft/index.html?v=20261214i"
           ></iframe>
           <div class="papercraft-hint" id="papercraft-hint" hidden>
             立体书正在加载…（若长时间空白，请按 <b>Ctrl+Shift+R</b> 强制刷新，或
-            <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261214h" target="_blank" rel="noopener">在新标签页打开</a>
+            <a id="papercraft-hint-link" href="./snow-valley-papercraft/index.html?v=20261214i" target="_blank" rel="noopener">在新标签页打开</a>
             ）
           </div>
         </div>
@@ -288,7 +290,7 @@
             class="papercraft-iframe"
             title="冬日极光水晶球 · Snow Globe - Winter Dream"
             loading="lazy"
-            data-src="./snow-globe/index.html?v=20261214h"
+            data-src="./snow-globe/index.html?v=20261214i"
           ></iframe>
         </div>
       </div>
@@ -319,7 +321,7 @@
       <div id="err"></div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261214h"></script>
-    <script type="module" src="./main.js?v=20261214h"></script>
+    <script src="./christmas-loader.js?v=20261214i"></script>
+    <script type="module" src="./main.js?v=20261214i"></script>
   </body>
 </html>

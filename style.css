@@ -1684,7 +1684,28 @@ body.is-telescope-open .gesture-panel {
 }
 .gesture-panel.is-visible {
   opacity: 1;
+  pointer-events: auto;
   transform: translateY(0);
+}
+.gp-hdr-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(210, 232, 255, 0.30);
+  background: rgba(255, 255, 255, 0.10);
+  color: #eef6ff;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.gp-hdr-close {
+  width: 20px;
+  padding: 0;
+  font-size: 13px;
 }
 .gp-header {
   display: flex;
@@ -1790,7 +1811,7 @@ body.is-telescope-open .gesture-panel {
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
-  opacity: 0.72;
+  opacity: 0.90;
 }
 .gp-cam-canvas {
   position: absolute;
@@ -2658,14 +2679,107 @@ body.is-mobile-touch .tpb-btn {
 body.is-mobile-touch .interact-prompt,
 body.is-mobile-touch .tree-prompt,
 body.is-mobile-touch .door-hint {
+  top: auto !important;
   bottom: max(18px, env(safe-area-inset-bottom));
+  height: auto;
+  max-width: calc(100vw - 230px);
   font-size: 11.5px;
+  line-height: 1.35;
   padding: 5px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 body.is-mobile-touch .toast {
-  top: max(46px, env(safe-area-inset-top));
+  top: max(44px, env(safe-area-inset-top));
+  bottom: auto !important;
+  height: auto;
+  max-width: calc(100vw - 110px);
   font-size: 11.5px;
+  line-height: 1.35;
   padding: 5px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 手机端紧凑手势面板：锚定左上角，优先完整露出摄像头画面，指南文字默认折叠不挡屏 */
+body.is-mobile-touch .gesture-panel {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: auto;
+  bottom: auto;
+  width: 174px;
+  max-height: calc(100dvh - 130px);
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(8, 16, 32, 0.78);
+}
+body.is-mobile-touch .gesture-panel .gp-header {
+  gap: 4px;
+  margin-bottom: 4px;
+}
+body.is-mobile-touch .gesture-panel .gp-title {
+  font-size: 11px;
+}
+body.is-mobile-touch .gesture-panel .gp-theme {
+  display: none;
+}
+body.is-mobile-touch .gesture-panel .gp-hdr-btn {
+  display: inline-flex;
+}
+body.is-mobile-touch .gesture-panel .gp-hdr-btn:first-of-type {
+  margin-left: auto;
+}
+body.is-mobile-touch .gesture-panel .gp-cam-wrap {
+  height: 98px;
+  margin-bottom: 5px;
+  border-radius: 9px;
+}
+body.is-mobile-touch .gesture-panel .gp-cam-badge {
+  font-size: 9px;
+  padding: 1px 5px;
+  left: 4px;
+  bottom: 4px;
+}
+body.is-mobile-touch .gesture-panel .gp-live {
+  padding: 3px 7px;
+  margin-bottom: 0;
+  font-size: 10.5px;
+  gap: 5px;
+  border-radius: 8px;
+}
+body.is-mobile-touch .gesture-panel .gp-live-ico {
+  font-size: 13px;
+}
+body.is-mobile-touch .gesture-panel .gp-status,
+body.is-mobile-touch .gesture-panel .gp-guide,
+body.is-mobile-touch .gesture-panel .gp-foot,
+body.is-mobile-touch .gesture-panel .gp-photo-actions {
+  display: none;
+}
+body.is-mobile-touch .gesture-panel.is-guide-open .gp-status {
+  display: block;
+  font-size: 10px;
+  margin-top: 5px;
+  margin-bottom: 4px;
+}
+body.is-mobile-touch .gesture-panel.is-guide-open .gp-guide {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+}
+body.is-mobile-touch .gesture-panel.is-guide-open .gp-guide li {
+  font-size: 10px;
+  padding: 2px 5px;
+}
+@media (max-height: 520px) {
+  .gesture-panel {
+    top: max(10px, env(safe-area-inset-top));
+    bottom: auto;
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+  }
 }
 body.is-mobile-touch .xmas-loader-card {
   max-height: 92dvh;

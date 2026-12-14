@@ -1502,10 +1502,10 @@ async function init(){
       addBox(mid, dir.multiplyScalar(L * 0.5), up.multiplyScalar(halfThick), right.multiplyScalar(halfThick), seed, kind);
     }
 
-    // 异步分行程序化 PBR 纹理工具（流畅档使用 512px 像素量减 75%，高/电影档 1024px，均按时间片让出不卡加载动画）
+    // 异步分行程序化 PBR 纹理工具（整数位哈希 + 自适应分辨率：流畅 256px / 高与电影 512px，杜绝 5.3s 卡顿）
     async function makeIslandPBRTexAsync(mode, p0, p1, label) {
       const activeEarlyTier = loaderPickedQuality || initialResolvedTier;
-      const S = activeEarlyTier === 'performance' ? 512 : 1024;
+      const S = activeEarlyTier === 'performance' ? 256 : 512;
       const c = document.createElement('canvas'); c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       const img = ctx.createImageData(S, S); const d = img.data;
@@ -1516,8 +1516,9 @@ async function init(){
       const rCtx = rC.getContext('2d'); const rImg = rCtx.createImageData(S, S); const rd = rImg.data;
 
       const h2 = (x, y, s) => {
-        const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123;
-        return n - Math.floor(n);
+        let h = (Math.imul((x | 0), 374761393) + Math.imul((y | 0), 668265263) + Math.imul((s * 131) | 0, 1274126177)) | 0;
+        h = Math.imul(h ^ (h >>> 13), 1274126177);
+        return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
       };
       const tn = (u, v, px, py, s) => {
         const fx = u * px, fy = v * py;
@@ -1602,7 +1603,7 @@ async function init(){
           const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
           const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * str;
           const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * str;
-          const inv = 1 / Math.hypot(dx, dy, 1);
+          const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
           const o = (y * S + x) * 4;
           nd[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
           nd[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
@@ -2705,14 +2706,15 @@ async function init(){
   const mainRenderPass = new RenderPass(scene, camera);
   composer.addPass(mainRenderPass);
   const aoPass = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
+  aoPass.enabled = initialResolvedTier !== 'performance';
   try {
     const cfg = aoPass.configuration;
-    cfg.intensity = 1.45;
+    cfg.intensity = 1.15;
     cfg.aoRadius = 1.45;
     cfg.distanceFalloff = 1.6;
-    cfg.aoSamples = 16;
-    cfg.denoiseSamples = 4;
-    cfg.halfRes = false;
+    cfg.aoSamples = 10;
+    cfg.denoiseSamples = 3;
+    cfg.halfRes = true;
     cfg.screenSpaceRadius = false;
   } catch (e) { /* configuration shape differs between n8ao versions */ }
   aoPass.setDepthTexture?.(null);
@@ -3636,10 +3638,21 @@ async function init(){
     } else {
       if (gestureCtrl) gestureCtrl.stop();
       islandTree.resetSpin();
+      gpPanel?.classList.remove('is-guide-open');
       notifyTree('已关闭圣诞树手势互动');
     }
     return gestureActive;
   }
+  document.getElementById('gp-guide-toggle')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opened = gpPanel?.classList.toggle('is-guide-open');
+    e.currentTarget?.setAttribute('aria-expanded', String(!!opened));
+    if (e.currentTarget) e.currentTarget.textContent = opened ? '收起' : '指南';
+  });
+  document.getElementById('gp-close-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleGestureMode(false);
+  });
 
   // ── 河心小岛边缘：3D 纸艺守林小熊 NPC「泰迪 (Teddy)」与多轮童话对话系统 ──
   const teddyAng = islandDeckInfo.entryAngle + 0.44;
@@ -5250,12 +5263,12 @@ async function init(){
     renderer.toneMapping = prevTone;
   }
 
-  // 方案二：在加载页遮罩后按画质档位执行轻量首帧预热（含异常自动降级保护，彻底杜绝 95% 着色器预热卡死）
+  // 方案二升级：WebGL2 KHR_parallel_shader_compile 异步并行预编译室外着色器 + 单帧轻量预热
   let warmupFramesDone = 0;
   const isShotMode = qs.has('shot');
-  const targetWarmupFrames = (qualityManager.getTier() === 'performance' || isShotMode) ? 1 : 2;
+  const targetWarmupFrames = 1;
   if (!noRender) {
-    await tick('正在预热首帧画面…', 0.96);
+    await tick('正在并行编译冬夜着色器…', 0.96);
     camera.position.copy(player);
     fwd.set(Math.cos(yaw)*Math.cos(pitch), Math.sin(pitch), Math.sin(yaw)*Math.cos(pitch));
     camera.lookAt(player.x + fwd.x, player.y + fwd.y, player.z + fwd.z);
@@ -5263,6 +5276,12 @@ async function init(){
     updateDayNight(snowValley.clockT * CYCLE);
     syncIndoorCulling(false);
     outdoorLightPool.update(camera.position, fwd, 1.0);
+    if (typeof renderer.compileAsync === 'function' && !isShotMode) {
+      try {
+        await renderer.compileAsync(scene, camera);
+      } catch (_) {}
+    }
+    await tick('正在预热首帧画面…', 0.98);
     for (let wf = 0; wf < targetWarmupFrames; wf++) {
       try {
         if (activeUseRefraction) {

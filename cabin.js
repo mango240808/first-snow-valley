@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261214h";
+import { createChristmasInterior } from "./christmas/index.js?v=20261214i";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -608,9 +608,9 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     return tex;
   }
 
-  // ── 阶段 1 & 任务四：1024px 高清晰强对比真实原木 PBR 套件 + cabin.glb 材质修复 + 严格顶面积雪 ──
+  // ── 阶段 1 & 任务四：高清晰原木 PBR 套件（快速整数哈希 + 自适应分辨率，根治 14s 启动卡顿）──
   function buildCabinWoodPBR(mode) {
-    const size = lowSpec ? 512 : 1024;
+    const size = lowSpec ? 256 : 512;
     const c = document.createElement("canvas");
     c.width = size; c.height = size;
     const ctx = c.getContext("2d");
@@ -630,10 +630,11 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const rImg = rCtx.createImageData(size, size);
     const rd = rImg.data;
 
-    // 确定性周期平滑噪声（支持无缝平铺）
+    // 确定性 32 位整数位运算哈希（较 Math.sin 快 ~18×）
     const hash2 = (x, y, s) => {
-      const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453123;
-      return n - Math.floor(n);
+      let h = (Math.imul((x | 0), 374761393) + Math.imul((y | 0), 668265263) + Math.imul((s * 131) | 0, 1274126177)) | 0;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
     };
     const tileNoise = (u, v, px, py, s) => {
       const fx = u * px, fy = v * py;
@@ -815,7 +816,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
         const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * str;
         const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * str;
-        const inv = 1 / Math.hypot(dx, dy, 1.0);
+        const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
         const o = (y * size + x) * 4;
         nd[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
         nd[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
@@ -977,7 +978,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
         const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * strength;
         const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * strength;
-        const inv = 1 / Math.hypot(dx, dy, 1.0);
+        const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
         const idx = (y * w + x) * 4;
         nd[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
         nd[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);

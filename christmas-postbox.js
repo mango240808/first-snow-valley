@@ -450,11 +450,12 @@ export function createChristmasPostbox({
               style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;outline:none;" />
           </div>
           <div style="font-size:11.5px;line-height:1.5;color:rgba(255,228,186,0.72);padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.05);">
-            点击「寄出并打开微信」后将保存高清明信片并仅为你唤起微信客户端，不会自动发送任何内容。
+            点击「寄出并切到微信」将保存高清明信片并直接切换到微信页面；手机端也可点「直接分享发微信」把明信片图发给好友。
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:2px;">
-            <button type="button" id="postbox-save-btn" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#eef4fc;font-size:13px;cursor:pointer;">💾 仅保存图片</button>
-            <button type="button" id="postbox-wechat-btn" style="padding:9px 16px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(7,168,85,0.38);">📮 寄出并打开微信</button>
+            <button type="button" id="postbox-save-btn" style="padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#eef4fc;font-size:12.5px;cursor:pointer;">💾 仅保存图片</button>
+            <button type="button" id="postbox-share-btn" style="display:none;padding:8px 12px;border-radius:10px;border:1px solid rgba(154,210,255,0.55);background:rgba(66,134,214,0.34);color:#eef6ff;font-size:12.5px;font-weight:600;cursor:pointer;">📤 直接分享发微信</button>
+            <button type="button" id="postbox-wechat-btn" style="padding:8px 15px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(7,168,85,0.38);">📮 寄出并切到微信</button>
           </div>
         </div>
       </div>
@@ -475,7 +476,36 @@ export function createChristmasPostbox({
   const stashCountEl = modalEl.querySelector('#postbox-stash-count');
   const stashStripEl = modalEl.querySelector('#postbox-stash-strip');
   const saveBtn = modalEl.querySelector('#postbox-save-btn');
+  const shareBtn = modalEl.querySelector('#postbox-share-btn');
   const wechatBtn = modalEl.querySelector('#postbox-wechat-btn');
+  if (shareBtn && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    shareBtn.style.display = 'inline-flex';
+  }
+
+  // 投递完成后短暂展示「💬 立即切到微信」直达条（兼容浏览器限制首次自动跳转时一键切到微信）
+  const wechatJumpBar = document.createElement('div');
+  wechatJumpBar.id = 'postbox-wechat-jump-bar';
+  wechatJumpBar.style.cssText = [
+    'position:fixed', 'left:50%', 'top:max(14px,env(safe-area-inset-top))', 'transform:translateX(-50%)',
+    'z-index:52', 'display:none', 'align-items:center', 'gap:8px', 'padding:7px 14px', 'border-radius:999px',
+    'background:rgba(10,24,18,0.92)', 'border:1px solid rgba(118,236,158,0.65)', 'color:#eafff2',
+    'font-size:12.5px', 'box-shadow:0 12px 32px rgba(0,0,0,0.52)', 'backdrop-filter:blur(10px)',
+  ].join(';');
+  wechatJumpBar.innerHTML = `
+    <span>📮 明信片已保存</span>
+    <a id="postbox-wechat-direct-link" href="weixin://" style="padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,#07a855,#18b86a);color:#fff;font-weight:600;text-decoration:none;">💬 立即切到微信</a>
+    <button type="button" id="postbox-wechat-bar-close" style="background:none;border:none;color:rgba(220,255,235,0.75);font-size:14px;cursor:pointer;padding:0 3px;">✕</button>
+  `;
+  document.body.appendChild(wechatJumpBar);
+  let wechatBarTimer = null;
+  wechatJumpBar.querySelector('#postbox-wechat-bar-close')?.addEventListener('click', () => {
+    wechatJumpBar.style.display = 'none';
+  });
+  function showWeChatJumpBanner() {
+    wechatJumpBar.style.display = 'flex';
+    if (wechatBarTimer) clearTimeout(wechatBarTimer);
+    wechatBarTimer = setTimeout(() => { wechatJumpBar.style.display = 'none'; }, 10000);
+  }
 
   function setPhotoFromDataUrl(dataUrl, srcKind = 'polaroid', photoId = null, label = '') {
     if (!dataUrl || typeof dataUrl !== 'string') return;
@@ -562,56 +592,101 @@ export function createChristmasPostbox({
     }
   }
 
+  function dataUrlToBlobSync(dataUrl) {
+    const parts = dataUrl.split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+    const bin = atob(parts[1]);
+    const len = bin.length;
+    const u8 = new Uint8Array(len);
+    for (let i = 0; i < len; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
+
   function downloadPostcardPng() {
     redrawPreview();
     try {
-      const url = previewCanvas.toDataURL('image/png');
+      const dataUrl = previewCanvas.toDataURL('image/png');
+      const blob = dataUrlToBlobSync(dataUrl);
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
+      a.href = blobUrl;
       a.download = `初雪山谷-圣诞明信片-${Date.now().toString().slice(-4)}.png`;
       a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => a.remove(), 400);
-      return url;
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(blobUrl); }, 1500);
+      return dataUrl;
     } catch (_) {
       return null;
     }
   }
 
-  /** 仅唤起本地微信客户端（weixin://），不触发任何自动发送动作 */
+  /** 切换到微信客户端页面（weixin://），同步保留用户点击手势确保手机/桌面稳定拉起 */
   function openWeChatAppOnly() {
     const schemeUrl = 'weixin://';
     wechatOpenCount += 1;
     lastWechatUrl = schemeUrl;
     if (typeof window.__onWeChatOpenAttempt === 'function') {
-      // 允许自动化测试钩子拦截校验协议而不弹窗阻塞
       window.__onWeChatOpenAttempt(schemeUrl);
       return schemeUrl;
     }
     try {
-      const a = document.createElement('a');
-      a.href = schemeUrl;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => a.remove(), 500);
-    } catch (_) {}
+      window.location.href = schemeUrl;
+    } catch (_) {
+      try {
+        const a = document.createElement('a');
+        a.href = schemeUrl;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 500);
+      } catch (__) {}
+    }
     return schemeUrl;
   }
 
   function postAndOpenWeChat({ silent = false } = {}) {
-    downloadPostcardPng();
+    redrawPreview();
     postedCount += 1;
     envAnimT = 0.0;
     envMesh.visible = true;
     setDialogOpen(false);
     if (!silent) playPostboxAudio('post');
+    downloadPostcardPng();
     openWeChatAppOnly();
-    if (!silent && typeof onToast === 'function') {
-      onToast('📮 圣诞明信片已投入邮筒并保存至本地，正在为你打开微信（仅打开，不会自动发送）');
+    if (!silent) {
+      showWeChatJumpBanner();
+      if (typeof onToast === 'function') {
+        onToast('📮 明信片已保存并正在切到微信（未自动切出时可点顶部「立即切到微信」）');
+      }
     }
     return { postedCount, wechatUrl: lastWechatUrl };
+  }
+
+  async function sharePostcardNative() {
+    redrawPreview();
+    try {
+      const dataUrl = previewCanvas.toDataURL('image/png');
+      const blob = dataUrlToBlobSync(dataUrl);
+      const file = new File([blob], '初雪山谷-圣诞明信片.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: '初雪山谷 · 圣诞明信片',
+          text: (msgInput?.value || '圣诞快乐！').trim(),
+          files: [file],
+        });
+        postedCount += 1;
+        envAnimT = 0.0;
+        envMesh.visible = true;
+        setDialogOpen(false);
+        playPostboxAudio('post');
+        return true;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false;
+    }
+    postAndOpenWeChat();
+    return false;
   }
 
   function setDialogOpen(open, opts = {}) {
@@ -694,6 +769,7 @@ export function createChristmasPostbox({
       onToast('💾 圣诞明信片已保存为高清图片，并投入了河心岛圣诞邮筒！');
     }
   });
+  shareBtn?.addEventListener('click', () => { sharePostcardNative(); });
   wechatBtn?.addEventListener('click', () => postAndOpenWeChat());
 
   window.addEventListener('keydown', (e) => {
