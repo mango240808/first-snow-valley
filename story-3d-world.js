@@ -92,7 +92,7 @@ export function createStory3DWorld({
         if (inlineMap && inlineMap[name]) {
           gltf = await loader.loadAsync(inlineMap[name]);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261214y`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261215a`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {
@@ -477,9 +477,12 @@ export function createStory3DWorld({
       const roomClone = gltf.scene.clone(true);
       subScene.add(roomClone);
 
-      // 唯一暖光台灯动态灯 + 柔和环境光
-      subScene.add(new THREE.AmbientLight(0x3a4a68, 0.55));
-      const lampLight = new THREE.PointLight(0xffb45c, 4.2, 6.5, 1.6);
+      // 唯一暖光台灯动态灯 + 柔和半球环境光与窗外冷蓝月光补光（无动态阴影开销，衬托 2K PBR 法线与木纹质感）
+      subScene.add(new THREE.HemisphereLight(0x7ca0d0, 0x3a2416, 0.72));
+      const moonFill = new THREE.DirectionalLight(0x88b4e8, 0.58);
+      moonFill.position.set(1.35, 1.85, -1.25);
+      subScene.add(moonFill);
+      const lampLight = new THREE.PointLight(0xffb45c, 4.6, 7.2, 1.55);
       lampLight.position.set(-0.48, 1.12, -0.50);
       subScene.add(lampLight);
 
