@@ -19,7 +19,7 @@ import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js';
 import { createStoryUI } from './story-ui.js';
-import { createStory3DWorld } from './story-3d-world.js?v=20261215d';
+import { createStory3DWorld } from './story-3d-world.js?v=20261215e';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -314,10 +314,134 @@ function gridTexture(grid, visM, visE){
 // ── Main init ────────────────────────────────────────────────────────────────
 async function init(){
   const markStage = (k) => { startupTimings.stages[k] = Math.round(performance.now() - startupTimings.tStart); };
-  await tick('正在读取冰川山谷地貌…', 0.05);
-  const bakedTerrain = await loadGlacierTerrain('./assets/terrain', {
+  await tick('正在初始化极光雪谷渲染引擎…', 0.04, { forceYield: false });
+
+  // ── renderer / scene / camera / CSM 前移至 T=0，彻底打通首屏 5 路并行下载 ──────
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const hwDetect = detectHardwareQualityTier(renderer.getContext());
+  const urlQuality = qs.get('quality');
+  const savedQuality = getSavedQualityTierRaw();
+  let loaderPickedQuality = null;
+  const initialResolvedTier = urlQuality || savedQuality || hwDetect.tier;
+  const initialReason = urlQuality ? 'url' : (savedQuality ? 'saved' : hwDetect.reason);
+  if (window.FirstSnowLoader && typeof window.FirstSnowLoader.setRecommendedQuality === 'function') {
+    window.FirstSnowLoader.setRecommendedQuality(initialResolvedTier, initialReason);
+    window.FirstSnowLoader.onQualitySelect?.((tier) => {
+      loaderPickedQuality = tier;
+    });
+  }
+
+  const isMobileMode = typeof window !== 'undefined' && window.FirstSnowDevice
+    ? !!window.FirstSnowDevice.isMobile
+    : (
+      hwDetect.reason === 'mobile'
+      || qs.get('mobile') === '1'
+      || qs.get('mode') === 'mobile'
+      || window.matchMedia?.('(pointer: coarse)')?.matches
+      || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+    );
+  const getViewportWH = () => {
+    if (!isMobileMode) {
+      return { w: Math.max(1, innerWidth || 1), h: Math.max(1, innerHeight || 1) };
+    }
+    const rect = document.documentElement.getBoundingClientRect();
+    const rawW = Math.max(1, Math.round(rect.width || innerWidth || document.documentElement.clientWidth || 1));
+    const rawH = Math.max(1, Math.round(rect.height || innerHeight || document.documentElement.clientHeight || 1));
+    if (window.__virtualLandscape && rawH > rawW + 20) {
+      return { w: rawH, h: rawW };
+    }
+    return { w: rawW, h: rawH };
+  };
+  const isMobileResolutionBoost = isMobileMode;
+  let baseDpr = Math.min(
+    devicePixelRatio,
+    initialResolvedTier === 'performance'
+      ? (isMobileResolutionBoost ? 1.15 : 1.0)
+      : (isMobileResolutionBoost ? 1.5 : 1.25),
+  );
+  let resScale = 1.0;
+  renderer.setPixelRatio(baseDpr);
+  {
+    const vp0 = getViewportWH();
+    renderer.setSize(vp0.w, vp0.h, false);
+  }
+  if (isMobileMode) renderer.domElement.style.touchAction = 'none';
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.06, 16000);
+  camera.position.copy(CAM);
+  // 必须将 camera 加入 scene，所有相机子物体（莉娜之手、埃利亚斯手、手持蓄力雪球、呼气白雾）才能被 Three.js 渲染
+  scene.add(camera);
+
+  // ── Phase 4: 3 级 Cascaded Shadow Maps (CSM, 2048², practical lambda=0.62, fade=true, maxFar=780) ──
+  const csmDummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+  csmDummyTex.needsUpdate = true;
+  const csm = new CSM({
+    maxFar: 780,
+    cascades: 3,
+    mode: 'practical',
+    practicalModeLambda: 0.62,
+    shadowMapSize: 2048,
+    lightDirection: new THREE.Vector3(-SUN_DIR.x, -Math.max(SUN_DIR.y, 0.22), -SUN_DIR.z).normalize(),
+    lightIntensity: 1.5,
+    shadowBias: -0.00022,
+    lightMargin: 180,
+    lightFar: 3200,
+    camera,
+    parent: scene,
+  });
+  csm.fade = true;
+  csm.updateFrustums();
+  const csmBiases = [-0.00018, -0.00034, -0.00058];
+  const csmNormalBiases = [0.032, 0.082, 0.20];
+  csm.lights.forEach((lt, idx) => {
+    lt.shadow.bias = csmBiases[idx] ?? -0.0003;
+    lt.shadow.normalBias = csmNormalBiases[idx] ?? 0.08;
+    lt.shadow.mapSize.set(2048, 2048);
+  });
+  let csmActive = true;
+  const csmLightDirTmp = new THREE.Vector3();
+  const moonShadowDir = new THREE.Vector3(-0.42, 0.62, 0.66).normalize();
+
+  // ── T=0 同步并发拉起 5 路首屏必需资产（命中 index.html preload，彻底消除串行瀑布流）──
+  let iblSystemRef = null;
+  const terrainPromise = loadGlacierTerrain('./assets/terrain', {
     onProgress: (f, label) => tick(label || '正在下载冰川山谷地貌…', 0.05 + f * 0.25, { forceYield: false }),
   });
+  const pbrPromise = loadScannedPBRSuite(renderer, './assets/pbr');
+  const iblPromise = createOfflineIBLSystem(renderer, scene, './assets/hdri', { deferSecondary: true })
+    .then((sys) => { iblSystemRef = sys; return sys; });
+  const cabinModelPromise = (async () => {
+    try {
+      if (MeshoptDecoder && MeshoptDecoder.ready) await MeshoptDecoder.ready;
+      const cabinLoader = new GLTFLoader();
+      cabinLoader.setMeshoptDecoder(MeshoptDecoder);
+      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261215e');
+    } catch (aaaError) {
+      console.warn('cabin_aaa.glb failed to load, using procedural cabin', aaaError);
+      return null;
+    }
+  })();
+  const heroAssetsPromise = createHeroAssetSystem({
+    renderer,
+    csm,
+    getIndoorEnvMap: () => iblSystemRef?.getIndoorEnvTexture?.() || null,
+    basePath: './assets/models/hero',
+    startupBudgetMs: 3500,
+    deferBackgroundStart: true,
+    onProgress: (done, total) => {
+      const f = 0.56 + (done / Math.max(1, total)) * 0.05;
+      tick(`正在装载高精 3D 英雄资产（${done}/${total}）…`, f, { forceYield: false });
+    },
+  });
+
+  await tick('正在读取冰川山谷地貌…', 0.05);
+  const bakedTerrain = await terrainPromise;
   markStage('terrainLoad');
   activeHeightSampler = bakedTerrain.sampleHeight;
   if (bakedTerrain.meta?.cabinSite) {
@@ -325,6 +449,7 @@ async function init(){
     CABIN_SITE.z = bakedTerrain.meta.cabinSite.z;
   }
   CAM.y = bakedTerrain.sampleHeight(CAM.x, CAM.z) + 1.45;
+  camera.position.copy(CAM);
 
   const coarseHalf = bakedTerrain.meta.worldSizeX * 0.5;
   const coarse = makeGrid(COARSE_RES, bakedTerrain.meta.originX, bakedTerrain.meta.originZ, coarseHalf, 1);
@@ -400,120 +525,13 @@ async function init(){
   const texCoarse = gridTexture(coarse, coarseVisM, coarseVisE);
   const texFine = gridTexture(fine, fineVisM, fineVisE);
 
-  // ── renderer / scene + 早期硬件自检（决定默认画质与离线 PBR 纹理尺寸）──────
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  const hwDetect = detectHardwareQualityTier(renderer.getContext());
-  const urlQuality = qs.get('quality');
-  const savedQuality = getSavedQualityTierRaw();
-  let loaderPickedQuality = null;
-  const initialResolvedTier = urlQuality || savedQuality || hwDetect.tier;
-  const initialReason = urlQuality ? 'url' : (savedQuality ? 'saved' : hwDetect.reason);
-  if (window.FirstSnowLoader && typeof window.FirstSnowLoader.setRecommendedQuality === 'function') {
-    window.FirstSnowLoader.setRecommendedQuality(initialResolvedTier, initialReason);
-    window.FirstSnowLoader.onQualitySelect?.((tier) => {
-      loaderPickedQuality = tier;
-    });
-  }
-
-  const isMobileMode = typeof window !== 'undefined' && window.FirstSnowDevice
-    ? !!window.FirstSnowDevice.isMobile
-    : (
-      hwDetect.reason === 'mobile'
-      || qs.get('mobile') === '1'
-      || qs.get('mode') === 'mobile'
-      || window.matchMedia?.('(pointer: coarse)')?.matches
-      || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
-    );
-  const getViewportWH = () => {
-    if (!isMobileMode) {
-      return { w: Math.max(1, innerWidth || 1), h: Math.max(1, innerHeight || 1) };
-    }
-    const rect = document.documentElement.getBoundingClientRect();
-    const rawW = Math.max(1, Math.round(rect.width || innerWidth || document.documentElement.clientWidth || 1));
-    const rawH = Math.max(1, Math.round(rect.height || innerHeight || document.documentElement.clientHeight || 1));
-    if (window.__virtualLandscape && rawH > rawW + 20) {
-      return { w: rawH, h: rawW };
-    }
-    return { w: rawW, h: rawH };
-  };
-  const isMobileResolutionBoost = isMobileMode;
-  let baseDpr = Math.min(
-    devicePixelRatio,
-    initialResolvedTier === 'performance'
-      ? (isMobileResolutionBoost ? 1.15 : 1.0)
-      : (isMobileResolutionBoost ? 1.5 : 1.25),
-  );
-  let resScale = 1.0;
-  renderer.setPixelRatio(baseDpr);
-  {
-    const vp0 = getViewportWH();
-    renderer.setSize(vp0.w, vp0.h, false);
-  }
-  if (isMobileMode) renderer.domElement.style.touchAction = 'none';
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-  document.body.appendChild(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.06, 16000);
-  camera.position.copy(CAM);
-  // 必须将 camera 加入 scene，所有相机子物体（莉娜之手、埃利亚斯手、手持蓄力雪球、呼气白雾）才能被 Three.js 渲染
-  scene.add(camera);
-
-  // ── Phase 4: 5 套离线扫描 PBR 材质 + 离线 HDRI / 程序化天空穹顶 PMREM IBL ──
-  await tick('正在载入扫描级冰雪 PBR 与极光天光…', 0.40);
-  const [pbrSuite, iblSystem] = await Promise.all([
-    loadScannedPBRSuite(renderer, './assets/pbr'),
-    createOfflineIBLSystem(renderer, scene, './assets/hdri'),
-  ]);
-  await tick('正在配置级联阴影与大气光照…', 0.54);
+  // ── 汇总已并发启动的 PBR / 夜空 IBL / 首屏 2 件核心英雄资产 ──
+  await tick('正在同步扫描级冰雪 PBR 与极光天光…', 0.48, { forceYield: false });
+  const [pbrSuite, iblSystem] = await Promise.all([pbrPromise, iblPromise]);
+  await tick('正在配置级联阴影与大气光照…', 0.54, { forceYield: false });
   markStage('pbrAndIbl');
 
-  // ── Phase 4: 3 级 Cascaded Shadow Maps (CSM, 2048², practical lambda=0.65, fade=true, maxFar=360) ──
-  const csmDummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
-  csmDummyTex.needsUpdate = true;
-  const csm = new CSM({
-    maxFar: 780,
-    cascades: 3,
-    mode: 'practical',
-    practicalModeLambda: 0.62,
-    shadowMapSize: 2048,
-    lightDirection: new THREE.Vector3(-SUN_DIR.x, -Math.max(SUN_DIR.y, 0.22), -SUN_DIR.z).normalize(),
-    lightIntensity: 1.5,
-    shadowBias: -0.00022,
-    lightMargin: 180,
-    lightFar: 3200,
-    camera,
-    parent: scene,
-  });
-  csm.fade = true;
-  csm.updateFrustums();
-  const csmBiases = [-0.00018, -0.00034, -0.00058];
-  const csmNormalBiases = [0.032, 0.082, 0.20];
-  csm.lights.forEach((lt, idx) => {
-    lt.shadow.bias = csmBiases[idx] ?? -0.0003;
-    lt.shadow.normalBias = csmNormalBiases[idx] ?? 0.08;
-    lt.shadow.mapSize.set(2048, 2048);
-  });
-  let csmActive = true;
-  const csmLightDirTmp = new THREE.Vector3();
-  const moonShadowDir = new THREE.Vector3(-0.42, 0.62, 0.66).normalize();
-
-  // ── Phase 3: 高精 Meshopt+WebP 英雄资产热插拔系统（零 CORS 兼容 file:// 与 HTTP；首屏 4.5s 硬上限防卡 59%）──
-  await tick('正在装载高精 3D 英雄资产…', 0.56);
-  const heroAssets = await createHeroAssetSystem({
-    renderer,
-    csm,
-    indoorEnvMap: iblSystem.getIndoorEnvTexture?.() || null,
-    basePath: './assets/models/hero',
-    startupBudgetMs: 4500,
-    onProgress: (done, total) => {
-      const f = 0.56 + (done / Math.max(1, total)) * 0.05;
-      tick(`正在装载高精 3D 英雄资产（${done}/${total}）…`, f, { forceYield: false });
-    },
-  });
+  const heroAssets = await heroAssetsPromise;
   await tick('正在雕刻冰川峡谷地形…', 0.615, { forceYield: false });
   markStage('heroAssets');
 
@@ -3173,19 +3191,7 @@ async function init(){
 
   await tick('正在点亮极光木屋炉火…', 0.87);
   markStage('bridgeAndIsland');
-  let cabinModel = null;
-  try {
-    const cabinLoader = new GLTFLoader();
-    cabinLoader.setMeshoptDecoder(MeshoptDecoder);
-    cabinModel = await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261214u');
-  } catch (aaaError) {
-    console.warn('cabin_aaa.glb failed to load, trying legacy cabin.glb', aaaError);
-    try {
-      cabinModel = await new GLTFLoader().loadAsync('./assets/cabin.glb');
-    } catch (modelError) {
-      console.warn('cabin.glb failed to load, using procedural cabin', modelError);
-    }
-  }
+  const cabinModel = await cabinModelPromise;
 
   let _indoorBound = false;
   function bindDeferredCabinIndoor(ch) {
@@ -6248,6 +6254,17 @@ async function init(){
       load.style.opacity = '0';
       setTimeout(() => load.remove(), 1400);
     }
+  }
+
+  // 首屏就绪后错峰启动后台室外热插拔 GLB 与次级昼夜 HDRI 预热（室内 25 件 GLB 仍按需至靠近木屋 <24m 或进屋时才拉取）
+  const startPostFirstScreenStreaming = () => {
+    heroAssets.startOutdoorBackground?.();
+    iblSystem.warmSecondaryIBLs?.();
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startPostFirstScreenStreaming, 160)));
+  } else {
+    setTimeout(startPostFirstScreenStreaming, 160);
   }
 
   window.__mergedRender = () => {

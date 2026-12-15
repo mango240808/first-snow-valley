@@ -275,9 +275,11 @@ export async function createHeroAssetSystem({
   renderer,
   csm = null,
   indoorEnvMap = null,
+  getIndoorEnvMap = null,
   basePath = './assets/models/hero',
   onProgress = null,
-  startupBudgetMs = 4500,
+  startupBudgetMs = 3500,
+  deferBackgroundStart = false,
 } = {}) {
   const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
   const loader = new GLTFLoader();
@@ -378,12 +380,16 @@ export async function createHeroAssetSystem({
       const castShadow = !NO_SHADOW_SLOT_IDS.has(slotId);
       const receiveShadow = slotId !== 'santa_sleigh';
 
+      const resolvedIndoorEnv = isIndoor
+        ? (typeof getIndoorEnvMap === 'function' ? (getIndoorEnvMap() || indoorEnvMap) : indoorEnvMap)
+        : indoorEnvMap;
+
       const stats = calibrateHeroGLB(root, {
         preset: cfg.preset || 'painted_wood',
         isIndoor,
         maxAniso,
         csm,
-        indoorEnvMap,
+        indoorEnvMap: resolvedIndoorEnv,
         castShadow,
         receiveShadow,
         groundOffsetY: cfg.groundOffsetY || 0.0,
@@ -439,26 +445,33 @@ export async function createHeroAssetSystem({
     }
   }
 
-  // HTTP 网址模式：首屏视野核心 6 件（含同步消费的北欧路灯与礼盒套装）设置最多 4.5s 预算，其余全部室外与室内 GLB 走后台流式热插拔
+  // HTTP 网址模式：首屏仅同步阻塞 2 件必须同步消费的轻量件（北欧路灯 330KB + 礼盒套装 403KB = 733KB）；
+  // 其余全部室外热插拔件（优先拱门/路标/木桥/护栏）与 25 件纯室内 GLB 严禁在 init() 期间抢跑
   const PRIORITY_OUTDOOR_SLOTS = new Set([
+    'nordic_street_lamp',
+    'gift_boxes_nordic_set',
+  ]);
+  const HOTSWAP_OUTDOOR_FIRST = [
     'nordic_christmas_arch',
     'trail_signpost',
     'bridge_module_kit',
     'platform_railing_kit',
-    'nordic_street_lamp',
-    'gift_boxes_nordic_set',
-  ]);
+  ];
   const priorityEntries = loadSource === 'http_meshopt_webp'
     ? slotEntries.filter(([id]) => PRIORITY_OUTDOOR_SLOTS.has(id))
     : slotEntries;
-  const bgOutdoorEntries = loadSource === 'http_meshopt_webp'
+  const bgOutdoorRaw = loadSource === 'http_meshopt_webp'
     ? slotEntries.filter(([id]) => !PRIORITY_OUTDOOR_SLOTS.has(id) && !DEFERRED_INDOOR_SLOTS.has(id))
     : [];
+  const bgOutdoorEntries = [
+    ...HOTSWAP_OUTDOOR_FIRST.map((id) => bgOutdoorRaw.find(([k]) => k === id)).filter(Boolean),
+    ...bgOutdoorRaw.filter(([id]) => !HOTSWAP_OUTDOOR_FIRST.includes(id)),
+  ];
   const deferredEntries = loadSource === 'http_meshopt_webp'
     ? slotEntries.filter(([id]) => DEFERRED_INDOOR_SLOTS.has(id))
     : [];
 
-  const priorityPromise = loadBatchList(priorityEntries, 4, onProgress);
+  const priorityPromise = loadBatchList(priorityEntries, 2, onProgress);
   if (loadSource === 'http_meshopt_webp' && startupBudgetMs > 0) {
     await Promise.race([
       priorityPromise,
@@ -468,20 +481,42 @@ export async function createHeroAssetSystem({
     await priorityPromise;
   }
 
-  const bgQueue = [...bgOutdoorEntries, ...deferredEntries];
-  const allLoadedPromise = (bgQueue.length > 0 || loadSource === 'http_meshopt_webp')
-    ? new Promise((resolve) => {
-        const startBg = () => priorityPromise
-          .then(() => loadBatchList(bgOutdoorEntries, 4))
-          .then(() => loadBatchList(deferredEntries, 3))
-          .then(resolve);
-        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-          window.requestIdleCallback(startBg, { timeout: 600 });
-        } else {
-          setTimeout(startBg, 120);
-        }
-      })
-    : Promise.resolve();
+  let outdoorBgPromise = null;
+  let indoorBgPromise = null;
+
+  function startOutdoorBackground() {
+    if (outdoorBgPromise) return outdoorBgPromise;
+    if (bgOutdoorEntries.length === 0) {
+      outdoorBgPromise = priorityPromise;
+      return outdoorBgPromise;
+    }
+    outdoorBgPromise = priorityPromise.then(() => loadBatchList(bgOutdoorEntries, 2));
+    return outdoorBgPromise;
+  }
+
+  function startIndoorBackground() {
+    if (indoorBgPromise) return indoorBgPromise;
+    if (deferredEntries.length === 0) {
+      indoorBgPromise = startOutdoorBackground();
+      return indoorBgPromise;
+    }
+    indoorBgPromise = priorityPromise.then(() => loadBatchList(deferredEntries, 2));
+    return indoorBgPromise;
+  }
+
+  if (!deferBackgroundStart && loadSource === 'http_meshopt_webp' && (bgOutdoorEntries.length > 0 || deferredEntries.length > 0)) {
+    const startLegacyBg = () => startOutdoorBackground().then(() => startIndoorBackground());
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(startLegacyBg, { timeout: 600 });
+    } else {
+      setTimeout(startLegacyBg, 120);
+    }
+  }
+
+  function whenAllLoaded() {
+    if (loadSource !== 'http_meshopt_webp') return priorityPromise;
+    return Promise.all([startOutdoorBackground(), startIndoorBackground()]).then(() => {});
+  }
 
   function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, onLoaded, attachRoot = true } = {}) {
     const rec = slotData[slotId];
@@ -764,7 +799,9 @@ export async function createHeroAssetSystem({
     setMode,
     getMode: () => currentMode,
     getSlot: (id) => slotData[id] || null,
-    whenAllLoaded: () => allLoadedPromise,
+    startOutdoorBackground,
+    startIndoorBackground,
+    whenAllLoaded,
     getTelemetry,
   };
 }

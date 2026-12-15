@@ -148,7 +148,7 @@ export async function loadScannedPBRSuite(renderer, basePath = './assets/pbr') {
  * - Uses Three.js `HDRLoader` (Float/HalfFloat) -> `PMREMGenerator`
  * - Supports live A/B toggling via `setHdriMode('hdr' | 'procedural')`
  */
-export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './assets/hdri') {
+export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './assets/hdri', { deferSecondary = false } = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -277,8 +277,10 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
     return procEnvMaps[key];
   }
 
+  const pendingLoads = new Map();
+  let secondaryWarmStarted = false;
+
   for (const key of IBL_SLOTS) {
-    const entry = manifestFiles[key];
     const meta = manifestMeta[key] || {};
     slotMeta[key] = {
       width: meta.width || 512,
@@ -291,38 +293,60 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
       peakLuminance: meta.peakLuminance || 0,
       rawSource: meta.source || 'unknown',
     };
+  }
 
-    if (entry) {
-      try {
-        let tex = null;
-        if (typeof entry === 'string' && (entry.startsWith('data:') || injectedHdri)) {
-          const buf = base64ToArrayBuffer(entry);
-          tex = parseHdrBufferToTexture(hdrLoader, buf);
-        } else {
-          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const tmr = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
-          try {
-            const r = await fetch(`${hdriBasePath}/${entry}`, ctrl ? { signal: ctrl.signal } : undefined);
-            if (!r.ok) throw new Error(`HDR HTTP ${r.status}`);
-            const buf = await r.arrayBuffer();
-            if (tmr) clearTimeout(tmr);
+  async function ensureSlot(key) {
+    const k = presets[key] ? key : 'night';
+    if (hdrEnvMaps[k]) return hdrEnvMaps[k];
+    if (pendingLoads.has(k)) return pendingLoads.get(k);
+
+    const task = (async () => {
+      const entry = manifestFiles[k];
+      const meta = manifestMeta[k] || {};
+      if (entry) {
+        try {
+          let tex = null;
+          if (typeof entry === 'string' && (entry.startsWith('data:') || injectedHdri)) {
+            const buf = base64ToArrayBuffer(entry);
             tex = parseHdrBufferToTexture(hdrLoader, buf);
-          } catch (fetchErr) {
-            if (tmr) clearTimeout(tmr);
-            throw fetchErr;
+          } else {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const tmr = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
+            try {
+              const r = await fetch(`${hdriBasePath}/${entry}`, ctrl ? { signal: ctrl.signal } : undefined);
+              if (!r.ok) throw new Error(`HDR HTTP ${r.status}`);
+              const buf = await r.arrayBuffer();
+              if (tmr) clearTimeout(tmr);
+              tex = parseHdrBufferToTexture(hdrLoader, buf);
+            } catch (fetchErr) {
+              if (tmr) clearTimeout(tmr);
+              throw fetchErr;
+            }
           }
+          hdrEnvMaps[k] = pmrem.fromEquirectangular(tex);
+          tex.dispose();
+          const label = meta.file || (typeof entry === 'string' && !entry.startsWith('data:') ? entry : `${k}.hdr`);
+          sourceKind[k] = `hdr:${label}`;
+          if ((activeIndoor && k === 'indoor') || (!activeIndoor && activePhase === k)) {
+            applyCurrentEnv();
+          }
+          return hdrEnvMaps[k];
+        } catch (err) {
+          console.warn(`[pbr-ibl] HDR load failed for ${k}, falling back to procedural PMREM:`, err);
         }
-        hdrEnvMaps[key] = pmrem.fromEquirectangular(tex);
-        tex.dispose();
-        const label = meta.file || (typeof entry === 'string' && !entry.startsWith('data:') ? entry : `${key}.hdr`);
-        sourceKind[key] = `hdr:${label}`;
-        continue;
-      } catch (err) {
-        console.warn(`[pbr-ibl] HDR load failed for ${key}, falling back to procedural PMREM:`, err);
       }
-    }
-    hdrEnvMaps[key] = ensureProcedural(key);
-    sourceKind[key] = 'procedural_hdr_sky_pmrem';
+      hdrEnvMaps[k] = ensureProcedural(k);
+      sourceKind[k] = 'procedural_hdr_sky_pmrem';
+      if ((activeIndoor && k === 'indoor') || (!activeIndoor && activePhase === k)) {
+        applyCurrentEnv();
+      }
+      return hdrEnvMaps[k];
+    })().finally(() => {
+      pendingLoads.delete(k);
+    });
+
+    pendingLoads.set(k, task);
+    return task;
   }
 
   let hdriMode = 'hdr'; // 'hdr' | 'procedural'
@@ -331,8 +355,11 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
   let activeEnvKey = 'night';
 
   function applyCurrentEnv() {
-    const targetKey = activeIndoor && (hdrEnvMaps.indoor || procEnvMaps.indoor) ? 'indoor' : (hdrEnvMaps[activePhase] ? activePhase : 'night');
-    const rt = hdriMode === 'procedural' ? ensureProcedural(targetKey) : hdrEnvMaps[targetKey];
+    const wantKey = activeIndoor ? 'indoor' : activePhase;
+    const targetKey = (hdriMode === 'procedural' || hdrEnvMaps[wantKey] || procEnvMaps[wantKey]) ? wantKey : 'night';
+    const rt = hdriMode === 'procedural'
+      ? ensureProcedural(targetKey)
+      : (hdrEnvMaps[targetKey] || ensureProcedural(targetKey));
     activeEnvKey = targetKey;
     if (rt && rt.texture) {
       scene.environment = rt.texture;
@@ -348,11 +375,35 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
     }
   }
 
+  // 首屏固定处于雪夜：仅同步加载并烘焙 night.hdr（105.5 KB），其余 4 档按需或首屏后后台预热
+  await ensureSlot('night');
+  if (!deferSecondary) {
+    for (const key of IBL_SLOTS) {
+      if (key !== 'night') await ensureSlot(key);
+    }
+  }
+
+  function warmSecondaryIBLs() {
+    if (secondaryWarmStarted) return;
+    secondaryWarmStarted = true;
+    const rest = IBL_SLOTS.filter((k) => k !== 'night');
+    (async () => {
+      for (const key of rest) {
+        await ensureSlot(key);
+        await new Promise((r) => setTimeout(r, 80));
+      }
+    })();
+  }
+
   applyCurrentEnv();
 
   function setPhase(phaseKey, isIndoor = false) {
     const nextPhase = presets[phaseKey] ? phaseKey : 'night';
     const nextIndoor = !!isIndoor;
+    const needKey = nextIndoor ? 'indoor' : nextPhase;
+    if (!hdrEnvMaps[needKey] && hdriMode === 'hdr') {
+      ensureSlot(needKey);
+    }
     if (nextPhase !== activePhase || nextIndoor !== activeIndoor) {
       activePhase = nextPhase;
       activeIndoor = nextIndoor;
@@ -364,14 +415,26 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
     const next = mode === 'procedural' ? 'procedural' : 'hdr';
     if (next !== hdriMode) {
       hdriMode = next;
+      if (hdriMode === 'hdr') {
+        const needKey = activeIndoor ? 'indoor' : activePhase;
+        if (!hdrEnvMaps[needKey]) ensureSlot(needKey);
+      }
       applyCurrentEnv();
     }
     return hdriMode;
   }
 
   function getIndoorEnvTexture() {
-    const rt = hdriMode === 'procedural' ? ensureProcedural('indoor') : hdrEnvMaps.indoor;
-    return rt ? rt.texture : null;
+    if (hdriMode === 'procedural') {
+      const rt = ensureProcedural('indoor');
+      return rt ? rt.texture : null;
+    }
+    if (!hdrEnvMaps.indoor) {
+      ensureSlot('indoor');
+      const rt = ensureProcedural('indoor');
+      return rt ? rt.texture : null;
+    }
+    return hdrEnvMaps.indoor ? hdrEnvMaps.indoor.texture : null;
   }
 
   function getState() {
@@ -391,6 +454,8 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
   return {
     setPhase,
     setHdriMode,
+    ensureSlot,
+    warmSecondaryIBLs,
     getIndoorEnvTexture,
     getState,
     getIblTelemetry: getState,

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261215d";
+import { createChristmasInterior } from "./christmas/index.js?v=20261215e";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -2265,10 +2265,12 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     modelExterior.add(windowSpillLight);
   }
 
-  // —— 北欧写实木屋室内（1:1 真实物理净空，全档位按需懒构建：仅靠近木屋 <24m 或进屋时瞬间挂载，彻底消除首屏耗时与 3.5s 空闲脉冲）——
+  // —— 北欧写实木屋室内（1:1 真实物理净空，全档位按需懒构建：仅靠近木屋 <24m 或进屋时瞬间挂载并拉起室内 GLB 与 indoor HDRI）——
   let christmas = null;
   function ensureChristmasInterior() {
     if (christmas) return christmas;
+    iblSystem?.ensureSlot?.("indoor");
+    heroAssets?.startIndoorBackground?.();
     christmas = createChristmasInterior({
       THREE,
       parent: root,
