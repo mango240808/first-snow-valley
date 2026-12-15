@@ -5,7 +5,11 @@ import { createChristmasInterior } from "./christmas/index.js?v=20261215e";
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
 
-export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, renderer, pbrSuite = null, csm = null, iblSystem = null, heroAssets = null, lowSpec = false, onIndoorReady = null }) {
+export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, renderer, pbrSuite = null, csm = null, iblSystem = null, heroAssets = null, lowSpec = false, deferPorchWoodPBR = false, onIndoorReady = null }) {
+  let _porchWoodWarmed = false;
+  let _porchWoodWarmPromise = null;
+  let _ensurePorchWoodPBRSyncImpl = null;
+  let _warmPorchWoodPBRImpl = null;
   let x = site.x;
   let z = site.z;
   let groundY = sample(x, z);
@@ -736,28 +740,12 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     return tex;
   }
 
-  // ── 阶段 1 & 任务四：原木 PBR 套件（电脑端恢复原版 1024px 高清，手机端/低配自适应 256/512）──
-  function buildCabinWoodPBR(mode) {
-    const isMobCabin = typeof window !== "undefined" && !!window.FirstSnowDevice?.isMobile;
-    const size = isMobCabin ? (lowSpec ? 256 : 512) : (lowSpec ? 512 : 1024);
-    const c = document.createElement("canvas");
-    c.width = size; c.height = size;
-    const ctx = c.getContext("2d");
-    const img = ctx.createImageData(size, size);
-    const d = img.data;
+  // ── 阶段 1 & 任务四：原木 PBR 套件（纯像素计算核，支持主线程同步与 Web Worker 零卡顿并行，像素按位一致）──
+  function computeCabinWoodPBRPixels(mode, size) {
+    const d = new Uint8ClampedArray(size * size * 4);
+    const nd = new Uint8ClampedArray(size * size * 4);
+    const rd = new Uint8ClampedArray(size * size * 4);
     const hBuf = new Float32Array(size * size);
-
-    const nC = document.createElement("canvas");
-    nC.width = size; nC.height = size;
-    const nCtx = nC.getContext("2d");
-    const nImg = nCtx.createImageData(size, size);
-    const nd = nImg.data;
-
-    const rC = document.createElement("canvas");
-    rC.width = size; rC.height = size;
-    const rCtx = rC.getContext("2d");
-    const rImg = rCtx.createImageData(size, size);
-    const rd = rImg.data;
 
     // 确定性 32 位整数位运算哈希（较 Math.sin 快 ~18×）
     const hash2 = (x, y, s) => {
@@ -953,10 +941,16 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         nd[o + 3] = 255;
       }
     }
-    ctx.putImageData(img, 0, 0);
-    nCtx.putImageData(nImg, 0, 0);
-    rCtx.putImageData(rImg, 0, 0);
+    return { d, nd, rd };
+  }
 
+  function wrapCabinWoodPBRBuffers(mode, size, dBuf, ndBuf, rdBuf) {
+    const mkCanvas = (arr) => {
+      const cv = document.createElement("canvas");
+      cv.width = size; cv.height = size;
+      cv.getContext("2d").putImageData(new ImageData(arr instanceof Uint8ClampedArray ? arr : new Uint8ClampedArray(arr), size, size), 0, 0);
+      return cv;
+    };
     const makeTex = (canvas, isColor) => {
       const t = new THREE.CanvasTexture(canvas);
       t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -966,7 +960,49 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       t.needsUpdate = true;
       return t;
     };
-    return { map: makeTex(c, true), normalMap: makeTex(nC, false), roughnessMap: makeTex(rC, false) };
+    return {
+      map: makeTex(mkCanvas(dBuf), true),
+      normalMap: makeTex(mkCanvas(ndBuf), false),
+      roughnessMap: makeTex(mkCanvas(rdBuf), false),
+    };
+  }
+
+  function buildCabinWoodPBR(mode) {
+    const isMobCabin = typeof window !== "undefined" && !!window.FirstSnowDevice?.isMobile;
+    const size = isMobCabin ? (lowSpec ? 256 : 512) : (lowSpec ? 512 : 1024);
+    const { d, nd, rd } = computeCabinWoodPBRPixels(mode, size);
+    return wrapCabinWoodPBRBuffers(mode, size, d, nd, rd);
+  }
+
+  function buildCabinWoodPBRAsync(mode) {
+    const isMobCabin = typeof window !== "undefined" && !!window.FirstSnowDevice?.isMobile;
+    const size = isMobCabin ? (lowSpec ? 256 : 512) : (lowSpec ? 512 : 1024);
+    if (typeof Worker !== "function" || typeof Blob !== "function" || typeof URL?.createObjectURL !== "function") {
+      return Promise.resolve(buildCabinWoodPBR(mode));
+    }
+    return new Promise((resolve) => {
+      try {
+        const src = `${computeCabinWoodPBRPixels.toString()}\nself.onmessage=(e)=>{const r=computeCabinWoodPBRPixels(e.data.mode,e.data.size);self.postMessage({d:r.d.buffer,nd:r.nd.buffer,rd:r.rd.buffer},[r.d.buffer,r.nd.buffer,r.rd.buffer]);};`;
+        const blobUrl = URL.createObjectURL(new Blob([src], { type: "application/javascript" }));
+        const w = new Worker(blobUrl);
+        const cleanup = () => {
+          try { w.terminate(); } catch (_) {}
+          try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+        };
+        w.onmessage = (ev) => {
+          cleanup();
+          const { d, nd, rd } = ev.data || {};
+          resolve(d && nd && rd ? wrapCabinWoodPBRBuffers(mode, size, d, nd, rd) : buildCabinWoodPBR(mode));
+        };
+        w.onerror = () => {
+          cleanup();
+          resolve(buildCabinWoodPBR(mode));
+        };
+        w.postMessage({ mode, size });
+      } catch (_) {
+        resolve(buildCabinWoodPBR(mode));
+      }
+    });
   }
 
   // 校正 cabin.glb 木材网格 UV：确保原木/梁柱/门廊木纹严格顺着长轴延展且按真实世界比例零拉伸；端面切口同心圆精准居中
@@ -1325,15 +1361,17 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       dedupedCount++;
     }
 
-    // 2) 升级木屋外部全套 1024px 高清真实原木 PBR 贴图 + 校正 UV 方向 + 严格顶面积雪
+    // 2) 按需惰性生成原木 PBR 贴图（cabin_aaa.glb 零引用 door/deck 永不计算；门廊小摆件支持首屏后分拍补齐）
     const pbrCache = new Map();
     const fixedMats = new Set();
-    const woodPBRSets = {
-      log: pbrSuite?.wood_log ? null : buildCabinWoodPBR("log"),
-      log_end: buildCabinWoodPBR("log_end"),
-      trim: buildCabinWoodPBR("trim"),
-      door: buildCabinWoodPBR("door"),
-      deck: buildCabinWoodPBR("deck"),
+    const woodPBRCache = Object.create(null);
+    const getWoodPBR = (mode) => {
+      if (!mode) return null;
+      if (mode === "log" && pbrSuite?.wood_log) return null;
+      if (!Object.prototype.hasOwnProperty.call(woodPBRCache, mode)) {
+        woodPBRCache[mode] = buildCabinWoodPBR(mode);
+      }
+      return woodPBRCache[mode];
     };
     const woodModeFor = (name) => {
       if (/log_end|wood_end/i.test(name)) return "log_end";
@@ -1539,7 +1577,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         m.envMapIntensity = 0.78;
         m.needsUpdate = true;
       } else if (wMode) {
-        const set = woodPBRSets[wMode];
+        const set = getWoodPBR(wMode);
         m.color.setHex(0xffffff);
         m.map = set.map;
         m.normalMap = set.normalMap;
@@ -1588,9 +1626,9 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const localMax = root.worldToLocal(extBox.max.clone());
     const eaveY = localMin.y + (localMax.y - localMin.y) * 0.56;
 
-    // 3a) 共用室外北欧精修全 PBR 材质（消灭门廊所有纯色无贴图塑料块）
-    const trimPbr = woodPBRSets.trim;
-    const endPbr = woodPBRSets.log_end;
+    // 3a) 共用室外北欧精修全 PBR 材质（消灭门廊所有纯色无贴图塑料块；交互首屏可延迟至就绪后分拍补齐）
+    const trimPbr = deferPorchWoodPBR ? null : getWoodPBR("trim");
+    const endPbr = deferPorchWoodPBR ? null : getWoodPBR("log_end");
     const ironExtMat = new THREE.MeshStandardMaterial({
       color: 0x262a31, roughness: 0.42, metalness: 0.86,
       normalMap: metalDetailNormTex, normalScale: new THREE.Vector2(0.55, 0.55),
@@ -1615,6 +1653,54 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       normalScale: new THREE.Vector2(1.25, 1.25), roughnessMap: endPbr?.roughnessMap || null,
       roughness: endPbr ? 1.0 : 0.84, metalness: 0.0,
     });
+    const applyTrimPbrToPorch = (tPbr) => {
+      if (!tPbr) return;
+      oakExtMat.map = tPbr.map;
+      oakExtMat.normalMap = tPbr.normalMap;
+      oakExtMat.roughnessMap = tPbr.roughnessMap;
+      oakExtMat.roughness = 1.0;
+      oakExtMat.needsUpdate = true;
+      barkExtMat.map = tPbr.map;
+      barkExtMat.needsUpdate = true;
+    };
+    const applyEndPbrToPorch = (ePbr) => {
+      if (!ePbr) return;
+      cutWoodMat.map = ePbr.map;
+      cutWoodMat.normalMap = ePbr.normalMap;
+      cutWoodMat.roughnessMap = ePbr.roughnessMap;
+      cutWoodMat.roughness = 1.0;
+      cutWoodMat.needsUpdate = true;
+    };
+    if (!deferPorchWoodPBR) {
+      _porchWoodWarmed = true;
+    } else {
+      _ensurePorchWoodPBRSyncImpl = () => {
+        if (_porchWoodWarmed) return false;
+        _porchWoodWarmed = true;
+        applyTrimPbrToPorch(getWoodPBR("trim"));
+        applyEndPbrToPorch(getWoodPBR("log_end"));
+        return true;
+      };
+      _warmPorchWoodPBRImpl = () => {
+        if (_porchWoodWarmed) return Promise.resolve(false);
+        if (_porchWoodWarmPromise) return _porchWoodWarmPromise;
+        _porchWoodWarmPromise = (async () => {
+          const [tPbr, ePbr] = await Promise.all([
+            Object.prototype.hasOwnProperty.call(woodPBRCache, "trim") ? woodPBRCache.trim : buildCabinWoodPBRAsync("trim"),
+            Object.prototype.hasOwnProperty.call(woodPBRCache, "log_end") ? woodPBRCache.log_end : buildCabinWoodPBRAsync("log_end"),
+          ]);
+          if (!_porchWoodWarmed) {
+            if (!Object.prototype.hasOwnProperty.call(woodPBRCache, "trim")) woodPBRCache.trim = tPbr;
+            if (!Object.prototype.hasOwnProperty.call(woodPBRCache, "log_end")) woodPBRCache.log_end = ePbr;
+            applyTrimPbrToPorch(woodPBRCache.trim);
+            applyEndPbrToPorch(woodPBRCache.log_end);
+            _porchWoodWarmed = true;
+          }
+          return true;
+        })();
+        return _porchWoodWarmPromise;
+      };
+    }
     const pineExtMat = new THREE.MeshStandardMaterial({
       color: 0x224a2e, roughness: 0.84, normalMap: woodDetailNormTex, normalScale: new THREE.Vector2(0.75, 0.75),
     });
@@ -2481,6 +2567,9 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     getTelescopeState: () => christmas?.getTelescopeState?.() || { active: false },
     isInteriorBuilt: () => !!christmas,
     ensureInterior: ensureChristmasInterior,
+    warmPorchWoodPBR: () => (_warmPorchWoodPBRImpl ? _warmPorchWoodPBRImpl() : Promise.resolve(false)),
+    ensurePorchWoodPBRSync: () => (_ensurePorchWoodPBRSyncImpl ? _ensurePorchWoodPBRSyncImpl() : false),
+    isPorchWoodWarmed: () => _porchWoodWarmed,
     getVolumetricLightAnchors: () => volumetricLightAnchors,
     floorYWorld: groundY + floorYLocal,
     outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, 5.6)),

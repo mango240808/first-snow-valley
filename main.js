@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=11';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { setupSnowValley } from './snowvalley.js';
-import { buildCabin } from './cabin.js';
+import { buildCabin } from './cabin.js?v=20261215f';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -82,16 +82,50 @@ const loadMsg = document.getElementById('loadmsg');
 const loadBar = document.getElementById('loadbar');
 const startupTimings = { tStart: performance.now(), stages: {} };
 let _lastYieldTs = performance.now();
+let _lastPaintYieldTs = _lastYieldTs;
+const _macroYieldQueue = [];
+let _macroYieldPort = null;
+if (typeof MessageChannel === 'function') {
+  try {
+    const _mc = new MessageChannel();
+    _mc.port1.onmessage = () => {
+      const fn = _macroYieldQueue.shift();
+      if (fn) fn();
+    };
+    _macroYieldPort = _mc.port2;
+  } catch (_) {}
+}
+function yieldMacrotask() {
+  if (_macroYieldPort) {
+    return new Promise((r) => {
+      _macroYieldQueue.push(() => {
+        _lastYieldTs = performance.now();
+        r();
+      });
+      _macroYieldPort.postMessage(0);
+    });
+  }
+  return new Promise((r) => setTimeout(() => {
+    _lastYieldTs = performance.now();
+    r();
+  }, 0));
+}
 
 function yieldFrame(force = false) {
   const now = performance.now();
   if (!force && (now - _lastYieldTs) < 12) return Promise.resolve();
   _lastYieldTs = now;
   if (FAST_INIT_YIELD || document.hidden || typeof requestAnimationFrame !== 'function') {
-    return new Promise((r) => setTimeout(r, 0));
+    return yieldMacrotask();
+  }
+  // 加载期按 ~30Hz (34ms) 节拍走 rAF 绘制加载动画，其余让帧走 <0.2ms MessageChannel 宏任务，消去冗余 VSync 空等
+  if ((now - _lastPaintYieldTs) < 34) {
+    return yieldMacrotask();
   }
   return new Promise((r) => requestAnimationFrame(() => {
-    _lastYieldTs = performance.now();
+    const tEnd = performance.now();
+    _lastYieldTs = tEnd;
+    _lastPaintYieldTs = tEnd;
     r();
   }));
 }
@@ -353,6 +387,144 @@ async function init(){
     return { w: rawW, h: rawH };
   };
   const isMobileResolutionBoost = isMobileMode;
+  // T=0 启动内联 Web Worker 并行合成河心岛实木甲板 & 泥土程序化 PBR 贴图（像素公式与主线程按位一致，零拷贝回传）
+  const _islandPbrWorkerJobs = new Map();
+  const _islandPbrPrefetchSize = isMobileMode
+    ? (initialResolvedTier === 'performance' ? 256 : 512)
+    : (initialResolvedTier === 'performance' ? 512 : 1024);
+  if (typeof Worker === 'function' && typeof Blob === 'function' && typeof URL?.createObjectURL === 'function') {
+    try {
+      const workerCode = `
+        const h2 = (x, y, s) => {
+          let h = (Math.imul((x | 0), 374761393) + Math.imul((y | 0), 668265263) + Math.imul((s * 131) | 0, 1274126177)) | 0;
+          h = Math.imul(h ^ (h >>> 13), 1274126177);
+          return ((h ^ (h >>> 16)) >>> 0) * 2.3283064365386963e-10;
+        };
+        const tn = (u, v, px, py, s) => {
+          const fx = u * px, fy = v * py;
+          const ix = Math.floor(fx), iy = Math.floor(fy);
+          const tx = fx - ix, ty = fy - iy;
+          const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+          const x0 = ((ix % px) + px) % px, x1 = (x0 + 1) % px;
+          const y0 = ((iy % py) + py) % py, y1 = (y0 + 1) % py;
+          return (h2(x0, y0, s) * (1 - sx) + h2(x1, y0, s) * sx) * (1 - sy)
+               + (h2(x0, y1, s) * (1 - sx) + h2(x1, y1, s) * sx) * sy;
+        };
+        const tfbm = (u, v, px, py, s) =>
+          tn(u, v, px, py, s) * 0.52 + tn(u, v, px * 2, py * 2, s + 7) * 0.28 + tn(u, v, px * 4, py * 4, s + 19) * 0.20;
+        self.onmessage = (e) => {
+          const { mode, S } = e.data;
+          const d = new Uint8ClampedArray(S * S * 4);
+          const nd = new Uint8ClampedArray(S * S * 4);
+          const rd = new Uint8ClampedArray(S * S * 4);
+          const hBuf = new Float32Array(S * S);
+          for (let y = 0; y < S; y++) {
+            const v = y / S;
+            for (let x = 0; x < S; x++) {
+              const u = x / S;
+              const idx = y * S + x;
+              const o = idx * 4;
+              if (mode === 'deck') {
+                const planks = 8;
+                const pPos = v * planks;
+                const pIdx = Math.floor(pPos);
+                const pFrac = pPos - pIdx;
+                const pSeed = pIdx * 13.7 + 2.3;
+                const endJoint = Math.abs(((u + (pIdx % 2) * 0.48) % 1) - 0.5);
+                const flow = tfbm(u, v, 3, 18, pSeed) * 0.85;
+                const ring = 0.5 + 0.5 * Math.sin((v * 42.0 + flow * 4.8 + pIdx * 1.9) * Math.PI * 2);
+                const fine = tn(u, v, 8, 96, pSeed + 5);
+                const tint = 0.86 + 0.26 * h2(pIdx, 4, 17);
+                const g = Math.max(0, Math.min(1, (ring * 0.62 + fine * 0.38) * tint));
+                const edgeDist = Math.min(pFrac, 1 - pFrac);
+                const seam = Math.max(0, 1 - edgeDist / 0.036);
+                const crossSeam = Math.max(0, 1 - endJoint / 0.008);
+                const groov = Math.max(seam * seam * 0.95, crossSeam * 0.80);
+                hBuf[idx] = Math.max(0, Math.min(1, 0.56 + (g - 0.5) * 0.32 - groov * 0.55));
+                let r = 82 + g * 98, gr = 50 + g * 68, b = 28 + g * 42;
+                r = r * (1 - groov * 0.82) + 22 * groov * 0.82;
+                gr = gr * (1 - groov * 0.82) + 14 * groov * 0.82;
+                b = b * (1 - groov * 0.82) + 9 * groov * 0.82;
+                d[o] = r; d[o + 1] = gr; d[o + 2] = b; d[o + 3] = 255;
+                const rv = Math.round(Math.max(0, Math.min(1, 0.95 - (1 - groov) * g * 0.45)) * 255);
+                rd[o] = rv; rd[o + 1] = rv; rd[o + 2] = rv; rd[o + 3] = 255;
+              } else {
+                const clod1 = tfbm(u, v, 14, 14, 11);
+                const clod2 = tn(u, v, 36, 36, 29);
+                const grit  = tn(u, v, 96, 96, 53);
+                const wetPatch = tfbm(u, v, 6, 6, 71);
+                const frostEdge = Math.max(0, (tn(u, v, 24, 24, 97) - 0.78) / 0.22) * (1 - wetPatch) * 0.45;
+                const needle1 = Math.max(0, tn(u * 1.4 + v * 0.9, v * 1.4 - u * 0.9, 64, 12, 83) - 0.82) * 5.0;
+                const needle2 = Math.max(0, tn(u * 0.8 - v * 1.3, v * 0.8 + u * 1.3, 12, 64, 89) - 0.83) * 5.0;
+                const needle = Math.min(1, needle1 + needle2);
+                const h = Math.max(0, Math.min(1, clod1 * 0.45 + clod2 * 0.35 + grit * 0.20 + needle * 0.14));
+                hBuf[idx] = h;
+                const moist = Math.max(0, Math.min(1, wetPatch * 1.25 - 0.15));
+                let r = (56 + h * 54) * (1 - moist * 0.34);
+                let gr = (37 + h * 36) * (1 - moist * 0.34);
+                let b = (22 + h * 22) * (1 - moist * 0.30);
+                r = r * (1 - needle * 0.5) + 108 * needle * 0.5;
+                gr = gr * (1 - needle * 0.5) + 74 * needle * 0.5;
+                b = b * (1 - needle * 0.5) + 42 * needle * 0.5;
+                r = r * (1 - frostEdge) + 206 * frostEdge;
+                gr = gr * (1 - frostEdge) + 216 * frostEdge;
+                b = b * (1 - frostEdge) + 230 * frostEdge;
+                d[o] = Math.min(255, r); d[o + 1] = Math.min(255, gr); d[o + 2] = Math.min(255, b); d[o + 3] = 255;
+                const rv = Math.round(Math.max(0, Math.min(1, 0.96 - moist * 0.44 - frostEdge * 0.15)) * 255);
+                rd[o] = rv; rd[o + 1] = rv; rd[o + 2] = rv; rd[o + 3] = 255;
+              }
+            }
+          }
+          const str = mode === 'deck' ? 4.2 : 5.4;
+          const at = (x, y) => hBuf[((y + S) % S) * S + ((x + S) % S)];
+          for (let y = 0; y < S; y++) {
+            for (let x = 0; x < S; x++) {
+              const tl = at(x - 1, y - 1), tc = at(x, y - 1), tr = at(x + 1, y - 1);
+              const ml = at(x - 1, y),                        mr = at(x + 1, y);
+              const bl = at(x - 1, y + 1), bc = at(x, y + 1), br = at(x + 1, y + 1);
+              const dx = (tr + 2 * mr + br - (tl + 2 * ml + bl)) * str;
+              const dy = (bl + 2 * bc + br - (tl + 2 * tc + tr)) * str;
+              const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+              const o = (y * S + x) * 4;
+              nd[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+              nd[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+              nd[o + 2] = Math.round((inv * 0.5 + 0.5) * 255);
+              nd[o + 3] = 255;
+            }
+          }
+          self.postMessage({ mode, S, d: d.buffer, nd: nd.buffer, rd: rd.buffer }, [d.buffer, nd.buffer, rd.buffer]);
+        };
+      `;
+      const _pbrBlobUrl = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
+      let _pbrPending = 2;
+      const _releasePbrBlob = () => {
+        if (--_pbrPending <= 0) {
+          try { URL.revokeObjectURL(_pbrBlobUrl); } catch (_) {}
+        }
+      };
+      for (const mode of ['deck', 'soil']) {
+        _islandPbrWorkerJobs.set(mode, {
+          S: _islandPbrPrefetchSize,
+          promise: new Promise((resolve) => {
+            try {
+              const w = new Worker(_pbrBlobUrl);
+              const done = (val) => {
+                try { w.terminate(); } catch (_) {}
+                _releasePbrBlob();
+                resolve(val);
+              };
+              w.onmessage = (ev) => done(ev.data || null);
+              w.onerror = () => done(null);
+              w.postMessage({ mode, S: _islandPbrPrefetchSize });
+            } catch (_) {
+              _releasePbrBlob();
+              resolve(null);
+            }
+          }),
+        });
+      }
+    } catch (_) {}
+  }
   let baseDpr = Math.min(
     devicePixelRatio,
     initialResolvedTier === 'performance'
@@ -1550,12 +1722,34 @@ async function init(){
       addBox(mid, dir.multiplyScalar(L * 0.5), up.multiplyScalar(halfThick), right.multiplyScalar(halfThick), seed, kind);
     }
 
-    // 异步分行程序化 PBR 纹理工具（电脑端保留原版 1024/512 高清分辨率；手机端自适应 512/256 省显存）
+    // 异步分行程序化 PBR 纹理工具（优先复用 T=0 Worker 并行计算结果；无 Worker 或档位变更自动无感回退主线程）
     async function makeIslandPBRTexAsync(mode, p0, p1, label) {
       const activeEarlyTier = loaderPickedQuality || initialResolvedTier;
       const S = isMobileMode
         ? (activeEarlyTier === 'performance' ? 256 : 512)
         : (activeEarlyTier === 'performance' ? 512 : 1024);
+      const wrapTex = (cv, isCol) => {
+        const t = new THREE.CanvasTexture(cv);
+        t.colorSpace = isCol ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = 8;
+        t.needsUpdate = true;
+        return t;
+      };
+      const wJob = _islandPbrWorkerJobs.get(mode);
+      if (wJob && wJob.S === S) {
+        _islandPbrWorkerJobs.delete(mode);
+        const wRes = await wJob.promise;
+        if (wRes && wRes.S === S && wRes.d && wRes.nd && wRes.rd) {
+          const mkCv = (buf) => {
+            const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+            cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), S, S), 0, 0);
+            return cv;
+          };
+          await tick(label, p1, { forceYield: false });
+          return { map: wrapTex(mkCv(wRes.d), true), normalMap: wrapTex(mkCv(wRes.nd), false), roughnessMap: wrapTex(mkCv(wRes.rd), false) };
+        }
+      }
       const c = document.createElement('canvas'); c.width = S; c.height = S;
       const ctx = c.getContext('2d');
       const img = ctx.createImageData(S, S); const d = img.data;
@@ -3218,6 +3412,7 @@ async function init(){
     iblSystem,
     heroAssets,
     lowSpec: initialResolvedTier === 'performance',
+    deferPorchWoodPBR: !qs.has('shot'),
     onIndoorReady: bindDeferredCabinIndoor,
   });
   await tick('正在装点河心星云圣诞树…', 0.91);
@@ -5083,6 +5278,7 @@ async function init(){
 
   // 统一同步 renderer / composer / refrRT / waterMat 分辨率（同时受 DPR 与总像素上限约束，防 4K/Retina 压垮核显）
   const initPresetCfg = QUALITY_PRESETS[initialResolvedTier] || QUALITY_PRESETS.high;
+  const drsState = { samples: 0, dtSum: 0, cooldown: 0, severeLowSec: 0, lastFps: null, lastAction: null };
   let activeRefrScale = initPresetCfg.refrScale ?? 0.65;
   let activeUseRefraction = initPresetCfg.useRefraction !== false;
   let activeMaxPixels = initPresetCfg.maxPixels || 2100000;
@@ -5171,6 +5367,9 @@ async function init(){
         waterMat.uniforms.uUseRefraction.value = activeUseRefraction ? 1.0 : 0.0;
       }
       resScale = 1.0;
+      drsState.samples = 0;
+      drsState.dtSum = 0;
+      drsState.severeLowSec = 0;
       syncRenderTargets();
 
       // 2. 选择性半分辨率 SSR 参数与开关
@@ -5445,6 +5644,7 @@ async function init(){
           textures: renderer.info.memory.textures,
         },
         fps: +smoothFps.toFixed(1),
+        drs: { ...drsState },
       };
     };
   }
@@ -5518,8 +5718,11 @@ async function init(){
     renderer.toneMapping = prevTone;
   }
 
-  // 方案二升级：WebGL2 KHR_parallel_shader_compile 异步并行预编译室外着色器 + 单帧轻量预热
+  // 方案二升级：两阶段视锥精准 KHR_parallel_shader_compile 异步预编译 + 单帧轻量预热
+  // Three.js r170 compileAsync 内部走 traverse()（忽略 visible=false），通过代理仅向首屏送入可见且入视锥的核心对象，
+  // 永久隐藏节点零编译；离屏可见室外对象移入 startPostFirstScreenStreaming() 静默补编译
   let warmupFramesDone = 0;
+  let _deferredCompileTargets = [];
   const isShotMode = qs.has('shot');
   const targetWarmupFrames = 1;
   if (!noRender) {
@@ -5533,7 +5736,38 @@ async function init(){
     outdoorLightPool.update(camera.position, fwd, 1.0);
     if (typeof renderer.compileAsync === 'function' && !isShotMode) {
       try {
-        await renderer.compileAsync(scene, camera);
+        scene.updateMatrixWorld(true);
+        const _projScreen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        const _initFrustum = new THREE.Frustum().setFromProjectionMatrix(_projScreen);
+        const _tmpSphere = new THREE.Sphere();
+        const _initCompileList = [];
+        const _deferList = [];
+        scene.traverseVisible((obj) => {
+          if (!(obj.isMesh || obj.isPoints || obj.isLine || obj.isSprite)) return;
+          if (!obj.material) return;
+          if (obj.isInstancedMesh || obj.frustumCulled === false || !obj.geometry) {
+            _initCompileList.push(obj);
+            return;
+          }
+          if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+          const bs = obj.geometry.boundingSphere;
+          if (!bs) {
+            _initCompileList.push(obj);
+            return;
+          }
+          _tmpSphere.copy(bs).applyMatrix4(obj.matrixWorld);
+          if (_tmpSphere.radius > 45 || _initFrustum.intersectsSphere(_tmpSphere) || _tmpSphere.center.distanceToSquared(camera.position) < 35 * 35) {
+            _initCompileList.push(obj);
+          } else {
+            _deferList.push(obj);
+          }
+        });
+        _deferredCompileTargets = _deferList;
+        const _initCompileProxy = {
+          traverseVisible() {},
+          traverse(cb) { for (let i = 0; i < _initCompileList.length; i++) cb(_initCompileList[i]); },
+        };
+        await renderer.compileAsync(_initCompileProxy, camera, scene);
       } catch (_) {}
     }
     await tick('正在预热首帧画面…', 0.98);
@@ -5627,6 +5861,7 @@ async function init(){
       initialReason,
       loaderHolding,
       watchdog: { ...watchdog },
+      drs: { ...drsState },
       currentQuality: qualityManager.getTier(),
       resScale: +resScale.toFixed(2),
       loaderState: window.FirstSnowLoader?.getState?.() || null,
@@ -5855,6 +6090,7 @@ async function init(){
   let lastUserInputAt = performance.now();
   let isIdleThrottled = false;
   let idleFrameToggle = false;
+  let prevFrameIdleSkipped = false;
   let contextLostCount = 0;
   const markUserActive = () => {
     lastUserInputAt = performance.now();
@@ -5878,7 +6114,6 @@ async function init(){
 
   const _lastShadowCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
   let _lastShadowYaw = 999;
-  const drsState = { samples: 0, dtSum: 0, cooldown: 0, severeLowSec: 0 };
   const uiLayerEl = document.querySelector('.ui-layer');
   const _scopeEyeW = new THREE.Vector3();
   const _scopeTargetW = new THREE.Vector3();
@@ -5946,7 +6181,10 @@ async function init(){
     if (canIdlePace) {
       isIdleThrottled = true;
       idleFrameToggle = !idleFrameToggle;
-      if (idleFrameToggle) return;
+      if (idleFrameToggle) {
+        prevFrameIdleSkipped = true;
+        return;
+      }
     } else {
       isIdleThrottled = false;
     }
@@ -5958,7 +6196,11 @@ async function init(){
     }
     const now = performance.now();
     const t = (now - t0)/1000;
-    const dt = Math.min((now - lastT)/1000, 0.05);
+    const rawDt = Math.max(0.001, (now - lastT) / 1000);
+    const dt = Math.min(rawDt, 0.05);
+    const measureDt = Math.min(rawDt, 0.5);
+    const skipPerfSample = isIdleThrottled || prevFrameIdleSkipped;
+    prevFrameIdleSkipped = false;
     lastT = now;
     U.uTime.value = t;
     gradeEffect.uniforms.get('uT').value = t;
@@ -6142,84 +6384,104 @@ async function init(){
       }
       const frameMs = performance.now() - frameT0;
 
-      if (!shotOnce && dt > 0.001) {
-        recordFrameTime(dt * 1000);
-        const instFps = 1 / Math.max(dt, 0.004);
-        smoothFps += (instFps - smoothFps) * 0.08;
+      if (!shotOnce && measureDt > 0.001) {
+        if (!skipPerfSample) {
+          recordFrameTime(measureDt * 1000);
+          const instFps = 1 / Math.max(measureDt, 0.004);
+          smoothFps += (instFps - smoothFps) * 0.08;
+        }
 
-        // 方案三：进场第 1.0s ~ 5.5s 低帧率自动保护看门狗
+        // 方案三：进场第 1.0s ~ 5.5s 低帧率自动保护看门狗（未截断真实 measureDt + 样本/时间双阈值防极端低帧饥饿）
         if (watchdog.active && !watchdog.triggered && watchdog.enteredAt > 0 && !document.hidden) {
           const sinceEnter = (now - watchdog.enteredAt) / 1000;
+          const evaluateWatchdog = (isFinalPass) => {
+            const avgFps = watchdog.samples / Math.max(0.1, watchdog.dtSum);
+            watchdog.measuredFps = +avgFps.toFixed(1);
+            const curTier = qualityManager.getTier();
+            const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
+            if (avgFps < 28 && !lockManualCinematic && (curTier === 'cinematic' || curTier === 'high')) {
+              const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
+              watchdog.triggered = true;
+              watchdog.active = false;
+              watchdog.action = `downgrade:${curTier}->${nextTier}`;
+              drsState.cooldown = 3.0;
+              drsState.samples = 0;
+              drsState.dtSum = 0;
+              drsState.severeLowSec = 0;
+              drsState.lastFps = watchdog.measuredFps;
+              drsState.lastAction = watchdog.action;
+              qualityManager.setQuality(nextTier, { persist: false, silent: true });
+              window.__merged?.toast?.(`检测到当前设备负载较高，已自动切换至${QUALITY_PRESETS[nextTier].label}模式（右上角可随时切回）`);
+            } else if (avgFps < (lockManualCinematic ? 26 : 22) && resScale > 0.86) {
+              watchdog.triggered = true;
+              watchdog.active = false;
+              watchdog.action = 'resScale:1.0->0.85';
+              drsState.cooldown = 3.0;
+              drsState.samples = 0;
+              drsState.dtSum = 0;
+              drsState.severeLowSec = 0;
+              drsState.lastFps = watchdog.measuredFps;
+              drsState.lastAction = watchdog.action;
+              resScale = 0.85;
+              syncRenderTargets();
+              window.__merged?.toast?.('检测到当前设备负载较高，已自动微调渲染分辨率以保流畅');
+            } else if (isFinalPass || sinceEnter >= 4.8) {
+              watchdog.active = false;
+            }
+          };
           if (sinceEnter >= 1.0 && sinceEnter <= 5.5) {
-            watchdog.samples += 1;
-            watchdog.dtSum += dt;
-            if (watchdog.samples >= 24 && sinceEnter >= 2.2) {
-              const avgFps = watchdog.samples / Math.max(0.1, watchdog.dtSum);
-              watchdog.measuredFps = +avgFps.toFixed(1);
-              const curTier = qualityManager.getTier();
-              const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
-              if (avgFps < 28 && !lockManualCinematic && (curTier === 'cinematic' || curTier === 'high')) {
-                const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
-                watchdog.triggered = true;
-                watchdog.active = false;
-                watchdog.action = `downgrade:${curTier}->${nextTier}`;
-                drsState.cooldown = 3.0;
-                drsState.samples = 0;
-                drsState.dtSum = 0;
-                qualityManager.setQuality(nextTier, { persist: false, silent: true });
-                window.__merged?.toast?.(`检测到当前设备负载较高，已自动切换至${QUALITY_PRESETS[nextTier].label}模式（右上角可随时切回）`);
-              } else if (avgFps < 22 && curTier === 'performance' && resScale > 0.86) {
-                watchdog.triggered = true;
-                watchdog.active = false;
-                watchdog.action = 'resScale:1.0->0.85';
-                drsState.cooldown = 3.0;
-                drsState.samples = 0;
-                drsState.dtSum = 0;
-                resScale = 0.85;
-                syncRenderTargets();
-                window.__merged?.toast?.('检测到当前设备负载较高，已自动微调渲染分辨率以保流畅');
-              } else if (sinceEnter >= 4.8) {
-                watchdog.active = false;
-              }
+            if (!skipPerfSample) {
+              watchdog.samples += 1;
+              watchdog.dtSum += measureDt;
+            }
+            if ((watchdog.samples >= 24 && sinceEnter >= 2.2) || (sinceEnter >= 3.2 && watchdog.samples >= 6)) {
+              evaluateWatchdog(false);
             }
           } else if (sinceEnter > 5.5) {
-            watchdog.active = false;
+            if (watchdog.samples >= 4) evaluateWatchdog(true);
+            else watchdog.active = false;
           }
-        } else if (!watchdog.active && !document.hidden && !qs.has('noautoquality')) {
-          // 全档位连续动态分辨率缩放（Continuous DRS）+ 全程持续低帧自动跨档降级（可救回历史高画质）
+        } else if (!watchdog.active && !document.hidden && !qs.has('noautoquality') && !skipPerfSample) {
+          // 全档位连续动态分辨率缩放（Continuous DRS，含手动电影级）+ 触底持续低帧自动跨档降级（无 20-26 FPS 死区）
           if (drsState.cooldown > 0) {
-            drsState.cooldown = Math.max(0, drsState.cooldown - dt);
+            drsState.cooldown = Math.max(0, drsState.cooldown - measureDt);
           } else {
             drsState.samples += 1;
-            drsState.dtSum += dt;
-            if (drsState.dtSum >= 1.8 && drsState.samples >= 16) {
+            drsState.dtSum += measureDt;
+            if ((drsState.dtSum >= 1.8 && drsState.samples >= 12) || (drsState.dtSum >= 2.5 && drsState.samples >= 4)) {
               const avgFps = drsState.samples / Math.max(0.1, drsState.dtSum);
               const winSec = drsState.dtSum;
+              drsState.lastFps = +avgFps.toFixed(1);
               drsState.samples = 0;
               drsState.dtSum = 0;
               const steps = [0.70, 0.85, 1.0];
               const curIdx = resScale < 0.77 ? 0 : (resScale < 0.92 ? 1 : 2);
               const curTier = qualityManager.getTier();
               const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
-              if (avgFps < 26 && !lockManualCinematic && curIdx > 0) {
+              if (avgFps < 26 && curIdx > 0) {
+                const prevScale = resScale;
                 resScale = steps[curIdx - 1];
                 syncRenderTargets();
                 drsState.cooldown = 3.0;
                 drsState.severeLowSec = 0;
-              } else if (avgFps < 20 && !lockManualCinematic && curIdx === 0 && curTier !== 'performance') {
+                drsState.lastAction = `drs:${prevScale.toFixed(2)}->${resScale.toFixed(2)}`;
+              } else if (avgFps < 25 && !lockManualCinematic && curIdx === 0 && curTier !== 'performance') {
                 drsState.severeLowSec += winSec;
-                if (drsState.severeLowSec >= 3.6) {
+                if (drsState.severeLowSec >= 3.2) {
                   const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
                   drsState.severeLowSec = 0;
                   drsState.cooldown = 5.0;
+                  drsState.lastAction = `downgrade:${curTier}->${nextTier}`;
                   qualityManager.setQuality(nextTier, { persist: false, silent: true });
                   window.__merged?.toast?.(`检测到持续低帧（${avgFps.toFixed(0)} FPS），已自动降为${QUALITY_PRESETS[nextTier].label}以保流畅`);
                 }
               } else if (avgFps > 50 && curIdx < 2) {
+                const prevScale = resScale;
                 resScale = steps[curIdx + 1];
                 syncRenderTargets();
                 drsState.cooldown = 4.0;
                 drsState.severeLowSec = 0;
+                drsState.lastAction = `drs:${prevScale.toFixed(2)}->${resScale.toFixed(2)}`;
               } else if (avgFps >= 26) {
                 drsState.severeLowSec = 0;
               }
@@ -6256,10 +6518,29 @@ async function init(){
     }
   }
 
-  // 首屏就绪后错峰启动后台室外热插拔 GLB 与次级昼夜 HDRI 预热（室内 25 件 GLB 仍按需至靠近木屋 <24m 或进屋时才拉取）
-  const startPostFirstScreenStreaming = () => {
+  // 首屏就绪后错峰启动后台室外热插拔 GLB、木屋门廊木纹升级、次级昼夜 HDRI 与离屏着色器补编译
+  const startPostFirstScreenStreaming = async () => {
     heroAssets.startOutdoorBackground?.();
     iblSystem.warmSecondaryIBLs?.();
+    try {
+      const upgradedPorch = await cabin.warmPorchWoodPBR?.();
+      if (!noRender && typeof renderer.compileAsync === 'function' && !isShotMode) {
+        const bgList = _deferredCompileTargets.slice();
+        _deferredCompileTargets = [];
+        if (upgradedPorch && cabin.root) {
+          cabin.root.traverseVisible((o) => {
+            if (o.isMesh && o.material) bgList.push(o);
+          });
+        }
+        if (bgList.length > 0) {
+          const bgProxy = {
+            traverseVisible() {},
+            traverse(cb) { for (let i = 0; i < bgList.length; i++) cb(bgList[i]); },
+          };
+          await renderer.compileAsync(bgProxy, camera, scene);
+        }
+      }
+    } catch (_) {}
   };
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startPostFirstScreenStreaming, 160)));
@@ -6268,6 +6549,7 @@ async function init(){
   }
 
   window.__mergedRender = () => {
+    cabin.ensurePorchWoodPBRSync?.();
     const sc = cabin.getTelescopeState?.();
     const scOn = !!(snowValley.indoor && sc && sc.active);
     const shState = window.__christmas?.getSharedState?.();
