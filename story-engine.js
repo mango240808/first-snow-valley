@@ -280,9 +280,9 @@ export function createStoryEngine(hooks = {}) {
     if (!silent) {
       presentLine(`${yCfg.title}\n${yCfg.pageTurnNote}`, { surface: 'toast' });
     }
-    // 第 4 年自动提示莉娜之手扶正圣诞树；第 5 年自动解锁最终页提示
+    // 第 4 年自动提示莉娜之手扶正圣诞树（随后交叉淡入年迈微颤）；第 5 年由 onYearChanged 触发缓入微颤
     if (state.year === 4) {
-      envHooks.onLinaHandCue?.('lina_hand_straighten_tree', 5.2);
+      envHooks.onLinaHandCue?.('lina_hand_straighten_tree', 5.8, { followWithIdle: true });
     }
     return state.year;
   }
@@ -387,6 +387,10 @@ export function createStoryEngine(hooks = {}) {
     addDoubt(item.doubt, { silent: true });
     saveState();
     envHooks.onBridgeFailVisual?.(item.kind);
+    if (state.year >= 3) {
+      // 第 3 年起裂缝边首次出现停顿的手（接通 lina_hand_touch_pause，第 4 年起衔接年迈微颤）
+      envHooks.onLinaHandCue?.('lina_hand_touch_pause', 5.4, { followWithIdle: state.year >= 4 });
+    }
     presentLine(item.text, { surface: 'toast' });
     emitChange('bridge_fail');
     return item;
@@ -455,6 +459,7 @@ export function createStoryEngine(hooks = {}) {
     } else if (id === 'bridge_cross' || id === 'bridge_pause') {
       if (state.year >= 3 && !opts.silent) {
         envHooks.onBridgeFailVisual?.(state.bridgeFailCount % 2 === 0 ? 'curl' : 'confetti');
+        envHooks.onLinaHandCue?.('lina_hand_touch_pause', 5.2, { followWithIdle: state.year >= 4 });
         addDoubt('bridge_paper_edge', { silent: true });
       }
     } else if (id === 'cocoa') {

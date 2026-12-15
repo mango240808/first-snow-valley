@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261215b";
+import { createChristmasInterior } from "./christmas/index.js?v=20261215c";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -156,6 +156,16 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   );
   doorHandle.position.set(-0.86, 1.05, 0.06);
   doorPivot.add(doorHandle);
+
+  // 专用室外木屋大门射线碰撞盒（零绘制开销、无论 GLB 或程序化外观均可被 3D 点击精准命中进屋）
+  const doorHitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1.55, 2.45, 0.72),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
+  );
+  doorHitMesh.name = "cabin-door-hitbox";
+  doorHitMesh.position.set(0, floorYLocal + 1.18, 3.05);
+  doorHitMesh.userData.noBatch = true;
+  root.add(doorHitMesh);
 
   // ── 北欧复古锻铁雪夜路灯（Lathe+Tube+六角镂空灯笼+顶雪帽+小冰凌+体积光锥+雪面暖光池）──
   const lanterns = [];
@@ -2435,7 +2445,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           localPoint.z > -hz - 0.4 &&
           localPoint.z < hz + 0.4
         ) {
-          const throughDoor = localPoint.z > 0 && Math.abs(localPoint.x) < 1.05;
+          const throughDoor = localPoint.z > 0 && Math.abs(localPoint.x) < 1.55;
           if (!throughDoor) {
             const dl = hx + 0.4 - localPoint.x;
             const dr = hx + 0.4 + localPoint.x;
@@ -2474,6 +2484,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, 5.6)),
     indoorSpawn: () => root.localToWorld(new THREE.Vector3(0.35, floorYLocal + 1.55, 1.72)),
     doorWorld: () => root.localToWorld(new THREE.Vector3(0, floorYLocal, 2.95)),
+    getDoorHitMesh: () => doorHitMesh,
     windowSpawns: [-1.55, 1.55].map((wx) => () =>
       root.localToWorld(new THREE.Vector3(wx, floorYLocal + 1.62, D / 2 - 0.4)),
     ),

@@ -437,7 +437,12 @@ async function init(){
     return { w: rawW, h: rawH };
   };
   const isMobileResolutionBoost = isMobileMode;
-  let baseDpr = Math.min(devicePixelRatio, isMobileResolutionBoost ? 1.75 : (initialResolvedTier === 'performance' ? 1.0 : 1.5));
+  let baseDpr = Math.min(
+    devicePixelRatio,
+    initialResolvedTier === 'performance'
+      ? (isMobileResolutionBoost ? 1.15 : 1.0)
+      : (isMobileResolutionBoost ? 1.5 : 1.25),
+  );
   let resScale = 1.0;
   renderer.setPixelRatio(baseDpr);
   {
@@ -454,6 +459,8 @@ async function init(){
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.06, 16000);
   camera.position.copy(CAM);
+  // 必须将 camera 加入 scene，所有相机子物体（莉娜之手、埃利亚斯手、手持蓄力雪球、呼气白雾）才能被 Three.js 渲染
+  scene.add(camera);
 
   // ── Phase 4: 5 套离线扫描 PBR 材质 + 离线 HDRI / 程序化天空穹顶 PMREM IBL ──
   await tick('正在载入扫描级冰雪 PBR 与极光天光…', 0.40);
@@ -2925,7 +2932,8 @@ async function init(){
     if (!dragLook.active) return;
     const wasClick = dragLook.moved < 6;
     dragLook.active = false;
-    if (wasClick && e.button === 0 && e.target === renderer.domElement && canLockPointer()) {
+    const justToggledDoor = performance.now() - (window.__lastClickEnteredCabin || 0) < 400;
+    if (wasClick && !justToggledDoor && e.button === 0 && e.target === renderer.domElement && canLockPointer()) {
       requestLookLock();
     }
   });
@@ -3292,10 +3300,10 @@ async function init(){
   });
   snowOverlayPass.bindSnow(snowValley.snowScene, snowValley.setSnowDepthInfo);
 
-  // ── 室内外严格互斥裁剪列表（进屋后彻底隐藏大地形、森林、河水等，三角形立降 99.8%）──
+  // ── 室内外严格互斥裁剪列表（进屋后彻底隐藏大地形、森林、河水等，三角形立降 99.8%；绝不隐藏 camera 及其子物体）──
   const outdoorNodes = [];
   for (const ch of scene.children) {
-    if (ch !== cabin.root && ch.name !== 'FirstSnowCabin') {
+    if (ch !== cabin.root && ch.name !== 'FirstSnowCabin' && ch !== camera) {
       outdoorNodes.push(ch);
     }
   }
@@ -3877,13 +3885,21 @@ async function init(){
   storyEngine.setHooks({
     onYearChanged: (year) => {
       story3D.applyYearAging(year);
-      if (year >= 2) story3D.triggerPageTurnStorm();
+      if (year === 2 || year === 3) {
+        story3D.triggerPageTurnStorm({ playHand: true });
+      } else if (year === 4) {
+        // 第 4 年由 story-engine 触发 lina_hand_straighten_tree，翻页风暴不抢占手部动作，彻底消除竞态
+        story3D.triggerPageTurnStorm({ playHand: false });
+      } else if (year >= 5) {
+        story3D.triggerPageTurnStorm({ playHand: false });
+        story3D.playLinaHandCue('lina_hand_enter_hover', 6.5, { followWithIdle: true });
+      }
     },
     onTruthVisuals: () => story3D.triggerTruthVisuals(),
     onBridgeFailVisual: (kind) => story3D.triggerBridgeEdgeFeedback(kind),
     onRidgeCrease: (sec) => story3D.revealRidgeCrease(sec),
     onEliasHandFlash: (sec) => story3D.flashEliasHand(sec),
-    onLinaHandCue: (act, sec) => story3D.playLinaHandCue(act, sec),
+    onLinaHandCue: (act, sec, opts) => story3D.playLinaHandCue(act, sec, opts),
     onOuterRoomEpilogue: (opts) => story3D.openOuterRoomEpilogue(opts),
   });
 
@@ -5067,7 +5083,7 @@ async function init(){
   let activeCsmSkip = initPresetCfg.csm?.updateSkip || 1;
   function syncRenderTargets() {
     const { w, h } = getViewportWH();
-    const safariCap = isMobileResolutionBoost ? 1280000 : 960000;
+    const safariCap = isMobileResolutionBoost ? 900000 : 960000;
     const maxPx = hwDetect.isSafari ? Math.min(activeMaxPixels, safariCap) : activeMaxPixels;
     const cssPixels = Math.max(1, w * h);
     const pixelCapPr = Math.sqrt(maxPx / cssPixels);
@@ -5132,13 +5148,13 @@ async function init(){
     controlsRoot: document.getElementById('quality-controls'),
     onToast: (msg) => window.__merged?.toast?.(msg),
     onApply: (preset) => {
-      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（手机高分屏适度提清至 1.75–2.2× DPR）
+      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（移动端流畅档严控 DPR<=1.15、总像素<=90万防发热掉帧）
       const effDprCap = isMobileResolutionBoost
-        ? (preset.id === 'performance' ? 1.75 : (preset.id === 'high' ? 2.0 : 2.2))
+        ? (preset.id === 'performance' ? 1.15 : (preset.id === 'high' ? 1.5 : 1.75))
         : preset.dprCap;
       baseDpr = Math.min(window.devicePixelRatio || 1, effDprCap);
       activeMaxPixels = isMobileResolutionBoost
-        ? Math.max(preset.maxPixels || 1100000, preset.id === 'performance' ? 1420000 : 2100000)
+        ? (preset.id === 'performance' ? 900000 : (preset.id === 'high' ? 1500000 : 2100000))
         : (preset.maxPixels || 2100000);
       activeUseRefraction = preset.useRefraction !== false;
       activeRefrScale = preset.refrScale || 0.75;
@@ -6139,12 +6155,20 @@ async function init(){
               if (avgFps < 28 && !lockManualCinematic && (curTier === 'cinematic' || curTier === 'high')) {
                 const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
                 watchdog.triggered = true;
+                watchdog.active = false;
                 watchdog.action = `downgrade:${curTier}->${nextTier}`;
+                drsState.cooldown = 3.0;
+                drsState.samples = 0;
+                drsState.dtSum = 0;
                 qualityManager.setQuality(nextTier, { persist: false, silent: true });
-                window.__merged?.toast?.('检测到当前设备负载较高，已自动切换至流畅模式（右上角可随时切回）');
+                window.__merged?.toast?.(`检测到当前设备负载较高，已自动切换至${QUALITY_PRESETS[nextTier].label}模式（右上角可随时切回）`);
               } else if (avgFps < 22 && curTier === 'performance' && resScale > 0.86) {
                 watchdog.triggered = true;
+                watchdog.active = false;
                 watchdog.action = 'resScale:1.0->0.85';
+                drsState.cooldown = 3.0;
+                drsState.samples = 0;
+                drsState.dtSum = 0;
                 resScale = 0.85;
                 syncRenderTargets();
                 window.__merged?.toast?.('检测到当前设备负载较高，已自动微调渲染分辨率以保流畅');

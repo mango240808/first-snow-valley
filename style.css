@@ -894,6 +894,8 @@ body > canvas {
 .door-hint.is-visible {
   opacity: 1;
   transform: translate(-50%, 0);
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 #err {

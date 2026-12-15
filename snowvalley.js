@@ -2168,8 +2168,38 @@ export function setupSnowValley(ctx) {
   let pointerStart = { x: 0, y: 0, time: 0 };
   let pointerPrev = { x: 0, y: 0, time: 0 };
   let pinchDist = 0;
+  const doorRaycaster = new THREE.Raycaster();
+  const doorNdc = new THREE.Vector2();
+  function isClickOnCabinDoor(clientX, clientY) {
+    if (cabin.isInside() || rig.isRidgeOrbit?.()) return false;
+    const hitTarget = cabin.getDoorHitMesh?.();
+    if (!hitTarget) return false;
+    const door = cabin.doorWorld();
+    if (Math.hypot(rig.player.x - door.x, rig.player.z - door.z) > 7.5) return false;
+    const rect = canvas.getBoundingClientRect();
+    const rw = Math.max(1, rect.width || window.innerWidth || 1);
+    const rh = Math.max(1, rect.height || window.innerHeight || 1);
+    let lx = clientX - rect.left;
+    let ly = clientY - rect.top;
+    let w = rw;
+    let h = rh;
+    if (window.__virtualLandscape && rh > rw + 20) {
+      const rx = ly;
+      const ry = rw - lx;
+      lx = rx;
+      ly = ry;
+      w = rh;
+      h = rw;
+    }
+    doorNdc.set((lx / w) * 2 - 1, -(ly / h) * 2 + 1);
+    camera.updateMatrixWorld(true);
+    hitTarget.updateMatrixWorld(true);
+    doorRaycaster.setFromCamera(doorNdc, camera);
+    const hits = doorRaycaster.intersectObject(hitTarget, false);
+    return hits.length > 0 && hits[0].distance < 8.5;
+  }
   const canvas = renderer.domElement;
-  const UI_IGNORE_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-story-pouch, #fsv-journal-fab, #fsv-outer-room-modal, .fsv-mini-modal";
+  const UI_IGNORE_SEL = "button, a, input, textarea, select, .door-hint, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-story-pouch, #fsv-journal-fab, #fsv-outer-room-modal, .fsv-mini-modal";
 
   window.addEventListener("pointerdown", (e) => {
     if (e.target?.closest?.(UI_IGNORE_SEL)) return;
@@ -2200,8 +2230,11 @@ export function setupSnowValley(ctx) {
     const moved = Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
     const dur = performance.now() - pointerStart.time;
     const door = cabin.doorWorld();
-    const nearDoor = Math.hypot(rig.player.x - door.x, rig.player.z - door.z) < (isMobileValley() ? 3.6 : 2.2) && !cabin.isInside();
-    if (nearDoor && moved < 8) {
+    const doorDist = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
+    const nearDoor = !cabin.isInside() && doorDist < (isMobileValley() ? 4.2 : 3.2);
+    const hitDoorMesh = !cabin.isInside() && moved < 8 && (e.button === 0 || e.pointerType === "touch") && isClickOnCabinDoor(e.clientX, e.clientY);
+    if ((nearDoor && moved < 8 && (e.button === 0 || e.pointerType === "touch")) || hitDoorMesh) {
+      window.__lastClickEnteredCabin = performance.now();
       toggleDoor();
     } else if (!rig.isPointerLocked?.() && !cabin.isInside() && moved < 6 && dur < 450 && e.button === 2) {
       triggerBreath();
@@ -2279,7 +2312,7 @@ export function setupSnowValley(ctx) {
       const door = cabin.doorWorld();
       const near =
         Math.hypot(rig.player.x - door.x, rig.player.z - door.z) <
-        (cabin.isInside() ? 2.8 : (isMobileValley() ? 3.8 : 2.3));
+        (cabin.isInside() ? 3.0 : (isMobileValley() ? 4.4 : 3.6));
       if (near) toggleDoor();
     }
     if (e.code === "KeyF" && !anyModalOpen && (e.shiftKey || cabin.isInside())) {
@@ -2292,7 +2325,7 @@ export function setupSnowValley(ctx) {
     e.stopPropagation();
     const door = cabin.doorWorld();
     const d = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
-    if (d < (cabin.isInside() ? 2.8 : 3.8)) toggleDoor();
+    if (d < (cabin.isInside() ? 3.2 : 4.5)) toggleDoor();
   });
 
   document.querySelectorAll("#snow-controls button").forEach((btn) => {
@@ -2605,14 +2638,14 @@ export function setupSnowValley(ctx) {
     const door = cabin.doorWorld();
     const doorDist = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
     const isMobDoor = isMobileValley();
-    const inDoorNear = isMobDoor && cabin.isInside() && doorDist < 2.6 && !window.__christmas?.hasActiveOverlay?.();
-    const outDoorNear = !cabin.isInside() && doorDist < (isMobDoor ? 3.8 : 1.8);
+    const inDoorNear = cabin.isInside() && doorDist < 2.6 && !window.__christmas?.hasActiveOverlay?.();
+    const outDoorNear = !cabin.isInside() && doorDist < (isMobDoor ? 4.2 : 3.4);
     const nearDoor = outDoorNear || inDoorNear;
     if (nearDoor && el.doorHint) {
-      const mobileDoorTxt = cabin.isInside()
-        ? "🚪 靠近大门 · 点此或「互动」走出木屋"
-        : (isMobDoor ? "🏠 靠近木屋 · 点此或「互动」进入木屋" : "按 E 进入木屋");
-      if (el.doorHint.textContent !== mobileDoorTxt) el.doorHint.textContent = mobileDoorTxt;
+      const doorHintTxt = cabin.isInside()
+        ? (isMobDoor ? "🚪 靠近大门 · 点此或「互动」走出木屋" : "按 E 或点此走出木屋")
+        : (isMobDoor ? "🏠 靠近木屋 · 点此或「互动」进入木屋" : "按 E 或点击大门进入木屋");
+      if (el.doorHint.textContent !== doorHintTxt) el.doorHint.textContent = doorHintTxt;
     }
     el.doorHint.classList.toggle("is-visible", nearDoor && !doorBusy);
 

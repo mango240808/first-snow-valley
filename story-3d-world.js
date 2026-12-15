@@ -92,7 +92,7 @@ export function createStory3DWorld({
         if (inlineMap && inlineMap[name]) {
           gltf = await loader.loadAsync(inlineMap[name]);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261215b`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261215c`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {
@@ -265,7 +265,7 @@ export function createStory3DWorld({
     return true;
   }
 
-  // ── 3. 莉娜之手（16 骨 + 3 形态键 + 6 动作 + 5 档老化）与埃利亚斯第一人称手 ──
+  // ── 3. 莉娜之手（16 骨 + 3 形态键 + 6 动作 + 5 档老化 + 平滑入画/收回）与埃利亚斯第一人称手 ──
   let handRoot = null;
   let handMixer = null;
   let handActions = {};
@@ -277,6 +277,28 @@ export function createStory3DWorld({
   let handVisibleTimer = 0;
   let eliasHandTimer = 0;
   let handLoaded = false;
+  let handCueToken = 0;
+  let handPhase = 'hidden'; // 'hidden' | 'entering' | 'holding' | 'exiting'
+  let handPhaseT = 0;
+  let handActiveAction = '';
+  let handFollowIdle = false;
+  let handIdleSwitched = false;
+  const HAND_ENTER_DUR = 0.55;
+  const HAND_EXIT_DUR = 0.65;
+  const HAND_OFFSCREEN_DELTA = new THREE.Vector3(0.62, 0.34, 0.28);
+  const _handAnchor = new THREE.Vector3();
+
+  function computeHandAnchor(out) {
+    const aspect = Math.max(
+      1.0,
+      Math.min(2.2, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
+    );
+    // 右上角视口边缘入画锚点：自适应桌面 16:9 与手机超宽横屏，指尖向画幅中央自然微探
+    const baseX = THREE.MathUtils.clamp(0.46 + (aspect - 1.33) * 0.22, 0.44, 0.70);
+    const baseY = 0.22;
+    const baseZ = -1.32;
+    return out.set(baseX, baseY, baseZ);
+  }
 
   async function ensureHandMounted() {
     if (handLoaded) return true;
@@ -289,6 +311,14 @@ export function createStory3DWorld({
     handRoot.visible = false;
 
     const rig = gltf.scene.getObjectByName('fsv_story_lina_hand_rig') || gltf.scene;
+    rig.traverse((o) => {
+      if (o.isMesh || o.isSkinnedMesh) {
+        // 防止骨骼动画在视口边缘被错误视锥裁剪
+        o.frustumCulled = false;
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+    });
     handRoot.add(rig);
 
     handMesh = rig.getObjectByName('fsv_story_lina_hand_lod0');
@@ -296,10 +326,27 @@ export function createStory3DWorld({
     ringSilverMesh = rig.getObjectByName('fsv_story_lina_ring_silver_lod0');
     cuffMesh = rig.getObjectByName('fsv_story_lina_cuff_lod0');
 
-    // 把手挂在相机前方偏右上边缘构图（永远从边缘缓入，不扑面惊吓）
-    handRoot.position.set(1.15, 0.75, -2.55);
-    handRoot.rotation.set(0.32, -0.45, -0.25);
-    handRoot.scale.setScalar(0.75);
+    // 赋予来自「书外暖光台灯」的柔和自发光底光（零额外动态光源与着色器重编），确保雪夜与室内均可清晰辨认手部与袖口
+    const applyWarmLampFill = (mesh, hex, intensity) => {
+      if (!mesh?.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (m && m.emissive) {
+          m.emissive.setHex(hex);
+          m.emissiveIntensity = intensity;
+        }
+      }
+    };
+    applyWarmLampFill(handMesh, 0x4a3220, 0.34);
+    applyWarmLampFill(cuffMesh, 0x2e2218, 0.28);
+    applyWarmLampFill(ringGoldMesh, 0x6b4c18, 0.35);
+    applyWarmLampFill(ringSilverMesh, 0x4a5260, 0.30);
+
+    // 校准朝向：+Y 旋转使 glTF -Z 指尖向画幅中央偏左探入，-X 微倾朝向立体书山谷，+Z 自然垂腕
+    computeHandAnchor(_handAnchor);
+    handRoot.position.copy(_handAnchor).add(HAND_OFFSCREEN_DELTA);
+    handRoot.rotation.set(-0.34, 0.56, 0.26);
+    handRoot.scale.setScalar(0.55);
     camera.add(handRoot);
 
     handMixer = new THREE.AnimationMixer(rig);
@@ -311,6 +358,13 @@ export function createStory3DWorld({
     const eh = gltf.scene.getObjectByName('fsv_story_elias_fp_hand_lod0');
     if (eh) {
       eliasFpHand = eh;
+      eliasFpHand.traverse((o) => {
+        if (o.isMesh) {
+          o.frustumCulled = false;
+          o.castShadow = false;
+        }
+      });
+      applyWarmLampFill(eliasFpHand, 0x3b2a1c, 0.26);
       eliasFpHand.position.set(0.24, -0.24, -0.48);
       eliasFpHand.rotation.set(0.45, -0.35, 0.15);
       eliasFpHand.visible = false;
@@ -338,21 +392,36 @@ export function createStory3DWorld({
     }
     if (ringGoldMesh) ringGoldMesh.visible = !!cfg.showGoldRing;
     if (ringSilverMesh) ringSilverMesh.visible = !!cfg.showSilverRing;
-    if (cuffMesh?.material?.color) cuffMesh.material.color.setHex(cfg.handCuffHex);
+    if (cuffMesh?.material?.color) {
+      cuffMesh.material.color.setHex(cfg.handCuffHex);
+      if (cuffMesh.material.emissive) {
+        cuffMesh.material.emissive.setHex(cfg.handCuffHex);
+        cuffMesh.material.emissiveIntensity = 0.22;
+      }
+    }
   }
 
-  async function playLinaHandCue(actionName = 'lina_hand_enter_hover', durationSec = 5.5) {
+  async function playLinaHandCue(actionName = 'lina_hand_enter_hover', durationSec = 5.5, { followWithIdle = false } = {}) {
+    const tok = ++handCueToken;
     const ok = await ensureHandMounted();
-    if (!ok || !handRoot) return false;
+    if (!ok || !handRoot || tok !== handCueToken) return false;
     applyHandAgingTier(storyEngine?.getState?.()?.year || 1);
     handRoot.visible = true;
-    handVisibleTimer = durationSec;
+    if (handPhase === 'hidden' || handPhase === 'exiting') {
+      handPhase = 'entering';
+      handPhaseT = 0;
+    }
+    handVisibleTimer = Math.max(1.2, durationSec);
+    handActiveAction = actionName;
+    handFollowIdle = !!followWithIdle;
+    handIdleSwitched = false;
     const act = handActions[actionName] || Object.values(handActions)[0];
     if (act && handMixer) {
       handMixer.stopAllAction();
       act.reset();
-      act.setLoop(actionName === 'lina_hand_tremble_idle' ? THREE.LoopRepeat : THREE.LoopOnce, 1);
-      act.clampWhenFinished = true;
+      const isLoop = actionName === 'lina_hand_tremble_idle';
+      act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
+      act.clampWhenFinished = !isLoop;
       act.fadeIn(0.28).play();
     }
     return true;
@@ -411,12 +480,16 @@ export function createStory3DWorld({
     }
   }
 
-  async function triggerPageTurnStorm() {
+  async function triggerPageTurnStorm({ playHand = true } = {}) {
+    const startTok = handCueToken;
     await ensureCoreMounted();
     pageStormTimer = 2.6;
     if (pageStormObj) pageStormObj.visible = true;
     spawnPaperConfetti(camera.position, lowSpec ? 180 : 380, 6.0);
-    playLinaHandCue('lina_hand_turn_page', 4.2);
+    // 若在异步加载期间已有更新的剧情手部动作（如 touch_pause / straighten_tree）入队，绝不覆盖抢占
+    if (playHand && handCueToken === startTok) {
+      playLinaHandCue('lina_hand_turn_page', 4.6);
+    }
   }
 
   async function triggerTruthVisuals() {
@@ -426,7 +499,7 @@ export function createStory3DWorld({
     if (skyRiftObj) skyRiftObj.visible = true;
     if (bridgePageObj) bridgePageObj.visible = true;
     revealRidgeCrease(999);
-    playLinaHandCue('lina_hand_enter_hover', 7.5);
+    playLinaHandCue('lina_hand_enter_hover', 7.5, { followWithIdle: true });
   }
 
   // ── 6. 独立轻量书外房间 3D 尾声视口（延迟加载 story_room.glb）─────────────────
@@ -619,12 +692,56 @@ export function createStory3DWorld({
       pageStormObj.visible = pageStormTimer > 0.02;
     }
 
-    // 莉娜之手动画混合与超时收回
+    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 -> 平滑收回画外（彻底消除 visible=false 突兀凭空消失）
     if (handMixer && handRoot?.visible) {
       handMixer.update(dt);
-      if (handVisibleTimer > 0) {
-        handVisibleTimer -= dt;
-        if (handVisibleTimer <= 0) handRoot.visible = false;
+      computeHandAnchor(_handAnchor);
+      if (handPhase === 'entering') {
+        handPhaseT = Math.min(1, handPhaseT + dt / HAND_ENTER_DUR);
+        const easeOut = 1 - Math.pow(1 - handPhaseT, 3);
+        const offMul = 1 - easeOut;
+        handRoot.position.set(
+          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * offMul,
+          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * offMul,
+          _handAnchor.z + HAND_OFFSCREEN_DELTA.z * offMul,
+        );
+        if (handPhaseT >= 1) {
+          handPhase = 'holding';
+          handPhaseT = 0;
+        }
+      } else if (handPhase === 'holding') {
+        const swayY = Math.sin(elapsed * 1.45) * 0.012;
+        const swayX = Math.cos(elapsed * 1.1) * 0.008;
+        handRoot.position.set(_handAnchor.x + swayX, _handAnchor.y + swayY, _handAnchor.z);
+        if (handVisibleTimer > 0) {
+          handVisibleTimer -= dt;
+          if (handFollowIdle && !handIdleSwitched && handActiveAction !== 'lina_hand_tremble_idle' && handVisibleTimer < 2.6) {
+            const idleAct = handActions.lina_hand_tremble_idle;
+            if (idleAct) {
+              handIdleSwitched = true;
+              handActiveAction = 'lina_hand_tremble_idle';
+              idleAct.reset().setLoop(THREE.LoopRepeat, Infinity);
+              idleAct.fadeIn(0.45).play();
+            }
+          }
+          if (handVisibleTimer <= 0) {
+            handPhase = 'exiting';
+            handPhaseT = 0;
+          }
+        }
+      } else if (handPhase === 'exiting') {
+        handPhaseT = Math.min(1, handPhaseT + dt / HAND_EXIT_DUR);
+        const easeIn = handPhaseT * handPhaseT * handPhaseT;
+        handRoot.position.set(
+          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * easeIn,
+          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * easeIn,
+          _handAnchor.z + HAND_OFFSCREEN_DELTA.z * easeIn,
+        );
+        if (handPhaseT >= 1) {
+          handRoot.visible = false;
+          handPhase = 'hidden';
+          handPhaseT = 0;
+        }
       }
     }
 
@@ -653,6 +770,57 @@ export function createStory3DWorld({
     }
   }
 
+  function getHandDebugState() {
+    let inSceneTree = false;
+    let cur = handRoot;
+    while (cur) {
+      if (cur === scene) { inSceneTree = true; break; }
+      cur = cur.parent;
+    }
+    let ndcBounds = null;
+    if (handRoot && handMesh && camera) {
+      camera.updateMatrixWorld(true);
+      handRoot.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(handRoot);
+      if (!box.isEmpty()) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        const pts = [
+          new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+          new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+          new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+          new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+          new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+          new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+          new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+          new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+        ];
+        for (const p of pts) {
+          p.project(camera);
+          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+          minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+        }
+        ndcBounds = {
+          minX: +minX.toFixed(3), maxX: +maxX.toFixed(3),
+          minY: +minY.toFixed(3), maxY: +maxY.toFixed(3),
+          minZ: +minZ.toFixed(3), maxZ: +maxZ.toFixed(3),
+          inViewport: maxX > -1 && minX < 1 && maxY > -1 && minY < 1 && maxZ > -1 && minZ < 1,
+        };
+      }
+    }
+    return {
+      loaded: handLoaded,
+      visible: !!handRoot?.visible,
+      phase: handPhase,
+      activeAction: handActiveAction,
+      availableActions: Object.keys(handActions),
+      inSceneTree,
+      cameraInScene: camera?.parent === scene,
+      rings: { gold: !!ringGoldMesh?.visible, silver: !!ringSilverMesh?.visible },
+      ndcBounds,
+    };
+  }
+
   return {
     root,
     loadBundle,
@@ -669,5 +837,6 @@ export function createStory3DWorld({
     openOuterRoomEpilogue,
     update,
     getLoadedBundles: () => Array.from(bundleCache.keys()),
+    getHandDebugState,
   };
 }
