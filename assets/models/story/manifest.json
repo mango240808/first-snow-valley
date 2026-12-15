@@ -1,9 +1,9 @@
 {
-  "version": "20261215d",
+  "version": "20261215e",
   "quality": "neon_voxel_sculpt_pil_2k_pbr",
-  "totalKB": 3751.7,
-  "totalMB": 3.66,
-  "totalTris": 53886,
+  "totalKB": 4009.2,
+  "totalMB": 3.92,
+  "totalTris": 52988,
   "bundles": {
     "story_core": {
       "file": "story_core.glb",
@@ -30,14 +30,14 @@
     },
     "story_hand": {
       "file": "story_hand.glb",
-      "kb": 766.4,
-      "totalTris": 9452,
+      "kb": 1023.9,
+      "totalTris": 8554,
       "parts": {
-        "fsv_story_lina_hand_lod0": 5968,
+        "fsv_story_lina_hand_lod0": 5666,
         "fsv_story_lina_cuff_lod0": 880,
         "fsv_story_lina_ring_gold_lod0": 448,
         "fsv_story_lina_ring_silver_lod0": 448,
-        "fsv_story_elias_fp_hand_lod0": 1708
+        "fsv_story_elias_fp_hand_lod0": 1112
       },
       "bones": 16,
       "shapeKeys": [
@@ -45,7 +45,7 @@
         "knuckle_age",
         "skin_slack"
       ],
-      "textureRes": "1024x1024 WebP (2K Lanczos supersampled Young + Aged84 + Wool Knit)",
+      "textureRes": "1024x1024 WebP (Hyper3D Gen-2.5 2K Lanczos Young24 + Aged84 + Wool Knit)",
       "animations": [
         "lina_hand_enter_hover",
         "lina_hand_touch_pause",
@@ -54,7 +54,7 @@
         "lina_hand_close_book",
         "lina_hand_tremble_idle"
       ],
-      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-hand.png"
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\lina_hand_v3\\hand_v3_studio_preview.png"
     },
     "story_room": {
       "file": "story_room.glb",

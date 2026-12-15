@@ -296,8 +296,8 @@ export function createStory3DWorld({
       1.0,
       Math.min(2.2, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
     );
-    // 右上角视口边缘入画锚点：自适应桌面 16:9 与手机超宽横屏，指尖向画幅中央自然微探
-    const baseX = THREE.MathUtils.clamp(0.46 + (aspect - 1.33) * 0.22, 0.44, 0.70);
+    // 右上角视口边缘入画锚点：自适应桌面 16:9 与手机超宽横屏，袖口紧贴视口右缘（maxX ≈ 1.00~1.04），消除浮空缝隙
+    const baseX = THREE.MathUtils.clamp(0.68 + (aspect - 1.33) * 0.36, 0.62, 1.02);
     const baseY = 0.22;
     const baseZ = -1.32;
     return out.set(baseX, baseY, baseZ);
