@@ -1,9 +1,9 @@
 {
-  "version": "20261215a",
+  "version": "20261215d",
   "quality": "neon_voxel_sculpt_pil_2k_pbr",
-  "totalKB": 4273.6,
-  "totalMB": 4.17,
-  "totalTris": 51832,
+  "totalKB": 3751.7,
+  "totalMB": 3.66,
+  "totalTris": 53886,
   "bundles": {
     "story_core": {
       "file": "story_core.glb",
@@ -30,15 +30,22 @@
     },
     "story_hand": {
       "file": "story_hand.glb",
-      "kb": 1288.3,
-      "totalTris": 7398,
+      "kb": 766.4,
+      "totalTris": 9452,
       "parts": {
-        "fsv_story_lina_hand_lod0": 4100,
-        "fsv_story_lina_ring_gold_lod0": 112,
-        "fsv_story_lina_ring_silver_lod0": 112,
-        "fsv_story_lina_cuff_lod0": 1498,
-        "fsv_story_elias_fp_hand_lod0": 1576
+        "fsv_story_lina_hand_lod0": 5968,
+        "fsv_story_lina_cuff_lod0": 880,
+        "fsv_story_lina_ring_gold_lod0": 448,
+        "fsv_story_lina_ring_silver_lod0": 448,
+        "fsv_story_elias_fp_hand_lod0": 1708
       },
+      "bones": 16,
+      "shapeKeys": [
+        "finger_curl",
+        "knuckle_age",
+        "skin_slack"
+      ],
+      "textureRes": "1024x1024 WebP (2K Lanczos supersampled Young + Aged84 + Wool Knit)",
       "animations": [
         "lina_hand_enter_hover",
         "lina_hand_touch_pause",

@@ -19,7 +19,7 @@ import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js';
 import { createStoryUI } from './story-ui.js';
-import { createStory3DWorld } from './story-3d-world.js';
+import { createStory3DWorld } from './story-3d-world.js?v=20261215d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
