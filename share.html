@@ -41,15 +41,27 @@
         -webkit-font-smoothing: antialiased;
       }
 
-      /* 全屏电影级游戏实景封面背景：右侧完整保留跨河雪桥、暖灯与星云树 */
+      /* 全屏电影级游戏实景封面背景：右侧完整保留跨河雪桥、暖灯与星云树 + 28s 极慢电影呼吸推镜 */
       .title-backdrop {
         position: fixed;
-        inset: 0;
+        inset: -3%;
         z-index: 0;
         background:
           linear-gradient(90deg, rgba(6, 12, 22, 0.82) 0%, rgba(6, 12, 22, 0.56) 40%, rgba(6, 12, 22, 0.14) 72%, rgba(6, 12, 22, 0.28) 100%),
           linear-gradient(180deg, rgba(6, 12, 22, 0.25) 0%, transparent 28%, transparent 70%, rgba(5, 10, 18, 0.80) 100%),
           url('./assets/ui/share_full_bg.webp') 62% center / cover no-repeat;
+        transform-origin: 64% 48%;
+        animation: fsvKenBurns 28s ease-in-out infinite alternate;
+        will-change: transform;
+      }
+
+      @keyframes fsvKenBurns {
+        0% { transform: scale(1.0) translate3d(0%, 0%, 0); }
+        100% { transform: scale(1.055) translate3d(-1.1%, -0.6%, 0); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .title-backdrop { animation: none; inset: 0; }
       }
 
       #snow-canvas {
@@ -169,6 +181,91 @@
         color: var(--amber-strong);
         font-weight: 400;
       }
+
+      /* 朋友专属扉页赠言牌（仅当 URL 带 ?from=&to=&note= 或正在定制时显现） */
+      .dedication-card {
+        display: none;
+        margin: 0 0 14px;
+        padding: 9px 14px;
+        border-left: 2px solid rgba(230, 189, 118, 0.78);
+        background: linear-gradient(90deg, rgba(230, 189, 118, 0.12), rgba(7, 14, 26, 0.34) 75%, transparent);
+      }
+      .dedication-card.is-visible { display: block; }
+      .dedication-head {
+        font-family: var(--font-serif);
+        font-size: 11.5px;
+        letter-spacing: 0.18em;
+        color: rgba(244, 211, 148, 0.94);
+        margin-bottom: 3px;
+      }
+      .dedication-note {
+        font-family: var(--font-script);
+        font-size: 14.5px;
+        line-height: 1.62;
+        color: rgba(252, 246, 232, 0.94);
+      }
+
+      /* 可折叠定制扉页小面板 */
+      .customizer-panel {
+        display: none;
+        margin: -6px 0 14px;
+        padding: 10px 12px;
+        border: 1px solid rgba(230, 189, 118, 0.24);
+        border-radius: 4px;
+        background: rgba(7, 14, 26, 0.78);
+        backdrop-filter: blur(10px);
+      }
+      .customizer-panel.is-open { display: block; }
+      .customizer-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .customizer-field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        color: rgba(230, 189, 118, 0.84);
+      }
+      .customizer-field.is-full { grid-column: 1 / -1; }
+      .customizer-field input {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid rgba(230, 189, 118, 0.26);
+        border-radius: 3px;
+        background: rgba(255, 250, 240, 0.06);
+        color: #fff8ea;
+        font-family: var(--font-ui);
+        font-size: 12px;
+        outline: none;
+      }
+      .customizer-field input:focus {
+        border-color: rgba(244, 211, 148, 0.72);
+        background: rgba(255, 250, 240, 0.10);
+      }
+      .customizer-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 11px;
+        color: rgba(214, 222, 234, 0.72);
+      }
+      .customizer-copy {
+        padding: 5px 12px;
+        border: 1px solid rgba(230, 189, 118, 0.56);
+        border-radius: 3px;
+        background: rgba(230, 189, 118, 0.16);
+        color: #fff6e4;
+        font-family: var(--font-serif);
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        cursor: pointer;
+      }
+      .customizer-copy:hover { background: rgba(230, 189, 118, 0.28); }
 
       .section-label {
         display: flex;
@@ -409,6 +506,9 @@
         .subtitle-tag { font-size: 10px; margin-bottom: 1px; }
         h1 { font-size: 24px; }
         .meta-strip { margin-bottom: 5px; font-size: 10.5px; }
+        .dedication-card { margin-bottom: 6px; padding: 5px 10px; }
+        .dedication-head { font-size: 10px; margin-bottom: 1px; }
+        .dedication-note { font-size: 12px; line-height: 1.35; }
         .lead { margin-bottom: 8px; font-size: 12.5px; line-height: 1.4; }
         .section-label { margin-bottom: 5px; padding-bottom: 4px; font-size: 11px; }
         .tier-grid {
@@ -459,7 +559,12 @@
           <span class="device-pill" id="device-pill">正在识别设备…</span>
         </div>
 
-        <p class="lead">
+        <div class="dedication-card" id="dedication-card" aria-live="polite">
+          <div class="dedication-head" id="dedication-head"></div>
+          <div class="dedication-note" id="dedication-note"></div>
+        </div>
+
+        <p class="lead" id="invite-lead">
           风从山谷深处吹来，河岸木屋还亮着一盏暖灯。选一档适合当前设备的画质，<strong>推开木屋大门</strong>，翻开那本藏了六十年的冬夜立体书。
         </p>
 
@@ -499,6 +604,28 @@
             <span id="enter-label">走进雪谷（流畅模式）</span>
           </a>
           <button type="button" class="copy-btn" id="copy-link-btn">复制分享链接</button>
+          <button type="button" class="copy-btn" id="customize-toggle-btn" aria-expanded="false">写赠言</button>
+        </div>
+
+        <div class="customizer-panel" id="customizer-panel" aria-hidden="true">
+          <div class="customizer-grid">
+            <label class="customizer-field">
+              <span>致（朋友称呼）</span>
+              <input type="text" id="ded-to-input" maxlength="24" placeholder="例如：小雪" />
+            </label>
+            <label class="customizer-field">
+              <span>来自（你的署名）</span>
+              <input type="text" id="ded-from-input" maxlength="24" placeholder="例如：你的老朋友" />
+            </label>
+            <label class="customizer-field is-full">
+              <span>一句话冬夜赠言（会印在扉页与游戏终幕）</span>
+              <input type="text" id="ded-note-input" maxlength="68" placeholder="愿初雪山谷的暖灯陪你度过这个冬天" />
+            </label>
+          </div>
+          <div class="customizer-actions">
+            <span>填写后自动写入专属链接</span>
+            <button type="button" class="customizer-copy" id="ded-copy-btn">复制专属扉页链接</button>
+          </div>
         </div>
 
         <div class="tips-bar" id="tips-bar">
@@ -540,8 +667,48 @@
         const enterLink = document.getElementById('enter-link');
         const enterLabel = document.getElementById('enter-label');
         const copyBtn = document.getElementById('copy-link-btn');
+        const customizeToggleBtn = document.getElementById('customize-toggle-btn');
+        const customizerPanel = document.getElementById('customizer-panel');
+        const dedCard = document.getElementById('dedication-card');
+        const dedHead = document.getElementById('dedication-head');
+        const dedNote = document.getElementById('dedication-note');
+        const dedToInput = document.getElementById('ded-to-input');
+        const dedFromInput = document.getElementById('ded-from-input');
+        const dedNoteInput = document.getElementById('ded-note-input');
+        const dedCopyBtn = document.getElementById('ded-copy-btn');
         const toastEl = document.getElementById('toast');
         const tierBtns = Array.from(document.querySelectorAll('.tier-btn'));
+
+        function cleanParam(v, maxLen) {
+          return String(v || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
+        }
+        const dedication = {
+          to: cleanParam(incomingParams.get('to'), 24),
+          from: cleanParam(incomingParams.get('from'), 24),
+          note: cleanParam(incomingParams.get('note'), 68),
+        };
+        if (dedToInput) dedToInput.value = dedication.to;
+        if (dedFromInput) dedFromInput.value = dedication.from;
+        if (dedNoteInput) dedNoteInput.value = dedication.note;
+
+        function renderDedication() {
+          const hasAny = !!(dedication.to || dedication.from || dedication.note);
+          if (dedCard) dedCard.classList.toggle('is-visible', hasAny);
+          if (!hasAny) {
+            document.title = '初雪山谷 · 致一夜后的你';
+            return;
+          }
+          const parts = [];
+          if (dedication.to) parts.push('致 ' + dedication.to);
+          if (dedication.from) parts.push('来自 ' + dedication.from);
+          if (dedHead) dedHead.textContent = parts.join(' · ') || '冬夜专属扉页';
+          if (dedNote) {
+            dedNote.textContent = dedication.note || '推开木屋大门，替我看看山谷里的新雪。';
+          }
+          if (dedication.to) {
+            document.title = '初雪山谷 · 致 ' + dedication.to;
+          }
+        }
 
         if (isWeChat && wechatBanner) wechatBanner.classList.add('is-visible');
         if (devicePill) devicePill.textContent = isMobile ? '移动设备' : '桌面浏览器';
@@ -558,13 +725,19 @@
           recNote.textContent = '默认预选流畅档，独显电脑可切至高画质';
         }
 
+        function appendDedicationParams(out) {
+          if (dedication.to) out.set('to', dedication.to); else out.delete('to');
+          if (dedication.from) out.set('from', dedication.from); else out.delete('from');
+          if (dedication.note) out.set('note', dedication.note); else out.delete('note');
+          return out;
+        }
         function buildTargetUrl(tier) {
-          const out = new URLSearchParams(incomingParams.toString());
+          const out = appendDedicationParams(new URLSearchParams(incomingParams.toString()));
           out.set('quality', tier);
           return './index.html?' + out.toString();
         }
         function buildShareUrl(tier) {
-          const out = new URLSearchParams(incomingParams.toString());
+          const out = appendDedicationParams(new URLSearchParams(incomingParams.toString()));
           out.set('quality', tier);
           const base = window.location.href.split('?')[0].split('#')[0];
           return base + '?' + out.toString();
@@ -578,6 +751,51 @@
           });
           if (enterLink) enterLink.setAttribute('href', buildTargetUrl(selectedTier));
           if (enterLabel) enterLabel.textContent = '走进雪谷（' + VALID_TIERS[selectedTier] + '）';
+        }
+
+        function onDedicationInput() {
+          dedication.to = cleanParam(dedToInput?.value, 24);
+          dedication.from = cleanParam(dedFromInput?.value, 24);
+          dedication.note = cleanParam(dedNoteInput?.value, 68);
+          renderDedication();
+          applyTier(selectedTier);
+        }
+        dedToInput?.addEventListener('input', onDedicationInput);
+        dedFromInput?.addEventListener('input', onDedicationInput);
+        dedNoteInput?.addEventListener('input', onDedicationInput);
+
+        customizeToggleBtn?.addEventListener('click', () => {
+          if (!customizerPanel) return;
+          const next = !customizerPanel.classList.contains('is-open');
+          customizerPanel.classList.toggle('is-open', next);
+          customizerPanel.setAttribute('aria-hidden', next ? 'false' : 'true');
+          customizeToggleBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
+          customizeToggleBtn.textContent = next ? '收起赠言' : '写赠言';
+        });
+
+        async function copyShareLink(customLabel) {
+          const url = buildShareUrl(selectedTier);
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(url);
+              showToast(customLabel || ('已复制' + VALID_TIERS[selectedTier] + '分享链接'));
+              return;
+            }
+          } catch (_) {}
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = url;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast(customLabel || ('已复制' + VALID_TIERS[selectedTier] + '分享链接'));
+          } catch (_) {
+            showToast('当前环境不支持自动复制，请直接复制地址栏链接');
+          }
         }
 
         tierBtns.forEach((btn) => {
@@ -605,33 +823,10 @@
           toastTimer = setTimeout(() => toastEl.classList.remove('is-show'), 2200);
         }
 
-        if (copyBtn) {
-          copyBtn.addEventListener('click', async () => {
-            const url = buildShareUrl(selectedTier);
-            try {
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(url);
-                showToast('已复制' + VALID_TIERS[selectedTier] + '分享链接');
-                return;
-              }
-            } catch (_) {}
-            try {
-              const ta = document.createElement('textarea');
-              ta.value = url;
-              ta.setAttribute('readonly', '');
-              ta.style.position = 'fixed';
-              ta.style.opacity = '0';
-              document.body.appendChild(ta);
-              ta.select();
-              document.execCommand('copy');
-              document.body.removeChild(ta);
-              showToast('已复制' + VALID_TIERS[selectedTier] + '分享链接');
-            } catch (_) {
-              showToast('当前环境不支持自动复制，请直接复制地址栏链接');
-            }
-          });
-        }
+        copyBtn?.addEventListener('click', () => copyShareLink());
+        dedCopyBtn?.addEventListener('click', () => copyShareLink('已复制专属扉页分享链接'));
 
+        renderDedication();
         applyTier(selectedTier);
 
         const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

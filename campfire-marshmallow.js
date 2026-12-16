@@ -170,8 +170,8 @@ export function createSnowCampfire({
   skewerPivot.add(skewerGlbWrap, skewerProcWrap);
 
   let glbMounted = false;
-  function mountCampfireGlbParts() {
-    if (glbMounted || !heroAssets?.clonePart) return false;
+  function mountCampfireGlbParts(force = false) {
+    if ((glbMounted && !force) || !heroAssets?.clonePart) return false;
     const basePart = heroAssets.clonePart('snow_campfire', 'Campfire_Base');
     const emberPart = heroAssets.clonePart('snow_campfire', 'Campfire_EmbersGlow');
     if (!basePart) return false;
@@ -219,7 +219,7 @@ export function createSnowCampfire({
       glbGroup: glbBaseGroup,
       attachRoot: false,
       onLoaded: () => {
-        mountCampfireGlbParts();
+        mountCampfireGlbParts(true);
         skewerGlbWrap.visible = true;
         skewerProcWrap.visible = false;
       },

@@ -14,15 +14,16 @@ import { createSnowballGame } from './snowball-game.js';
 import { createWishingLanternSystem } from './wishing-lanterns.js';
 import { createChristmasPostbox } from './christmas-postbox.js';
 import { createFireworkStation } from './firework-station.js';
-import { createSnowCampfire } from './campfire-marshmallow.js';
+import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217d';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js?v=20261216c';
 import { createStoryUI } from './story-ui.js?v=20261217c';
-import { createStory3DWorld } from './story-3d-world.js?v=20261217b';
+import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217b';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217d';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -3067,6 +3068,32 @@ async function init(){
     setDragLookMode(dragLookMode === 'intuitive' ? 'grab' : 'intuitive');
   });
 
+  // ── 视角灵敏度（0.5× ~ 2.0×，持久化并同步用于指针锁定、鼠标拖拽、山脊环绕与手机触控）──
+  const LOOK_SENS_STORAGE_KEY = 'fsv_look_sensitivity_v1';
+  let lookSensitivity = 1.0;
+  try {
+    const savedSens = parseFloat(window.localStorage?.getItem(LOOK_SENS_STORAGE_KEY) || '1');
+    if (Number.isFinite(savedSens)) lookSensitivity = clamp(savedSens, 0.5, 2.0);
+  } catch (_) {}
+  window.__lookSensitivity = lookSensitivity;
+  const lookSensInput = document.getElementById('fsv-look-sens');
+  const lookSensValEl = document.getElementById('fsv-look-sens-val');
+  function setLookSensitivity(val) {
+    lookSensitivity = clamp(Number(val) || 1.0, 0.5, 2.0);
+    window.__lookSensitivity = lookSensitivity;
+    try { window.localStorage?.setItem(LOOK_SENS_STORAGE_KEY, String(lookSensitivity)); } catch (_) {}
+    if (lookSensInput) lookSensInput.value = String(Math.round(lookSensitivity * 100));
+    if (lookSensValEl) lookSensValEl.textContent = `${lookSensitivity.toFixed(lookSensitivity % 0.1 < 0.01 ? 1 : 2)}×`;
+    return lookSensitivity;
+  }
+  setLookSensitivity(lookSensitivity);
+  lookSensInput?.addEventListener('input', (e) => {
+    e.stopPropagation();
+    setLookSensitivity((Number(e.target.value) || 100) / 100);
+  });
+  document.querySelector('.htp-sliders')?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  document.querySelector('.htp-sliders')?.addEventListener('click', (e) => e.stopPropagation());
+
   function canLockPointer() {
     if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen) return false;
     const sh = window.__christmas?.getSharedState?.();
@@ -3122,8 +3149,8 @@ async function init(){
       rigLock = false;
       const dx = clamp(e.movementX || 0, -120, 120);
       const dy = clamp(e.movementY || 0, -120, 120);
-      targetYaw += dx * 0.0023;
-      targetPitch = clamp(targetPitch - dy * 0.0021, -1.42, 1.42);
+      targetYaw += dx * 0.0023 * lookSensitivity;
+      targetPitch = clamp(targetPitch - dy * 0.0021 * lookSensitivity, -1.42, 1.42);
       yawBase = targetYaw;
       return;
     }
@@ -3136,8 +3163,8 @@ async function init(){
     dragLook.moved += Math.hypot(dx, dy);
     // 默认同向直觉转头（与 Pointer Lock 一致），支持通过顶部「视角」按钮或 I 键切换为抓取模式
     const dSign = window.__dragLookSign === -1 ? -1 : 1;
-    targetYaw += dSign * dx * 0.0036;
-    targetPitch = clamp(targetPitch - dSign * dy * 0.0032, -1.42, 1.42);
+    targetYaw += dSign * dx * 0.0036 * lookSensitivity;
+    targetPitch = clamp(targetPitch - dSign * dy * 0.0032 * lookSensitivity, -1.42, 1.42);
     yawBase = targetYaw;
   });
 
@@ -3227,8 +3254,8 @@ async function init(){
     ridgeOrbit.dragY = e.clientY;
     // 与鼠标拖拽视角偏好统一（默认同向直觉转头，可一键切回抓取模式）
     const rSign = window.__dragLookSign === -1 ? -1 : 1;
-    ridgeOrbit.yaw += rSign * dx * 0.0042;
-    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch - rSign * dy * 0.0036, -0.55, 0.42);
+    ridgeOrbit.yaw += rSign * dx * 0.0042 * lookSensitivity;
+    ridgeOrbit.pitch = clamp(ridgeOrbit.pitch - rSign * dy * 0.0036 * lookSensitivity, -0.55, 0.42);
   });
   const endOrbitPointer = (e) => {
     ridgeOrbit.pointers.delete(e.pointerId);
@@ -4081,11 +4108,35 @@ async function init(){
     islandPos: ISL,
     islandDeckY: islandDeckInfo.deckY,
     cabin,
+    cabinDoorWorld: cabin.doorWorld(),
+    teddyNpc,
     islandSnowman,
     lowSpec: initialResolvedTier === 'performance',
     storyEngine,
   });
   window.__story3D = story3D;
+
+  // 五阶段渐进故事 BGM + 拟真环境音效（零体积 WebAudio + 三轨滑块联动）
+  const ambientAudio = createAmbientBgmAudio({ storyEngine });
+  {
+    const bindAudioSlider = (inputId, valId, channel) => {
+      const el = document.getElementById(inputId);
+      const valEl = document.getElementById(valId);
+      const initPct = Math.round((ambientAudio.getMix()[channel] ?? 0.75) * 100);
+      if (el) el.value = String(initPct);
+      if (valEl) valEl.textContent = `${initPct}%`;
+      el?.addEventListener('input', (e) => {
+        e.stopPropagation();
+        ambientAudio.unlock();
+        const pct = clamp(Number(e.target.value) || 0, 0, 100);
+        ambientAudio.setChannel(channel, pct / 100);
+        if (valEl) valEl.textContent = `${Math.round(pct)}%`;
+      });
+    };
+    bindAudioSlider('fsv-vol-master', 'fsv-vol-master-val', 'master');
+    bindAudioSlider('fsv-vol-music', 'fsv-vol-music-val', 'music');
+    bindAudioSlider('fsv-vol-sfx', 'fsv-vol-sfx-val', 'sfx');
+  }
   storyEngine.setHooks({
     onYearChanged: (year) => {
       story3D.applyYearAging(year);
@@ -5978,8 +6029,8 @@ async function init(){
       if (ridgeOrbit.active) return;
       rigLock = false;
       // 同向直觉滑动：往左滑视角左转、往右滑右转、往上滑抬头（与鼠标锁定完全一致）
-      targetYaw += dx * 0.0115;
-      targetPitch = clamp(targetPitch - dy * 0.0092, -1.42, 1.42);
+      targetYaw += dx * 0.0115 * lookSensitivity;
+      targetPitch = clamp(targetPitch - dy * 0.0092 * lookSensitivity, -1.42, 1.42);
       yawBase = targetYaw;
     },
     onInteract: () => {
@@ -6243,6 +6294,15 @@ async function init(){
 
     // walk: WASD / arrows, shift to sprint, slower wading in the river
     const { ml, speed } = stepPlayerPhysics(dt);
+
+    // 五阶段渐进 BGM 与拟真环境音效（脚步材质区分雪地咯吱 vs 木桥/木屋地板）
+    ambientAudio.update(dt, {
+      indoor: !!snowValley.indoor,
+      onBridge: !!stepPlayerPhysics._bridge?.onBridge,
+      moveSpeed: ml > 0 ? speed : 0,
+      grounded: !!player.grounded,
+      windStrength: snowValley.weather?.wind ?? 0.45,
+    });
 
     // head bob while walking + idle breathing
     const moving = ml > 0 && player.grounded;

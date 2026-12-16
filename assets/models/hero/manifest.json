@@ -5,9 +5,9 @@
   "compression": "EXT_meshopt_compression+WEBP",
   "slotCount": 44,
   "totalRawMB": 83.24,
-  "totalBytes": 13249956,
-  "totalKB": 12939.4,
-  "totalMB": 12.64,
+  "totalBytes": 11544168,
+  "totalKB": 11273.6,
+  "totalMB": 11.01,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -1092,11 +1092,13 @@
     "snow_campfire": {
       "slot": "snow_campfire",
       "file": "snow_campfire.glb",
+      "lod0File": "snow_campfire_lod0.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_v4_marshmallow",
+      "source": "blender_sculpt_v4_marshmallow_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Campfire_Base",
@@ -1105,15 +1107,25 @@
         "Campfire_Marshmallows"
       ],
       "partTriangles": {
+        "Campfire_Base": 5209,
+        "Campfire_EmbersGlow": 2148,
+        "Campfire_Skewer": 272,
+        "Campfire_Marshmallows": 810
+      },
+      "lod0PartTriangles": {
         "Campfire_Base": 20836,
         "Campfire_EmbersGlow": 2148,
         "Campfire_Skewer": 1088,
         "Campfire_Marshmallows": 3240
       },
-      "triangles": 27312,
+      "triangles": 8439,
+      "lod0Triangles": 27312,
       "rawKB": 3569.1,
-      "sizeKB": 762.8,
-      "compressionRatio": 0.7863,
+      "bytes": 548296,
+      "sizeKB": 535.4,
+      "lod0Bytes": 781152,
+      "lod0SizeKB": 762.8,
+      "compressionRatio": 0.85,
       "dimensionsXYZ": [
         2.677,
         1.441,
@@ -1318,11 +1330,13 @@
     "nordic_christmas_arch": {
       "slot": "nordic_christmas_arch",
       "file": "nordic_christmas_arch.glb",
+      "lod0File": "nordic_christmas_arch_lod0.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_nordic_p0",
+      "source": "blender_sculpt_nordic_p0_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Arch_Main",
@@ -1330,9 +1344,17 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 3397.4,
-      "sizeKB": 1008.8,
-      "triangles": 24864,
+      "bytes": 776272,
+      "sizeKB": 758.1,
+      "lod0Bytes": 1033012,
+      "lod0SizeKB": 1008.8,
+      "triangles": 6990,
+      "lod0Triangles": 24864,
       "parts": {
+        "Arch_Main": 6950,
+        "Arch_LanternGlass_Glow": 40
+      },
+      "lod0Parts": {
         "Arch_Main": 24824,
         "Arch_LanternGlass_Glow": 40
       },
@@ -1371,11 +1393,13 @@
     "iron_chandelier": {
       "slot": "iron_chandelier",
       "file": "iron_chandelier.glb",
+      "lod0File": "iron_chandelier_lod0.glb",
       "enabled": true,
       "preset": "wrought_iron",
-      "source": "blender_sculpt_nordic_p0",
+      "source": "blender_sculpt_nordic_p0_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Chandelier_Body",
@@ -1435,9 +1459,17 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 3413.9,
-      "sizeKB": 893.6,
-      "triangles": 21112,
+      "bytes": 700072,
+      "sizeKB": 683.7,
+      "lod0Bytes": 915056,
+      "lod0SizeKB": 893.6,
+      "triangles": 6458,
+      "lod0Triangles": 21112,
       "parts": {
+        "Chandelier_Body": 5698,
+        "Chandelier_Flames_Glow": 760
+      },
+      "lod0Parts": {
         "Chandelier_Body": 20352,
         "Chandelier_Flames_Glow": 760
       },
@@ -1653,11 +1685,13 @@
     "mantel_snowglobe": {
       "slot": "mantel_snowglobe",
       "file": "mantel_snowglobe.glb",
+      "lod0File": "mantel_snowglobe_lod0.glb",
       "enabled": true,
       "preset": "antique_brass_wood",
-      "source": "blender_sculpt_concept_v2",
+      "source": "blender_sculpt_concept_v2_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Snowglobe_Base",
@@ -1666,9 +1700,18 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 8749.5,
-      "sizeKB": 1597.5,
-      "triangles": 33320,
+      "bytes": 634556,
+      "sizeKB": 619.7,
+      "lod0Bytes": 1635796,
+      "lod0SizeKB": 1597.5,
+      "triangles": 11302,
+      "lod0Triangles": 33320,
       "parts": {
+        "Snowglobe_Base": 6952,
+        "Snowglobe_Win_Glow": 2882,
+        "Snowglobe_Glass": 1468
+      },
+      "lod0Parts": {
         "Snowglobe_Base": 28970,
         "Snowglobe_Win_Glow": 2882,
         "Snowglobe_Glass": 1468

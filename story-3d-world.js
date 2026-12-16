@@ -60,6 +60,71 @@ function createPaperGrainTexture() {
   return tex;
 }
 
+// ── 柔和暖金菱形星标纹理（用于 5 处关键剧情点远景轻引导，零外部资源依赖）──
+function createStarBeaconTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+
+  // 外层极柔和暖金漫射光晕
+  const halo = ctx.createRadialGradient(64, 64, 3, 64, 64, 58);
+  halo.addColorStop(0.0, 'rgba(255, 245, 214, 0.92)');
+  halo.addColorStop(0.22, 'rgba(244, 206, 132, 0.44)');
+  halo.addColorStop(0.55, 'rgba(232, 184, 102, 0.12)');
+  halo.addColorStop(1.0, 'rgba(232, 184, 102, 0.0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // 精致四角星芒（内凹细金菱星）
+  ctx.save();
+  ctx.translate(64, 64);
+  ctx.beginPath();
+  ctx.moveTo(0, -34);
+  ctx.quadraticCurveTo(3.5, -3.5, 34, 0);
+  ctx.quadraticCurveTo(3.5, 3.5, 0, 34);
+  ctx.quadraticCurveTo(-3.5, 3.5, -34, 0);
+  ctx.quadraticCurveTo(-3.5, -3.5, 0, -34);
+  ctx.closePath();
+  const starGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, 34);
+  starGrad.addColorStop(0, 'rgba(255, 252, 238, 0.98)');
+  starGrad.addColorStop(0.45, 'rgba(246, 214, 148, 0.85)');
+  starGrad.addColorStop(1, 'rgba(232, 186, 108, 0.05)');
+  ctx.fillStyle = starGrad;
+  ctx.fill();
+
+  // 纤细外菱框（呼应复古铜版书签审美）
+  ctx.strokeStyle = 'rgba(248, 224, 168, 0.42)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.lineTo(18, 0);
+  ctx.lineTo(0, 18);
+  ctx.lineTo(-18, 0);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// 解析朋友专属扉页参数 (?from=&to=&note=)，做长度裁剪与纯文本清洗
+function readDedicationParams() {
+  try {
+    const p = new URLSearchParams(window.location.search || '');
+    const clean = (v, maxLen) => String(v || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
+    const from = clean(p.get('from'), 24);
+    const to = clean(p.get('to'), 24);
+    const note = clean(p.get('note'), 68);
+    if (!from && !to && !note) return null;
+    return { from, to, note };
+  } catch (_) {
+    return null;
+  }
+}
+
 export function createStory3DWorld({
   scene,
   camera,
@@ -70,6 +135,8 @@ export function createStory3DWorld({
   islandPos = null,
   islandDeckY = 3.2,
   cabin = null,
+  cabinDoorWorld = null,
+  teddyNpc = null,
   islandSnowman = null,
   lowSpec = false,
   storyEngine = null,
@@ -134,6 +201,127 @@ export function createStory3DWorld({
 
   // 提灯纸纹贴花（跟随玩家脚下，仅提灯开启时可见，零改写地形材质）
   const paperGrainTex = createPaperGrainTexture();
+
+  // ── 1.5 克制暖金「星标」远景轻引导（5 处关键剧情点，走近 < 2.6m 优雅淡出）──
+  const starBeaconTex = createStarBeaconTexture();
+  const starBeaconGroup = new THREE.Group();
+  starBeaconGroup.name = 'StoryStarBeacons';
+  root.add(starBeaconGroup);
+
+  const _tmpStarVec = new THREE.Vector3();
+  const starBeaconDefs = [
+    {
+      id: 'bridge_hook',
+      label: '桥头空钩',
+      indoorOnly: false,
+      baseScale: 0.90,
+      phase: 0.0,
+      resolvePos(out) {
+        if (bridgeHookSlot && bridgeAnchorGroup?.visible) {
+          bridgeHookSlot.getWorldPosition(out);
+          out.y += 0.72;
+          return true;
+        }
+        if (bridgeStart) {
+          out.set(bridgeStart.x, (bridgeMidPos?.y ?? 2.4) + 1.95, bridgeStart.z);
+          return true;
+        }
+        return false;
+      },
+    },
+    {
+      id: 'teddy',
+      label: '守灯小熊泰迪',
+      indoorOnly: false,
+      baseScale: 0.92,
+      phase: 1.3,
+      resolvePos(out) {
+        if (teddyNpc?.root) {
+          teddyNpc.root.getWorldPosition(out);
+          out.y += 2.15;
+          return true;
+        }
+        return false;
+      },
+    },
+    {
+      id: 'snowman',
+      label: '小岛雪人',
+      indoorOnly: false,
+      baseScale: 0.96,
+      phase: 2.5,
+      resolvePos(out) {
+        if (islandSnowman?.position) {
+          out.set(islandSnowman.position.x, islandSnowman.position.y + 2.65, islandSnowman.position.z);
+          return true;
+        }
+        if (islandPos) {
+          out.set(islandPos.x + 2.4, islandDeckY + 2.65, islandPos.z + 2.2);
+          return true;
+        }
+        return false;
+      },
+    },
+    {
+      id: 'cabin_door',
+      label: '木屋大门',
+      indoorOnly: false,
+      baseScale: 0.98,
+      phase: 3.7,
+      resolvePos(out) {
+        const door = cabinDoorWorld || cabin?.doorWorld?.();
+        if (door) {
+          out.set(door.x, door.y + 2.65, door.z);
+          return true;
+        }
+        if (cabin?.root) {
+          cabin.root.getWorldPosition(out);
+          out.y += 3.2;
+          return true;
+        }
+        return false;
+      },
+    },
+    {
+      id: 'hearth_stockings',
+      label: '壁炉圣诞袜',
+      indoorOnly: true,
+      baseScale: 0.42,
+      phase: 4.9,
+      resolvePos(out) {
+        const stock = cabin?.root?.getObjectByName?.('Stocking_Unfinished');
+        if (stock) {
+          stock.getWorldPosition(out);
+          out.y += 0.45;
+          return true;
+        }
+        if (cabin?.root) {
+          out.set(0, 1.95, -2.55);
+          cabin.root.localToWorld(out);
+          return true;
+        }
+        return false;
+      },
+    },
+  ];
+
+  const starBeacons = starBeaconDefs.map((def) => {
+    const mat = new THREE.SpriteMaterial({
+      map: starBeaconTex,
+      color: 0xffe4aa,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.name = `star-beacon-${def.id}`;
+    sp.visible = false;
+    sp.renderOrder = 12;
+    starBeaconGroup.add(sp);
+    return { def, sprite: sp, mat, lastDist: Infinity, lastOpacity: 0 };
+  });
   const paperGrainMat = new THREE.MeshBasicMaterial({
     map: paperGrainTex,
     transparent: true,
@@ -883,6 +1071,9 @@ export function createStory3DWorld({
       act.clampWhenFinished = !isLoop;
       act.fadeIn(0.28).play();
     }
+    try {
+      window.__fsvAudio?.playPaperRustle?.(actionName === 'lina_hand_turn_page' ? 1.15 : 0.72);
+    } catch (_) {}
     return true;
   }
 
@@ -1068,6 +1259,19 @@ export function createStory3DWorld({
           font-family: Georgia, "Times New Roman", serif; font-style: italic;
           font-size: 12px; letter-spacing: 0.10em; color: rgba(232, 194, 128, 0.46);
         }
+        .fsv-ep-dedication {
+          position: fixed; right: 26px; bottom: 44px; max-width: min(320px, 42vw);
+          text-align: right; pointer-events: none;
+          padding-top: 8px; border-top: 1px solid rgba(232, 194, 128, 0.24);
+          color: rgba(246, 232, 204, 0.78);
+        }
+        .fsv-ep-dedication-head {
+          font-size: 11px; letter-spacing: 0.18em; color: rgba(236, 200, 134, 0.88);
+        }
+        .fsv-ep-dedication-note {
+          margin-top: 4px; font-size: 12px; line-height: 1.65; letter-spacing: 0.06em;
+          color: rgba(244, 236, 220, 0.76);
+        }
         @keyframes fsvEpFadeDown {
           from { opacity: 0; transform: translate(-50%, -8px); }
           to { opacity: 1; transform: translate(-50%, 0); }
@@ -1075,7 +1279,7 @@ export function createStory3DWorld({
         @media (max-height: 460px) {
           .fsv-ep-header { top: 12px; }
           .fsv-ep-title { font-size: 16px; margin-top: 4px; }
-          .fsv-ep-subline, .fsv-ep-colophon, .fsv-ep-yearmark { display: none; }
+          .fsv-ep-subline, .fsv-ep-colophon, .fsv-ep-yearmark, .fsv-ep-dedication { display: none; }
           .fsv-ep-footer { bottom: 12px; gap: 10px; }
         }
       `;
@@ -1103,6 +1307,25 @@ export function createStory3DWorld({
       <div class="fsv-ep-colophon">致一夜后的你 · 初雪山谷</div>
       <div class="fsv-ep-yearmark">${isClose ? 'Elias · 回头也是路' : '1965 — 2025 · 又一夜'}</div>
     `;
+    const ded = readDedicationParams();
+    if (ded) {
+      const dedEl = document.createElement('div');
+      dedEl.className = 'fsv-ep-dedication';
+      const head = document.createElement('div');
+      head.className = 'fsv-ep-dedication-head';
+      const headParts = [];
+      if (ded.to) headParts.push(`致 ${ded.to}`);
+      if (ded.from) headParts.push(`来自 ${ded.from}`);
+      head.textContent = headParts.join(' · ') || '冬夜赠言';
+      dedEl.appendChild(head);
+      if (ded.note) {
+        const noteEl = document.createElement('div');
+        noteEl.className = 'fsv-ep-dedication-note';
+        noteEl.textContent = ded.note;
+        dedEl.appendChild(noteEl);
+      }
+      overlay.appendChild(dedEl);
+    }
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
 
@@ -1209,6 +1432,46 @@ export function createStory3DWorld({
   // ── 7. 主循环轻量更新（无激活效果时几乎 0 开销）─────────────────────────────
   function update(dt, elapsed, { playerPos = null, indoor = false, telescopeActive = false } = {}) {
     const st = storyEngine?.getState?.();
+
+    // 5 处关键剧情点暖金星标远景轻引导（全程陪伴新手漫游，走近 < 2.6m 优雅淡出，绝不遮挡模型近景）
+    const hideBeacons = !!telescopeActive;
+    starBeaconGroup.visible = !hideBeacons;
+    if (!hideBeacons) {
+      for (const b of starBeacons) {
+        const matchEnv = b.def.indoorOnly ? !!indoor : !indoor;
+        if (!matchEnv || !playerPos || !b.def.resolvePos(_tmpStarVec)) {
+          b.sprite.visible = false;
+          b.lastOpacity = 0;
+          continue;
+        }
+        const bob = Math.sin(elapsed * 1.9 + b.def.phase) * 0.08;
+        b.sprite.position.set(_tmpStarVec.x, _tmpStarVec.y + bob, _tmpStarVec.z);
+        const dist = Math.hypot(
+          _tmpStarVec.x - playerPos.x,
+          _tmpStarVec.y - playerPos.y,
+          _tmpStarVec.z - playerPos.z,
+        );
+        b.lastDist = dist;
+        const nearFadeStart = b.def.indoorOnly ? 1.8 : 2.6;
+        const nearFadeEnd = b.def.indoorOnly ? 3.2 : 5.2;
+        const farFadeStart = b.def.indoorOnly ? 9.5 : 80.0;
+        const farFadeEnd = b.def.indoorOnly ? 14.0 : 135.0;
+        const nearK = THREE.MathUtils.smoothstep(dist, nearFadeStart, nearFadeEnd);
+        const farK = 1.0 - THREE.MathUtils.smoothstep(dist, farFadeStart, farFadeEnd);
+        const breathe = 0.76 + Math.sin(elapsed * 2.4 + b.def.phase) * 0.22;
+        const op = nearK * farK * breathe * 0.84;
+        b.lastOpacity = op;
+        b.sprite.visible = op > 0.015;
+        if (b.sprite.visible) {
+          b.mat.opacity = op;
+          const distScale = b.def.indoorOnly
+            ? b.def.baseScale
+            : b.def.baseScale * THREE.MathUtils.clamp(0.9 + dist * 0.028, 0.9, 2.35);
+          b.sprite.scale.set(distScale, distScale, 1);
+        }
+      }
+    }
+
     if (!st || !st.enabled) {
       paperGrainDecal.visible = false;
       lanternLight.visible = false;
@@ -1479,6 +1742,18 @@ export function createStory3DWorld({
     };
   }
 
+  function getStarBeaconDebugState() {
+    return starBeacons.map((b) => ({
+      id: b.def.id,
+      label: b.def.label,
+      indoorOnly: b.def.indoorOnly,
+      visible: !!b.sprite.visible,
+      opacity: +b.lastOpacity.toFixed(3),
+      dist: Number.isFinite(b.lastDist) ? +b.lastDist.toFixed(2) : null,
+      pos: [+b.sprite.position.x.toFixed(2), +b.sprite.position.y.toFixed(2), +b.sprite.position.z.toFixed(2)],
+    }));
+  }
+
   return {
     root,
     loadBundle,
@@ -1499,5 +1774,6 @@ export function createStory3DWorld({
     getLoadedBundles: () => Array.from(bundleCache.keys()),
     getHandDebugState,
     getBridgeLanternDebugState,
+    getStarBeaconDebugState,
   };
 }
