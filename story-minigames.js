@@ -39,10 +39,10 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     wrap.className = 'fsv-mini-modal';
     wrap.style.cssText = 'position:fixed;inset:0;z-index:172;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(5,9,18,0.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);';
     const cardBg = parchment
-      ? "background:linear-gradient(165deg,rgba(246,238,222,0.82),rgba(234,221,196,0.86)),url('./assets/ui/paper_grain.webp') center/280px repeat;color:#2b1f15;border:1.5px solid #b58d4d;box-shadow:0 28px 72px rgba(0,0,0,0.68),inset 0 0 0 5px rgba(246,238,222,0.45),inset 0 0 0 6px rgba(176,136,74,0.28);"
-      : 'background:linear-gradient(166deg,rgba(18,25,40,0.97),rgba(9,14,25,0.99));color:#f3eadb;border:1px solid rgba(230,189,118,0.44);box-shadow:0 28px 70px rgba(0,0,0,0.68),inset 0 0 0 5px rgba(9,14,25,0.74),inset 0 0 0 6px rgba(230,189,118,0.16);';
+      ? "background:linear-gradient(165deg,rgba(246,238,222,0.80),rgba(234,221,196,0.85)),url('./assets/ui/paper_grain.webp') center/280px repeat;color:#2b1f15;border:1px solid #a88248;border-radius:3px;box-shadow:0 32px 84px rgba(0,0,0,0.74);"
+      : 'background:linear-gradient(180deg,rgba(14,20,32,0.96),rgba(8,13,22,0.98));color:#f3eadb;border-top:1px solid rgba(230,189,118,0.52);border-bottom:1px solid rgba(230,189,118,0.34);border-radius:2px;box-shadow:0 32px 84px rgba(0,0,0,0.76);';
     wrap.innerHTML = `
-      <div class="fsv-mini-card" style="position:relative;width:min(${maxW}px,94vw);max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:22px 24px 20px;border-radius:12px;${cardBg}">
+      <div class="fsv-mini-card" style="position:relative;width:min(${maxW}px,94vw);max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:24px 26px 20px;${cardBg}">
         <button type="button" class="fsv-mini-x" aria-label="关闭" style="position:absolute;top:10px;right:12px;width:30px;height:30px;border:none;background:transparent;color:inherit;opacity:0.72;font-size:22px;cursor:pointer;">×</button>
         <div style="font-family:var(--font-serif,Georgia,serif);font-size:11px;letter-spacing:0.22em;color:${parchment ? '#8a6230' : '#e6bd76'};">${kicker}</div>
         <h3 style="margin:5px 0 12px;font-family:var(--font-serif,Georgia,serif);font-size:20px;font-weight:600;letter-spacing:0.06em;">${title}</h3>

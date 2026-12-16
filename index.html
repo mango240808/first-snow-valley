@@ -17,13 +17,13 @@
       name="description"
       content="First Snow Valley — glacial valley merged with an aurora cabin. Three.js, personal study."
     />
-    <link rel="stylesheet" href="./style.css?v=20261216d" />
+    <link rel="stylesheet" href="./style.css?v=20261216e" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>初雪山谷 · First Snow Valley</title>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "cannon-es": "./vendor/cannon-es.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
     </script>
-    <link rel="modulepreload" href="./main.js?v=20261216d" />
+    <link rel="modulepreload" href="./main.js?v=20261216e" />
     <link rel="modulepreload" href="./cabin.js?v=20261215f" />
     <link rel="modulepreload" href="./vendor/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/postprocessing.js" />
@@ -64,26 +64,39 @@
           </div>
 
           <div class="top-actions">
-            <div class="segmented quality-segmented" id="quality-controls" role="group" aria-label="画质档位" title="切换画质档位（Q）">
-              <button type="button" data-quality="performance" aria-pressed="false">流畅</button>
-              <button type="button" data-quality="high" aria-pressed="true" class="active">高画质</button>
-              <button type="button" data-quality="cinematic" aria-pressed="false">电影级</button>
+            <div class="hud-tools-wrap" id="hud-tools-wrap">
+              <button class="glass-button hud-tools-trigger" id="hud-tools-toggle" type="button" aria-expanded="false" title="展开画质、降雪、时段与视角调节">
+                <svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 3.5v2M10 14.5v2M3.5 10h2M14.5 10h2M12.6 7.4l-1.8 4.4-3.4 1.8 1.8-4.4 3.4-1.8Z"/></svg>
+                <span>景致</span>
+              </button>
+              <div class="hud-tools-popover" id="hud-tools-popover" aria-hidden="true">
+                <div class="htp-row">
+                  <span class="htp-label">画质</span>
+                  <div class="segmented quality-segmented" id="quality-controls" role="group" aria-label="画质档位" title="切换画质档位（Q）">
+                    <button type="button" data-quality="performance" aria-pressed="false">流畅</button>
+                    <button type="button" data-quality="high" aria-pressed="true" class="active">高画质</button>
+                    <button type="button" data-quality="cinematic" aria-pressed="false">电影级</button>
+                  </div>
+                </div>
+                <div class="htp-actions">
+                  <button class="glass-button" id="drag-mode-button" type="button" aria-pressed="false" title="切换鼠标拖拽视角方向（快捷键 I）：直觉转头 / 抓取画面">
+                    <span>视角:同向</span>
+                  </button>
+                  <button class="glass-button" id="ridge-free-button" type="button" aria-pressed="false" title="山脊自由视角（R）">
+                    <span class="ridge-icon" aria-hidden="true"></span>
+                    <span>山脊视角</span>
+                  </button>
+                  <button class="glass-button" id="immersive-button" type="button" aria-pressed="false">
+                    <span class="eye-icon" aria-hidden="true"></span>
+                    <span>沉浸</span>
+                  </button>
+                  <button class="glass-button" id="fullscreen-button" type="button">
+                    <span class="fullscreen-icon" aria-hidden="true"></span>
+                    <span>全屏</span>
+                  </button>
+                </div>
+              </div>
             </div>
-            <button class="glass-button" id="drag-mode-button" type="button" aria-pressed="false" title="切换鼠标拖拽视角方向（快捷键 I）：直觉转头 / 抓取画面">
-              <span>视角:同向</span>
-            </button>
-            <button class="glass-button" id="immersive-button" type="button" aria-pressed="false">
-              <span class="eye-icon" aria-hidden="true"></span>
-              <span>沉浸</span>
-            </button>
-            <button class="glass-button" id="ridge-free-button" type="button" aria-pressed="false" title="山脊自由视角（R）">
-              <span class="ridge-icon" aria-hidden="true"></span>
-              <span>山脊自由视角</span>
-            </button>
-            <button class="glass-button" id="fullscreen-button" type="button">
-              <span class="fullscreen-icon" aria-hidden="true"></span>
-              <span>全屏</span>
-            </button>
           </div>
         </header>
 
@@ -341,7 +354,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261216d"></script>
-    <script type="module" src="./main.js?v=20261216d"></script>
+    <script src="./christmas-loader.js?v=20261216e"></script>
+    <script type="module" src="./main.js?v=20261216e"></script>
   </body>
 </html>

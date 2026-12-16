@@ -203,9 +203,9 @@ body > canvas {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 24px;
+  padding: 20px 28px;
   color: var(--ui-text);
-  text-shadow: 0 2px 14px rgba(2, 7, 18, 0.58);
+  text-shadow: 0 2px 16px rgba(2, 7, 18, 0.72);
   transition:
     opacity 0.5s ease,
     transform 0.5s ease;
@@ -215,7 +215,7 @@ body > canvas {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -223,7 +223,7 @@ body > canvas {
   display: inline-flex;
   align-items: center;
   justify-self: start;
-  gap: 11px;
+  gap: 10px;
   width: fit-content;
   color: inherit;
   text-decoration: none;
@@ -231,58 +231,60 @@ body > canvas {
 
 .brand-mark {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 28px;
+  height: 28px;
   place-items: center;
-  border: 1px solid rgba(230, 189, 118, 0.42);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(230, 189, 118, 0.14), rgba(6, 15, 30, 0.52));
-  box-shadow: inset 0 0 0 3px rgba(7, 16, 30, 0.42), 0 6px 18px rgba(2, 7, 18, 0.34);
-  backdrop-filter: blur(8px);
+  border: none;
+  background: transparent;
+  filter: drop-shadow(0 2px 10px rgba(2, 7, 18, 0.65));
 }
 
 .brand-mark svg {
-  width: 21px;
-  height: 21px;
+  width: 22px;
+  height: 22px;
   overflow: visible;
   fill: none;
-  stroke: #f0d7a4;
+  stroke: rgba(242, 218, 172, 0.92);
   stroke-linecap: round;
-  stroke-width: 1.25;
+  stroke-width: 1.2;
 }
 
 .brand-copy {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .brand-cn {
   font-family: var(--font-serif);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 500;
-  letter-spacing: 0.16em;
-  color: #faf3e4;
+  letter-spacing: 0.2em;
+  color: rgba(252, 246, 234, 0.95);
 }
 
 .brand-en {
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 9px;
-  letter-spacing: 0.28em;
-  color: rgba(230, 189, 118, 0.78);
+  font-size: 8.5px;
+  letter-spacing: 0.3em;
+  color: rgba(232, 206, 158, 0.64);
 }
 
 .metrics {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding-left: 49px;
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  gap: 11px;
+  padding-left: 38px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   white-space: nowrap;
-  color: rgba(206, 221, 240, 0.68);
+  color: rgba(226, 232, 242, 0.52);
+  transition: opacity 0.25s ease, color 0.25s ease;
   contain: layout style;
   will-change: contents;
+}
+.brand-cluster:hover .metrics {
+  color: rgba(236, 240, 248, 0.78);
 }
 
 .metrics span {
@@ -296,16 +298,16 @@ body > canvas {
   display: inline-block;
   width: 2px;
   height: 2px;
-  margin-right: 8px;
+  margin-right: 7px;
   border-radius: 50%;
-  background: rgba(230, 189, 118, 0.45);
+  background: rgba(230, 189, 118, 0.42);
   align-self: center;
 }
 
 .metrics strong {
-  color: rgba(246, 239, 224, 0.92);
+  color: rgba(246, 239, 224, 0.82);
   font-family: Georgia, "Times New Roman", serif;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
@@ -314,8 +316,57 @@ body > canvas {
   justify-self: end;
   align-items: center;
   flex-wrap: nowrap;
+  gap: 18px;
+  padding-top: 4px;
+}
+
+.hud-tools-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hud-tools-popover {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 42;
+  width: 274px;
+  padding: 13px 14px;
+  border-radius: 6px;
+  background: rgba(8, 15, 27, 0.90);
+  border: 1px solid rgba(230, 189, 118, 0.24);
+  box-shadow: 0 22px 54px rgba(2, 6, 16, 0.68);
+  backdrop-filter: blur(14px);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+body.fsv-hud-tools-open .hud-tools-popover {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.htp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(230, 189, 118, 0.14);
+}
+.htp-label {
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  color: rgba(230, 189, 118, 0.78);
+}
+.htp-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  padding-top: 2px;
 }
 
 .quality-segmented {
@@ -324,26 +375,25 @@ body > canvas {
   flex-shrink: 0;
   padding: 2px;
   gap: 2px;
-  min-height: 32px;
-  border: 1px solid rgba(230, 189, 118, 0.24);
-  border-radius: 8px;
-  background: rgba(7, 15, 29, 0.56);
-  backdrop-filter: blur(10px);
+  min-height: 28px;
+  border: 1px solid rgba(230, 189, 118, 0.20);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .quality-segmented button {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 11.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   white-space: nowrap;
   flex-shrink: 0;
-  color: rgba(214, 226, 242, 0.76);
+  color: rgba(214, 226, 242, 0.74);
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
 
 .quality-segmented button:hover {
@@ -354,63 +404,94 @@ body > canvas {
 .quality-segmented button.active {
   color: #fff6e2;
   font-weight: 500;
-  background: linear-gradient(180deg, rgba(230, 189, 118, 0.30), rgba(196, 146, 72, 0.20));
-  box-shadow: inset 0 0 0 1px rgba(238, 202, 134, 0.62);
+  background: rgba(230, 189, 118, 0.26);
 }
 
+/* 顶栏主入口彻底去框化：像独立游戏/电影 HUD 一样只留纯粹线稿与衬线文字，悬停轻现细金底线 */
 .glass-button {
+  position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 11px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  min-height: 28px;
+  padding: 3px 2px;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.12em;
   white-space: nowrap;
   flex-shrink: 0;
-  color: rgba(244, 238, 226, 0.92);
-  border: 1px solid rgba(230, 189, 118, 0.24);
-  border-radius: 8px;
-  background: rgba(7, 15, 29, 0.56);
-  backdrop-filter: blur(10px);
+  color: rgba(248, 242, 230, 0.88);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
   cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.16s ease;
+  text-shadow: 0 2px 12px rgba(2, 7, 18, 0.88);
+  transition: color 0.2s ease, opacity 0.2s ease;
 }
 
-.glass-button:hover {
-  color: #fff7e6;
-  background: rgba(230, 189, 118, 0.16);
-  border-color: rgba(230, 189, 118, 0.54);
+.glass-button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(230, 189, 118, 0.85), transparent);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.glass-button:hover,
+.glass-button[aria-expanded="true"] {
+  color: #fff8e8;
+}
+
+.glass-button:hover::after,
+.glass-button[aria-expanded="true"]::after {
+  opacity: 1;
+  transform: scaleX(1);
 }
 
 .glass-button.is-story-entry {
-  border-color: rgba(230, 189, 118, 0.44);
-  background: linear-gradient(180deg, rgba(26, 32, 48, 0.72), rgba(10, 17, 30, 0.78));
-  color: #f9e9c8;
+  color: rgba(252, 243, 224, 0.94);
 }
 
-.glass-button.is-story-entry:hover {
-  background: linear-gradient(180deg, rgba(230, 189, 118, 0.26), rgba(186, 138, 68, 0.18));
-  border-color: rgba(242, 206, 138, 0.78);
+/* 抽屉内部的次级操作保持轻便可读 */
+.hud-tools-popover .glass-button {
+  min-height: 30px;
+  padding: 0 8px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  border-radius: 4px;
+  border: 1px solid rgba(230, 189, 118, 0.18);
+  background: rgba(255, 250, 240, 0.04);
+  text-shadow: none;
+}
+.hud-tools-popover .glass-button::after {
+  display: none;
+}
+.hud-tools-popover .glass-button:hover {
+  background: rgba(230, 189, 118, 0.16);
+  border-color: rgba(230, 189, 118, 0.45);
 }
 
 .glass-button svg.fsv-ico {
-  width: 14px;
-  height: 14px;
-  stroke: #e6bd76;
+  width: 15px;
+  height: 15px;
+  stroke: rgba(236, 200, 134, 0.9);
   fill: none;
-  stroke-width: 1.45;
+  stroke-width: 1.35;
   stroke-linecap: round;
   stroke-linejoin: round;
   flex-shrink: 0;
 }
 
 .glass-button:active {
-  transform: scale(0.97);
+  opacity: 0.78;
 }
 
 .eye-icon {
@@ -443,64 +524,71 @@ body > canvas {
 .story {
   position: absolute;
   left: 34px;
-  bottom: 112px;
-  width: min(390px, calc(100vw - 72px));
-  padding-left: 16px;
-  border-left: 1.5px solid rgba(230, 189, 118, 0.45);
+  bottom: 42px;
+  width: min(360px, calc(100vw - 72px));
   color: var(--ui-text);
-  text-shadow: 0 2px 18px rgba(2, 7, 18, 0.82);
+  text-shadow: 0 2px 20px rgba(2, 7, 18, 0.90);
   transition:
     opacity 0.5s ease,
     transform 0.5s ease;
 }
+body.fsv-hud-tools-open .story {
+  bottom: 92px;
+}
 
 .clock {
-  margin-bottom: 4px;
+  margin-bottom: 3px;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 13.5px;
-  letter-spacing: 0.22em;
-  color: #e6bd76;
+  font-size: 13px;
+  letter-spacing: 0.26em;
+  color: rgba(236, 200, 134, 0.88);
   font-variant-numeric: tabular-nums;
 }
 
 .story h1 {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(34px, 3.6vw, 54px);
+  font-size: clamp(32px, 3.2vw, 48px);
   font-weight: 400;
-  line-height: 1.14;
-  letter-spacing: 0.14em;
-  color: #faf3e4;
+  line-height: 1.12;
+  letter-spacing: 0.18em;
+  color: rgba(252, 246, 234, 0.96);
 }
 
 .story p {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   font-family: var(--font-script);
-  font-size: clamp(13px, 1.12vw, 16px);
+  font-size: clamp(13px, 1.05vw, 15px);
   letter-spacing: 0.08em;
-  line-height: 1.65;
-  color: rgba(240, 232, 216, 0.88);
+  line-height: 1.6;
+  color: rgba(242, 234, 218, 0.80);
 }
 
+/* 底部环境控制台默认收起，点右上角「景致」后优雅浮现，平时把 95% 画面完整还给雪夜 */
 .control-dock {
   position: absolute;
   left: 50%;
-  bottom: 30px;
+  bottom: 28px;
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 8px;
-  border: 1px solid rgba(230, 189, 118, 0.26);
-  border-radius: 12px;
-  background: rgba(7, 15, 29, 0.66);
-  box-shadow:
-    0 18px 48px rgba(2, 7, 18, 0.42),
-    inset 0 1px 0 rgba(255, 236, 198, 0.12);
-  backdrop-filter: blur(12px) saturate(112%);
-  transform: translateX(-50%);
+  padding: 5px 10px;
+  border: 1px solid rgba(230, 189, 118, 0.24);
+  border-radius: 6px;
+  background: rgba(7, 14, 26, 0.86);
+  box-shadow: 0 18px 48px rgba(2, 7, 18, 0.52);
+  backdrop-filter: blur(14px);
+  transform: translate(-50%, 14px);
+  opacity: 0;
+  pointer-events: none;
   transition:
-    opacity 0.5s ease,
-    transform 0.5s ease;
+    opacity 0.24s ease,
+    transform 0.24s ease;
+}
+body.fsv-hud-tools-open .control-dock {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
 }
 
 .control-group {
@@ -510,8 +598,8 @@ body > canvas {
 }
 
 .control-label {
-  padding: 0 7px 0 8px;
-  color: rgba(230, 189, 118, 0.76);
+  padding: 0 7px 0 6px;
+  color: rgba(230, 189, 118, 0.72);
   font-family: var(--font-serif);
   font-size: 11px;
   letter-spacing: 0.14em;
@@ -525,21 +613,20 @@ body > canvas {
 }
 
 .segmented button {
-  min-width: 46px;
-  height: 30px;
-  padding: 0 11px;
-  color: rgba(226, 234, 246, 0.80);
+  min-width: 44px;
+  height: 28px;
+  padding: 0 10px;
+  color: rgba(226, 234, 246, 0.78);
   font-size: 12px;
   letter-spacing: 0.04em;
   border: 0;
-  border-radius: 7px;
+  border-radius: 4px;
   background: transparent;
   cursor: pointer;
   white-space: nowrap;
   transition:
     color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+    background-color 0.2s ease;
 }
 
 .segmented button:hover {
@@ -550,56 +637,53 @@ body > canvas {
 .segmented button.active,
 .segmented button[aria-pressed="true"] {
   color: #fff6e2;
-  background: linear-gradient(180deg, rgba(230, 189, 118, 0.30), rgba(196, 146, 72, 0.18));
-  box-shadow: inset 0 0 0 1px rgba(238, 202, 134, 0.62);
+  background: rgba(230, 189, 118, 0.26);
 }
 
 .cycle-toggle {
-  height: 30px;
+  height: 28px;
   margin-left: 5px;
-  padding: 0 11px;
-  color: rgba(226, 234, 246, 0.78);
+  padding: 0 10px;
+  color: rgba(226, 234, 246, 0.76);
   font-size: 11.5px;
   letter-spacing: 0.04em;
-  border: 1px solid rgba(230, 189, 118, 0.24);
-  border-radius: 7px;
-  background: rgba(230, 189, 118, 0.06);
+  border: 1px solid rgba(230, 189, 118, 0.22);
+  border-radius: 4px;
+  background: rgba(230, 189, 118, 0.05);
   cursor: pointer;
   white-space: nowrap;
-  transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease;
 }
 
 .cycle-toggle.active,
 .cycle-toggle[aria-pressed="true"] {
   color: #fff6e2;
-  border-color: rgba(238, 202, 134, 0.64);
-  background: linear-gradient(180deg, rgba(230, 189, 118, 0.28), rgba(196, 146, 72, 0.16));
+  border-color: rgba(238, 202, 134, 0.56);
+  background: rgba(230, 189, 118, 0.24);
 }
 
 .dock-divider {
   width: 1px;
-  height: 18px;
+  height: 16px;
   margin: 0 4px;
-  background: rgba(230, 189, 118, 0.22);
+  background: rgba(230, 189, 118, 0.20);
 }
 
 .interaction-hint {
   position: absolute;
-  left: 50%;
-  bottom: 8px;
+  right: 28px;
+  bottom: 14px;
+  left: auto;
   margin: 0;
   white-space: nowrap;
-  transform: translateX(-50%);
-  color: rgba(226, 224, 216, 0.56);
+  transform: none;
+  color: rgba(232, 228, 218, 0.42);
   font-size: 10px;
   letter-spacing: 0.08em;
-  text-shadow: 0 2px 12px rgba(0, 7, 20, 0.8);
-  transition:
-    opacity 0.5s ease,
-    transform 0.5s ease;
+  text-shadow: 0 2px 12px rgba(0, 7, 20, 0.85);
+  transition: opacity 0.4s ease;
+}
+body.fsv-has-subtitle .interaction-hint {
+  opacity: 0;
 }
 
 .interaction-hint i {
@@ -987,21 +1071,22 @@ body > canvas {
 .door-hint {
   position: absolute;
   left: 50%;
-  bottom: 104px;
+  bottom: 120px;
   z-index: 6;
-  padding: 8px 20px;
-  color: #fff4dd;
-  border: 1px solid rgba(230, 189, 118, 0.54);
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(28, 21, 15, 0.84), rgba(14, 13, 18, 0.88));
-  box-shadow: 0 10px 28px rgba(2, 7, 18, 0.52), inset 0 1px 0 rgba(255, 232, 184, 0.16);
+  padding: 8px 22px;
+  color: #fff6e2;
+  border: none;
+  border-top: 1px solid rgba(230, 189, 118, 0.45);
+  border-bottom: 1px solid rgba(230, 189, 118, 0.45);
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, rgba(12, 16, 26, 0.72) 22%, rgba(12, 16, 26, 0.72) 78%, transparent);
   font-family: var(--font-serif);
-  font-size: 13px;
-  letter-spacing: 0.14em;
+  font-size: 13.5px;
+  letter-spacing: 0.2em;
+  text-shadow: 0 2px 12px rgba(2, 7, 18, 0.9);
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 8px);
-  backdrop-filter: blur(10px);
+  transform: translate(-50%, 6px);
   transition:
     opacity 0.3s ease,
     transform 0.3s ease;
@@ -1277,19 +1362,19 @@ body.is-mobile-touch .crosshair.is-hover {
 .lock-hint {
   position: fixed;
   left: 50%;
-  bottom: 84px;
+  bottom: 42px;
   z-index: 6;
-  padding: 6px 15px;
-  border-radius: 7px;
-  border: 1px solid rgba(230, 189, 118, 0.24);
-  background: rgba(7, 15, 29, 0.62);
-  color: rgba(236, 230, 218, 0.84);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  padding: 4px 12px;
+  border: none;
+  background: transparent;
+  color: rgba(244, 238, 226, 0.62);
+  font-family: var(--font-serif);
+  font-size: 11.5px;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 12px rgba(2, 7, 18, 0.92);
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 4px);
-  backdrop-filter: blur(8px);
   transition: opacity 0.28s ease, transform 0.28s ease;
 }
 .lock-hint.is-visible {

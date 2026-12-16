@@ -1,4 +1,4 @@
-import { createStoryMinigames } from './story-minigames.js?v=20261216d';
+import { createStoryMinigames } from './story-minigames.js?v=20261216e';
 
 /**
  * 《致一夜后的你》（原题《书里的人》）沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
@@ -50,29 +50,30 @@ const STORY_CSS = /* css */ `
   height: 14px;
   stroke: currentColor;
   fill: none;
-  stroke-width: 1.45;
+  stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
   vertical-align: -2px;
   flex-shrink: 0;
 }
 
+/* 自言自语心声：无框浮字，像独立游戏里的轻声独白 */
 .fsv-selftalk {
   position: fixed;
   left: 50%;
-  bottom: 124px;
+  bottom: 94px;
   transform: translateX(-50%);
   z-index: 54;
-  max-width: min(520px, calc(100vw - 60px));
-  padding: 6px 16px;
-  border-radius: 6px;
-  background: rgba(7, 15, 29, 0.70);
-  border: 1px solid rgba(230, 189, 118, 0.28);
-  color: rgba(246, 238, 222, 0.92);
+  max-width: min(560px, calc(100vw - 60px));
+  padding: 4px 12px;
+  background: transparent;
+  border: none;
+  color: rgba(248, 240, 224, 0.90);
   font-family: var(--font-script, "STKaiti", Georgia, serif);
-  font-size: 13px;
-  letter-spacing: 0.06em;
+  font-size: 14px;
+  letter-spacing: 0.08em;
   text-align: center;
+  text-shadow: 0 2px 16px rgba(2, 7, 18, 0.95), 0 0 26px rgba(2, 7, 18, 0.72);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.6s ease;
@@ -83,71 +84,69 @@ body.fsv-mode-mobile .fsv-selftalk {
   bottom: auto;
   top: 12px;
   max-width: min(360px, calc(100vw - 200px));
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
+/* 电影原片字幕：彻底去框化！仅用无边界底部柔和暗雾托起清晰暖白衬线字幕 */
 .fsv-subtitle {
   position: fixed;
-  left: 50%;
-  bottom: 88px;
-  transform: translate(-50%, 8px);
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 62;
-  max-width: min(650px, calc(100vw - 48px));
-  padding: 13px 26px 12px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(7, 14, 26, 0.74), rgba(6, 12, 23, 0.82));
-  border: 1px solid rgba(230, 189, 118, 0.24);
-  border-top-color: rgba(230, 189, 118, 0.42);
-  box-shadow: 0 14px 38px rgba(2, 7, 18, 0.48);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #f8f2e4;
+  width: 100%;
+  padding: 44px 28px 26px;
+  background: linear-gradient(180deg, rgba(4, 9, 18, 0) 0%, rgba(4, 9, 18, 0.42) 38%, rgba(4, 9, 18, 0.78) 100%);
+  border: none;
+  border-radius: 0;
+  color: #faf4e8;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 14.5px;
-  line-height: 1.78;
-  letter-spacing: 0.05em;
+  font-size: 16px;
+  line-height: 1.85;
+  letter-spacing: 0.07em;
   text-align: center;
-  text-shadow: 0 1px 10px rgba(2, 7, 18, 0.85);
+  text-shadow: 0 2px 16px rgba(2, 6, 16, 0.96), 0 1px 3px rgba(0, 0, 0, 0.95);
   white-space: pre-line;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.34s ease, transform 0.34s ease;
+  transition: opacity 0.4s ease;
 }
-.fsv-subtitle::before {
-  display: none;
+.fsv-subtitle > span {
+  display: block;
+  max-width: 680px;
+  margin-left: auto;
+  margin-right: auto;
 }
 .fsv-subtitle.is-visible {
   opacity: 1;
-  transform: translate(-50%, 0);
   pointer-events: auto;
   cursor: pointer;
 }
 .fsv-subtitle-kicker {
-  display: block;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  color: #e6bd76;
-  margin-bottom: 5px;
+  font-size: 11.5px;
+  letter-spacing: 0.28em;
+  color: rgba(236, 200, 134, 0.92);
+  margin-bottom: 6px;
 }
 .fsv-subtitle-hint {
-  display: block;
-  margin-top: 7px;
+  margin-top: 8px;
   font-family: var(--font-ui, sans-serif);
   font-size: 10.5px;
-  color: rgba(230, 189, 118, 0.64);
-  letter-spacing: 0.14em;
+  color: rgba(232, 224, 208, 0.50);
+  letter-spacing: 0.16em;
 }
 body.is-mobile-touch .fsv-subtitle,
 body.fsv-mode-mobile .fsv-subtitle {
   bottom: auto;
-  top: 48px;
-  width: min(520px, calc(100vw - 110px));
-  padding: 9px 18px 10px;
+  top: 0;
+  padding: 42px 64px 22px;
+  background: linear-gradient(180deg, rgba(4, 9, 18, 0.76) 0%, rgba(4, 9, 18, 0.44) 68%, rgba(4, 9, 18, 0) 100%);
   font-size: 13.5px;
-  line-height: 1.6;
+  line-height: 1.62;
 }
 
+/* 故事/真相/结局宽银幕信笺：彻底去掉网页弹窗厚框感，克制的上下细眉线 + 深墨呼吸留白 */
 .fsv-card-modal {
   position: fixed;
   inset: 0;
@@ -155,82 +154,73 @@ body.fsv-mode-mobile .fsv-subtitle {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: radial-gradient(circle at 50% 42%, rgba(16, 24, 42, 0.72), rgba(4, 8, 16, 0.90));
+  padding: 24px;
+  background: radial-gradient(circle at 50% 45%, rgba(12, 18, 30, 0.80), rgba(3, 6, 12, 0.94));
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.38s ease;
 }
 .fsv-card-modal.is-visible { opacity: 1; pointer-events: auto; }
 .fsv-card-box {
   position: relative;
-  width: min(568px, 92vw);
+  width: min(600px, 92vw);
   max-height: 84vh;
   overflow-y: auto;
-  padding: 32px 34px 26px;
-  border-radius: 12px;
-  background: linear-gradient(168deg, rgba(16, 24, 39, 0.97), rgba(8, 14, 25, 0.99));
-  border: 1px solid rgba(230, 189, 118, 0.48);
-  box-shadow:
-    0 28px 70px rgba(0, 0, 0, 0.66),
-    inset 0 0 0 6px rgba(10, 17, 30, 0.78),
-    inset 0 0 0 7px rgba(230, 189, 118, 0.18);
+  padding: 36px 40px 30px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(13, 19, 30, 0.94), rgba(8, 12, 20, 0.96));
+  border-top: 1px solid rgba(230, 189, 118, 0.52);
+  border-bottom: 1px solid rgba(230, 189, 118, 0.36);
+  border-left: none;
+  border-right: none;
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.76);
   color: #f5eee0;
 }
 .fsv-card-modal[data-variant="truth"] .fsv-card-box {
-  background: linear-gradient(168deg, rgba(22, 22, 34, 0.98), rgba(10, 14, 24, 0.99));
-  border-color: rgba(238, 200, 132, 0.62);
-  box-shadow:
-    0 0 72px rgba(230, 189, 118, 0.14),
-    0 28px 70px rgba(0, 0, 0, 0.72),
-    inset 0 0 0 6px rgba(14, 16, 26, 0.75),
-    inset 0 0 0 7px rgba(238, 200, 132, 0.24);
+  background: linear-gradient(180deg, rgba(18, 18, 28, 0.96), rgba(9, 12, 20, 0.98));
+  border-top-color: rgba(242, 206, 138, 0.70);
 }
 .fsv-card-modal[data-variant="ending-close"] .fsv-card-box,
 .fsv-card-modal[data-variant="ending-turn"] .fsv-card-box {
-  background: linear-gradient(165deg, #251e18, #14100f);
-  border-color: rgba(230, 189, 118, 0.58);
-  box-shadow:
-    0 28px 70px rgba(0, 0, 0, 0.70),
-    inset 0 0 0 6px rgba(24, 19, 15, 0.78),
-    inset 0 0 0 7px rgba(230, 189, 118, 0.22);
+  background: linear-gradient(180deg, rgba(28, 22, 17, 0.96), rgba(16, 13, 11, 0.98));
+  border-top-color: rgba(234, 196, 128, 0.68);
 }
 .fsv-card-kicker {
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 11.5px;
-  letter-spacing: 0.24em;
-  color: #e6bd76;
-  margin-bottom: 8px;
+  font-size: 11px;
+  letter-spacing: 0.30em;
+  color: rgba(230, 189, 118, 0.85);
+  margin-bottom: 10px;
 }
 .fsv-card-title {
-  margin: 0 0 18px;
+  margin: 0 0 22px;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 21px;
-  font-weight: 500;
+  font-size: 23px;
+  font-weight: 400;
   color: #fff8ea;
-  letter-spacing: 0.08em;
-  line-height: 1.38;
+  letter-spacing: 0.12em;
+  line-height: 1.42;
 }
 .fsv-card-body {
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 15.5px;
-  line-height: 1.96;
-  color: #efe6d6;
+  line-height: 2.04;
+  color: rgba(242, 234, 218, 0.92);
   white-space: pre-line;
-  min-height: 88px;
+  min-height: 92px;
 }
 .fsv-card-sig {
-  margin-top: 18px;
-  padding: 13px 6px 2px 0;
-  border-top: 1px dashed rgba(230, 189, 118, 0.30);
+  margin-top: 22px;
+  padding: 14px 6px 2px 0;
+  border-top: 1px dashed rgba(230, 189, 118, 0.26);
   font-family: Georgia, "Times New Roman", "STKaiti", "Noto Serif SC", serif;
   font-style: italic;
   font-size: clamp(16px, 2.8vw, 19px);
   line-height: 1.4;
-  letter-spacing: 0.06em;
-  color: #f3d59c;
+  letter-spacing: 0.08em;
+  color: #f0cf92;
   text-align: right;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -242,23 +232,24 @@ body.fsv-mode-mobile .fsv-subtitle {
   0% { opacity: 0; transform: translateY(5px); }
   100% { opacity: 1; transform: translateY(0); }
 }
-.fsv-card-foot { margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.fsv-card-dots { display: flex; gap: 7px; }
-.fsv-card-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(230, 189, 118, 0.26); transition: background 0.25s, transform 0.25s; }
-.fsv-card-dot.is-active { background: #e6bd76; transform: scale(1.25); }
+.fsv-card-foot { margin-top: 26px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fsv-card-dots { display: flex; gap: 8px; }
+.fsv-card-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(230, 189, 118, 0.24); transition: background 0.25s, transform 0.25s; }
+.fsv-card-dot.is-active { background: #e6bd76; transform: scale(1.3); }
 .fsv-card-next {
-  padding: 7px 22px;
-  border-radius: 7px;
-  border: 1px solid rgba(236, 202, 136, 0.56);
-  background: rgba(230, 189, 118, 0.14);
+  padding: 6px 18px;
+  border-radius: 2px;
+  border: none;
+  border-bottom: 1px solid rgba(236, 202, 136, 0.65);
+  background: transparent;
   color: #fff4df;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 13.5px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.22em;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition: color 0.18s ease, border-color 0.18s ease;
 }
-.fsv-card-next:hover { background: rgba(230, 189, 118, 0.28); border-color: rgba(245, 214, 152, 0.82); }
+.fsv-card-next:hover { color: #e6bd76; border-bottom-color: #e6bd76; }
 
 .fsv-journal-fab-group {
   display: none;
@@ -266,7 +257,7 @@ body.fsv-mode-mobile .fsv-subtitle {
   top: 10px;
   left: 12px;
   z-index: 64;
-  gap: 6px;
+  gap: 8px;
 }
 body.is-mobile-touch .fsv-journal-fab-group,
 body.fsv-mode-mobile .fsv-journal-fab-group {
@@ -277,16 +268,16 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
-  border-radius: 8px;
-  border: 1px solid rgba(230, 189, 118, 0.44);
-  background: rgba(9, 17, 30, 0.78);
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(230, 189, 118, 0.36);
+  background: rgba(8, 15, 27, 0.72);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   color: #f6ead3;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 12px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   cursor: pointer;
 }
 .fsv-fab-pill .fsv-ico { color: #e6bd76; }
@@ -299,7 +290,7 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(5, 9, 18, 0.80);
+  background: rgba(4, 8, 15, 0.82);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   opacity: 0;
@@ -308,242 +299,460 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
 }
 .fsv-journal-modal.is-visible { opacity: 1; pointer-events: auto; }
 
-/* 记忆袋：深胡桃木与午夜天鹅绒标本匣 */
-.fsv-journal-sheet {
+/* ── 实体器物 1：测绘手记 = 横向摊开的双页手工缝线测绘本 ───────────────────── */
+.fsv-journal-sheet.is-book {
   position: relative;
-  width: min(620px, 95vw);
-  max-height: 92dvh;
+  width: min(920px, 95vw);
+  max-height: 90dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 24px 26px 22px;
-  border-radius: 12px;
-  background: linear-gradient(166deg, rgba(20, 25, 38, 0.97), rgba(10, 14, 24, 0.99));
-  border: 1px solid rgba(230, 189, 118, 0.42);
+  padding: 0;
+  border-radius: 6px;
+  /* 深靛布面硬壳封面衬底，露出四周硬壳装订边 */
+  background: #1a2434;
+  border: 2px solid #2b3a52;
   box-shadow:
-    0 28px 68px rgba(0, 0, 0, 0.64),
-    inset 0 0 0 5px rgba(10, 14, 24, 0.72),
-    inset 0 0 0 6px rgba(230, 189, 118, 0.16);
-  color: #f2e9d8;
+    0 34px 90px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(230, 189, 118, 0.26);
+  color: #281d14;
 }
-
-/* 测绘手记：真实古董手工棉纸装帧本（带深靛布面书脊） */
-.fsv-journal-sheet.is-book {
-  width: min(640px, 95vw);
-  padding: 24px 26px 22px 38px;
-  border-radius: 4px 12px 12px 4px;
+.fsv-book-spread {
+  position: relative;
+  margin: 9px 11px 11px;
+  padding: 26px 32px 22px;
+  border-radius: 3px;
   background:
-    linear-gradient(90deg, #172338 0px, #1f304c 12px, #0d1626 14px, rgba(42, 30, 18, 0.20) 15px, rgba(42, 30, 18, 0.0) 28px),
-    linear-gradient(165deg, rgba(245, 237, 221, 0.80), rgba(236, 224, 200, 0.84)),
-    url('./assets/ui/paper_grain.webp') center/280px repeat;
-  border: 1px solid rgba(154, 122, 76, 0.65);
-  box-shadow:
-    0 28px 72px rgba(0, 0, 0, 0.68),
-    inset 0 0 0 1px rgba(255, 250, 238, 0.45);
-  color: #2a1f16;
+    url('./assets/ui/book_spread_paper.webp') center/100% 100% no-repeat,
+    #f1e7d4;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, 0.42);
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  gap: 52px;
+  align-items: start;
 }
-.fsv-journal-sheet.is-book .fsv-journal-close { color: rgba(74, 52, 32, 0.74); }
+.fsv-book-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fsv-journal-sheet.is-book .fsv-journal-close {
+  position: absolute; top: 14px; right: 18px; z-index: 5;
+  width: 28px; height: 28px; border: none; background: transparent;
+  color: rgba(74, 52, 32, 0.66); font-size: 22px; cursor: pointer;
+}
 .fsv-journal-sheet.is-book .fsv-journal-close:hover { color: #24170c; }
-.fsv-journal-sheet.is-book .fsv-journal-kicker { color: #8c6432; }
-.fsv-journal-sheet.is-book .fsv-journal-title { color: #22170e; }
-.fsv-journal-sheet.is-book .fsv-journal-q { color: #5c4530; }
+.fsv-journal-sheet.is-book .fsv-journal-kicker { color: #8c6432; letter-spacing: 0.22em; }
+.fsv-journal-sheet.is-book .fsv-journal-title {
+  margin: 4px 0 6px;
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #21170e;
+}
+.fsv-journal-sheet.is-book .fsv-journal-q {
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(132, 98, 58, 0.24);
+  font-family: var(--font-script, "STKaiti", Georgia, serif);
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #5a432d;
+}
 
+.fsv-year-block {
+  margin-bottom: 14px;
+}
+.fsv-year-title {
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: #24190f;
+  letter-spacing: 0.06em;
+}
+.fsv-year-goal {
+  font-size: 12.5px;
+  color: #54402c;
+  margin-top: 5px;
+  line-height: 1.65;
+}
+.fsv-year-ledger {
+  font-family: var(--font-script, "STKaiti", Georgia, serif);
+  font-size: 13px;
+  color: #8b3328;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(138, 104, 62, 0.30);
+  line-height: 1.6;
+}
+
+/* 大号实体火漆印章盖印区：直接按压真实立体雪花红蜡印翻页，绝非普通红胶囊按钮 */
+.fsv-wax-stage {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 16px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(132, 98, 58, 0.20);
+  border-bottom: 1px solid rgba(132, 98, 58, 0.20);
+}
+.fsv-wax-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px 4px 2px;
+  border: none;
+  background: transparent;
+  color: #7c2023;
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  user-select: none;
+  text-align: left;
+  transition: transform 0.14s ease;
+}
+.fsv-wax-btn:active { transform: scale(0.97); }
+.fsv-wax-seal-wrap {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.fsv-wax-seal-img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 5px 10px rgba(72, 18, 20, 0.38));
+  transition: transform 0.18s ease;
+}
+.fsv-wax-btn:hover .fsv-wax-seal-img { transform: scale(1.05) rotate(-4deg); }
+.fsv-wax-fill {
+  position: absolute;
+  left: 0; bottom: 0; height: 2px; width: 0%;
+  background: linear-gradient(90deg, #94262a, #d89b44);
+  pointer-events: none;
+  transition: width 0.08s linear;
+}
+.fsv-wax-sub {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-script, "STKaiti", Georgia, serif);
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #7a5c3e;
+  letter-spacing: 0.04em;
+}
+
+/* 左页下方：纸签式小玩法验证工具，无圆角网页按钮框 */
+.fsv-mini-heading {
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: #8c6432;
+  margin-bottom: 7px;
+}
+.fsv-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  margin-bottom: 14px;
+}
+.fsv-journal-sheet.is-book .fsv-mini-grid .fsv-jbtn {
+  justify-content: flex-start;
+  padding: 5px 4px;
+  border: none;
+  border-bottom: 1px dashed rgba(132, 98, 58, 0.34);
+  border-radius: 0;
+  background: transparent;
+  color: #3a291a;
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+}
+.fsv-journal-sheet.is-book .fsv-mini-grid .fsv-jbtn:hover {
+  color: #8b2b25;
+  border-bottom-color: #8b2b25;
+  background: rgba(154, 112, 54, 0.07);
+}
+
+/* 右页书签页签 */
+.fsv-tabs {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(132, 98, 58, 0.28);
+  padding-bottom: 7px;
+}
+.fsv-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 5px;
+  border: none;
+  background: transparent;
+  color: #7c6348;
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 13.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.fsv-tab.is-active {
+  color: #21170e;
+  font-weight: 600;
+}
+.fsv-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -8px; height: 2px;
+  background: #8e282b;
+}
+
+/* 右页怀疑笔记：直接手写在纸面横格线上，0 卡片套娃！ */
+.fsv-doubt-list-scroll {
+  max-height: 418px;
+  overflow-y: auto;
+  padding-right: 6px;
+  padding-bottom: 18px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 90%, transparent 100%);
+}
+.fsv-doubt-item {
+  padding: 9px 2px 10px;
+  border-bottom: 1px solid rgba(132, 98, 58, 0.20);
+  background: transparent;
+  border-radius: 0;
+}
+.fsv-doubt-item:last-child { border-bottom: none; }
+.fsv-doubt-title {
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #281c12;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.fsv-doubt-item.is-crossed .fsv-doubt-title span:first-child {
+  text-decoration: line-through;
+  text-decoration-color: #9e2826;
+  text-decoration-thickness: 1.8px;
+  opacity: 0.62;
+}
+.fsv-doubt-note {
+  font-family: var(--font-script, "STKaiti", Georgia, serif);
+  font-size: 13px;
+  color: #54402d;
+  line-height: 1.65;
+  margin-top: 3px;
+}
+.fsv-cross-link {
+  border: none;
+  background: transparent;
+  color: #8c5a2b;
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  padding: 1px 4px;
+  border-bottom: 1px dotted rgba(140, 90, 43, 0.55);
+  flex-shrink: 0;
+}
+.fsv-cross-link:hover { color: #94262a; border-bottom-color: #94262a; }
+.fsv-stamp-tag {
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 10.5px;
+  color: #94262a;
+  border: 1px solid rgba(148, 38, 42, 0.58);
+  padding: 0 5px;
+  border-radius: 2px;
+  letter-spacing: 0.1em;
+  transform: rotate(-3deg);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.fsv-snow-marks {
+  display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; padding: 6px 2px 10px;
+  border-bottom: 1px dashed rgba(138, 104, 62, 0.28);
+}
+.fsv-snow-mark { font-size: 14px; color: rgba(116, 88, 56, 0.24); }
+.fsv-snow-mark.is-lit { color: #966424; }
+
+.fsv-frag-list { display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow-y: auto; padding-right: 6px; }
+.fsv-frag-item { padding: 9px 2px 10px; border-bottom: 1px solid rgba(138, 104, 62, 0.20); }
+.fsv-frag-item.is-locked { opacity: 0.48; }
+.fsv-frag-head { display: flex; justify-content: space-between; font-size: 11.5px; color: #8c6230; margin-bottom: 4px; font-family: var(--font-serif, "Songti SC", Georgia, serif); }
+.fsv-frag-body { font-family: var(--font-serif, "Songti SC", Georgia, serif); font-size: 13px; line-height: 1.72; color: #312418; }
+
+.fsv-journal-actions {
+  display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
+  padding-top: 10px; margin-top: auto; border-top: 1px solid rgba(138, 104, 62, 0.22);
+}
+.fsv-book-foot-link {
+  border: none; background: transparent; padding: 2px 0;
+  color: #6b5239; font-size: 11.5px; letter-spacing: 0.04em; cursor: pointer;
+  border-bottom: 1px solid transparent;
+}
+.fsv-book-foot-link:hover { color: #24170c; border-bottom-color: rgba(138, 104, 62, 0.5); }
+
+/* ── 实体器物 2：记忆袋 = 摊开的深褐亚麻粗呢随身布包（带明线缝线 + 牛皮纸标本签）─ */
+.fsv-journal-sheet.is-pouch {
+  position: relative;
+  width: min(740px, 95vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 28px 30px 24px;
+  border-radius: 6px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(230, 189, 118, 0.08), transparent 62%),
+    url('./assets/ui/linen_fabric.webp') center/220px repeat,
+    #1f1b18;
+  border: 1px solid rgba(176, 142, 94, 0.36);
+  box-shadow: 0 34px 86px rgba(0, 0, 0, 0.78);
+  color: #efe5d3;
+}
+/* 亚麻布包内圈手工明线缝线 */
+.fsv-journal-sheet.is-pouch::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px dashed rgba(214, 182, 130, 0.26);
+  border-radius: 3px;
+  pointer-events: none;
+}
 .fsv-journal-close {
-  position: absolute; top: 12px; right: 14px; width: 30px; height: 30px;
+  position: absolute; top: 14px; right: 16px; z-index: 4; width: 30px; height: 30px;
   border: none; background: transparent; color: rgba(240, 228, 206, 0.72); font-size: 22px; cursor: pointer;
 }
 .fsv-journal-kicker {
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 11px;
-  letter-spacing: 0.22em;
-  color: #e6bd76;
+  letter-spacing: 0.24em;
+  color: rgba(226, 192, 134, 0.82);
 }
 .fsv-journal-title {
   margin: 4px 0 5px;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 22px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: #fff7e9;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: #faf1df;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .fsv-journal-q {
-  margin: 0 0 13px;
+  margin: 0 0 16px;
   font-family: var(--font-script, "STKaiti", Georgia, serif);
   font-size: 14px;
-  color: rgba(239, 224, 196, 0.82);
-}
-
-.fsv-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; border-bottom: 1px solid rgba(138, 104, 62, 0.26); padding-bottom: 8px; }
-.fsv-tab {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(138, 104, 62, 0.30);
-  background: rgba(138, 104, 62, 0.06); color: #5c4530;
-  font-family: var(--font-serif, "Songti SC", Georgia, serif); font-size: 12.5px; letter-spacing: 0.05em; cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-}
-.fsv-tab.is-active {
-  background: #24344d;
-  border-color: #24344d;
-  color: #faf2e2;
-}
-
-.fsv-year-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 11px 13px; border-radius: 8px; margin-bottom: 12px;
-  background: rgba(138, 104, 62, 0.09); border: 1px solid rgba(138, 104, 62, 0.28);
-}
-.fsv-year-title {
-  font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 14px;
-  font-weight: 600;
-  color: #251a10;
-  letter-spacing: 0.04em;
-}
-.fsv-year-goal { font-size: 12px; color: #523e2a; margin-top: 3px; line-height: 1.5; }
-.fsv-year-ledger {
-  font-family: var(--font-script, "STKaiti", Georgia, serif);
-  font-size: 12.5px;
-  color: #824424;
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px dashed rgba(138, 104, 62, 0.28);
-}
-
-.fsv-wax-btn {
-  position: relative; overflow: hidden;
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 6px 14px 6px 8px; border-radius: 999px;
-  border: 1px solid rgba(154, 42, 46, 0.78);
-  background: linear-gradient(180deg, #98282b, #6f1a1d);
-  color: #fff6e8;
-  font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 12.5px; letter-spacing: 0.05em; cursor: pointer; user-select: none;
-  box-shadow: 0 6px 16px rgba(108, 24, 28, 0.28);
-}
-.fsv-wax-seal-img {
-  width: 24px; height: 24px; object-fit: contain; position: relative; z-index: 1; flex-shrink: 0;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
-}
-.fsv-wax-fill {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-  background: rgba(244, 206, 134, 0.36); pointer-events: none; transition: width 0.08s linear;
-}
-
-.fsv-snow-marks {
-  display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 12px; padding: 8px 12px;
-  border-radius: 8px; background: rgba(138, 104, 62, 0.08); border: 1px solid rgba(138, 104, 62, 0.22);
-}
-.fsv-snow-mark { font-size: 14px; color: rgba(116, 88, 56, 0.28); }
-.fsv-snow-mark.is-lit { color: #9c6a28; text-shadow: 0 0 8px rgba(206, 152, 68, 0.35); }
-
-.fsv-doubt-item {
-  padding: 10px 12px; border-radius: 6px; margin-bottom: 8px;
-  background: rgba(255, 250, 240, 0.56); border: 1px solid rgba(138, 104, 62, 0.24);
-}
-.fsv-doubt-title {
-  font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 13.5px; font-weight: 600; color: #2b1f15;
-  display: flex; justify-content: space-between; align-items: center; gap: 8px;
-}
-.fsv-doubt-item.is-crossed .fsv-doubt-title span:first-child {
-  text-decoration: line-through;
-  text-decoration-color: #9e2e2b;
-  text-decoration-thickness: 1.8px;
-  opacity: 0.65;
-}
-.fsv-doubt-note { font-size: 12.5px; color: #54402d; line-height: 1.65; margin-top: 4px; }
-.fsv-stamp-tag {
-  font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 11px; color: #94262a; border: 1px solid rgba(148, 38, 42, 0.52);
-  padding: 1px 6px; border-radius: 3px; letter-spacing: 0.08em;
+  color: rgba(232, 218, 194, 0.78);
 }
 
 .fsv-pouch-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-bottom: 15px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
 }
+/* 已收录物件：像别在亚麻布上的手工牛皮纸标本签（配右上小铜钉） */
 .fsv-pouch-card {
-  padding: 11px 12px; border-radius: 8px;
-  background: linear-gradient(165deg, rgba(245, 237, 220, 0.11), rgba(230, 189, 118, 0.05));
-  border: 1px solid rgba(230, 189, 118, 0.28);
+  position: relative;
+  padding: 12px 14px;
+  border-radius: 2px;
+  background:
+    linear-gradient(160deg, rgba(244, 235, 216, 0.94), rgba(232, 218, 192, 0.96)),
+    url('./assets/ui/paper_grain.webp') center/240px repeat;
+  color: #2b1f15;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
 }
-.fsv-pouch-card.is-empty { opacity: 0.44; border-style: dashed; background: rgba(255, 255, 255, 0.02); }
+.fsv-pouch-card::after {
+  content: "";
+  position: absolute;
+  top: 8px; right: 9px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f0d08a, #8c6228);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.fsv-pouch-card.is-empty {
+  background: rgba(14, 12, 10, 0.34);
+  border: 1px dashed rgba(214, 182, 130, 0.28);
+  color: rgba(220, 206, 184, 0.54);
+  box-shadow: none;
+}
+.fsv-pouch-card.is-empty::after { display: none; }
 .fsv-pouch-card-head {
   display: flex; align-items: center; gap: 6px;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 13.5px; font-weight: 600; color: #f8edd6; margin-bottom: 5px;
+  font-size: 13.5px; font-weight: 600; color: inherit; margin-bottom: 5px;
 }
-.fsv-pouch-card-head .fsv-ico { color: #e6bd76; }
+.fsv-pouch-card .fsv-pouch-card-head .fsv-ico { color: #8c5c26; }
+.fsv-pouch-card.is-empty .fsv-pouch-card-head .fsv-ico { color: rgba(214, 182, 130, 0.5); }
 
-.fsv-frag-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
-.fsv-frag-item {
-  padding: 10px 13px; border-radius: 6px;
-  background: rgba(255, 250, 240, 0.58); border: 1px solid rgba(138, 104, 62, 0.24);
-}
-.fsv-frag-item.is-locked { opacity: 0.52; }
-.fsv-frag-head { display: flex; justify-content: space-between; font-size: 12px; color: #8c6230; margin-bottom: 4px; font-family: var(--font-serif, "Songti SC", Georgia, serif); }
-.fsv-frag-body { font-family: var(--font-serif, "Songti SC", Georgia, serif); font-size: 13px; line-height: 1.72; color: #312418; }
-
-.fsv-journal-actions {
-  display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center;
-  padding-top: 12px; border-top: 1px solid rgba(230, 189, 118, 0.16);
-}
-.fsv-journal-sheet.is-book .fsv-journal-actions {
-  border-top-color: rgba(138, 104, 62, 0.26);
-}
 .fsv-jbtn {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(230, 189, 118, 0.36);
-  background: rgba(230, 189, 118, 0.10); color: #f5ebd8; font-size: 12px; cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 3px; border: 1px solid rgba(214, 182, 130, 0.34);
+  background: rgba(255, 248, 232, 0.06); color: #f2e8d4;
+  font-family: var(--font-serif, "Songti SC", Georgia, serif);
+  font-size: 12px; letter-spacing: 0.05em; cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
 }
-.fsv-jbtn:hover { background: rgba(230, 189, 118, 0.22); border-color: rgba(238, 202, 134, 0.65); }
-.fsv-jbtn.is-primary { border-color: rgba(238, 202, 134, 0.72); background: rgba(230, 189, 118, 0.24); color: #fff8ea; }
+.fsv-jbtn:hover { background: rgba(214, 182, 130, 0.18); border-color: rgba(230, 189, 118, 0.65); }
+.fsv-jbtn.is-primary { border-color: rgba(236, 200, 134, 0.78); background: rgba(214, 166, 90, 0.24); color: #fff8ea; }
 
-.fsv-journal-sheet.is-book .fsv-jbtn {
-  border-color: rgba(138, 104, 62, 0.38);
-  background: rgba(255, 250, 238, 0.65);
-  color: #3a291a;
-}
-.fsv-journal-sheet.is-book .fsv-jbtn:hover {
-  background: rgba(182, 138, 68, 0.22);
-  border-color: #8f642a;
-}
-.fsv-journal-sheet.is-book .fsv-jbtn.is-primary {
-  background: #24344d;
-  border-color: #24344d;
-  color: #faf2e2;
-}
-.fsv-journal-sheet.is-book .fsv-jbtn .fsv-ico { color: #8c6230; }
-.fsv-journal-sheet.is-book .fsv-jbtn.is-primary .fsv-ico { color: #e6bd76; }
-
-@media (max-width: 760px) {
-  .fsv-card-box { padding: 22px 20px 18px; }
-  .fsv-card-body { font-size: 14.5px; line-height: 1.8; }
-  .fsv-journal-sheet.is-book { padding: 18px 18px 16px 28px; }
+@media (max-width: 780px) {
+  .fsv-book-spread {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 20px 20px 18px;
+    background: url('./assets/ui/paper_grain.webp') center/280px repeat, #f2e8d5;
+  }
+  .fsv-card-box { padding: 26px 24px 22px; }
+  .fsv-card-body { font-size: 14.5px; line-height: 1.85; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   .fsv-card-modal,
   .fsv-journal-modal,
   .fsv-mini-modal { padding: 8px 12px !important; }
-  .fsv-card-box,
-  .fsv-journal-sheet {
+  .fsv-journal-sheet.is-book {
     max-height: 92dvh !important;
     overflow-y: auto !important;
-    padding: 14px 16px 12px !important;
-    border-radius: 10px;
   }
-  .fsv-journal-sheet.is-book {
-    padding: 14px 16px 12px 28px !important;
+  .fsv-book-spread {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 28px;
+    margin: 6px 8px;
+    padding: 14px 18px 12px;
   }
-  .fsv-card-title { margin: 0 0 8px; font-size: 17px; }
-  .fsv-card-body { font-size: 13.5px; line-height: 1.65; min-height: 48px; }
+  .fsv-doubt-list-scroll { max-height: 220px; }
+  .fsv-frag-list { max-height: 200px; }
+  .fsv-wax-seal-wrap, .fsv-wax-seal-img { width: 42px; height: 42px; }
+  .fsv-journal-sheet.is-pouch {
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    padding: 14px 18px 12px !important;
+  }
+  .fsv-card-box {
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    padding: 18px 22px 14px !important;
+  }
+  .fsv-card-title { margin: 0 0 10px; font-size: 18px; }
+  .fsv-card-body { font-size: 13.5px; line-height: 1.68; min-height: 48px; }
   .fsv-card-sig { margin-top: 10px; padding-top: 8px; font-size: 15.5px; }
-  .fsv-card-foot { margin-top: 12px; }
-  .fsv-journal-title { font-size: 17px; }
-  .fsv-journal-q { margin-bottom: 8px; font-size: 12.5px; }
-  .fsv-year-bar { padding: 8px 10px; margin-bottom: 8px; }
+  .fsv-card-foot { margin-top: 14px; }
+  .fsv-journal-sheet.is-book .fsv-journal-title { font-size: 18px; }
+  .fsv-journal-sheet.is-book .fsv-journal-q { margin-bottom: 8px; padding-bottom: 6px; font-size: 12px; }
   .fsv-mini-card {
     max-height: 92dvh !important;
     overflow-y: auto !important;
@@ -768,6 +977,25 @@ export function createStoryUI(engine) {
     topActions.insertBefore(topJournalBtn, topActions.firstChild);
   }
 
+  // 右上角「景致」抽屉开关（控制画质浮层与底部降雪/时段条，平时收起保持极简游戏画面）
+  const hudToolsToggle = document.getElementById('hud-tools-toggle');
+  const hudToolsPopover = document.getElementById('hud-tools-popover');
+  const setHudToolsOpen = (open) => {
+    const next = !!open;
+    document.body.classList.toggle('fsv-hud-tools-open', next);
+    hudToolsToggle?.setAttribute('aria-expanded', next ? 'true' : 'false');
+    hudToolsPopover?.setAttribute('aria-hidden', next ? 'false' : 'true');
+  };
+  hudToolsToggle?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setHudToolsOpen(!document.body.classList.contains('fsv-hud-tools-open'));
+  });
+  document.addEventListener('click', (e) => {
+    if (!document.body.classList.contains('fsv-hud-tools-open')) return;
+    if (e.target.closest?.('#hud-tools-wrap') || e.target.closest?.('.control-dock')) return;
+    setHudToolsOpen(false);
+  });
+
   const mobileFabGroup = document.createElement('div');
   mobileFabGroup.id = 'fsv-journal-fab';
   mobileFabGroup.className = 'fsv-journal-fab-group';
@@ -819,9 +1047,9 @@ export function createStoryUI(engine) {
       const icoSvg = UI_ICONS[MEMORY_ICON_KEY[def.id]] || UI_ICONS.snow;
       card.innerHTML = `
         <div class="fsv-pouch-card-head">${icoSvg}<span>${def.name}</span></div>
-        <div style="font-size:12px;color:#d6cab4;line-height:1.58;">${has ? def.descByYear[yIdx] : '尚未收入布袋'}</div>
-        ${has && customNote ? `<div style="margin-top:6px;font-family:var(--font-script,serif);font-size:12px;color:#e8c47e;">「${customNote}」</div>` : ''}
-        ${showLenaLine ? `<div style="margin-top:5px;font-size:11.5px;color:#cfdcf0;font-style:italic;line-height:1.48;">莉娜：${def.lenaLine}</div>` : ''}
+        <div style="font-size:12px;color:${has ? '#4e3a27' : 'rgba(220,206,184,0.52)'};line-height:1.6;">${has ? def.descByYear[yIdx] : '尚未收入布袋'}</div>
+        ${has && customNote ? `<div style="margin-top:6px;font-family:var(--font-script,serif);font-size:12.5px;color:#8b3328;">「${customNote}」</div>` : ''}
+        ${showLenaLine ? `<div style="margin-top:5px;font-size:11.5px;color:#5a4634;font-style:italic;line-height:1.5;">莉娜：${def.lenaLine}</div>` : ''}
       `;
       grid.appendChild(card);
     }
@@ -879,7 +1107,7 @@ export function createStoryUI(engine) {
     engine.openEndingChoice({ source: 'pouch' });
   });
 
-  // ── 5. 测绘手记 & 怀疑日志面板（实体古董手工棉纸测绘本）─────────────────────
+  // ── 5. 测绘手记 & 怀疑日志面板（实体横向双页摊开测绘本）─────────────────────
   const journalModal = document.createElement('div');
   journalModal.id = 'fsv-story-journal';
   journalModal.className = 'fsv-journal-modal';
@@ -889,47 +1117,59 @@ export function createStoryUI(engine) {
   journalModal.innerHTML = `
     <div class="fsv-journal-sheet is-book">
       <button type="button" class="fsv-journal-close" id="fsv-journal-close" aria-label="关闭手记">×</button>
-      <div class="fsv-journal-kicker" id="fsv-journal-act">初雪山谷 · 测绘手记</div>
-      <h3 class="fsv-journal-title" id="fsv-journal-title">致一夜后的你</h3>
-      <p class="fsv-journal-q" id="fsv-journal-q"></p>
-      <div class="fsv-year-bar">
-        <div style="min-width:0;flex:1;">
-          <div class="fsv-year-title" id="fsv-year-label">第一年 · 重逢（林间初雪）</div>
-          <div class="fsv-year-goal" id="fsv-year-goal"></div>
-          <div class="fsv-year-ledger" id="fsv-year-ledger"></div>
+      <div class="fsv-book-spread">
+        <div class="fsv-book-col fsv-book-left">
+          <div class="fsv-journal-kicker" id="fsv-journal-act">初雪山谷 · 测绘手记</div>
+          <h3 class="fsv-journal-title" id="fsv-journal-title">致一夜后的你</h3>
+          <p class="fsv-journal-q" id="fsv-journal-q"></p>
+          <div class="fsv-year-block">
+            <div class="fsv-year-title" id="fsv-year-label">第一年 · 重逢（林间初雪）</div>
+            <div class="fsv-year-goal" id="fsv-year-goal"></div>
+            <div class="fsv-year-ledger" id="fsv-year-ledger"></div>
+          </div>
+          <div class="fsv-wax-stage">
+            <button type="button" class="fsv-wax-btn" id="fsv-wax-stamp-btn">
+              <span class="fsv-wax-seal-wrap">
+                <img class="fsv-wax-seal-img" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
+              </span>
+              <span>
+                <span id="fsv-wax-label">按住盖蜡印 · 翻下一年</span>
+                <span class="fsv-wax-sub">长按压下红蜡印章，翻往雪谷的下一冬</span>
+              </span>
+              <span class="fsv-wax-fill" id="fsv-wax-fill"></span>
+            </button>
+          </div>
+          <div class="fsv-mini-heading">随身测绘与验证工具</div>
+          <div class="fsv-mini-grid" id="fsv-mini-launchers">
+            <button type="button" class="fsv-jbtn" data-mini="survey">${UI_ICONS.compass}<span>黄铜测绘仪</span></button>
+            <button type="button" class="fsv-jbtn" data-mini="doll">${UI_ICONS.doll}<span>纸偶回忆漫步</span></button>
+            <button type="button" class="fsv-jbtn" data-mini="clock">${UI_ICONS.clock}<span>拆钟看纸齿轮</span></button>
+            <button type="button" class="fsv-jbtn" data-mini="music">${UI_ICONS.music}<span>音乐盒补音</span></button>
+            <button type="button" class="fsv-jbtn" data-mini="knitting">${UI_ICONS.yarn}<span>帮她织袜</span></button>
+            <button type="button" class="fsv-jbtn" data-choice="choice_snow">${UI_ICONS.snow}<span>验雪抉择</span></button>
+          </div>
+          <div class="fsv-journal-actions">
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <button type="button" class="fsv-book-foot-link" id="fsv-btn-toggle-story">故事模式：开</button>
+              <button type="button" class="fsv-book-foot-link" id="fsv-btn-toggle-haptics">触感震动：开</button>
+              <button type="button" class="fsv-book-foot-link" id="fsv-btn-restart-story">重开这一夜</button>
+            </div>
+            <button type="button" class="fsv-book-foot-link" id="fsv-btn-open-lastpage" style="color:#8b2b25;font-weight:600;" hidden>翻开最后一页 →</button>
+          </div>
         </div>
-        <button type="button" class="fsv-wax-btn" id="fsv-wax-stamp-btn">
-          <span class="fsv-wax-fill" id="fsv-wax-fill"></span>
-          <img class="fsv-wax-seal-img" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
-          <span style="position:relative;z-index:1;" id="fsv-wax-label">按住盖蜡印 · 翻下一年</span>
-        </button>
-      </div>
-      <div class="fsv-tabs">
-        <button type="button" class="fsv-tab is-active" data-tab="doubts">${UI_ICONS.compass}<span>怀疑日志与验证</span></button>
-        <button type="button" class="fsv-tab" data-tab="frags">${UI_ICONS.quill}<span>莉娜手记与雪印</span></button>
-      </div>
-      <div id="fsv-tab-doubts">
-        <div id="fsv-mini-launchers" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <button type="button" class="fsv-jbtn" data-mini="survey">${UI_ICONS.compass}<span>黄铜测绘仪</span></button>
-          <button type="button" class="fsv-jbtn" data-mini="doll">${UI_ICONS.doll}<span>纸偶回忆漫步</span></button>
-          <button type="button" class="fsv-jbtn" data-mini="clock">${UI_ICONS.clock}<span>拆钟看纸齿轮</span></button>
-          <button type="button" class="fsv-jbtn" data-mini="music">${UI_ICONS.music}<span>音乐盒补音</span></button>
-          <button type="button" class="fsv-jbtn" data-mini="knitting">${UI_ICONS.yarn}<span>帮她织袜</span></button>
-          <button type="button" class="fsv-jbtn" data-choice="choice_snow">${UI_ICONS.snow}<span>验雪抉择</span></button>
+        <div class="fsv-book-col fsv-book-right">
+          <div class="fsv-tabs">
+            <button type="button" class="fsv-tab is-active" data-tab="doubts">${UI_ICONS.compass}<span>怀疑日志</span></button>
+            <button type="button" class="fsv-tab" data-tab="frags">${UI_ICONS.quill}<span>莉娜手记与雪印</span></button>
+          </div>
+          <div id="fsv-tab-doubts">
+            <div class="fsv-doubt-list-scroll" id="fsv-doubt-list"></div>
+          </div>
+          <div id="fsv-tab-frags" hidden>
+            <div class="fsv-snow-marks" id="fsv-snow-marks" aria-label="雪花印记"></div>
+            <div class="fsv-frag-list" id="fsv-frag-list"></div>
+          </div>
         </div>
-        <div id="fsv-doubt-list"></div>
-      </div>
-      <div id="fsv-tab-frags" hidden>
-        <div class="fsv-snow-marks" id="fsv-snow-marks" aria-label="雪花印记"></div>
-        <div class="fsv-frag-list" id="fsv-frag-list"></div>
-      </div>
-      <div class="fsv-journal-actions">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="fsv-jbtn" id="fsv-btn-toggle-story">故事模式：开</button>
-          <button type="button" class="fsv-jbtn" id="fsv-btn-toggle-haptics">触感震动：开</button>
-          <button type="button" class="fsv-jbtn" id="fsv-btn-restart-story">重开这一夜</button>
-        </div>
-        <button type="button" class="fsv-jbtn is-primary" id="fsv-btn-open-lastpage" hidden>翻开最后一页</button>
       </div>
     </div>
   `;
@@ -971,7 +1211,7 @@ export function createStoryUI(engine) {
           <div class="fsv-doubt-title">
             <span>${d.title}</span>
             ${status !== 'crossed'
-              ? `<button type="button" class="fsv-jbtn" data-cross="${d.id}" style="padding:2px 9px;font-size:11px;">划掉</button>`
+              ? `<button type="button" class="fsv-cross-link" data-cross="${d.id}">划掉</button>`
               : `<span class="fsv-stamp-tag">已释然</span>`}
           </div>
           <div class="fsv-doubt-note">${isTruth || status === 'crossed' ? d.resolvedNote : d.note}</div>
@@ -1120,6 +1360,7 @@ export function createStoryUI(engine) {
       else if (miniOpen) { e.preventDefault(); minigames.closeActive(); }
       else if (journalOpen) { e.preventDefault(); setJournalOpen(false); }
       else if (pouchOpen) { e.preventDefault(); setPouchOpen(false); }
+      else if (document.body.classList.contains('fsv-hud-tools-open')) { e.preventDefault(); setHudToolsOpen(false); }
     } else if ((e.code === 'Space' || e.code === 'Enter') && cardOpen) {
       e.preventDefault();
       advanceCard();

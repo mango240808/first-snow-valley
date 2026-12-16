@@ -17,15 +17,12 @@
         --font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", Georgia, "Times New Roman", serif;
         --font-script: "STKaiti", "KaiTi", "Kaiti SC", Georgia, serif;
         font-family: var(--font-ui);
-        --bg-deep: #060f1d;
-        --card-bg: rgba(9, 19, 36, 0.90);
-        --card-line: rgba(230, 189, 118, 0.34);
-        --text-main: rgba(248, 242, 230, 0.96);
-        --text-sub: rgba(220, 228, 240, 0.80);
-        --text-muted: rgba(192, 208, 228, 0.68);
+        --text-main: rgba(250, 244, 232, 0.96);
+        --text-sub: rgba(226, 230, 238, 0.80);
+        --text-muted: rgba(198, 208, 222, 0.66);
         --amber: #e6bd76;
-        --amber-strong: #ffebc2;
-        --emerald: #8bd4ba;
+        --amber-strong: #ffebc4;
+        --emerald: #8fd4ba;
       }
 
       * {
@@ -38,24 +35,21 @@
         padding: 0;
         width: 100%;
         min-height: 100%;
-        background:
-          radial-gradient(ellipse 85% 50% at 50% -10%, rgba(64, 152, 168, 0.16), transparent 60%),
-          radial-gradient(circle at 22% 92%, rgba(230, 189, 118, 0.10), transparent 44%),
-          linear-gradient(180deg, #050c18 0%, #09162b 52%, #061020 100%);
+        background-color: #07101d;
         color: var(--text-main);
         overflow-x: hidden;
         -webkit-font-smoothing: antialiased;
       }
 
-      .ico {
-        width: 14px;
-        height: 14px;
-        stroke: currentColor;
-        fill: none;
-        stroke-width: 1.45;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-        flex-shrink: 0;
+      /* 全屏电影级游戏实景封面背景：右侧完整保留跨河雪桥、暖灯与星云树 */
+      .title-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        background:
+          linear-gradient(90deg, rgba(6, 12, 22, 0.82) 0%, rgba(6, 12, 22, 0.56) 40%, rgba(6, 12, 22, 0.14) 72%, rgba(6, 12, 22, 0.28) 100%),
+          linear-gradient(180deg, rgba(6, 12, 22, 0.25) 0%, transparent 28%, transparent 70%, rgba(5, 10, 18, 0.80) 100%),
+          url('./assets/ui/share_full_bg.webp') 62% center / cover no-repeat;
       }
 
       #snow-canvas {
@@ -64,337 +58,296 @@
         width: 100%;
         height: 100%;
         pointer-events: none;
-        z-index: 0;
+        z-index: 1;
       }
 
+      .ico {
+        width: 13px;
+        height: 13px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.4;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+      }
+
+      /* 全屏非对称游戏主界面（彻底无居中网页方框） */
       .page {
         position: relative;
-        z-index: 1;
+        z-index: 2;
         min-height: 100dvh;
         display: flex;
-        align-items: center;
+        flex-direction: column;
         justify-content: center;
-        padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
-          max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+        align-items: flex-start;
+        padding:
+          max(28px, env(safe-area-inset-top))
+          max(32px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom))
+          clamp(28px, 6.2vw, 84px);
       }
 
       .invite-card {
-        position: relative;
-        width: min(690px, 100%);
-        background: var(--card-bg);
-        border: 1px solid var(--card-line);
-        border-radius: 14px;
-        overflow: hidden;
-        box-shadow:
-          0 28px 76px rgba(2, 6, 16, 0.72),
-          inset 0 1px 0 rgba(255, 236, 198, 0.14);
-      }
-
-      .hero-banner {
-        position: relative;
-        height: 162px;
-        overflow: hidden;
-        background: #091324;
-      }
-
-      .hero-banner img.hero-img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        object-position: center 46%;
-        display: block;
-      }
-
-      .hero-banner::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background:
-          linear-gradient(180deg, rgba(7, 15, 29, 0.12) 0%, rgba(9, 19, 36, 0.36) 56%, rgba(9, 19, 36, 0.98) 100%);
-        pointer-events: none;
-      }
-
-      .hero-overlay {
-        position: absolute;
-        left: 24px;
-        right: 24px;
-        bottom: 12px;
-        z-index: 2;
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        gap: 12px;
-      }
-
-      .brand-lockup {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-
-      .brand-emblem {
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        background: rgba(8, 17, 32, 0.74);
-        border: 1px solid rgba(230, 189, 118, 0.56);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42);
-      }
-
-      .brand-emblem svg {
-        width: 20px;
-        height: 20px;
-        stroke: #f0d7a4;
-        stroke-width: 1.35;
-        stroke-linecap: round;
-        fill: none;
-      }
-
-      .subtitle-tag {
-        margin: 0 0 2px;
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 10px;
-        letter-spacing: 0.24em;
-        color: rgba(230, 189, 118, 0.9);
-      }
-
-      h1 {
-        margin: 0;
-        font-family: var(--font-serif);
-        font-size: clamp(22px, 3vw, 27px);
-        font-weight: 500;
-        letter-spacing: 0.14em;
-        line-height: 1.2;
-        color: #fdf6e8;
-        text-shadow: 0 2px 12px rgba(2, 7, 18, 0.8);
-      }
-
-      .hero-right {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .device-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        flex-shrink: 0;
-        font-size: 11.5px;
-        color: #f0e6d2;
-        padding: 5px 10px;
-        border-radius: 7px;
-        background: rgba(7, 15, 29, 0.76);
-        border: 1px solid rgba(230, 189, 118, 0.34);
-        white-space: nowrap;
-      }
-
-      .wax-crest {
-        width: 42px;
-        height: 42px;
-        object-fit: contain;
-        filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
-        flex-shrink: 0;
-      }
-
-      .card-inner {
-        padding: 12px 24px 20px;
+        width: min(468px, 100%);
+        background: transparent;
+        border: none;
+        padding: 0;
+        text-shadow: 0 2px 16px rgba(2, 6, 14, 0.86);
       }
 
       .env-banner {
         display: none;
         align-items: center;
         gap: 8px;
-        margin-bottom: 12px;
-        padding: 8px 11px;
-        border-radius: 8px;
-        background: rgba(230, 189, 118, 0.11);
-        border: 1px solid rgba(230, 189, 118, 0.34);
+        margin-bottom: 14px;
+        padding: 7px 11px;
+        border-left: 2px solid rgba(230, 189, 118, 0.72);
+        background: rgba(7, 14, 26, 0.62);
         color: var(--amber-strong);
         font-size: 12px;
         line-height: 1.48;
       }
+      .env-banner.is-visible { display: flex; }
 
-      .env-banner.is-visible {
+      .brand-head {
         display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 12px;
+      }
+
+      .wax-crest {
+        width: 52px;
+        height: 52px;
+        object-fit: contain;
+        filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.58));
+        flex-shrink: 0;
+      }
+
+      .subtitle-tag {
+        margin: 0 0 4px;
+        font-family: var(--font-serif);
+        font-size: 12px;
+        letter-spacing: 0.28em;
+        color: rgba(230, 189, 118, 0.90);
+      }
+
+      h1 {
+        margin: 0;
+        font-family: var(--font-serif);
+        font-size: clamp(32px, 4.4vw, 48px);
+        font-weight: 400;
+        letter-spacing: 0.20em;
+        line-height: 1.12;
+        color: #fcf6e8;
+      }
+
+      .meta-strip {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 14px;
+        font-size: 11.5px;
+        letter-spacing: 0.1em;
+        color: rgba(226, 214, 192, 0.72);
+      }
+
+      .device-pill {
+        color: rgba(230, 189, 118, 0.92);
       }
 
       .lead {
-        margin: 0 0 15px;
-        font-family: var(--font-serif);
-        font-size: 14.5px;
-        line-height: 1.72;
-        color: var(--text-sub);
+        margin: 0 0 22px;
+        font-family: var(--font-script);
+        font-size: 15.5px;
+        line-height: 1.75;
+        color: rgba(242, 236, 224, 0.88);
       }
 
       .lead strong {
         color: var(--amber-strong);
-        font-weight: 500;
+        font-weight: 400;
       }
 
       .section-label {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         justify-content: space-between;
-        gap: 8px;
-        margin: 0 0 9px;
+        gap: 10px;
+        margin: 0 0 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(230, 189, 118, 0.24);
+        font-family: var(--font-serif);
         font-size: 12px;
-        color: var(--text-muted);
+        letter-spacing: 0.14em;
+        color: rgba(230, 189, 118, 0.85);
       }
 
       .section-label .rec-note {
+        font-family: var(--font-ui);
         color: var(--emerald);
-        font-size: 11.5px;
+        font-size: 11px;
+        letter-spacing: 0.04em;
       }
 
+      /* 游戏主菜单式无框竖排画质选择行（彻底扔掉三栏 SaaS 定价卡） */
       .tier-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 9px;
-        margin-bottom: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 22px;
       }
 
       .tier-btn {
         position: relative;
+        display: block;
+        width: 100%;
         text-align: left;
         cursor: pointer;
-        border-radius: 9px;
-        padding: 11px 12px 10px;
-        border: 1px solid rgba(230, 189, 118, 0.20);
-        background: rgba(255, 250, 240, 0.03);
-        color: var(--text-main);
-        transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+        padding: 9px 12px 9px 22px;
+        border: none;
+        border-radius: 3px;
+        background: transparent;
+        color: rgba(232, 228, 220, 0.72);
+        transition: color 0.18s ease, background-color 0.18s ease;
         font: inherit;
       }
 
+      .tier-btn::before {
+        content: "";
+        position: absolute;
+        left: 6px;
+        top: 15px;
+        width: 6px;
+        height: 6px;
+        transform: rotate(45deg);
+        border: 1px solid rgba(230, 189, 118, 0.36);
+        background: transparent;
+        transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+      }
+
       .tier-btn:hover {
-        border-color: rgba(230, 189, 118, 0.48);
+        color: #fff7e6;
         background: rgba(230, 189, 118, 0.07);
       }
 
       .tier-btn.is-selected {
-        border-color: rgba(238, 202, 134, 0.82);
-        background: linear-gradient(165deg, rgba(230, 189, 118, 0.18), rgba(164, 118, 56, 0.07));
-        box-shadow: inset 0 0 0 1px rgba(238, 202, 134, 0.22), 0 10px 22px rgba(2, 7, 18, 0.36);
+        color: #fff8ea;
+        background: linear-gradient(90deg, rgba(230, 189, 118, 0.18), rgba(230, 189, 118, 0.02));
+      }
+
+      .tier-btn.is-selected::before {
+        border-color: #f3d293;
+        background: #e6bd76;
+        transform: rotate(45deg) scale(1.1);
       }
 
       .tier-head {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        margin-bottom: 5px;
+        gap: 8px;
+        margin-bottom: 2px;
       }
 
       .tier-name {
         font-family: var(--font-serif);
-        font-size: 14.5px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
+        font-size: 15.5px;
+        font-weight: 500;
+        letter-spacing: 0.1em;
       }
 
       .tier-tag {
-        font-size: 10.5px;
-        padding: 1.5px 6px;
-        border-radius: 4px;
-        background: rgba(139, 212, 186, 0.14);
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 2px;
+        background: rgba(143, 212, 186, 0.16);
         color: var(--emerald);
-        border: 1px solid rgba(139, 212, 186, 0.34);
+        letter-spacing: 0.06em;
         white-space: nowrap;
       }
 
       .tier-tag.is-warn {
-        background: rgba(186, 66, 58, 0.20);
+        background: rgba(168, 48, 46, 0.28);
         color: #f6c4a8;
-        border-color: rgba(214, 112, 86, 0.48);
       }
 
-      .tier-tag.is-hidden {
-        display: none;
-      }
+      .tier-tag.is-hidden { display: none; }
 
       .tier-desc {
         display: block;
         font-size: 11.5px;
-        line-height: 1.48;
-        color: var(--text-muted);
+        line-height: 1.45;
+        color: rgba(214, 222, 234, 0.68);
       }
 
       .cta-row {
         display: flex;
         align-items: center;
-        gap: 10px;
-        margin-bottom: 13px;
+        gap: 18px;
+        margin-bottom: 18px;
       }
 
+      /* 游戏主菜单主按钮：沉稳火漆红釉 × 细金线 */
       .enter-btn {
-        flex: 1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
-        min-height: 44px;
-        padding: 10px 20px;
-        border-radius: 9px;
-        border: 1px solid rgba(255, 228, 174, 0.78);
-        background: linear-gradient(135deg, #e7bc74 0%, #c88d42 100%);
-        color: #1a140e;
+        gap: 10px;
+        min-height: 46px;
+        padding: 10px 28px;
+        border-radius: 3px;
+        border: 1px solid rgba(242, 206, 138, 0.72);
+        background: linear-gradient(135deg, rgba(148, 38, 42, 0.94) 0%, rgba(114, 24, 28, 0.96) 100%);
+        color: #fff6e6;
         font-family: var(--font-serif);
         font-size: 15.5px;
-        font-weight: 600;
+        font-weight: 500;
         text-decoration: none;
-        letter-spacing: 0.08em;
-        box-shadow: 0 10px 26px rgba(206, 148, 66, 0.26);
-        transition: transform 0.15s ease, filter 0.18s ease;
+        letter-spacing: 0.14em;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+        transition: transform 0.16s ease, background 0.18s ease, border-color 0.18s ease;
       }
 
       .enter-btn:hover {
-        filter: brightness(1.06);
+        border-color: #ffe2a4;
+        background: linear-gradient(135deg, rgba(168, 46, 50, 0.96) 0%, rgba(132, 30, 34, 0.98) 100%);
         transform: translateY(-1px);
       }
 
-      .enter-btn:active {
-        transform: translateY(0);
-      }
-
       .copy-btn {
-        flex-shrink: 0;
-        min-height: 44px;
-        padding: 10px 15px;
-        border-radius: 9px;
-        border: 1px solid rgba(230, 189, 118, 0.30);
-        background: rgba(255, 250, 240, 0.05);
-        color: var(--text-main);
-        font: inherit;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid rgba(230, 189, 118, 0.44);
+        padding: 6px 2px;
+        color: rgba(244, 234, 214, 0.84);
+        font-family: var(--font-serif);
         font-size: 13px;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.12em;
         cursor: pointer;
-        transition: background 0.18s ease, border-color 0.18s ease;
+        transition: color 0.18s ease, border-color 0.18s ease;
       }
 
       .copy-btn:hover {
-        background: rgba(230, 189, 118, 0.12);
-        border-color: rgba(230, 189, 118, 0.56);
+        color: #fff8ea;
+        border-bottom-color: #e6bd76;
       }
 
       .tips-bar {
         display: flex;
-        flex-wrap: wrap;
-        gap: 7px 16px;
-        padding-top: 11px;
-        border-top: 1px solid rgba(230, 189, 118, 0.16);
+        flex-direction: column;
+        gap: 5px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(230, 189, 118, 0.18);
         font-size: 11.5px;
-        color: var(--text-muted);
+        color: rgba(214, 222, 234, 0.72);
         line-height: 1.5;
       }
 
       .tips-bar span {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 7px;
       }
 
       .tips-bar .ico {
@@ -404,17 +357,20 @@
       .toast {
         position: fixed;
         left: 50%;
-        bottom: 18px;
-        transform: translateX(-50%) translateY(12px);
+        bottom: 20px;
+        transform: translateX(-50%) translateY(10px);
         opacity: 0;
         pointer-events: none;
         z-index: 10;
-        padding: 8px 16px;
-        border-radius: 8px;
-        background: rgba(9, 18, 34, 0.94);
-        border: 1px solid rgba(230, 189, 118, 0.44);
+        padding: 8px 18px;
+        border-radius: 3px;
+        background: rgba(8, 15, 27, 0.94);
+        border-top: 1px solid rgba(230, 189, 118, 0.56);
+        border-bottom: 1px solid rgba(230, 189, 118, 0.32);
         color: #fff4df;
+        font-family: var(--font-serif);
         font-size: 12.5px;
+        letter-spacing: 0.08em;
         transition: opacity 0.2s ease, transform 0.2s ease;
       }
 
@@ -423,215 +379,141 @@
         transform: translateX(-50%) translateY(0);
       }
 
-      @media (max-width: 600px) {
-        .hero-banner {
-          height: 132px;
+      @media (max-width: 640px) {
+        .title-backdrop {
+          background:
+            linear-gradient(180deg, rgba(6, 12, 22, 0.42) 0%, rgba(6, 12, 22, 0.78) 42%, rgba(5, 10, 18, 0.94) 100%),
+            url('./assets/ui/share_full_bg.webp') 58% top / cover no-repeat;
         }
-        .hero-overlay {
-          left: 16px;
-          right: 16px;
-          bottom: 10px;
+        .page {
+          justify-content: flex-end;
+          padding: 20px 18px 22px;
         }
-        .wax-crest {
-          width: 34px;
-          height: 34px;
-        }
-        .card-inner {
-          padding: 12px 16px 16px;
-        }
-        .tier-grid {
-          grid-template-columns: 1fr;
-          gap: 8px;
-          margin-bottom: 13px;
-        }
-        .tier-btn {
-          padding: 10px 12px;
-        }
-        .cta-row {
-          flex-direction: column;
-          align-items: stretch;
-        }
+        .wax-crest { width: 42px; height: 42px; }
+        .cta-row { flex-direction: column; align-items: stretch; gap: 10px; }
+        .copy-btn { align-self: center; }
       }
 
+      /* 手机横屏 844x390（微信内一屏零溢出！） */
       @media (max-height: 480px) and (orientation: landscape) {
         .page {
-          padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+          justify-content: center;
+          padding: 8px max(18px, env(safe-area-inset-right)) 8px max(22px, env(safe-area-inset-left));
         }
         .invite-card {
-          width: min(780px, 100%);
-          border-radius: 12px;
+          width: min(560px, 94vw);
         }
-        .hero-banner {
-          height: 62px;
-        }
-        .hero-overlay {
-          left: 16px;
-          right: 16px;
-          bottom: 7px;
-        }
-        .brand-emblem {
-          width: 30px;
-          height: 30px;
-        }
-        .brand-emblem svg {
-          width: 16px;
-          height: 16px;
-        }
-        .subtitle-tag {
-          font-size: 9px;
-          margin-bottom: 1px;
-        }
-        h1 {
-          font-size: 18px;
-        }
-        .wax-crest {
-          width: 30px;
-          height: 30px;
-        }
-        .device-pill {
-          padding: 3px 8px;
-          font-size: 11px;
-        }
-        .card-inner {
-          padding: 7px 16px 9px;
-        }
-        .env-banner {
-          margin-bottom: 6px;
-          padding: 5px 9px;
-          font-size: 11px;
-        }
-        .lead {
-          margin-bottom: 7px;
-          font-size: 12px;
-          line-height: 1.38;
-        }
-        .section-label {
-          margin-bottom: 5px;
-          font-size: 11px;
-        }
+        .env-banner { margin-bottom: 6px; padding: 4px 8px; font-size: 11px; }
+        .brand-head { gap: 10px; margin-bottom: 4px; }
+        .wax-crest { width: 34px; height: 34px; }
+        .subtitle-tag { font-size: 10px; margin-bottom: 1px; }
+        h1 { font-size: 24px; }
+        .meta-strip { margin-bottom: 5px; font-size: 10.5px; }
+        .lead { margin-bottom: 8px; font-size: 12.5px; line-height: 1.4; }
+        .section-label { margin-bottom: 5px; padding-bottom: 4px; font-size: 11px; }
         .tier-grid {
+          display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 7px;
-          margin-bottom: 8px;
+          gap: 6px;
+          margin-bottom: 9px;
         }
-        .tier-btn {
-          padding: 7px 9px;
-          border-radius: 7px;
-        }
-        .tier-name {
-          font-size: 13px;
-        }
-        .tier-desc {
-          font-size: 10.5px;
-          line-height: 1.28;
-        }
-        .cta-row {
-          flex-direction: row;
-          margin-bottom: 7px;
-        }
-        .enter-btn,
-        .copy-btn {
-          min-height: 35px;
-          padding: 6px 14px;
-          font-size: 13px;
-          border-radius: 7px;
-        }
+        .tier-btn { padding: 6px 8px 6px 18px; }
+        .tier-btn::before { left: 5px; top: 10px; width: 5px; height: 5px; }
+        .tier-name { font-size: 13px; }
+        .tier-desc { font-size: 10px; line-height: 1.28; }
+        .cta-row { margin-bottom: 8px; gap: 14px; }
+        .enter-btn { min-height: 36px; padding: 6px 20px; font-size: 13.5px; }
+        .copy-btn { font-size: 12px; }
         .tips-bar {
+          flex-direction: row;
+          flex-wrap: wrap;
+          gap: 3px 14px;
           padding-top: 6px;
-          gap: 4px 12px;
           font-size: 10.5px;
         }
       }
     </style>
   </head>
   <body>
+    <div class="title-backdrop" aria-hidden="true"></div>
     <canvas id="snow-canvas" aria-hidden="true"></canvas>
 
     <main class="page">
       <section class="invite-card" aria-labelledby="invite-title">
-        <div class="hero-banner">
-          <img class="hero-img" src="./assets/ui/share_hero.webp" alt="初雪山谷跨河木桥与星云圣诞树雪夜实景" />
-          <div class="hero-overlay">
-            <div class="brand-lockup">
-              <span class="brand-emblem" aria-hidden="true">
-                <svg viewBox="0 0 36 36">
-                  <path d="M18 3v30M5 10.5l26 15M31 10.5l-26 15M18 3l-3.5 4M18 3l3.5 4M18 33l-3.5-4M18 33l3.5-4" />
-                </svg>
-              </span>
-              <div>
-                <p class="subtitle-tag">First Snow Valley · 致一夜后的你</p>
-                <h1 id="invite-title">初雪山谷</h1>
-              </div>
-            </div>
-            <div class="hero-right">
-              <span class="device-pill" id="device-pill">正在识别设备…</span>
-              <img class="wax-crest" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
-            </div>
-          </div>
+        <div class="env-banner" id="wechat-banner" role="note">
+          <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v4M10 6.5h.01"/></svg>
+          <span>检测到微信内置浏览器：可直接进入，若想更流畅或开启全屏横屏，建议点右上角 <strong>···</strong> 选择「在默认浏览器打开」。</span>
         </div>
 
-        <div class="card-inner">
-          <div class="env-banner" id="wechat-banner" role="note">
-            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v4M10 6.5h.01"/></svg>
-            <span>检测到微信内置浏览器：可直接进入，若想更流畅或开启全屏横屏，建议点右上角 <strong>···</strong> 选择「在默认浏览器打开」。</span>
+        <header class="brand-head">
+          <img class="wax-crest" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
+          <div>
+            <p class="subtitle-tag">致一夜后的你 · 3D 纸艺立体书</p>
+            <h1 id="invite-title">初雪山谷</h1>
           </div>
+        </header>
 
-          <p class="lead">
-            风从山谷深处吹来，河岸木屋还亮着一盏暖灯。请先选择适合当前设备的画质档位，进入后可随时在右上角无刷新切换，<strong>推开木屋大门</strong>展开冬夜里的秘密。
-          </p>
+        <div class="meta-strip">
+          <span>FIRST SNOW VALLEY</span>
+          <span>·</span>
+          <span class="device-pill" id="device-pill">正在识别设备…</span>
+        </div>
 
-          <div class="section-label">
-            <span>选择进场画质（将透传至主场景）</span>
-            <span class="rec-note" id="rec-note">已为朋友分享优先预选流畅档</span>
-          </div>
+        <p class="lead">
+          风从山谷深处吹来，河岸木屋还亮着一盏暖灯。选一档适合当前设备的画质，<strong>推开木屋大门</strong>，翻开那本藏了六十年的冬夜立体书。
+        </p>
 
-          <div class="tier-grid" id="tier-grid" role="group" aria-label="进场画质选择">
-            <button type="button" class="tier-btn is-selected" data-tier="performance" aria-pressed="true">
-              <span class="tier-head">
-                <span class="tier-name">流畅模式</span>
-                <span class="tier-tag" data-rec="performance">分享推荐</span>
-              </span>
-              <span class="tier-desc">手机 / 轻薄本首选，首屏轻快稳帧，完整保留核心光影与全部剧情。</span>
-            </button>
+        <div class="section-label">
+          <span>进场画质</span>
+          <span class="rec-note" id="rec-note">已为朋友分享优先预选流畅档</span>
+        </div>
 
-            <button type="button" class="tier-btn" data-tier="high" aria-pressed="false">
-              <span class="tier-head">
-                <span class="tier-name">高画质</span>
-                <span class="tier-tag is-hidden" data-rec="high">独显推荐</span>
-              </span>
-              <span class="tier-desc">中高端桌面显卡，开启体积光、水面折射与半分辨率环境光遮蔽。</span>
-            </button>
-
-            <button type="button" class="tier-btn" data-tier="cinematic" aria-pressed="false">
-              <span class="tier-head">
-                <span class="tier-name">电影级</span>
-                <span class="tier-tag is-warn" data-rec="cinematic" id="cinematic-tag">手机勿点</span>
-              </span>
-              <span class="tier-desc">仅限高性能独显电脑，请勿在手机端点击（全分辨率阴影与雪晶光晕）。</span>
-            </button>
-          </div>
-
-          <div class="cta-row">
-            <a class="enter-btn" id="enter-link" href="./index.html?quality=performance">
-              <span id="enter-label">走进雪谷（流畅模式）</span>
-            </a>
-            <button type="button" class="copy-btn" id="copy-link-btn">复制分享链接</button>
-          </div>
-
-          <div class="tips-bar" id="tips-bar">
-            <span>
-              <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 1.5"/></svg>
-              <span>首次加载约 1 分钟，等待期间请勿刷新</span>
+        <div class="tier-grid" id="tier-grid" role="group" aria-label="进场画质选择">
+          <button type="button" class="tier-btn is-selected" data-tier="performance" aria-pressed="true">
+            <span class="tier-head">
+              <span class="tier-name">流畅模式</span>
+              <span class="tier-tag" data-rec="performance">分享推荐</span>
             </span>
-            <span>
-              <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5.5" width="14" height="9" rx="1.6"/><path d="M14.2 10h.01"/></svg>
-              <span id="orient-tip">手机建议横屏体验 · 卡住可点右上角切「流畅模式」</span>
+            <span class="tier-desc">手机与轻薄本首选，首屏轻快稳帧，完整保留核心光影与全部剧情。</span>
+          </button>
+
+          <button type="button" class="tier-btn" data-tier="high" aria-pressed="false">
+            <span class="tier-head">
+              <span class="tier-name">高画质</span>
+              <span class="tier-tag is-hidden" data-rec="high">独显推荐</span>
             </span>
-            <span>
-              <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.6 17 15.8H3L10 3.6Z"/><path d="M10 8.2v3.6M10 13.8h.01"/></svg>
-              <span>电影级请勿在手机端点击 · 靠近木屋按 E 或直接点击大门进入</span>
+            <span class="tier-desc">中高端桌面显卡，开启体积光、水面折射与环境光遮蔽。</span>
+          </button>
+
+          <button type="button" class="tier-btn" data-tier="cinematic" aria-pressed="false">
+            <span class="tier-head">
+              <span class="tier-name">电影级</span>
+              <span class="tier-tag is-warn" data-rec="cinematic" id="cinematic-tag">手机勿点</span>
             </span>
-          </div>
+            <span class="tier-desc">仅限高性能独显电脑，请勿在手机端点击（全分辨率阴影与雪晶光晕）。</span>
+          </button>
+        </div>
+
+        <div class="cta-row">
+          <a class="enter-btn" id="enter-link" href="./index.html?quality=performance">
+            <span id="enter-label">走进雪谷（流畅模式）</span>
+          </a>
+          <button type="button" class="copy-btn" id="copy-link-btn">复制分享链接</button>
+        </div>
+
+        <div class="tips-bar" id="tips-bar">
+          <span>
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 1.5"/></svg>
+            <span>首次加载约 1 分钟，等待期间请勿刷新</span>
+          </span>
+          <span>
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5.5" width="14" height="9" rx="1.6"/><path d="M14.2 10h.01"/></svg>
+            <span id="orient-tip">手机建议横屏体验 · 卡住可点右上角「景致」切流畅模式</span>
+          </span>
+          <span>
+            <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.6 17 15.8H3L10 3.6Z"/><path d="M10 8.2v3.6M10 13.8h.01"/></svg>
+            <span>电影级请勿在手机端点击 · 靠近木屋按 E 或直接点击大门进入</span>
+          </span>
         </div>
       </section>
     </main>
@@ -661,19 +543,11 @@
         const toastEl = document.getElementById('toast');
         const tierBtns = Array.from(document.querySelectorAll('.tier-btn'));
 
-        if (isWeChat && wechatBanner) {
-          wechatBanner.classList.add('is-visible');
-        }
-        if (devicePill) {
-          devicePill.textContent = isMobile ? '移动设备' : '桌面浏览器';
-        }
-        if (orientTip && isMobile) {
-          orientTip.textContent = '建议手机横屏体验 · 卡住随时点右上角切「流畅模式」';
-        }
+        if (isWeChat && wechatBanner) wechatBanner.classList.add('is-visible');
+        if (devicePill) devicePill.textContent = isMobile ? '移动设备' : '桌面浏览器';
+        if (orientTip && isMobile) orientTip.textContent = '建议手机横屏体验 · 卡住可点右上角切「流畅模式」';
         const cinematicTag = document.getElementById('cinematic-tag');
-        if (cinematicTag && !isMobile) {
-          cinematicTag.textContent = '独显专属';
-        }
+        if (cinematicTag && !isMobile) cinematicTag.textContent = '独显专属';
 
         const rawUrlQuality = (incomingParams.get('quality') || '').trim().toLowerCase();
         let selectedTier = VALID_TIERS[rawUrlQuality] ? rawUrlQuality : 'performance';
@@ -689,14 +563,12 @@
           out.set('quality', tier);
           return './index.html?' + out.toString();
         }
-
         function buildShareUrl(tier) {
           const out = new URLSearchParams(incomingParams.toString());
           out.set('quality', tier);
           const base = window.location.href.split('?')[0].split('#')[0];
           return base + '?' + out.toString();
         }
-
         function applyTier(tier) {
           selectedTier = VALID_TIERS[tier] ? tier : 'performance';
           tierBtns.forEach((btn) => {
@@ -704,8 +576,7 @@
             btn.classList.toggle('is-selected', active);
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
           });
-          const targetHref = buildTargetUrl(selectedTier);
-          if (enterLink) enterLink.setAttribute('href', targetHref);
+          if (enterLink) enterLink.setAttribute('href', buildTargetUrl(selectedTier));
           if (enterLabel) enterLabel.textContent = '走进雪谷（' + VALID_TIERS[selectedTier] + '）';
         }
 
@@ -721,9 +592,7 @@
 
         if (enterLink) {
           enterLink.addEventListener('click', () => {
-            try {
-              window.localStorage.setItem(STORAGE_KEY, selectedTier);
-            } catch (_) {}
+            try { window.localStorage.setItem(STORAGE_KEY, selectedTier); } catch (_) {}
           });
         }
 
@@ -777,14 +646,14 @@
             canvas.width = Math.round(w * dpr);
             canvas.height = Math.round(h * dpr);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            const count = Math.min(44, Math.max(20, Math.round((w * h) / 30000)));
+            const count = Math.min(54, Math.max(24, Math.round((w * h) / 26000)));
             flakes = Array.from({ length: count }, () => ({
               x: Math.random() * w,
               y: Math.random() * h,
-              r: 0.9 + Math.random() * 1.8,
-              vy: 0.24 + Math.random() * 0.52,
-              vx: -0.16 + Math.random() * 0.32,
-              a: 0.20 + Math.random() * 0.45,
+              r: 0.9 + Math.random() * 2.0,
+              vy: 0.28 + Math.random() * 0.56,
+              vx: -0.20 + Math.random() * 0.36,
+              a: 0.24 + Math.random() * 0.52,
               p: Math.random() * Math.PI * 2
             }));
           }
@@ -795,14 +664,14 @@
             for (let i = 0; i < flakes.length; i++) {
               const f = flakes[i];
               f.p += 0.012;
-              f.x += f.vx + Math.sin(f.p) * 0.16;
+              f.x += f.vx + Math.sin(f.p) * 0.18;
               f.y += f.vy;
               if (f.y > h + 4) { f.y = -4; f.x = Math.random() * w; }
               if (f.x < -4) f.x = w + 4;
               if (f.x > w + 4) f.x = -4;
               ctx.beginPath();
               ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-              ctx.fillStyle = 'rgba(232, 238, 248, ' + f.a.toFixed(2) + ')';
+              ctx.fillStyle = 'rgba(244, 240, 232, ' + f.a.toFixed(2) + ')';
               ctx.fill();
             }
             window.requestAnimationFrame(frame);
