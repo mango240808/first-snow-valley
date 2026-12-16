@@ -1,5 +1,5 @@
 {
-  "version": "20261217e",
+  "version": "20261217f",
   "assets": [
     {
       "id": "nordic_spruce_tall",
@@ -53,6 +53,14 @@
           1.854
         ]
       }
+    },
+    {
+      "id": "nordic_shore_driftwood",
+      "lods": {
+        "LOD0": 2797,
+        "LOD1": 959
+      },
+      "sizeKB": 746.7
     }
   ]
 }

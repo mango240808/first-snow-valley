@@ -9,7 +9,7 @@ import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261217e';
+const ENV_VER = '20261217f';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);
@@ -126,16 +126,18 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     }
   }
 
-  const [spruceTall, firBroad, snowBoulder] = await Promise.all([
+  const [spruceTall, firBroad, snowBoulder, shoreDriftwood] = await Promise.all([
     loadOne('nordic_spruce_tall', ['LOD0', 'LOD1', 'LOD2']),
     loadOne('nordic_fir_broad', ['LOD0', 'LOD1', 'LOD2']),
     loadOne('nordic_snow_boulder', ['LOD0', 'LOD1']),
+    loadOne('nordic_shore_driftwood', ['LOD0', 'LOD1']),
   ]);
 
   return {
     spruceTall,
     firBroad,
     snowBoulder,
-    loadedCount: [spruceTall, firBroad, snowBoulder].filter(Boolean).length,
+    shoreDriftwood,
+    loadedCount: [spruceTall, firBroad, snowBoulder, shoreDriftwood].filter(Boolean).length,
   };
 }

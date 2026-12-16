@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261217e';
+import * as SH from './shaders.js?v=20261217f';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217e';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217f';
 import { setupSnowValley } from './snowvalley.js?v=20261216c';
-import { buildCabin } from './cabin.js?v=20261217a';
+import { buildCabin } from './cabin.js?v=20261217f';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -1205,7 +1205,7 @@ async function init(){
     scene.add(mesh);
   }
 
-  // ice shelves along shaded shorelines
+  // ice shelves along shorelines（Phase 2：扩大至桥头与河心岛水岸，形成剔透冻冰与白霜岸线）
   {
     const base = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI/2);
     const posAttr = base.getAttribute('position');
@@ -1219,14 +1219,13 @@ async function init(){
     const mat = new THREE.ShaderMaterial({
       uniforms: withU({}), vertexShader: SH.iceVert(COMMON), fragmentShader: SH.iceFrag(COMMON),
       transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const MAX_ICE = 260;
+    const MAX_ICE = 360;
     const { mesh, offsets, params } = instanced(base, MAX_ICE, mat);
     let n = 0;
-    for (let x = CAM.x - 350; x < CAM.x + 700 && n < MAX_ICE; x += 6){
+    for (let x = CAM.x - 320; x < CAM.x + 650 && n < MAX_ICE; x += 5){
       const m = meanderC(x);
       for (const side of [-1, 1]){
-        // walk outward to find the waterline
-        for (let d = 10; d < 130; d += 2.5){
+        for (let d = 8; d < 130; d += 2.2){
           const z = m + side*d;
           const y = fine.sample(x, z);
           if (y > WATER_Y - 0.02){
@@ -1236,12 +1235,13 @@ async function init(){
                 const fz = clamp((z-(fine.cz-fine.half))/fine.step, 0, fine.res-1.01);
                 return fineVisM[(fz|0)*fine.res + (fx|0)];
               })();
-              if (visHere < 0.45 && irng() < 0.55 && n < MAX_ICE){
-                offsets[n*3]=x + (irng()-0.5)*3;
-                offsets[n*3+1]=WATER_Y + 0.025;
-                offsets[n*3+2]=z + (irng()-0.5)*3;
-                params[n*4]=0.7+irng()*2.4; params[n*4+1]=irng()*Math.PI*2;
-                params[n*4+2]=irng()*40; params[n*4+3]=(irng()-0.5)*0.06;
+              const nearCore = Math.hypot(x - CAM.x, z - CAM.z) < 95;
+              if ((visHere < 0.78 || nearCore) && irng() < (nearCore ? 0.72 : 0.55) && n < MAX_ICE){
+                offsets[n*3]=x + (irng()-0.5)*2.4;
+                offsets[n*3+1]=WATER_Y + 0.028;
+                offsets[n*3+2]=z + (irng()-0.5)*2.4;
+                params[n*4]=0.85+irng()*2.6; params[n*4+1]=irng()*Math.PI*2;
+                params[n*4+2]=irng()*40; params[n*4+3]=(irng()-0.5)*0.05;
                 n++;
               }
             }
@@ -1256,22 +1256,96 @@ async function init(){
     scene.add(mesh);
   }
 
-  // driftwood
+  // Phase 2：冰河贴地漂移冷雾带（单 Draw Call InstancedMesh，近处 <9m 自动淡出不糊脸）
   {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: withU({}), vertexShader: SH.woodVert, fragmentShader: SH.woodFrag(COMMON) });
-    const logs = [
-      { x: CAM.x+9, z: CAM.z-15, len: 3.4, r: 0.10, rotY: 0.5, rotZ: 0.06 },
-      { x: CAM.x-18, z: CAM.z-9, len: 2.2, r: 0.07, rotY: 2.2, rotZ: -0.04 },
-      { x: CAM.x+26, z: CAM.z-22, len: 4.5, r: 0.13, rotY: 1.1, rotZ: 0.05 },
-    ];
-    for (const L of logs){
-      const y = fine.sample(L.x, L.z);
-      const g = new THREE.CylinderGeometry(L.r*0.7, L.r, L.len, 7, 1);
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.position.set(L.x, y + L.r*0.6, L.z);
-      mesh.rotation.set(Math.PI/2 + L.rotZ, L.rotY, 0);
-      scene.add(mesh);
+    const mistCount = initialResolvedTier === 'performance' ? 14 : 26;
+    const planeGeo = new THREE.PlaneGeometry(1, 1, 1, 1);
+    const mistMat = new THREE.ShaderMaterial({
+      uniforms: withU({}),
+      vertexShader: SH.riverMistVert(COMMON),
+      fragmentShader: SH.riverMistFrag(COMMON),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const { mesh: rMist, offsets: rmOff, params: rmPar } = instanced(planeGeo, mistCount, mistMat);
+    const mrng = mulberry32(88421);
+    for (let i = 0; i < mistCount; i++) {
+      const tSpan = (i + mrng() * 0.65) / mistCount;
+      const mx = CAM.x - 120 + tSpan * 310;
+      const mz = meanderC(mx) + (mrng() - 0.5) * 34;
+      rmOff[i * 3] = mx;
+      rmOff[i * 3 + 1] = WATER_Y + 0.08;
+      rmOff[i * 3 + 2] = mz;
+      rmPar[i * 4] = 24 + mrng() * 24;    // width 24~48m
+      rmPar[i * 4 + 1] = 2.6 + mrng() * 2.2; // height 2.6~4.8m
+      rmPar[i * 4 + 2] = mrng();
+      rmPar[i * 4 + 3] = 0.65 + mrng() * 0.7;
+    }
+    rMist.frustumCulled = false;
+    rMist.renderOrder = 3;
+    rMist.userData.noRefr = true;
+    scene.add(rMist);
+  }
+
+  // driftwood（优先使用 Hyper3D 写实覆雪河岸浮木与冻石岸景套件 InstancedMesh，14 处自然点缀河岸）
+  {
+    const dKit = envKit?.shoreDriftwood;
+    const useRealDrift = !!(dKit && dKit.lods?.length);
+    if (useRealDrift) {
+      const geo = initialResolvedTier === 'performance' ? (dKit.lods[1] || dKit.lods[0]) : dKit.lods[0];
+      const mat = new THREE.ShaderMaterial({
+        uniforms: withU({
+          uMap: { value: dKit.map },
+          uNormalMap: { value: dKit.normalMap },
+          uOrmMap: { value: dKit.ormMap },
+        }),
+        vertexShader: SH.envBoulderVert(COMMON),
+        fragmentShader: SH.envBoulderFrag(COMMON),
+      });
+      const drng = mulberry32(99104);
+      const spots = [];
+      for (let k = 0; k < 220 && spots.length < 14; k++) {
+        const dx = CAM.x - 85 + drng() * 195;
+        const m = meanderC(dx);
+        const side = drng() < 0.5 ? -1 : 1;
+        for (let d = 10; d < 75; d += 2.0) {
+          const dz = m + side * d;
+          const dy = fine.sample(dx, dz);
+          if (dy >= WATER_Y + 0.14 && dy <= WATER_Y + 1.35) {
+            if (Math.hypot(dx - CAM.x, dz - CAM.z) > 10 && Math.hypot(dx - CABIN_SITE.x, dz - CABIN_SITE.z) > 13 && Math.hypot(dx - ISL.x, dz - ISL.z) > ISL.R + 6) {
+              if (spots.every((s) => Math.hypot(s.x - dx, s.z - dz) > 14)) {
+                spots.push({ x: dx, y: dy - 0.05, z: dz, s: 0.78 + drng() * 0.58, yaw: drng() * Math.PI * 2, seed: drng() * 100 });
+              }
+            }
+            break;
+          }
+        }
+      }
+      if (spots.length) {
+        const { mesh, offsets, params } = instanced(geo, spots.length, mat);
+        spots.forEach((sp, i) => {
+          offsets[i * 3] = sp.x; offsets[i * 3 + 1] = sp.y; offsets[i * 3 + 2] = sp.z;
+          params[i * 4] = sp.s; params[i * 4 + 1] = sp.yaw; params[i * 4 + 2] = sp.seed; params[i * 4 + 3] = 0.92;
+        });
+        scene.add(mesh);
+      }
+    } else {
+      const mat = new THREE.ShaderMaterial({
+        uniforms: withU({}), vertexShader: SH.woodVert, fragmentShader: SH.woodFrag(COMMON) });
+      const logs = [
+        { x: CAM.x+9, z: CAM.z-15, len: 3.4, r: 0.10, rotY: 0.5, rotZ: 0.06 },
+        { x: CAM.x-18, z: CAM.z-9, len: 2.2, r: 0.07, rotY: 2.2, rotZ: -0.04 },
+        { x: CAM.x+26, z: CAM.z-22, len: 4.5, r: 0.13, rotY: 1.1, rotZ: 0.05 },
+      ];
+      for (const L of logs){
+        const y = fine.sample(L.x, L.z);
+        const g = new THREE.CylinderGeometry(L.r*0.7, L.r, L.len, 7, 1);
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.position.set(L.x, y + L.r*0.6, L.z);
+        mesh.rotation.set(Math.PI/2 + L.rotZ, L.rotY, 0);
+        scene.add(mesh);
+      }
     }
   }
 
@@ -2469,10 +2543,10 @@ async function init(){
     const deckMat = new THREE.MeshStandardMaterial({
       map: deckPBR.map,
       normalMap: deckPBR.normalMap,
-      normalScale: new THREE.Vector2(1.45, 1.45),
+      normalScale: new THREE.Vector2(1.55, 1.55),
       roughnessMap: deckPBR.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.02,
+      roughness: 0.84,
+      metalness: 0.05,
     });
     const deckMesh = new THREE.Mesh(deckGeo, deckMat);
     csm.setupMaterial(deckMat);

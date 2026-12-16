@@ -2341,14 +2341,40 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       bindCsm(lampStaticGroup);
     }
 
-    // 门廊壁挂提灯暖光 + 窗外雪地暖光溢出（受室内开关灯、窗帘、炉火与昼夜实时驱动）
-    porchLight = new THREE.PointLight(0xffb066, 20, 18, 2);
+    // 门廊壁挂提灯暖光 + 窗外雪地暖光溢出（Phase 2：更温润柔和的暖橙反弹光晕，受室内灯火与昼夜实时驱动）
+    porchLight = new THREE.PointLight(0xffad58, 25, 21, 1.85);
     porchLight.position.set(0.96, 1.98, 3.45);
     modelExterior.add(porchLight);
 
-    windowSpillLight = new THREE.PointLight(0xffa450, 16, 16, 2);
+    windowSpillLight = new THREE.PointLight(0xff9e44, 21, 19, 1.85);
     windowSpillLight.position.set(-1.85, 1.85, 3.85);
     modelExterior.add(windowSpillLight);
+
+    // Phase 2：木屋外墙墙脚接触积雪裙边（软化建筑地基与雪地接壤硬边）
+    {
+      const skirtSnowMat = new THREE.MeshStandardMaterial({
+        color: 0xdbe6f4,
+        roughness: 0.90,
+        metalness: 0.0,
+      });
+      const drifts = [
+        [-3.4, 0.06, 2.75, 1.35, 0.24, 0.72],
+        [3.35, 0.06, 2.75, 1.25, 0.22, 0.68],
+        [-4.15, 0.08, 0.2, 0.75, 0.28, 2.45],
+        [4.15, 0.08, 0.2, 0.75, 0.26, 2.45],
+        [-1.9, 0.07, -3.55, 2.1, 0.30, 0.85],
+        [1.9, 0.07, -3.55, 2.1, 0.28, 0.85],
+      ];
+      const baseGeo = new THREE.SphereGeometry(1, 10, 7);
+      for (const [dx, dy, dz, sx, sy, sz] of drifts) {
+        const m = new THREE.Mesh(baseGeo, skirtSnowMat);
+        m.position.set(dx, dy, dz);
+        m.scale.set(sx, sy, sz);
+        m.receiveShadow = true;
+        m.castShadow = false;
+        modelExterior.add(m);
+      }
+    }
   }
 
   // —— 北欧写实木屋室内（1:1 真实物理净空，全档位按需懒构建：仅靠近木屋 <24m 或进屋时瞬间挂载并拉起室内 GLB 与 indoor HDRI）——

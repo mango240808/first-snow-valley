@@ -1274,17 +1274,82 @@ void main(){
   float fres = pow(1.0 - max(dot(N, -vd), 0.0), 3.0);
   float sv = sunVis(vWp.xz) * cloudShadow(vWp.xz);
 
-  vec3 base = uSkyZenith*1.1 + uSunColor*0.05*sv;
-  vec3 col = base * vec3(0.75, 0.88, 1.0) * 0.55;
-  col += vec3(0.85, 0.93, 1.0) * crack * (uSkyZenith*0.8 + uSunColor*0.10*sv);
-  col += vec3(1.0) * bub * uSkyZenith * 0.4;
-  col += skyRadiance(reflect(vd, N)) * (0.04 + 0.5*fres);
+  vec3 base = uSkyZenith*1.15 + uSunColor*0.06*sv;
+  vec3 col = base * vec3(0.72, 0.87, 1.0) * 0.56;
+  // 细密霜花 + 冻冰裂隙冷白反光 + 圣诞树/灯火暖橙折光
+  float frostEdge = smoothstep(0.35, 0.85, texture2D(uProcNoise, vWp.xz * 0.65).r);
+  col += vec3(0.88, 0.95, 1.0) * (crack * 1.15 + frostEdge * 0.18) * (uSkyZenith*0.85 + uSunColor*0.12*sv);
+  col += vec3(1.0) * bub * uSkyZenith * 0.45;
+  float nearTree = exp(-length(vWp.xz - uTreePos.xz) * 0.065) * uTreeGlow;
+  col += uTreeGlowColor * (0.28 + 0.55 * fres + 0.45 * crack) * nearTree;
+  col += skyRadiance(reflect(vd, N)) * (0.06 + 0.58*fres);
   vec3 hv = normalize(uSunDir - vd);
-  col += uSunColor * sv * pow(max(dot(N, hv), 0.0), 600.0) * 2.0;
+  col += uSunColor * sv * pow(max(dot(N, hv), 0.0), 420.0) * 2.4;
 
-  float alpha = clamp(0.45 + 0.35*fres + 0.25*crack, 0.0, 0.92);
+  float alpha = clamp(0.46 + 0.36*fres + 0.28*crack + 0.12*frostEdge, 0.0, 0.94);
   col = applyAtmo(col, vWp);
   gl_FragColor = vec4(col, alpha);
+}
+`;
+
+// ── 冰河贴地漂移冷雾带（Phase 2 河谷电影级空气纵深：近处自动淡出不糊脸，柔和随风流动）──
+export const riverMistVert = (common) => /* glsl */`
+${common}
+attribute vec3 aOffset;
+attribute vec4 aParam; // x: width, y: height, z: seed, w: driftSpeed
+varying vec2 vUv;
+varying vec3 vWp;
+varying float vSeed;
+void main(){
+  vUv = uv;
+  vSeed = aParam.z;
+  float drift = sin(uTime * 0.14 * aParam.w + aParam.z * 6.283) * 4.5;
+  vec3 c = aOffset + vec3(drift * uWindDir.x, sin(uTime * 0.22 + aParam.z * 9.0) * 0.18, drift * uWindDir.y);
+  // 水平朝向相机的 Y 轴圆柱公告牌（贴水面不倾倒）
+  vec3 toCam = normalize(vec3(cameraPosition.x - c.x, 0.0, cameraPosition.z - c.z) + vec3(1e-5, 0.0, 0.0));
+  vec3 right = normalize(vec3(-toCam.z, 0.0, toCam.x));
+  vec3 wp = c + right * ((uv.x - 0.5) * aParam.x) + vec3(0.0, uv.y * aParam.y, 0.0);
+  vWp = wp;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}
+`;
+
+export const riverMistFrag = (common) => /* glsl */`
+${common}
+varying vec2 vUv;
+varying vec3 vWp;
+varying float vSeed;
+void main(){
+  float dist = length(vWp - cameraPosition);
+  // 近处 < 9m 自动淡出防糊脸；远处 > 220m 柔和消散
+  float distMask = smoothstep(9.0, 26.0, dist) * (1.0 - smoothstep(140.0, 240.0, dist));
+  if (distMask < 0.01) discard;
+
+  // 椭圆柔和羽化 + 贴水面下浓上薄渐变
+  float rx = abs(vUv.x - 0.5) * 2.0;
+  float edgeX = 1.0 - smoothstep(0.18, 1.0, rx);
+  float edgeY = smoothstep(0.0, 0.22, vUv.y) * (1.0 - smoothstep(0.28, 1.0, vUv.y));
+
+  vec2 uv1 = vUv * vec2(2.2, 1.3) + vec2(uTime * 0.018 + vSeed * 0.37, -uTime * 0.008);
+  vec2 uv2 = vUv * vec2(4.1, 2.4) + vec2(-uTime * 0.012 + vSeed * 0.71, uTime * 0.011);
+  float n1 = texture2D(uProcNoise, uv1).r;
+  float n2 = texture2D(uProcNoise, uv2).g;
+  float wisp = smoothstep(0.26, 0.82, n1 * 0.62 + n2 * 0.38);
+
+  float alpha = edgeX * edgeY * wisp * distMask * 0.30;
+  if (alpha < 0.006) discard;
+
+  float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
+  vec3 mistCol = mix(
+    uSkyHorizon * 0.92 + uSunColor * 0.14,
+    vec3(0.32, 0.46, 0.66) * (0.65 + uSkyZenith * 1.15),
+    nightS
+  );
+  // 受河心圣诞树与木桥暖灯照耀时泛起柔和暖金雾晕
+  float nearTree = exp(-length(vWp.xz - uTreePos.xz) * 0.042) * uTreeGlow;
+  mistCol += uTreeGlowColor * nearTree * 0.42;
+  mistCol = applyAtmo(mistCol, vWp);
+  gl_FragColor = vec4(sanitizeColor(mistCol, 4.0), alpha);
 }
 `;
 
@@ -2066,43 +2131,82 @@ void main(){
   vec3 vd = toP / max(dist, 0.001);
 
   vec3 texAlb = texture2D(uMap, vUv).rgb;
-  // sRGB -> Linear 近似解码（GLB DataTexture/WebP 贴图接入 ShaderMaterial 时必须转为线性空间）
+  // sRGB -> Linear 解码
   vec3 alb = pow(max(texAlb, vec3(0.0001)), vec3(2.2));
   vec3 orm = texture2D(uOrmMap, vUv).rgb;
-  float ao = mix(0.65, 1.06, orm.r);
-  float rough = clamp(mix(0.76, 0.96, orm.g), 0.55, 0.98);
+  float ao = mix(0.62, 1.06, orm.r);
+  float rough = clamp(mix(0.74, 0.96, orm.g), 0.52, 0.98);
 
-  // 简易无切线空间微法线扰动（结合世界法线，突出树皮纹理与压雪松枝颗粒感）
   vec3 nSample = texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0;
-  vec3 N = safeNorm(vN + vec3(nSample.x * 0.42, nSample.z * 0.16 - 0.16, nSample.y * 0.42));
+  vec3 N = safeNorm(vN + vec3(nSample.x * 0.36, nSample.z * 0.14 - 0.14, nSample.y * 0.36));
 
-  // 每棵树独特微色相/明暗与积雪冷暖变化（彻底消灭千树一律）
+  // 按宏观色彩精准区分三类材质：积雪 / 树皮 / 深绿松针（放宽树干灰褐暗部识别，确保整根树干全覆盖刀刻树皮裂纹）
+  float lum = dot(alb, vec3(0.30, 0.55, 0.15));
+  float snowMask = smoothstep(0.28, 0.60, lum) * smoothstep(-0.20, 0.48, N.y);
+  float greenExcess = smoothstep(0.015, 0.075, alb.g - alb.r);
+  float barkMask = (1.0 - snowMask) * (1.0 - greenExcess) * smoothstep(0.62, 0.05, abs(vN.y));
+  float needleMask = clamp((1.0 - snowMask) * (1.0 - barkMask), 0.0, 1.0);
+
+  // ── 10x 近景高频微细节锐化（世界空间连续采样，彻底消除单张 2K 贴图近看模糊！）──
+  float detailFade = 1.0 - smoothstep(12.0, 48.0, dist);
+  if (detailFade > 0.01) {
+    // 1) 枝顶积雪：叠加扫描真雪高频 Albedo 与法线颗粒
+    vec2 snowUv = vWp.xz * 1.55 + vec2(vWp.y * 0.48, -vWp.y * 0.40);
+    vec3 scanSnowAlb = texture2D(uPbrSnowAlbedo, snowUv).rgb;
+    vec3 scanSnowN = texture2D(uPbrSnowNormal, snowUv).rgb * 2.0 - 1.0;
+
+    // 2) 树干树皮：高频纵向拉伸扫描岩皮法线 + 深邃纵裂沟槽反差
+    vec2 barkUv = vec2((vWp.x + vWp.z) * 2.6, vWp.y * 0.68);
+    vec3 barkN = texture2D(uPbrRockNormal, barkUv).rgb * 2.0 - 1.0;
+    vec4 barkNoise = texture2D(uProcNoise, vec2((vWp.x - vWp.z) * 5.6, vWp.y * 1.35));
+    float barkRidge = smoothstep(0.18, 0.86, barkNoise.r * 0.60 + barkNoise.a * 0.40);
+
+    // 3) 松针簇：高频交叉尖刺噪声 + 细碎针叶明暗纹理
+    vec2 nUv1 = vec2(vWp.x * 6.2 + vWp.y * 4.2, vWp.z * 6.2 - vWp.y * 3.4);
+    vec2 nUv2 = vec2((vWp.x - vWp.z) * 11.5, vWp.y * 12.0);
+    vec4 nd1 = texture2D(uProcNoise, nUv1);
+    vec4 nd2 = texture2D(uProcNoise, nUv2);
+    float needleGrain = nd1.g * 0.52 + nd2.b * 0.48;
+    vec3 needleDetN = vec3((nd2.r - 0.5) * 1.65, (nd1.a - 0.5) * 1.05, (nd2.g - 0.5) * 1.65);
+
+    // 合并微法线（强化立体凹凸）
+    vec3 microN = scanSnowN * snowMask * 0.95
+                + vec3(barkN.x * 1.55, barkN.y * 0.42, barkN.x * 1.05) * barkMask
+                + needleDetN * needleMask * 0.88;
+    N = safeNorm(N + microN * 0.52 * detailFade);
+
+    // 合并高锐度微观反照率与凹槽 AO（立竿见影消除糊感）
+    alb = mix(alb, alb * mix(vec3(0.82), scanSnowAlb * 1.16, 0.76), snowMask * detailFade);
+    alb *= mix(1.0, 0.48 + 0.92 * barkRidge, barkMask * detailFade);
+    alb *= mix(1.0, 0.56 + 0.84 * needleGrain, needleMask * detailFade);
+    ao *= mix(1.0, 0.66 + 0.44 * barkRidge, barkMask * detailFade);
+    ao *= mix(1.0, 0.70 + 0.40 * needleGrain, needleMask * detailFade);
+    rough = mix(rough, clamp(rough + (0.5 - needleGrain) * 0.26, 0.46, 0.98), needleMask * detailFade);
+  }
+
+  // 每棵树独特微色相/明暗变化（彻底消灭千树一律）
   float h1 = hash12(vec2(vSeed, 3.17));
   float h2 = hash12(vec2(vSeed, 11.41));
-  float snowMask = smoothstep(0.32, 0.66, dot(alb, vec3(0.33, 0.34, 0.33))) * smoothstep(-0.15, 0.55, N.y);
+  vec3 needleTint = mix(vec3(0.80, 0.94, 0.86), vec3(1.04, 0.98, 0.88), h1);
+  alb = mix(alb * mix(vec3(1.0), needleTint, needleMask) * (0.78 + 0.24 * h2), alb * vec3(0.88, 0.92, 0.99), snowMask);
 
-  // 压暗过亮假白雪、增强北欧松针深邃冷青绿质感
-  vec3 needleTint = mix(vec3(0.84, 0.94, 0.88), vec3(1.04, 1.00, 0.90), h1);
-  alb = mix(alb * needleTint * (0.76 + 0.24 * h2), alb * vec3(0.86, 0.91, 0.98), snowMask);
-
-  // 底部树根与厚雪接壤：微柔雪裙埋根 + 接地 Contact AO，消除树干生硬插地感
-  float baseSnow = (1.0 - smoothstep(0.02, 0.38, vLocalY)) * 0.62;
+  // 底部树根与厚雪接壤：柔雪裙埋根 + 接地 Contact AO
+  float baseSnow = (1.0 - smoothstep(0.02, 0.42, vLocalY)) * 0.66;
   alb = mix(alb, vec3(0.66, 0.74, 0.86), baseSnow);
   float baseAo = smoothstep(0.0, 1.15, vLocalY);
-  ao *= mix(0.66, 1.0, baseAo);
+  ao *= mix(0.62, 1.0, baseAo);
 
-  // 复用山谷统一写实光照管线（四时段日月光 + 极光天光 + 圣诞树暖光溢出）
-  vec3 col = litSurface(alb, N, vWp, vd, mix(0.03, 0.08, snowMask), rough, ao);
+  vec3 col = litSurface(alb, N, vWp, vd, mix(0.03, 0.09, snowMask), rough, ao);
 
-  // 枝顶积雪冷蓝次表面散射与星点微晶
+  // 枝顶积雪冷蓝 SSS 与近景粉雪微晶星闪
   float rim = safePow(1.0 - max(dot(N, -vd), 0.0), 2.4);
-  col += vec3(0.24, 0.50, 0.90) * (0.04 + 0.10 * rim) * snowMask * (uSkyZenith * 1.18 + vec3(0.06));
+  col += vec3(0.24, 0.50, 0.92) * (0.045 + 0.11 * rim) * snowMask * (uSkyZenith * 1.20 + vec3(0.06));
   if (snowMask > 0.2 && dist < 48.0) {
     float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
     vec3 lDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
     vec3 hv = safeNorm(lDir - vd);
-    float sp = smoothstep(0.986, 0.998, hash12(floor(vWp.xz * 34.0 + vWp.y * 22.0 + hv.xz * 14.0)));
-    col += mix(uSunColor * 0.65, vec3(0.62, 0.88, 1.0) * 1.55, nightS) * sp * snowMask * smoothstep(48.0, 4.0, dist);
+    float sp = smoothstep(0.984, 0.998, hash12(floor(vWp.xz * 42.0 + vWp.y * 28.0 + hv.xz * 16.0)));
+    col += mix(uSunColor * 0.72, vec3(0.64, 0.90, 1.0) * 1.75, nightS) * sp * snowMask * smoothstep(48.0, 3.0, dist);
   }
 
   col = applyAtmo(col, vWp);
@@ -2160,6 +2264,18 @@ void main(){
 
   float h1 = hash12(vec2(vSeed, 7.13));
   float snowMask = smoothstep(0.35, 0.68, dot(alb, vec3(0.33, 0.34, 0.33))) * smoothstep(0.10, 0.62, N.y);
+
+  // 巨石与浮木近景 10x 高频扫描岩理 & 粉雪细节叠加
+  float bDetFade = 1.0 - smoothstep(10.0, 38.0, dist);
+  if (bDetFade > 0.01) {
+    vec2 rDetUv = vec2(vWp.x * 1.3 + vWp.y * 0.6, vWp.z * 1.3 - vWp.y * 0.5);
+    vec3 rDetN = texture2D(uPbrRockNormal, rDetUv).rgb * 2.0 - 1.0;
+    vec3 sDetN = texture2D(uPbrSnowNormal, vWp.xz * 1.5).rgb * 2.0 - 1.0;
+    float rDetC = texture2D(uProcNoise, rDetUv * 2.4).a;
+    vec3 detN = mix(vec3(rDetN.x, rDetN.z * 0.3, rDetN.y), vec3(sDetN.x, 0.0, sDetN.y), snowMask);
+    N = safeNorm(N + detN * 0.44 * bDetFade);
+    alb *= mix(1.0, 0.72 + 0.52 * rDetC, (1.0 - snowMask) * bDetFade);
+  }
   // 靠近河水湿润发亮、底部厚雪接触柔化
   float wetShore = 1.0 - smoothstep(0.05, 0.65, vWp.y - uWaterY);
   alb *= mix(0.76 + 0.22 * h1, 0.94, snowMask);
