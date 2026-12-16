@@ -59,7 +59,7 @@
 
   const deviceBadgeBtn = document.getElementById('xl-device-badge');
   if (deviceBadgeBtn) {
-    deviceBadgeBtn.textContent = deviceProfile.isMobile ? '📱 手机端' : '💻 电脑端';
+    deviceBadgeBtn.textContent = deviceProfile.isMobile ? '手机端' : '电脑端';
     deviceBadgeBtn.title = deviceProfile.isMobile
       ? '已检测为手机端独立体验（点此可切换至电脑端）'
       : '已检测为电脑端原版体验（点此可切换至手机端）';

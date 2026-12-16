@@ -11,6 +11,17 @@ import { LAST_PAGE_SCRIPT } from './story-data.js?v=20261216c';
  * 5. 最后一页组装台（摆放 5 件记忆物件 + 手写描摹名字 + 询问莉娜意愿 + 导出个性化藏书票 PNG）
  */
 
+const MINI_ICONS = {
+  wish_tag: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.2h5M6.5 6.4h7l.8 7.2c.1.9-.6 1.7-1.5 1.7H7.2c-.9 0-1.6-.8-1.5-1.7l.8-7.2Z"/><path d="M10 8.4v4.2M8.4 16.8h3.2"/></svg>',
+  polaroid: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="1.6"/><path d="M3.8 12.6h12.4M6.2 11.4l2.4-2.6 2.2 2 1.6-1.4 1.6 2"/><circle cx="7.4" cy="7.2" r="1"/></svg>',
+  postcard: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="M3.5 5.8 10 10.6l6.5-4.8"/></svg>',
+  pinecone: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.4c2.8 2.2 4.2 5 4.2 7.8 0 2.9-1.9 5.2-4.2 5.2s-4.2-2.3-4.2-5.2c0-2.8 1.4-5.6 4.2-7.8Z"/><path d="M7.2 8.8l5.6 3.2M12.8 8.8l-5.6 3.2"/></svg>',
+  snowball_confetti: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M4 6.5l12 7M16 6.5l-12 7"/></svg>',
+  sparkles: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2 11.4 8.6 16.8 10l-5.4 1.4L10 16.8l-1.4-5.4L3.2 10l5.4-1.4L10 3.2Z"/></svg>',
+  book: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.8C5.6 4.2 8 4.6 10 6c2-1.4 4.4-1.8 6.5-1.2v10.4c-2.1-.6-4.5-.2-6.5 1.1-2-1.3-4.4-1.7-6.5-1.1V4.8Z"/><path d="M10 6v10.3"/></svg>',
+  scroll: '<svg class="fsv-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4.5h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><path d="M7 8.2h6M7 11.2h6M7 14h3.5"/></svg>',
+};
+
 export function createStoryMinigames(engine, { onModalChange = null } = {}) {
   let activeModal = null;
 
@@ -26,15 +37,15 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     closeActive();
     const wrap = document.createElement('div');
     wrap.className = 'fsv-mini-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:172;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(6,10,20,0.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:172;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(5,9,18,0.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);';
     const cardBg = parchment
-      ? 'background:linear-gradient(165deg,#f8f0df,#e5d6b8);color:#35271a;border:2px solid #c69f5b;'
-      : 'background:linear-gradient(165deg,rgba(20,27,44,0.96),rgba(11,16,28,0.98));color:#f3eadb;border:1px solid rgba(226,198,144,0.42);';
+      ? "background:linear-gradient(165deg,rgba(246,238,222,0.82),rgba(234,221,196,0.86)),url('./assets/ui/paper_grain.webp') center/280px repeat;color:#2b1f15;border:1.5px solid #b58d4d;box-shadow:0 28px 72px rgba(0,0,0,0.68),inset 0 0 0 5px rgba(246,238,222,0.45),inset 0 0 0 6px rgba(176,136,74,0.28);"
+      : 'background:linear-gradient(166deg,rgba(18,25,40,0.97),rgba(9,14,25,0.99));color:#f3eadb;border:1px solid rgba(230,189,118,0.44);box-shadow:0 28px 70px rgba(0,0,0,0.68),inset 0 0 0 5px rgba(9,14,25,0.74),inset 0 0 0 6px rgba(230,189,118,0.16);';
     wrap.innerHTML = `
-      <div class="fsv-mini-card" style="position:relative;width:min(${maxW}px,94vw);max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 22px 18px;border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,0.62);${cardBg}">
-        <button type="button" class="fsv-mini-x" aria-label="关闭" style="position:absolute;top:10px;right:12px;width:30px;height:30px;border:none;background:transparent;color:inherit;opacity:0.7;font-size:22px;cursor:pointer;">×</button>
-        <div style="font-size:11px;letter-spacing:0.22em;color:${parchment ? '#8f6c38' : '#e3c387'};">${kicker}</div>
-        <h3 style="margin:4px 0 12px;font-size:18px;font-weight:600;">${title}</h3>
+      <div class="fsv-mini-card" style="position:relative;width:min(${maxW}px,94vw);max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:22px 24px 20px;border-radius:12px;${cardBg}">
+        <button type="button" class="fsv-mini-x" aria-label="关闭" style="position:absolute;top:10px;right:12px;width:30px;height:30px;border:none;background:transparent;color:inherit;opacity:0.72;font-size:22px;cursor:pointer;">×</button>
+        <div style="font-family:var(--font-serif,Georgia,serif);font-size:11px;letter-spacing:0.22em;color:${parchment ? '#8a6230' : '#e6bd76'};">${kicker}</div>
+        <h3 style="margin:5px 0 12px;font-family:var(--font-serif,Georgia,serif);font-size:20px;font-weight:600;letter-spacing:0.06em;">${title}</h3>
         <div class="fsv-mini-body">${bodyHtml}</div>
       </div>
     `;
@@ -418,29 +429,29 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
           <span id="fsv-asm-count" style="position:absolute;right:10px;top:6px;padding:2px 8px;border-radius:999px;background:rgba(255,250,238,0.86);border:1px solid rgba(181,141,77,0.45);font-size:11px;color:#6f4f24;pointer-events:none;">五件钥匙：0 / 5</span>
           <span style="position:absolute;left:10px;bottom:5px;font-size:11px;color:#856840;pointer-events:none;">摆上五件钥匙听她回应 · 在轮廓里写下名字</span>
         </div>
-        <div id="fsv-asm-lena-line" style="display:none;padding:7px 10px;border-radius:9px;background:rgba(196,154,84,0.16);border-left:3px solid #a87f3e;font-size:12.5px;line-height:1.6;color:#4a331d;margin-bottom:8px;"></div>
+        <div id="fsv-asm-lena-line" style="display:none;padding:8px 11px;border-radius:7px;background:rgba(182,138,68,0.14);border:1px solid rgba(168,124,58,0.42);font-family:var(--font-serif,Georgia,serif);font-size:12.5px;line-height:1.65;color:#3d2916;margin-bottom:8px;"></div>
         <div id="fsv-asm-tray" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;"></div>
-        <div id="fsv-spine-box" style="display:none;padding:9px 11px;border-radius:10px;background:rgba(116,82,36,0.12);border:1px dashed rgba(160,118,54,0.55);font-size:12px;line-height:1.65;color:#3c2918;margin-bottom:8px;">
+        <div id="fsv-spine-box" style="display:none;padding:9px 12px;border-radius:8px;background:rgba(116,82,36,0.10);border:1px dashed rgba(154,112,50,0.52);font-family:var(--font-serif,Georgia,serif);font-size:12px;line-height:1.7;color:#382515;margin-bottom:8px;">
           <div><strong>童年图册扉页：</strong>「${lpScript.atlasFrontLine}」 → <strong>成年续句：</strong>「${lpScript.atlasAdultReply}」</div>
           <div style="margin-top:3px;"><strong>二十一岁书脊原句：</strong>${lpScript.spineOriginalLine}</div>
-          <div style="margin-top:3px;color:#6d3b22;"><strong>埃利亚斯：</strong>“${lpScript.confessionLine}”</div>
+          <div style="margin-top:3px;color:#7c2f24;"><strong>埃利亚斯：</strong>“${lpScript.confessionLine}”</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">
-          <button type="button" id="fsv-place-all-btn" style="padding:5px 11px;border-radius:999px;border:1px solid #b58d4d;background:rgba(196,154,84,0.22);color:#3a2818;font-size:12px;cursor:pointer;">✨ 摆齐五件钥匙</button>
-          <button type="button" id="fsv-toggle-spine-btn" style="padding:5px 11px;border-radius:999px;border:1px solid #b58d4d;background:rgba(196,154,84,0.12);color:#3a2818;font-size:12px;cursor:pointer;">📖 翻看书脊原句</button>
-          <button type="button" id="fsv-sig-clear" style="padding:5px 11px;border-radius:999px;border:1px solid #b58d4d;background:transparent;color:#4a3622;font-size:12px;cursor:pointer;">擦重写名字</button>
-          <button type="button" id="fsv-ask-lena-btn" style="padding:5px 11px;border-radius:999px;border:1px solid #b58d4d;background:rgba(196,154,84,0.18);color:#3a2818;font-size:12px;cursor:pointer;">先问莉娜：“你想合上吗？”</button>
-          <button type="button" id="fsv-export-page-btn" style="padding:5px 11px;border-radius:999px;border:1px solid #b58d4d;background:rgba(196,154,84,0.12);color:#3a2818;font-size:12px;cursor:pointer;">📜 导出藏书票</button>
+          <button type="button" id="fsv-place-all-btn" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:6px;border:1px solid #a87f3e;background:rgba(186,142,72,0.22);color:#352414;font-size:12px;cursor:pointer;">${MINI_ICONS.sparkles}<span>摆齐五件钥匙</span></button>
+          <button type="button" id="fsv-toggle-spine-btn" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:6px;border:1px solid #b58d4d;background:rgba(186,142,72,0.10);color:#352414;font-size:12px;cursor:pointer;">${MINI_ICONS.book}<span>翻看书脊原句</span></button>
+          <button type="button" id="fsv-sig-clear" style="padding:5px 11px;border-radius:6px;border:1px solid #b58d4d;background:transparent;color:#4a3622;font-size:12px;cursor:pointer;">擦重写名字</button>
+          <button type="button" id="fsv-ask-lena-btn" style="padding:5px 11px;border-radius:6px;border:1px solid #a87f3e;background:rgba(186,142,72,0.16);color:#352414;font-size:12px;cursor:pointer;">先问莉娜：“你想合上吗？”</button>
+          <button type="button" id="fsv-export-page-btn" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:6px;border:1px solid #b58d4d;background:rgba(186,142,72,0.10);color:#352414;font-size:12px;cursor:pointer;">${MINI_ICONS.scroll}<span>导出藏书票</span></button>
         </div>
-        <div id="fsv-ask-lena-reply" style="display:none;padding:9px 11px;border-radius:10px;background:rgba(130,96,48,0.12);border:1px solid rgba(168,128,68,0.32);font-size:12.5px;line-height:1.68;color:#3d2b1b;margin-bottom:9px;"></div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
-          <button type="button" id="fsv-final-close" style="padding:10px 9px;border-radius:12px;border:1.5px solid #a87f3e;background:linear-gradient(180deg,#fff9eb,#e7d4b0);color:#2d2015;cursor:pointer;">
-            <strong style="display:block;font-size:14.5px;">合上书</strong>
-            <span style="font-size:11.5px;color:#664e36;">描名挂灯 · 12:00 晨曦融雪（代价：她声音不再出现）</span>
+        <div id="fsv-ask-lena-reply" style="display:none;padding:9px 12px;border-radius:8px;background:rgba(130,96,48,0.11);border:1px solid rgba(168,128,68,0.34);font-family:var(--font-serif,Georgia,serif);font-size:12.5px;line-height:1.7;color:#3a2717;margin-bottom:9px;"></div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;">
+          <button type="button" id="fsv-final-close" style="padding:10px 10px;border-radius:8px;border:1.5px solid #966d32;background:linear-gradient(180deg,#fdf6e7,#e8d5b2);color:#261a10;cursor:pointer;box-shadow:0 4px 12px rgba(72,48,20,0.12);">
+            <strong style="display:block;font-family:var(--font-serif,Georgia,serif);font-size:15px;letter-spacing:0.08em;">合上书</strong>
+            <span style="font-size:11.5px;color:#5e462f;">描名挂灯 · 12:00 晨曦融雪（代价：她声音不再出现）</span>
           </button>
-          <button type="button" id="fsv-final-turn" style="padding:10px 9px;border-radius:12px;border:1.5px solid #a87f3e;background:linear-gradient(180deg,#fff9eb,#e7d4b0);color:#2d2015;cursor:pointer;">
-            <strong style="display:block;font-size:14.5px;">再翻一页</strong>
-            <span style="font-size:11.5px;color:#664e36;">翻页风暴 · 时钟仍 23:47，灯油见底再赶一年</span>
+          <button type="button" id="fsv-final-turn" style="padding:10px 10px;border-radius:8px;border:1.5px solid #966d32;background:linear-gradient(180deg,#fdf6e7,#e8d5b2);color:#261a10;cursor:pointer;box-shadow:0 4px 12px rgba(72,48,20,0.12);">
+            <strong style="display:block;font-family:var(--font-serif,Georgia,serif);font-size:15px;letter-spacing:0.08em;">再翻一页</strong>
+            <span style="font-size:11.5px;color:#5e462f;">翻页风暴 · 时钟仍 23:47，灯油见底再赶一年</span>
           </button>
         </div>
       `,
@@ -491,7 +502,8 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     function showLenaArtifactLine(def) {
       if (!lenaLineEl || !def) return;
       const extraWish = def.id === 'wish_tag' ? `（你的愿望：「${userWish}」）` : '';
-      lenaLineEl.textContent = `${def.icon} ${def.name} · 莉娜：${def.lenaLine || ''}${extraWish}`;
+      const ico = MINI_ICONS[def.id] || MINI_ICONS.snowball_confetti;
+      lenaLineEl.innerHTML = `${ico} <strong>${def.name}</strong> · 莉娜：${def.lenaLine || ''}${extraWish}`;
       lenaLineEl.style.display = 'block';
     }
 
@@ -501,8 +513,8 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
         const def = MEMORY_ARTIFACTS.find((m) => m.id === it.id);
         if (!def) continue;
         const tag = document.createElement('div');
-        tag.style.cssText = `position:absolute;left:${it.x}%;top:${it.y}%;transform:translate(-50%,-50%);padding:4px 9px;border-radius:999px;background:rgba(255,250,238,0.92);border:1px solid #b58d4d;font-size:11.5px;color:#3c2a1a;box-shadow:0 3px 10px rgba(95,68,28,0.18);white-space:nowrap;`;
-        tag.textContent = `${def.icon} ${def.name}`;
+        tag.style.cssText = `position:absolute;left:${it.x}%;top:${it.y}%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;background:rgba(255,250,238,0.94);border:1px solid #a87f3e;font-family:var(--font-serif,Georgia,serif);font-size:11.5px;color:#352414;box-shadow:0 3px 10px rgba(95,68,28,0.18);white-space:nowrap;`;
+        tag.innerHTML = `${MINI_ICONS[def.id] || ''}<span>${def.name}</span>`;
         itemsLayer.appendChild(tag);
       }
       if (countEl) {
@@ -518,8 +530,8 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
         const on = placed.has(def.id);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.style.cssText = `padding:4px 9px;border-radius:999px;border:1px solid ${on ? '#8b6327' : '#c6a56b'};background:${on ? 'rgba(182,138,68,0.28)' : 'rgba(255,250,240,0.85)'};color:#3b2919;font-size:11.5px;cursor:pointer;`;
-        btn.textContent = `${on ? '✓ ' : '+ '}${def.icon} ${def.name}`;
+        btn.style.cssText = `display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;border:1px solid ${on ? '#8b6327' : '#c6a56b'};background:${on ? 'rgba(182,138,68,0.28)' : 'rgba(255,250,240,0.88)'};color:#352414;font-size:11.5px;cursor:pointer;`;
+        btn.innerHTML = `<span>${on ? '✓ ' : '+ '}</span>${MINI_ICONS[def.id] || ''}<span>${def.name}</span>`;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           if (placed.has(def.id)) {
