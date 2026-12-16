@@ -1,9 +1,9 @@
 {
-  "version": "20261216e",
+  "version": "20261216f",
   "quality": "neon_voxel_sculpt_pil_2k_pbr_dual_lod_hand",
-  "totalKB": 5408.5,
-  "totalMB": 5.28,
-  "totalTris": 68222,
+  "totalKB": 5816.0,
+  "totalMB": 5.68,
+  "totalTris": 71816,
   "bundles": {
     "story_core": {
       "file": "story_core.glb",
@@ -100,6 +100,35 @@
         "fsv_story_teddy_lantern_glow": 172
       },
       "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-props.png"
+    },
+    "story_bridge_lantern": {
+      "file": "story_bridge_lantern.glb",
+      "lod0File": "story_bridge_lantern_lod0.glb",
+      "kb": 407.5,
+      "lod0Kb": 972.9,
+      "totalTris": 3594,
+      "lod0TotalTris": 7904,
+      "parts": {
+        "fsv_story_bridge_lantern_lod0": 5248,
+        "fsv_story_bridge_lantern_glow_lod0": 1076,
+        "fsv_story_bridge_hook_lod0": 748,
+        "fsv_story_bridge_rope_lod0": 832,
+        "fsv_story_bridge_lantern_lod1": 2344,
+        "fsv_story_bridge_lantern_glow_lod1": 520,
+        "fsv_story_bridge_hook_lod1": 346,
+        "fsv_story_bridge_rope_lod1": 384
+      },
+      "textureRes": "LOD0: 2048x2048 WebP Brass PBR (Cycles S2A OpenGL Normal + ORM) + 512px Iron/Rope/AmberGlow; LOD1: 1024x1024 WebP Brass PBR + 256px Iron/Rope/AmberGlow",
+      "anchorNotes": {
+        "lanternHeightM": 0.34,
+        "lanternBottomY": 0.0,
+        "lanternBailInnerApexY": 0.3319,
+        "hookBackplateOrigin": [0.0, 0.0, 0.0],
+        "hookCradleLocalThreeJS": [0.0, 0.012, 0.155],
+        "ropeRailAxisThreeJS": "X",
+        "ropeInnerCoilRadiusM": 0.0585
+      },
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\models_queue\\round4_bridge_lantern\\round4_blender_4views.png"
     }
   },
   "elapsedSec": 33.8

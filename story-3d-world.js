@@ -89,10 +89,17 @@ export function createStory3DWorld({
         const inlineMap = typeof window !== 'undefined' ? window.__STORY_GLB_ASSETS : null;
         const loader = makeLoader();
         let gltf;
-        if (inlineMap && (inlineMap[name] || (name === 'story_hand_lod0' && inlineMap.story_hand))) {
-          gltf = await loader.loadAsync(inlineMap[name] || inlineMap.story_hand);
+        if (inlineMap && (
+          inlineMap[name]
+          || (name === 'story_hand_lod0' && inlineMap.story_hand)
+          || (name === 'story_bridge_lantern_lod0' && inlineMap.story_bridge_lantern)
+        )) {
+          const fallbackName = name === 'story_hand_lod0'
+            ? 'story_hand'
+            : (name === 'story_bridge_lantern_lod0' ? 'story_bridge_lantern' : name);
+          gltf = await loader.loadAsync(inlineMap[name] || inlineMap[fallbackName]);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216c`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216f`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {
@@ -502,13 +509,317 @@ export function createStory3DWorld({
     return true;
   }
 
+  // ── 3B. 桥头提灯、铸铁空钩与断绳（双档 LOD0 2K / LOD1 1K 零首屏延迟加载）────
+  const BRIDGE_LANTERN_BAIL_Y = 0.3319;
+  const HOOK_CRADLE_LOCAL = new THREE.Vector3(0.0, 0.012, 0.155);
+  let bridgeLanternTargetLod = lowSpec ? 'lod1' : 'lod0';
+  let bridgeLanternLoaded = false;
+  let bridgeLanternLoadedLod = null;
+  let bridgeLanternLoading = false;
+  let bridgeLanternLodSwitchSeq = 0;
+  let bridgeLanternDeferredTriggered = false;
+  const bridgeLanternMountCache = new Map();
+
+  let bridgeAnchorGroup = null;
+  let bridgeHookSlot = null;
+  let bridgeRopeSlot = null;
+  let bridgeHangingPivot = null;
+  let bridgeHangingLanternGroup = null;
+  let bridgeHangingGlowMats = [];
+  let fpLanternRoot = null;
+  let fpLanternSlot = null;
+  let fpLanternGlowMats = [];
+  const bridgeHookWorldPos = new THREE.Vector3();
+  const bridgeHangingLightPos = new THREE.Vector3();
+
+  function getBridgeLanternBundleName(lod) {
+    return lod === 'lod0' ? 'story_bridge_lantern_lod0' : 'story_bridge_lantern';
+  }
+
+  function ensureBridgeLanternRig() {
+    if (!bridgeAnchorGroup && bridgeStart && bridgeEnd) {
+      const dx = bridgeEnd.x - bridgeStart.x;
+      const dz = bridgeEnd.z - bridgeStart.z;
+      const spanLen = Math.hypot(dx, dz) || 1;
+      const fwdX = dx / spanLen;
+      const fwdZ = dz / spanLen;
+      // 玩家站在桥头面朝河心岛方向的右侧栏杆向量（Three.js 右手系 fwd × up = (-fwdZ, 0, fwdX)）
+      const rightX = -fwdZ;
+      const rightZ = fwdX;
+      const bridgeYaw = Math.atan2(fwdX, fwdZ);
+
+      const bq0 = typeof window !== 'undefined' ? window.__dbg?.bridgeQuery?.(bridgeStart.x, bridgeStart.z) : null;
+      const bqNext = typeof window !== 'undefined'
+        ? window.__dbg?.bridgeQuery?.(bridgeStart.x + fwdX * 0.65, bridgeStart.z + fwdZ * 0.65)
+        : null;
+      const gFallback = typeof window !== 'undefined'
+        ? window.__dbg?.getGroundHeight?.(bridgeStart.x, bridgeStart.z)
+        : null;
+      const c0Y = bq0
+        ? (bq0.y - 0.055)
+        : (typeof gFallback === 'number' ? gFallback : ((bridgeMidPos?.y ?? 1.2) - 1.2));
+      const cRopeY = bqNext ? (bqNext.y - 0.055) : c0Y;
+
+      // 桥头右侧立柱中心（main.js HALFW=1.32 + 0.06 = 1.38m）
+      const postOffset = 1.38;
+      const postX = bridgeStart.x + rightX * postOffset;
+      const postZ = bridgeStart.z + rightZ * postOffset;
+
+      // 锻铁空钩钉在右侧木柱面向桥面内侧并微偏入桥方向（23°），背板贴实木柱零悬空零穿模
+      const hRawX = -rightX * 0.92 - fwdX * 0.39;
+      const hRawZ = -rightZ * 0.92 - fwdZ * 0.39;
+      const hLen = Math.hypot(hRawX, hRawZ) || 1;
+      const hookDirX = hRawX / hLen;
+      const hookDirZ = hRawZ / hLen;
+      const hookYaw = Math.atan2(hookDirX, hookDirZ);
+      const hookMountY = c0Y + 0.90; // 稳落在右侧木柱中上部实木段，与柱顶原装方灯留出呼吸间隙，提灯挂回时自然垂落不遮灯
+
+      bridgeAnchorGroup = new THREE.Group();
+      bridgeAnchorGroup.name = 'BridgeHeadLanternAnchor';
+      bridgeAnchorGroup.userData.bridgeYaw = bridgeYaw;
+      root.add(bridgeAnchorGroup);
+
+      bridgeHookSlot = new THREE.Group();
+      bridgeHookSlot.name = 'BridgeHookSlot';
+      bridgeHookSlot.position.set(postX + hookDirX * 0.082, hookMountY, postZ + hookDirZ * 0.082);
+      bridgeHookSlot.rotation.y = hookYaw;
+      bridgeAnchorGroup.add(bridgeHookSlot);
+
+      // 提灯挂回空钩时的精确枢轴：与钩嘴承重鞍位 (0, +0.012, +0.155) 严丝合缝
+      bridgeHangingPivot = new THREE.Group();
+      bridgeHangingPivot.name = 'BridgeHangingLanternPivot';
+      bridgeHangingPivot.position.copy(HOOK_CRADLE_LOCAL);
+      bridgeHangingPivot.visible = false;
+      bridgeHookSlot.add(bridgeHangingPivot);
+
+      bridgeHangingLanternGroup = new THREE.Group();
+      bridgeHangingLanternGroup.name = 'BridgeHangingLanternMeshGroup';
+      bridgeHangingLanternGroup.position.set(0, -BRIDGE_LANTERN_BAIL_Y, 0);
+      bridgeHangingPivot.add(bridgeHangingLanternGroup);
+
+      // 同侧桥头第一段顶栏缠绕断绳（距立柱 +0.62m，按第一段扶手 2.45m 实测斜率与居中套箍高度精准贴合）
+      const ropeDist = 0.62;
+      const bqSeg = typeof window !== 'undefined'
+        ? window.__dbg?.bridgeQuery?.(bridgeStart.x + fwdX * 2.45, bridgeStart.z + fwdZ * 2.45)
+        : null;
+      const cSegY = bqSeg ? (bqSeg.y - 0.055) : cRopeY;
+      const railSlopeY = bqSeg ? (c0Y + (cSegY - c0Y) * (ropeDist / 2.45)) : cRopeY;
+      const ropeX = bridgeStart.x + fwdX * ropeDist + rightX * postOffset;
+      const ropeZ = bridgeStart.z + fwdZ * ropeDist + rightZ * postOffset;
+      const slopeAngle = bqSeg
+        ? Math.atan2(cSegY - c0Y, 2.45)
+        : Math.atan2(cRopeY - c0Y, 0.65);
+
+      bridgeRopeSlot = new THREE.Group();
+      bridgeRopeSlot.name = 'BridgeRopeSlot';
+      bridgeRopeSlot.position.set(ropeX, railSlopeY + 1.035, ropeZ);
+      bridgeRopeSlot.rotation.order = 'YXZ';
+      bridgeRopeSlot.rotation.y = Math.atan2(-fwdZ, fwdX);
+      bridgeRopeSlot.rotation.z = slopeAngle;
+      bridgeAnchorGroup.add(bridgeRopeSlot);
+
+      bridgeAnchorGroup.updateMatrixWorld(true);
+      bridgeHookSlot.getWorldPosition(bridgeHookWorldPos);
+      bridgeHangingPivot.getWorldPosition(bridgeHangingLightPos);
+      bridgeHangingLightPos.y -= 0.16;
+    }
+
+    if (!fpLanternRoot && camera) {
+      fpLanternRoot = new THREE.Group();
+      fpLanternRoot.name = 'FirstPersonBrassLantern';
+      fpLanternRoot.position.set(0.30, -0.19, -0.56);
+      fpLanternRoot.rotation.set(0.04, -0.32, 0.03);
+      fpLanternRoot.scale.setScalar(0.66);
+      fpLanternRoot.visible = false;
+      camera.add(fpLanternRoot);
+
+      fpLanternSlot = new THREE.Group();
+      fpLanternSlot.name = 'FirstPersonBrassLanternSlot';
+      fpLanternSlot.position.set(0, -BRIDGE_LANTERN_BAIL_Y * 0.55, 0);
+      fpLanternRoot.add(fpLanternSlot);
+    }
+  }
+
+  function collectLanternGlowMats(obj, outArr) {
+    obj.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = false;
+        o.receiveShadow = true;
+        if (/_glow/i.test(o.name || '') && o.material) {
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          const cloned = mats.map((m) => {
+            const cm = m.clone();
+            if (cm.emissive) {
+              cm.emissive.setHex(0xffae4c);
+              cm.emissiveIntensity = 2.35;
+            }
+            cm.toneMapped = false;
+            outArr.push(cm);
+            return cm;
+          });
+          o.material = Array.isArray(o.material) ? cloned : cloned[0];
+        }
+      }
+    });
+  }
+
+  async function ensureBridgeLanternMounted(forceLod = null) {
+    const desiredLod = forceLod || bridgeLanternTargetLod;
+    if (bridgeLanternLoaded && bridgeLanternLoadedLod === desiredLod) return true;
+    const seq = ++bridgeLanternLodSwitchSeq;
+    bridgeLanternLoading = true;
+
+    let entry = bridgeLanternMountCache.get(desiredLod) || null;
+    let actualLod = desiredLod;
+
+    if (!entry) {
+      const bundleName = getBridgeLanternBundleName(desiredLod);
+      let gltf = await loadBundle(bundleName);
+      if (!gltf && desiredLod === 'lod0') {
+        gltf = await loadBundle('story_bridge_lantern');
+        actualLod = 'lod1';
+        entry = bridgeLanternMountCache.get('lod1') || null;
+      }
+      if (!gltf || seq !== bridgeLanternLodSwitchSeq) {
+        bridgeLanternLoading = false;
+        return false;
+      }
+
+      if (!entry) {
+        const suffix = actualLod === 'lod0' ? 'lod0' : 'lod1';
+        const src = gltf.scene;
+        const hookSrc = src.getObjectByName(`fsv_story_bridge_hook_${suffix}`)
+          || src.getObjectByName('fsv_story_bridge_hook_lod0')
+          || src.getObjectByName('fsv_story_bridge_hook_lod1');
+        const ropeSrc = src.getObjectByName(`fsv_story_bridge_rope_${suffix}`)
+          || src.getObjectByName('fsv_story_bridge_rope_lod0')
+          || src.getObjectByName('fsv_story_bridge_rope_lod1');
+        const bodySrc = src.getObjectByName(`fsv_story_bridge_lantern_${suffix}`)
+          || src.getObjectByName('fsv_story_bridge_lantern_lod0')
+          || src.getObjectByName('fsv_story_bridge_lantern_lod1');
+        const glowSrc = src.getObjectByName(`fsv_story_bridge_lantern_glow_${suffix}`)
+          || src.getObjectByName('fsv_story_bridge_lantern_glow_lod0')
+          || src.getObjectByName('fsv_story_bridge_lantern_glow_lod1');
+
+        const buildLanternClone = () => {
+          const g = new THREE.Group();
+          const gmats = [];
+          if (bodySrc) {
+            const b = bodySrc.clone(true);
+            b.position.set(0, 0, 0);
+            b.rotation.set(0, 0, 0);
+            b.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+            g.add(b);
+          }
+          if (glowSrc) {
+            const gl = glowSrc.clone(true);
+            gl.position.set(0, 0, 0);
+            gl.rotation.set(0, 0, 0);
+            collectLanternGlowMats(gl, gmats);
+            g.add(gl);
+          }
+          return { group: g, glowMats: gmats };
+        };
+
+        const hookMesh = hookSrc ? hookSrc.clone(true) : null;
+        if (hookMesh) {
+          hookMesh.position.set(0, 0, 0);
+          hookMesh.rotation.set(0, 0, 0);
+        }
+        const ropeMesh = ropeSrc ? ropeSrc.clone(true) : null;
+        if (ropeMesh) {
+          ropeMesh.position.set(0, 0, 0);
+          ropeMesh.rotation.set(0, 0, 0);
+        }
+        const hanging = buildLanternClone();
+        const held = buildLanternClone();
+        held.group.traverse((o) => {
+          if (o.isMesh) {
+            o.frustumCulled = false;
+            o.castShadow = false;
+            o.receiveShadow = false;
+          }
+        });
+
+        const countObjTris = (o) => {
+          let total = 0;
+          o?.traverse?.((n) => {
+            if (n.isMesh && n.geometry) {
+              total += n.geometry.index
+                ? Math.round(n.geometry.index.count / 3)
+                : Math.round((n.geometry.attributes?.position?.count || 0) / 3);
+            }
+          });
+          return total;
+        };
+
+        entry = {
+          lod: actualLod,
+          hookMesh,
+          ropeMesh,
+          hangingGroup: hanging.group,
+          hangingGlowMats: hanging.glowMats,
+          heldGroup: held.group,
+          heldGlowMats: held.glowMats,
+          tris: {
+            lantern: countObjTris(bodySrc),
+            glow: countObjTris(glowSrc),
+            hook: countObjTris(hookSrc),
+            rope: countObjTris(ropeSrc),
+          },
+        };
+        bridgeLanternMountCache.set(actualLod, entry);
+      }
+    }
+
+    if (seq !== bridgeLanternLodSwitchSeq) {
+      bridgeLanternLoading = false;
+      return false;
+    }
+
+    ensureBridgeLanternRig();
+
+    if (bridgeHookSlot) {
+      for (let i = bridgeHookSlot.children.length - 1; i >= 0; i--) {
+        const ch = bridgeHookSlot.children[i];
+        if (ch !== bridgeHangingPivot) bridgeHookSlot.remove(ch);
+      }
+      if (entry.hookMesh) bridgeHookSlot.add(entry.hookMesh);
+    }
+    if (bridgeRopeSlot) {
+      while (bridgeRopeSlot.children.length > 0) bridgeRopeSlot.remove(bridgeRopeSlot.children[0]);
+      if (entry.ropeMesh) bridgeRopeSlot.add(entry.ropeMesh);
+    }
+    if (bridgeHangingLanternGroup) {
+      while (bridgeHangingLanternGroup.children.length > 0) bridgeHangingLanternGroup.remove(bridgeHangingLanternGroup.children[0]);
+      bridgeHangingLanternGroup.add(entry.hangingGroup);
+      bridgeHangingGlowMats = entry.hangingGlowMats;
+    }
+    if (fpLanternSlot) {
+      while (fpLanternSlot.children.length > 0) fpLanternSlot.remove(fpLanternSlot.children[0]);
+      fpLanternSlot.add(entry.heldGroup);
+      fpLanternGlowMats = entry.heldGlowMats;
+    }
+
+    bridgeLanternLoaded = true;
+    bridgeLanternLoadedLod = actualLod;
+    bridgeLanternLoading = false;
+    return true;
+  }
+
   function setQualityTier(tier = 'high') {
     const nextLod = tier === 'performance' ? 'lod1' : 'lod0';
-    if (nextLod === handTargetLod) return;
+    const handChanged = nextLod !== handTargetLod;
+    const lanternChanged = nextLod !== bridgeLanternTargetLod;
+    if (!handChanged && !lanternChanged) return;
     handTargetLod = nextLod;
-    // 仅在手部已延迟加载后才无缝热切换 LOD，绝不触发首屏预载
+    bridgeLanternTargetLod = nextLod;
+    // 仅在模型已延迟加载后才无缝热切换 LOD，绝不触发首屏预载
     if (handLoaded && handLoadedLod !== nextLod) {
       ensureHandMounted(nextLod);
+    }
+    if (bridgeLanternLoaded && bridgeLanternLoadedLod !== nextLod) {
+      ensureBridgeLanternMounted(nextLod);
     }
   }
 
@@ -781,18 +1092,67 @@ export function createStory3DWorld({
     if (!st || !st.enabled) {
       paperGrainDecal.visible = false;
       lanternLight.visible = false;
+      if (bridgeAnchorGroup) bridgeAnchorGroup.visible = false;
+      if (fpLanternRoot) fpLanternRoot.visible = false;
       return;
     }
 
-    // 提灯纸纹贴花跟随玩家（仅提灯开启且室外时显示）
-    const showLantern = !!st.lanternHeld && !indoor && !!playerPos;
-    paperGrainDecal.visible = showLantern;
-    lanternLight.visible = showLantern;
-    if (showLantern) {
+    // 桥头空钩、断绳与黄铜提灯延迟挂载（零首屏阻塞：首帧稳定 1.2s 后或触发提灯/合书时加载）
+    if (!bridgeLanternLoaded && !bridgeLanternLoading && (elapsed >= 1.2 || st.lanternHeld || st.endingChoice === 'close_book')) {
+      if (!bridgeLanternDeferredTriggered) {
+        bridgeLanternDeferredTriggered = true;
+        ensureBridgeLanternMounted();
+      }
+    }
+
+    // 提灯动态状态联动（零新增动态灯！全程复用唯一 lanternLight）
+    const showHeldLantern = !!st.lanternHeld && !indoor && !!playerPos;
+    const showHangingLantern = st.endingChoice === 'close_book' && !showHeldLantern;
+
+    if (bridgeAnchorGroup) {
+      bridgeAnchorGroup.visible = !indoor;
+    }
+    if (bridgeHangingPivot) {
+      bridgeHangingPivot.visible = showHangingLantern && !indoor;
+      if (bridgeHangingPivot.visible) {
+        // 合书结局：铜灯挂回桥头空钩，随山谷微风轻摆、灯罩柔和明灭
+        bridgeHangingPivot.rotation.z = Math.sin(elapsed * 1.35) * 0.055 + Math.sin(elapsed * 2.9) * 0.015;
+        bridgeHangingPivot.rotation.x = Math.cos(elapsed * 1.05) * 0.032;
+        const glowPulse = 2.15 + Math.sin(elapsed * 3.1) * 0.24;
+        for (const m of bridgeHangingGlowMats) m.emissiveIntensity = glowPulse;
+      }
+    }
+    if (fpLanternRoot) {
+      fpLanternRoot.visible = showHeldLantern;
+      if (showHeldLantern) {
+        // 第一人称右下角手持轻晃（柔和不遮挡视野与准星）
+        const swayX = Math.sin(elapsed * 1.7) * 0.012;
+        const swayY = Math.cos(elapsed * 3.4) * 0.008;
+        fpLanternRoot.position.set(0.30 + swayX, -0.19 + swayY, -0.56);
+        fpLanternRoot.rotation.set(
+          0.04 + Math.sin(elapsed * 2.1) * 0.024,
+          -0.32 + Math.cos(elapsed * 1.4) * 0.018,
+          0.03 + Math.sin(elapsed * 1.7) * 0.035,
+        );
+        const heldPulse = 2.35 + Math.sin(elapsed * 4.2) * 0.28;
+        for (const m of fpLanternGlowMats) m.emissiveIntensity = heldPulse;
+      }
+    }
+
+    // 提灯纸纹贴花跟随玩家（仅手持提灯且室外显示）；合书挂回空钩时复用 lanternLight 暖照桥头
+    paperGrainDecal.visible = showHeldLantern;
+    if (showHeldLantern) {
+      lanternLight.visible = true;
       paperGrainDecal.position.set(playerPos.x, Math.max(0.06, playerPos.y - 1.56), playerPos.z);
       paperGrainMat.opacity = 0.58 + Math.sin(elapsed * 2.4) * 0.08;
       lanternLight.position.set(playerPos.x, playerPos.y + 0.12, playerPos.z);
       lanternLight.intensity = 2.6 + Math.sin(elapsed * 4.2) * 0.25;
+    } else if (showHangingLantern && !indoor && bridgeLanternLoaded) {
+      lanternLight.visible = true;
+      lanternLight.position.copy(bridgeHangingLightPos);
+      lanternLight.intensity = 2.15 + Math.sin(elapsed * 3.1) * 0.20;
+    } else {
+      lanternLight.visible = false;
     }
 
     // 远山折痕显现（望远镜开启或触发显现）
@@ -977,11 +1337,34 @@ export function createStory3DWorld({
     };
   }
 
+  function getBridgeLanternDebugState() {
+    const entry = bridgeLanternMountCache.get(bridgeLanternLoadedLod) || null;
+    const hookPos = bridgeHookSlot ? bridgeHookSlot.getWorldPosition(new THREE.Vector3()) : null;
+    const ropePos = bridgeRopeSlot ? bridgeRopeSlot.getWorldPosition(new THREE.Vector3()) : null;
+    const hangingPos = bridgeHangingPivot ? bridgeHangingPivot.getWorldPosition(new THREE.Vector3()) : null;
+    return {
+      loaded: bridgeLanternLoaded,
+      lodTier: bridgeLanternLoadedLod,
+      targetLodTier: bridgeLanternTargetLod,
+      tris: entry?.tris || null,
+      anchorVisible: !!bridgeAnchorGroup?.visible,
+      hookVisible: !!(bridgeAnchorGroup?.visible && entry?.hookMesh),
+      ropeVisible: !!(bridgeAnchorGroup?.visible && entry?.ropeMesh),
+      hangingVisible: !!(bridgeAnchorGroup?.visible && bridgeHangingPivot?.visible),
+      heldVisible: !!fpLanternRoot?.visible,
+      lanternLightVisible: !!lanternLight.visible,
+      hookWorldPos: hookPos ? [+hookPos.x.toFixed(3), +hookPos.y.toFixed(3), +hookPos.z.toFixed(3)] : null,
+      ropeWorldPos: ropePos ? [+ropePos.x.toFixed(3), +ropePos.y.toFixed(3), +ropePos.z.toFixed(3)] : null,
+      hangingCradleWorldPos: hangingPos ? [+hangingPos.x.toFixed(3), +hangingPos.y.toFixed(3), +hangingPos.z.toFixed(3)] : null,
+    };
+  }
+
   return {
     root,
     loadBundle,
     ensureCoreMounted,
     ensureHandMounted,
+    ensureBridgeLanternMounted,
     setQualityTier,
     applyYearAging,
     playLinaHandCue,
@@ -995,5 +1378,6 @@ export function createStory3DWorld({
     update,
     getLoadedBundles: () => Array.from(bundleCache.keys()),
     getHandDebugState,
+    getBridgeLanternDebugState,
   };
 }
