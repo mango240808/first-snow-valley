@@ -1,4 +1,4 @@
-import { createStoryMinigames } from './story-minigames.js?v=20261216e';
+import { createStoryMinigames } from './story-minigames.js?v=20261217c';
 
 /**
  * 《致一夜后的你》（原题《书里的人》）沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）

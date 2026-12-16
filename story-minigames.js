@@ -400,62 +400,380 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     }
   }
 
-  // ── 5. 最后一页组装台（摆放 5 件钥匙与莉娜短话 + 书脊原句与图册续句 + 签名描摹 + 先问莉娜 + 双结局 + 导出藏书票）──
+  // ── 5. 最后一页组装台（1960s 铜版画典藏藏书票末页：手绘测绘师提灯轮廓 + 钢笔压感签名 + 5 件标本钥匙 + 书脊原句 + 问莉娜 + 晨曦/雪夜双抉择牌）──
+  function ensureLastPageStyle() {
+    if (document.getElementById('fsv-lastpage-style')) return;
+    const st = document.createElement('style');
+    st.id = 'fsv-lastpage-style';
+    st.textContent = `
+      .fsv-lp-card {
+        position: relative;
+        font-family: var(--font-serif, "Songti SC", "Noto Serif SC", Georgia, serif);
+      }
+      .fsv-lp-lead {
+        font-size: 12.6px; line-height: 1.65; margin: 0 0 9px; color: #4b3826;
+        white-space: pre-line; letter-spacing: 0.02em;
+      }
+      .fsv-lp-stage {
+        position: relative; width: 100%; height: clamp(154px, 27dvh, 202px);
+        background:
+          radial-gradient(ellipse at 50% 44%, rgba(255, 252, 244, 0.94), rgba(235, 221, 194, 0.88)),
+          url('./assets/ui/paper_grain.webp') center/240px repeat;
+        border: 1px solid #9f793f;
+        box-shadow: inset 0 0 0 4px rgba(249, 241, 224, 0.72), inset 0 0 0 5px rgba(159, 121, 63, 0.42), 0 8px 24px rgba(52, 34, 14, 0.14);
+        border-radius: 2px; overflow: hidden; margin-bottom: 10px; touch-action: none;
+      }
+      .fsv-lp-stage::before {
+        content: ""; position: absolute; left: 10px; top: 10px; bottom: 10px; width: 1px;
+        border-left: 1px dashed rgba(138, 96, 48, 0.34); pointer-events: none;
+      }
+      .fsv-lp-corner {
+        position: absolute; width: 18px; height: 18px; pointer-events: none; opacity: 0.62;
+      }
+      .fsv-lp-corner.tl { left: 8px; top: 8px; border-top: 1.5px solid #8f6730; border-left: 1.5px solid #8f6730; }
+      .fsv-lp-corner.tr { right: 8px; top: 8px; border-top: 1.5px solid #8f6730; border-right: 1.5px solid #8f6730; }
+      .fsv-lp-corner.bl { left: 8px; bottom: 8px; border-bottom: 1.5px solid #8f6730; border-left: 1.5px solid #8f6730; }
+      .fsv-lp-corner.br { right: 8px; bottom: 8px; border-bottom: 1.5px solid #8f6730; border-right: 1.5px solid #8f6730; }
+      .fsv-lp-plate-tag {
+        position: absolute; left: 16px; top: 10px; pointer-events: none;
+        font-family: Georgia, serif; font-style: italic; font-size: 10.5px;
+        letter-spacing: 0.18em; color: rgba(124, 88, 42, 0.74);
+      }
+      .fsv-lp-count {
+        position: absolute; right: 14px; top: 10px; pointer-events: none;
+        padding: 2px 9px; border-radius: 2px;
+        background: rgba(252, 245, 230, 0.86); border: 1px solid rgba(154, 114, 54, 0.45);
+        font-size: 11px; letter-spacing: 0.08em; color: #67461d;
+      }
+      .fsv-lp-hint {
+        position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%);
+        pointer-events: none; white-space: nowrap;
+        font-size: 11px; letter-spacing: 0.10em; color: rgba(120, 86, 44, 0.78);
+      }
+      .fsv-lp-tools {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        margin-bottom: 10px; padding: 0 2px;
+      }
+      .fsv-lp-tray {
+        display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+      }
+      .fsv-lp-keybtn {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 4px 10px; border-radius: 2px;
+        border: 1px solid rgba(158, 120, 62, 0.45);
+        background: rgba(255, 250, 239, 0.84);
+        color: #412d1a; font-family: inherit; font-size: 11.5px; letter-spacing: 0.04em;
+        cursor: pointer; transition: all 0.2s ease;
+      }
+      .fsv-lp-keybtn:hover { border-color: #8f6528; background: #fff9eb; transform: translateY(-1px); }
+      .fsv-lp-keybtn.is-on {
+        border-color: #8c5f22; background: linear-gradient(180deg, rgba(204, 160, 86, 0.30), rgba(176, 128, 56, 0.20));
+        color: #2b1a0c; font-weight: 600;
+        box-shadow: inset 0 1px 0 rgba(255, 248, 230, 0.6);
+      }
+      .fsv-lp-mini-links {
+        display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      }
+      .fsv-lp-linkbtn {
+        display: inline-flex; align-items: center; gap: 4px;
+        background: transparent; border: none; border-bottom: 1px dashed rgba(138, 100, 48, 0.50);
+        padding: 2px 2px 3px; color: #5b4022; font-family: inherit; font-size: 11.5px;
+        letter-spacing: 0.06em; cursor: pointer; transition: color 0.18s, border-color 0.18s;
+      }
+      .fsv-lp-linkbtn:hover { color: #2a1809; border-bottom-color: #8b5d20; }
+      .fsv-lp-lena-note {
+        display: none; padding: 8px 12px; margin-bottom: 10px;
+        background: linear-gradient(90deg, rgba(168, 124, 58, 0.14), rgba(168, 124, 58, 0.04));
+        border-left: 2.5px solid #9c6e2c; border-radius: 0 2px 2px 0;
+        font-size: 12.5px; line-height: 1.72; color: #3c2815;
+      }
+      .fsv-lp-ritual-row {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+        margin-bottom: 10px;
+      }
+      .fsv-lp-ritual-btn {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 9px 13px; border-radius: 2px; text-align: left;
+        border: 1px solid rgba(154, 114, 54, 0.48);
+        background: linear-gradient(180deg, rgba(255, 251, 242, 0.88), rgba(242, 230, 206, 0.78));
+        color: #352312; font-family: inherit; cursor: pointer;
+        transition: border-color 0.2s, background 0.2s, transform 0.2s;
+      }
+      .fsv-lp-ritual-btn:hover {
+        border-color: #8f6120; background: linear-gradient(180deg, #fffcf4, #f2e2c2);
+        transform: translateY(-1px);
+      }
+      .fsv-lp-ritual-btn .rl-k { display: block; font-size: 10px; letter-spacing: 0.18em; color: #8c6430; }
+      .fsv-lp-ritual-btn .rl-t { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0.05em; margin-top: 2px; }
+      .fsv-lp-ritual-btn .rl-arrow { font-size: 13px; color: #966a2e; opacity: 0.8; }
+      .fsv-lp-spine {
+        display: none; position: relative; padding: 11px 14px 11px 18px; margin-bottom: 10px;
+        background: linear-gradient(180deg, rgba(124, 88, 40, 0.10), rgba(124, 88, 40, 0.05));
+        border-top: 1px solid rgba(154, 112, 50, 0.42);
+        border-bottom: 1px solid rgba(154, 112, 50, 0.42);
+        font-size: 12px; line-height: 1.78; color: #382515;
+      }
+      .fsv-lp-spine::before {
+        content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 2px;
+        border-left: 2px dotted rgba(142, 52, 38, 0.55);
+      }
+      .fsv-lp-ask-reply {
+        display: none; padding: 10px 14px; margin-bottom: 11px;
+        background: linear-gradient(180deg, rgba(22, 33, 52, 0.08), rgba(22, 33, 52, 0.03));
+        border-left: 2.5px solid #4e6688;
+        font-size: 12.8px; line-height: 1.78; color: #243144; font-style: italic;
+      }
+      .fsv-lp-choices {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+        margin-top: 4px;
+      }
+      .fsv-lp-choice {
+        position: relative; display: flex; flex-direction: column; justify-content: space-between;
+        padding: 12px 14px 10px; border-radius: 2px; text-align: left; cursor: pointer;
+        font-family: inherit; transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+        overflow: hidden;
+      }
+      .fsv-lp-choice:hover { transform: translateY(-2px); }
+      .fsv-lp-choice--close {
+        background:
+          radial-gradient(ellipse at 88% 18%, rgba(238, 192, 116, 0.24), transparent 60%),
+          linear-gradient(165deg, #332215 0%, #21160e 100%);
+        border: 1px solid rgba(226, 182, 108, 0.68);
+        color: #fdf4e3;
+        box-shadow: 0 10px 26px rgba(36, 22, 10, 0.34), inset 0 1px 0 rgba(255, 232, 186, 0.22);
+      }
+      .fsv-lp-choice--close:hover {
+        border-color: #f3ce88;
+        box-shadow: 0 14px 32px rgba(48, 28, 10, 0.45), inset 0 1px 0 rgba(255, 238, 198, 0.35);
+      }
+      .fsv-lp-choice--turn {
+        background:
+          radial-gradient(ellipse at 88% 18%, rgba(138, 182, 238, 0.20), transparent 62%),
+          linear-gradient(165deg, #162238 0%, #0d1524 100%);
+        border: 1px solid rgba(162, 192, 232, 0.46);
+        color: #edf3fb;
+        box-shadow: 0 10px 26px rgba(8, 16, 32, 0.36), inset 0 1px 0 rgba(212, 228, 250, 0.16);
+      }
+      .fsv-lp-choice--turn:hover {
+        border-color: rgba(196, 220, 250, 0.80);
+        box-shadow: 0 14px 32px rgba(8, 18, 38, 0.48), inset 0 1px 0 rgba(224, 238, 255, 0.28);
+      }
+      .fsv-lp-ch-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        margin-bottom: 6px;
+      }
+      .fsv-lp-ch-kicker {
+        font-size: 10px; letter-spacing: 0.24em; opacity: 0.78;
+      }
+      .fsv-lp-choice--close .fsv-lp-ch-kicker { color: #ebc784; }
+      .fsv-lp-choice--turn .fsv-lp-ch-kicker { color: #a9c6eb; }
+      .fsv-lp-seal-dot {
+        width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+        background: url('./assets/ui/wax_seal.webp') center/cover no-repeat;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+      }
+      .fsv-lp-snow-mark {
+        width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
+        color: rgba(186, 214, 248, 0.85);
+      }
+      .fsv-lp-ch-title {
+        font-size: 17px; font-weight: 500; letter-spacing: 0.14em; margin-bottom: 5px;
+      }
+      .fsv-lp-ch-desc {
+        font-size: 11.8px; line-height: 1.62; opacity: 0.86;
+      }
+      .fsv-lp-ch-cost {
+        margin-top: 8px; padding-top: 6px;
+        border-top: 1px dashed rgba(255, 255, 255, 0.18);
+        font-size: 10.8px; letter-spacing: 0.04em; opacity: 0.72;
+      }
+      .fsv-lp-specimen {
+        position: absolute; transform: translate(-50%, -50%);
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 3px 9px 3px 7px; border-radius: 2px;
+        background: rgba(255, 251, 240, 0.94);
+        border: 1px solid #9d7539;
+        font-size: 11px; color: #312011; white-space: nowrap;
+        box-shadow: 0 3px 10px rgba(72, 48, 18, 0.22);
+      }
+      .fsv-lp-specimen::before {
+        content: ""; width: 5px; height: 5px; border-radius: 50%;
+        background: #9c342b; flex-shrink: 0;
+      }
+      @media (max-width: 560px) {
+        .fsv-lp-ritual-row, .fsv-lp-choices { grid-template-columns: 1fr; }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function buildEngravingSilhouetteSvg() {
+    // 1960s 北欧建筑测绘手稿与铜版画风格：穿毛呢翻领大衣、系微风围巾、右手提复古小铜灯的青年测绘师埃利亚斯空心点划线剪影
+    return `
+      <svg viewBox="0 0 520 220" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" fill="none" aria-hidden="true">
+        <defs>
+          <radialGradient id="fsvLanternHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#e5a64b" stop-opacity="0.34"/>
+            <stop offset="55%" stop-color="#d89236" stop-opacity="0.11"/>
+            <stop offset="100%" stop-color="#d89236" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <!-- 远山折痕与测绘等高线（极淡背景层） -->
+        <g stroke="#9b7a4c" stroke-opacity="0.22" stroke-width="0.9">
+          <path d="M18 172 Q96 146 168 158 T322 150 T502 168"/>
+          <path d="M26 186 Q128 164 218 174 T396 166 T496 184" stroke-dasharray="3 4"/>
+          <path d="M44 134 L106 86 L154 118 L206 72 L248 108" stroke-opacity="0.16"/>
+          <path d="M312 110 L368 68 L424 104 L478 82" stroke-opacity="0.16"/>
+          <!-- 木桥远景细栏 -->
+          <path d="M24 192 H198 M322 192 H496" stroke-opacity="0.26"/>
+          <path d="M56 184 V194 M102 184 V194 M148 184 V194 M372 184 V194 M418 184 V194 M464 184 V194" stroke-opacity="0.22"/>
+        </g>
+        <!-- 微光星点与飘雪 -->
+        <g fill="#9e7a48" fill-opacity="0.34">
+          <circle cx="88" cy="46" r="1.4"/><circle cx="144" cy="34" r="1.1"/><circle cx="176" cy="58" r="1.6"/>
+          <circle cx="352" cy="36" r="1.4"/><circle cx="408" cy="52" r="1.1"/><circle cx="446" cy="32" r="1.5"/>
+          <circle cx="122" cy="74" r="1.0"/><circle cx="386" cy="76" r="1.2"/>
+        </g>
+        <!-- 提灯暖晕（右手侧） -->
+        <circle cx="318" cy="146" r="34" fill="url(#fsvLanternHalo)"/>
+
+        <!-- 中心主角：穿翻领冬大衣、系风中围巾、手提复古煤油灯的埃利亚斯铜版画点划线留白人像 -->
+        <g stroke="#7a582e" stroke-linecap="round" stroke-linejoin="round">
+          <!-- 淡淡的轮廓光晕底影 -->
+          <path d="M260 28 C272 28 281 36 282 49 C283 58 278 68 271 72 L286 78 C299 83 308 96 312 116 L317 142 C317 145 312 147 308 144 L298 118 L294 166 L298 202 L222 202 L226 164 L222 118 L212 146 C209 149 204 147 204 143 L210 112 C214 94 223 82 236 78 L249 72 C242 68 238 58 239 49 C240 36 248 28 260 28 Z"
+                fill="#f8eed9" fill-opacity="0.38" stroke="none"/>
+          <!-- 头部与旅行毛呢软帽（侧 3/4 柔和比例） -->
+          <path d="M241 44 C244 31 253 25 263 26 C273 27 280 34 281 44" stroke-width="1.35" stroke-dasharray="4 2.5"/>
+          <path d="M234 45 Q260 39 286 46" stroke-width="1.45" stroke-opacity="0.72"/>
+          <path d="M244 45 C243 56 247 67 256 70 C266 73 275 66 277 56 C278 51 278 48 277 45" stroke-width="1.4" stroke-dasharray="3.2 2.4"/>
+          <!-- 围巾绕颈与随雪风飘起的长围巾尾 -->
+          <path d="M245 71 Q260 77 275 71 Q278 79 272 83 Q258 88 244 82 Q241 76 245 71 Z" stroke-width="1.35" fill="#e6cfa4" fill-opacity="0.28"/>
+          <path d="M246 82 C236 93 224 102 204 105 C215 110 227 109 239 99" stroke-width="1.25" stroke-dasharray="3 2"/>
+          <path d="M204 105 L197 106 M206 108 L199 111" stroke-width="1.0" stroke-opacity="0.65"/>
+          <!-- 翻领长款冬大衣轮廓（点划线留白，供玩家在其中写名） -->
+          <path d="M244 80 L231 85 C219 90 212 103 208 122 L203 145 C202 150 208 153 212 149 L221 124" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <path d="M276 80 L289 85 C301 90 308 103 312 122 L316 141 C317 145 312 147 308 144 L299 124" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <!-- 大衣翻领与双排衣摆垂线 -->
+          <path d="M247 83 L256 106 L260 98 L264 106 L273 83" stroke-width="1.15" stroke-opacity="0.62"/>
+          <path d="M223 116 C220 144 218 174 216 202 M297 116 C300 144 302 174 304 202" stroke-width="1.55" stroke-dasharray="4.5 3"/>
+          <path d="M216 202 Q260 206 304 202" stroke-width="1.2" stroke-dasharray="3 3" stroke-opacity="0.65"/>
+          <!-- 极淡大衣中缝与衣扣点 -->
+          <path d="M260 105 V198" stroke-width="0.9" stroke-dasharray="2 4" stroke-opacity="0.32"/>
+          <circle cx="255" cy="122" r="1.4" fill="#7a582e" fill-opacity="0.38" stroke="none"/>
+          <circle cx="265" cy="122" r="1.4" fill="#7a582e" fill-opacity="0.38" stroke="none"/>
+          <circle cx="255" cy="142" r="1.4" fill="#7a582e" fill-opacity="0.38" stroke="none"/>
+          <circle cx="265" cy="142" r="1.4" fill="#7a582e" fill-opacity="0.38" stroke="none"/>
+          <!-- 右手提着的复古小黄铜油灯（呼应桥头空钩与泰迪的灯） -->
+          <g stroke="#8e6224" stroke-width="1.25">
+            <path d="M312 142 C312 135 324 135 324 142"/>
+            <path d="M311 143 H325 L322 146 H314 Z"/>
+            <path d="M313 146 C310 152 311 159 314 162 H322 C325 159 326 152 323 146" fill="#f5c66c" fill-opacity="0.35"/>
+            <path d="M312 162 H324 L326 168 H310 Z"/>
+            <circle cx="318" cy="154" r="2.2" fill="#e59732" fill-opacity="0.72" stroke="none"/>
+          </g>
+        </g>
+
+        <!-- 轮廓胸前极淡手写签名引导基准线 -->
+        <line x1="214" y1="168" x2="306" y2="168" stroke="#9a7440" stroke-opacity="0.34" stroke-width="0.9" stroke-dasharray="2 3"/>
+        <text x="260" y="162" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="18" fill="#8b6534" fill-opacity="0.22" letter-spacing="2">Elias</text>
+      </svg>
+    `;
+  }
+
   function openLastPageAssembly({ data, state, script, onAskLena, onSaveAssembly, onChoose }) {
+    ensureLastPageStyle();
     const lpScript = script || LAST_PAGE_SCRIPT;
     const userWish = (state?.memoryTexts?.wish_tag || '').trim() || '雪还没停';
     const placed = new Map();
     const defaultSlots = [
-      { x: 16, y: 24 },
-      { x: 82, y: 24 },
-      { x: 18, y: 74 },
-      { x: 80, y: 74 },
-      { x: 50, y: 18 },
+      { x: 15, y: 28, rot: -3.0 },
+      { x: 84, y: 28, rot: 2.8 },
+      { x: 16, y: 72, rot: 2.2 },
+      { x: 84, y: 72, rot: -2.4 },
+      { x: 31, y: 15, rot: -1.4 },
     ];
     (state.assemblyPlaced || []).forEach((it) => placed.set(it.id, it));
 
     const wrap = makeShell(
       data.promptTitle || '合上书，还是再翻一页',
-      data.promptKicker || '最后一页 · 人形留白与书脊',
+      data.promptKicker || '最后一页 · 藏书票与书脊',
       `
-        <p style="font-size:13px;line-height:1.68;margin:0 0 8px;color:#4a3726;white-space:pre-line;">${data.promptBody}</p>
-        <div id="fsv-asm-stage" style="position:relative;width:100%;height:clamp(118px,30dvh,176px);border-radius:10px;background:radial-gradient(circle at 50% 45%,#fffaf0,#e6d7b9);border:1.5px dashed #b79050;overflow:hidden;margin-bottom:8px;touch-action:none;">
-          <svg viewBox="0 0 100 130" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:82%;opacity:0.45;pointer-events:none;" fill="none">
-            <path d="M50 18 C58 18 63 24 63 32 C63 40 58 46 50 46 C42 46 37 40 37 32 C37 24 42 18 50 18 Z" stroke="#8e6c3b" stroke-width="1.6" stroke-dasharray="3 3"/>
-            <path d="M28 112 C29 82 33 60 40 53 C44 50 56 50 60 53 C67 60 71 82 72 112" stroke="#8e6c3b" stroke-width="1.6" stroke-dasharray="3 3"/>
-          </svg>
-          <canvas id="fsv-sig-canvas" width="520" height="190" style="position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;"></canvas>
-          <div id="fsv-asm-items" style="position:absolute;inset:0;pointer-events:none;"></div>
-          <span id="fsv-asm-count" style="position:absolute;right:10px;top:6px;padding:2px 8px;border-radius:999px;background:rgba(255,250,238,0.86);border:1px solid rgba(181,141,77,0.45);font-size:11px;color:#6f4f24;pointer-events:none;">五件钥匙：0 / 5</span>
-          <span style="position:absolute;left:10px;bottom:5px;font-size:11px;color:#856840;pointer-events:none;">摆上五件钥匙听她回应 · 在轮廓里写下名字</span>
-        </div>
-        <div id="fsv-asm-lena-line" style="display:none;padding:8px 11px;border-radius:7px;background:rgba(182,138,68,0.14);border:1px solid rgba(168,124,58,0.42);font-family:var(--font-serif,Georgia,serif);font-size:12.5px;line-height:1.65;color:#3d2916;margin-bottom:8px;"></div>
-        <div id="fsv-asm-tray" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;"></div>
-        <div id="fsv-spine-box" style="display:none;padding:9px 12px;border-radius:8px;background:rgba(116,82,36,0.10);border:1px dashed rgba(154,112,50,0.52);font-family:var(--font-serif,Georgia,serif);font-size:12px;line-height:1.7;color:#382515;margin-bottom:8px;">
-          <div><strong>童年图册扉页：</strong>「${lpScript.atlasFrontLine}」 → <strong>成年续句：</strong>「${lpScript.atlasAdultReply}」</div>
-          <div style="margin-top:3px;"><strong>二十一岁书脊原句：</strong>${lpScript.spineOriginalLine}</div>
-          <div style="margin-top:3px;color:#7c2f24;"><strong>埃利亚斯：</strong>“${lpScript.confessionLine}”</div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;">
-          <button type="button" id="fsv-place-all-btn" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:6px;border:1px solid #a87f3e;background:rgba(186,142,72,0.22);color:#352414;font-size:12px;cursor:pointer;">${MINI_ICONS.sparkles}<span>摆齐五件钥匙</span></button>
-          <button type="button" id="fsv-toggle-spine-btn" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:6px;border:1px solid #b58d4d;background:rgba(186,142,72,0.10);color:#352414;font-size:12px;cursor:pointer;">${MINI_ICONS.book}<span>翻看书脊原句</span></button>
-          <button type="button" id="fsv-sig-clear" style="padding:5px 11px;border-radius:6px;border:1px solid #b58d4d;background:transparent;color:#4a3622;font-size:12px;cursor:pointer;">擦重写名字</button>
-          <button type="button" id="fsv-ask-lena-btn" style="padding:5px 11px;border-radius:6px;border:1px solid #a87f3e;background:rgba(186,142,72,0.16);color:#352414;font-size:12px;cursor:pointer;">先问莉娜：“你想合上吗？”</button>
-          <button type="button" id="fsv-export-page-btn" style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:6px;border:1px solid #b58d4d;background:rgba(186,142,72,0.10);color:#352414;font-size:12px;cursor:pointer;">${MINI_ICONS.scroll}<span>导出藏书票</span></button>
-        </div>
-        <div id="fsv-ask-lena-reply" style="display:none;padding:9px 12px;border-radius:8px;background:rgba(130,96,48,0.11);border:1px solid rgba(168,128,68,0.34);font-family:var(--font-serif,Georgia,serif);font-size:12.5px;line-height:1.7;color:#3a2717;margin-bottom:9px;"></div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;">
-          <button type="button" id="fsv-final-close" style="padding:10px 10px;border-radius:8px;border:1.5px solid #966d32;background:linear-gradient(180deg,#fdf6e7,#e8d5b2);color:#261a10;cursor:pointer;box-shadow:0 4px 12px rgba(72,48,20,0.12);">
-            <strong style="display:block;font-family:var(--font-serif,Georgia,serif);font-size:15px;letter-spacing:0.08em;">合上书</strong>
-            <span style="font-size:11.5px;color:#5e462f;">描名挂灯 · 12:00 晨曦融雪（代价：她声音不再出现）</span>
-          </button>
-          <button type="button" id="fsv-final-turn" style="padding:10px 10px;border-radius:8px;border:1.5px solid #966d32;background:linear-gradient(180deg,#fdf6e7,#e8d5b2);color:#261a10;cursor:pointer;box-shadow:0 4px 12px rgba(72,48,20,0.12);">
-            <strong style="display:block;font-family:var(--font-serif,Georgia,serif);font-size:15px;letter-spacing:0.08em;">再翻一页</strong>
-            <span style="font-size:11.5px;color:#5e462f;">翻页风暴 · 时钟仍 23:47，灯油见底再赶一年</span>
-          </button>
+        <div class="fsv-lp-card">
+          <p class="fsv-lp-lead">${data.promptBody}</p>
+          <div id="fsv-asm-stage" class="fsv-lp-stage">
+            <span class="fsv-lp-corner tl"></span><span class="fsv-lp-corner tr"></span>
+            <span class="fsv-lp-corner bl"></span><span class="fsv-lp-corner br"></span>
+            ${buildEngravingSilhouetteSvg()}
+            <canvas id="fsv-sig-canvas" width="520" height="220" style="position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;"></canvas>
+            <div id="fsv-asm-items" style="position:absolute;inset:0;pointer-events:none;"></div>
+            <span class="fsv-lp-plate-tag">EX-LIBRIS · 1965</span>
+            <span id="fsv-asm-count" class="fsv-lp-count">五件钥匙 · 0 / 5</span>
+            <span class="fsv-lp-hint">在轮廓中蘸墨写下名字 · 摆上五件钥匙听她回应</span>
+          </div>
+
+          <div class="fsv-lp-tools">
+            <div id="fsv-asm-tray" class="fsv-lp-tray"></div>
+            <div class="fsv-lp-mini-links">
+              <button type="button" id="fsv-place-all-btn" class="fsv-lp-linkbtn">${MINI_ICONS.sparkles}<span>一键摆齐</span></button>
+              <button type="button" id="fsv-sig-clear" class="fsv-lp-linkbtn"><span>擦重写名</span></button>
+              <button type="button" id="fsv-export-page-btn" class="fsv-lp-linkbtn">${MINI_ICONS.scroll}<span>存为藏书票</span></button>
+            </div>
+          </div>
+
+          <div id="fsv-asm-lena-line" class="fsv-lp-lena-note"></div>
+
+          <div class="fsv-lp-ritual-row">
+            <button type="button" id="fsv-toggle-spine-btn" class="fsv-lp-ritual-btn">
+              <span>
+                <span class="rl-k">二十一岁缝线</span>
+                <span class="rl-t">翻看书脊原句与图册续句</span>
+              </span>
+              <span class="rl-arrow">→</span>
+            </button>
+            <button type="button" id="fsv-ask-lena-btn" class="fsv-lp-ritual-btn">
+              <span>
+                <span class="rl-k">落笔之前</span>
+                <span class="rl-t">先问莉娜：“你想合上吗？”</span>
+              </span>
+              <span class="rl-arrow">→</span>
+            </button>
+          </div>
+
+          <div id="fsv-spine-box" class="fsv-lp-spine">
+            <div><strong>童年图册扉页：</strong>「${lpScript.atlasFrontLine}」 → <strong>成年续句：</strong>「${lpScript.atlasAdultReply}」</div>
+            <div style="margin-top:4px;"><strong>二十一岁书脊原句：</strong>${lpScript.spineOriginalLine}</div>
+            <div style="margin-top:4px;color:#822c22;"><strong>埃利亚斯：</strong>“${lpScript.confessionLine}”</div>
+          </div>
+
+          <div id="fsv-ask-lena-reply" class="fsv-lp-ask-reply"></div>
+
+          <div class="fsv-lp-choices">
+            <button type="button" id="fsv-final-close" class="fsv-lp-choice fsv-lp-choice--close">
+              <div>
+                <div class="fsv-lp-ch-head">
+                  <span class="fsv-lp-ch-kicker">ENDING I · 12:00 晨曦</span>
+                  <span class="fsv-lp-seal-dot" aria-hidden="true"></span>
+                </div>
+                <div class="fsv-lp-ch-title">合上书</div>
+                <div class="fsv-lp-ch-desc">在轮廓里描下名字，把铜灯挂回桥头空钩，迎向十二点整的晨曦融雪。</div>
+              </div>
+              <div class="fsv-lp-ch-cost">代价：她的声音不再在雪谷出现</div>
+            </button>
+            <button type="button" id="fsv-final-turn" class="fsv-lp-choice fsv-lp-choice--turn">
+              <div>
+                <div class="fsv-lp-ch-head">
+                  <span class="fsv-lp-ch-kicker">ENDING II · 23:47 雪夜</span>
+                  <span class="fsv-lp-snow-mark" aria-hidden="true">${MINI_ICONS.snowball_confetti}</span>
+                </div>
+                <div class="fsv-lp-ch-title">再翻一页</div>
+                <div class="fsv-lp-ch-desc">掀开翻页风暴留在二十三点四十七分，替书外白发老人再留一夜暖灯。</div>
+              </div>
+              <div class="fsv-lp-ch-cost">代价：泰迪灯油见底，真雪永不融化</div>
+            </button>
+          </div>
         </div>
       `,
-      { maxW: 640, parchment: true },
+      { maxW: 680, parchment: true },
     );
 
     const sigCv = wrap.querySelector('#fsv-sig-canvas');
@@ -466,12 +784,16 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     const lenaLineEl = wrap.querySelector('#fsv-asm-lena-line');
     const spineBoxEl = wrap.querySelector('#fsv-spine-box');
 
-    sigCtx.strokeStyle = '#4c3420';
-    sigCtx.lineWidth = 2.4;
+    // 蘸水钢笔铁胆墨水压感笔触模拟（速度越慢墨迹略厚，收笔轻锐）
+    sigCtx.strokeStyle = '#3a2210';
     sigCtx.lineCap = 'round';
     sigCtx.lineJoin = 'round';
+    sigCtx.shadowColor = 'rgba(58, 34, 16, 0.16)';
+    sigCtx.shadowBlur = 1.2;
     let drawing = false;
     let hasStroke = false;
+    let lastPt = null;
+    let lastTs = 0;
 
     function ptFromEvt(ev) {
       const r = sigCv.getBoundingClientRect();
@@ -485,17 +807,28 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       drawing = true;
       hasStroke = true;
       sigCv.setPointerCapture?.(e.pointerId);
-      const p = ptFromEvt(e);
+      lastPt = ptFromEvt(e);
+      lastTs = performance.now();
+      sigCtx.fillStyle = '#3a2210';
       sigCtx.beginPath();
-      sigCtx.moveTo(p.x, p.y);
+      sigCtx.arc(lastPt.x, lastPt.y, 1.4, 0, Math.PI * 2);
+      sigCtx.fill();
     });
     sigCv.addEventListener('pointermove', (e) => {
-      if (!drawing) return;
+      if (!drawing || !lastPt) return;
       const p = ptFromEvt(e);
+      const now = performance.now();
+      const dist = Math.hypot(p.x - lastPt.x, p.y - lastPt.y);
+      const speed = dist / Math.max(8, now - lastTs);
+      sigCtx.lineWidth = Math.max(1.5, Math.min(3.3, 3.0 - speed * 1.1));
+      sigCtx.beginPath();
+      sigCtx.moveTo(lastPt.x, lastPt.y);
       sigCtx.lineTo(p.x, p.y);
       sigCtx.stroke();
+      lastPt = p;
+      lastTs = now;
     });
-    const endDraw = () => { drawing = false; };
+    const endDraw = () => { drawing = false; lastPt = null; };
     sigCv.addEventListener('pointerup', endDraw);
     sigCv.addEventListener('pointercancel', endDraw);
 
@@ -513,14 +846,16 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
         const def = MEMORY_ARTIFACTS.find((m) => m.id === it.id);
         if (!def) continue;
         const tag = document.createElement('div');
-        tag.style.cssText = `position:absolute;left:${it.x}%;top:${it.y}%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;background:rgba(255,250,238,0.94);border:1px solid #a87f3e;font-family:var(--font-serif,Georgia,serif);font-size:11.5px;color:#352414;box-shadow:0 3px 10px rgba(95,68,28,0.18);white-space:nowrap;`;
+        const rot = typeof it.rot === 'number' ? it.rot : 0;
+        tag.className = 'fsv-lp-specimen';
+        tag.style.cssText = `left:${it.x}%;top:${it.y}%;transform:translate(-50%,-50%) rotate(${rot}deg);`;
         tag.innerHTML = `${MINI_ICONS[def.id] || ''}<span>${def.name}</span>`;
         itemsLayer.appendChild(tag);
       }
       if (countEl) {
         countEl.textContent = placed.size >= MEMORY_ARTIFACTS.length
           ? '五件钥匙齐备 · 门已开'
-          : `五件钥匙：${placed.size} / ${MEMORY_ARTIFACTS.length}`;
+          : `五件钥匙 · ${placed.size} / ${MEMORY_ARTIFACTS.length}`;
       }
       if (spineBoxEl && placed.size >= MEMORY_ARTIFACTS.length) {
         spineBoxEl.style.display = 'block';
@@ -530,15 +865,15 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
         const on = placed.has(def.id);
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.style.cssText = `display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:6px;border:1px solid ${on ? '#8b6327' : '#c6a56b'};background:${on ? 'rgba(182,138,68,0.28)' : 'rgba(255,250,240,0.88)'};color:#352414;font-size:11.5px;cursor:pointer;`;
-        btn.innerHTML = `<span>${on ? '✓ ' : '+ '}</span>${MINI_ICONS[def.id] || ''}<span>${def.name}</span>`;
+        btn.className = `fsv-lp-keybtn${on ? ' is-on' : ''}`;
+        btn.innerHTML = `<span>${on ? '✓' : '+'}</span>${MINI_ICONS[def.id] || ''}<span>${def.name}</span>`;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           if (placed.has(def.id)) {
             placed.delete(def.id);
           } else {
             const sl = defaultSlots[idx % defaultSlots.length];
-            placed.set(def.id, { id: def.id, x: sl.x, y: sl.y });
+            placed.set(def.id, { id: def.id, x: sl.x, y: sl.y, rot: sl.rot });
             showLenaArtifactLine(def);
           }
           renderPlaced();
@@ -553,7 +888,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       MEMORY_ARTIFACTS.forEach((def, idx) => {
         if (!placed.has(def.id)) {
           const sl = defaultSlots[idx % defaultSlots.length];
-          placed.set(def.id, { id: def.id, x: sl.x, y: sl.y });
+          placed.set(def.id, { id: def.id, x: sl.x, y: sl.y, rot: sl.rot });
         }
       });
       showLenaArtifactLine(MEMORY_ARTIFACTS[0]);
@@ -586,31 +921,35 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       outCv.width = 960;
       outCv.height = 640;
       const octx = outCv.getContext('2d');
-      octx.fillStyle = '#142038';
+      octx.fillStyle = '#0e1728';
       octx.fillRect(0, 0, 960, 640);
-      octx.fillStyle = '#f3e7ce';
-      octx.fillRect(42, 38, 876, 564);
-      octx.strokeStyle = '#c49b54';
-      octx.lineWidth = 4;
-      octx.strokeRect(56, 52, 848, 536);
-      octx.fillStyle = '#3b2918';
-      octx.font = '600 26px Georgia, serif';
+      octx.fillStyle = '#f4ead4';
+      octx.fillRect(36, 32, 888, 576);
+      octx.strokeStyle = '#9f793f';
+      octx.lineWidth = 2.5;
+      octx.strokeRect(50, 46, 860, 548);
+      octx.strokeStyle = 'rgba(159, 121, 63, 0.45)';
+      octx.lineWidth = 1;
+      octx.strokeRect(58, 54, 844, 532);
+      octx.fillStyle = '#3b2614';
+      octx.font = '600 25px Georgia, "Songti SC", serif';
       octx.textAlign = 'center';
-      octx.fillText(`EX-LIBRIS · 初雪山谷《${lpScript.title}》`, 480, 106);
-      octx.font = '15.5px sans-serif';
-      octx.fillStyle = '#6e5232';
-      octx.fillText(`${lpScript.tagline} · 五枚雪花蜡印 · ${new Date().toISOString().slice(0, 10)} · 愿望：${userWish}`, 480, 140);
-      octx.drawImage(sigCv, 140, 178, 680, 250);
+      octx.fillText(`EX-LIBRIS · 初雪山谷《${lpScript.title}》`, 480, 102);
+      octx.font = '14.5px Georgia, "Songti SC", serif';
+      octx.fillStyle = '#6e502d';
+      octx.fillText(`${lpScript.tagline} · 五枚雪花蜡印 · ${new Date().toISOString().slice(0, 10)} · 愿望：${userWish}`, 480, 134);
+      // 绘制签名与摆件
+      octx.drawImage(sigCv, 140, 168, 680, 288);
       for (const it of placed.values()) {
         const def = MEMORY_ARTIFACTS.find((m) => m.id === it.id);
         if (!def) continue;
-        octx.fillStyle = '#52381e';
-        octx.font = '18px sans-serif';
-        octx.fillText(`${def.icon} ${def.name}`, 140 + (it.x / 100) * 680, 178 + (it.y / 100) * 250);
+        octx.fillStyle = '#4a3118';
+        octx.font = '17px Georgia, "Songti SC", serif';
+        octx.fillText(`• ${def.name}`, 140 + (it.x / 100) * 680, 168 + (it.y / 100) * 288);
       }
-      octx.fillStyle = '#8b6836';
-      octx.font = 'italic 20px Georgia, serif';
-      octx.fillText(lpScript.closingRewriteLine, 480, 540);
+      octx.fillStyle = '#7e5928';
+      octx.font = 'italic 20px Georgia, "Songti SC", serif';
+      octx.fillText(lpScript.closingRewriteLine, 480, 546);
       const a = document.createElement('a');
       a.href = outCv.toDataURL('image/png');
       a.download = 'first-snow-valley-exlibris.png';
@@ -621,7 +960,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       MEMORY_ARTIFACTS.forEach((def, idx) => {
         if (!placed.has(def.id)) {
           const sl = defaultSlots[idx % defaultSlots.length];
-          placed.set(def.id, { id: def.id, x: sl.x, y: sl.y });
+          placed.set(def.id, { id: def.id, x: sl.x, y: sl.y, rot: sl.rot });
         }
       });
       onSaveAssembly?.({
