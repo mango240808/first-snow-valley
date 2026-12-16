@@ -2231,7 +2231,7 @@ export function setupSnowValley(ctx) {
     const dur = performance.now() - pointerStart.time;
     const door = cabin.doorWorld();
     const doorDist = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
-    const nearDoor = !cabin.isInside() && doorDist < (isMobileValley() ? 4.2 : 3.2);
+    const nearDoor = !cabin.isInside() && doorDist < (isMobileValley() ? 5.2 : 4.2);
     const hitDoorMesh = !cabin.isInside() && moved < 8 && (e.button === 0 || e.pointerType === "touch") && isClickOnCabinDoor(e.clientX, e.clientY);
     if ((nearDoor && moved < 8 && (e.button === 0 || e.pointerType === "touch")) || hitDoorMesh) {
       window.__lastClickEnteredCabin = performance.now();
@@ -2312,7 +2312,7 @@ export function setupSnowValley(ctx) {
       const door = cabin.doorWorld();
       const near =
         Math.hypot(rig.player.x - door.x, rig.player.z - door.z) <
-        (cabin.isInside() ? 3.0 : (isMobileValley() ? 4.4 : 3.6));
+        (cabin.isInside() ? 3.2 : (isMobileValley() ? 6.5 : 6.0));
       if (near) toggleDoor();
     }
     if (e.code === "KeyF" && !anyModalOpen && (e.shiftKey || cabin.isInside())) {
@@ -2325,7 +2325,7 @@ export function setupSnowValley(ctx) {
     e.stopPropagation();
     const door = cabin.doorWorld();
     const d = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
-    if (d < (cabin.isInside() ? 3.2 : 4.5)) toggleDoor();
+    if (d < (cabin.isInside() ? 3.4 : 6.8)) toggleDoor();
   });
 
   document.querySelectorAll("#snow-controls button").forEach((btn) => {
@@ -2638,8 +2638,8 @@ export function setupSnowValley(ctx) {
     const door = cabin.doorWorld();
     const doorDist = Math.hypot(rig.player.x - door.x, rig.player.z - door.z);
     const isMobDoor = isMobileValley();
-    const inDoorNear = cabin.isInside() && doorDist < 2.6 && !window.__christmas?.hasActiveOverlay?.();
-    const outDoorNear = !cabin.isInside() && doorDist < (isMobDoor ? 4.2 : 3.4);
+    const inDoorNear = cabin.isInside() && doorDist < 2.8 && !window.__christmas?.hasActiveOverlay?.();
+    const outDoorNear = !cabin.isInside() && doorDist < (isMobDoor ? 6.5 : 6.0);
     const nearDoor = outDoorNear || inDoorNear;
     if (nearDoor && el.doorHint) {
       const doorHintTxt = cabin.isInside()

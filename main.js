@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js?v=11';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { setupSnowValley } from './snowvalley.js';
+import { setupSnowValley } from './snowvalley.js?v=20261216b';
 import { buildCabin } from './cabin.js?v=20261215f';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -19,7 +19,7 @@ import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js';
 import { createStoryUI } from './story-ui.js';
-import { createStory3DWorld } from './story-3d-world.js?v=20261216a';
+import { createStory3DWorld } from './story-3d-world.js?v=20261216b';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
 import { createHeroAssetSystem } from './hero-asset-loader.js';
@@ -5417,6 +5417,7 @@ async function init(){
       });
       islandTree.setParticleDensity?.(preset.treeDensity ?? 1.0);
       window.__christmas?.setDustScale?.(preset.volumetrics.dustScale);
+      story3D.setQualityTier?.(preset.id);
 
       // 同步加载页画质预选胶囊状态
       if (window.FirstSnowLoader?.setRecommendedQuality) {

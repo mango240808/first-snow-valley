@@ -89,10 +89,10 @@ export function createStory3DWorld({
         const inlineMap = typeof window !== 'undefined' ? window.__STORY_GLB_ASSETS : null;
         const loader = makeLoader();
         let gltf;
-        if (inlineMap && inlineMap[name]) {
-          gltf = await loader.loadAsync(inlineMap[name]);
+        if (inlineMap && (inlineMap[name] || (name === 'story_hand_lod0' && inlineMap.story_hand))) {
+          gltf = await loader.loadAsync(inlineMap[name] || inlineMap.story_hand);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216a`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216b`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {
@@ -265,7 +265,7 @@ export function createStory3DWorld({
     return true;
   }
 
-  // ── 3. 莉娜之手（16 骨 + 3 形态键 + 6 动作 + 5 档老化 + 平滑入画/收回）与埃利亚斯第一人称手 ──
+  // ── 3. 莉娜之手（双档 LOD0 14.3k / LOD1 5.4k 同 16 骨 + 3 形态键 + 6 动作 + 5 档老化）与埃利亚斯第一人称手 ──
   let handRoot = null;
   let handMixer = null;
   let handActions = {};
@@ -276,10 +276,14 @@ export function createStory3DWorld({
   let eliasFpHand = null;
   let handAgeUniforms = null;
   let handDualAgingReady = false;
-  const YEAR_AGE_WEIGHTS = [0.0, 0.24, 0.50, 0.78, 1.0];
+  const YEAR_AGE_WEIGHTS = [0.0, 0.22, 0.48, 0.76, 1.0];
   let handVisibleTimer = 0;
   let eliasHandTimer = 0;
   let handLoaded = false;
+  let lastAppliedHandYear = 1;
+  let handTargetLod = lowSpec ? 'lod1' : 'lod0'; // 'lod0'=精细档(14.3k+2K), 'lod1'=流畅档(5.4k+1K)
+  let handLoadedLod = null;
+  let handLodSwitchSeq = 0;
   let handCueToken = 0;
   let handPhase = 'hidden'; // 'hidden' | 'entering' | 'holding' | 'exiting'
   let handPhaseT = 0;
@@ -288,7 +292,7 @@ export function createStory3DWorld({
   let handIdleSwitched = false;
   const HAND_ENTER_DUR = 0.55;
   const HAND_EXIT_DUR = 0.65;
-  const HAND_OFFSCREEN_DELTA = new THREE.Vector3(0.62, 0.34, 0.28);
+  const HAND_OFFSCREEN_DELTA = new THREE.Vector3(0.58, 0.26, 0.20);
   const _handAnchor = new THREE.Vector3();
 
   function computeHandAnchor(out) {
@@ -296,153 +300,221 @@ export function createStory3DWorld({
       1.0,
       Math.min(2.2, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
     );
-    // 右上角视口边缘入画锚点：自适应桌面 16:9 与手机超宽横屏，袖口紧贴视口右缘（maxX ≈ 1.00~1.04），消除浮空缝隙
-    const baseX = THREE.MathUtils.clamp(0.68 + (aspect - 1.33) * 0.36, 0.62, 1.02);
-    const baseY = 0.22;
-    const baseZ = -1.32;
+    // 右上角视口边缘入画锚点：只露五指、清晰 3/4 手背半掌与极窄一小截精致针织袖口，袖管后端稳稳藏出视口右缘（maxX > 1.10，0 浮空截断面）
+    const baseX = THREE.MathUtils.clamp(0.82 + (aspect - 1.33) * 0.54, 0.72, 1.30);
+    const baseY = 0.27;
+    const baseZ = -1.26;
     return out.set(baseX, baseY, baseZ);
   }
 
-  async function ensureHandMounted() {
-    if (handLoaded) return true;
-    const gltf = await loadBundle('story_hand');
-    if (!gltf) return false;
-    handLoaded = true;
+  function getHandBundleNameForLod(lod) {
+    return lod === 'lod0' ? 'story_hand_lod0' : 'story_hand';
+  }
 
-    handRoot = new THREE.Group();
-    handRoot.name = 'LinaHandStage';
-    handRoot.visible = false;
+  const handMountCache = new Map();
 
-    const rig = gltf.scene.getObjectByName('fsv_story_lina_hand_rig') || gltf.scene;
-    rig.traverse((o) => {
-      if (o.isMesh || o.isSkinnedMesh) {
-        // 防止骨骼动画在视口边缘被错误视锥裁剪
-        o.frustumCulled = false;
-        o.castShadow = false;
-        o.receiveShadow = false;
+  async function ensureHandMounted(forceLod = null) {
+    const desiredLod = forceLod || handTargetLod;
+    if (handLoaded && handLoadedLod === desiredLod && handMesh) return true;
+    const seq = ++handLodSwitchSeq;
+
+    let entry = handMountCache.get(desiredLod) || null;
+    let actualLod = desiredLod;
+
+    if (!entry) {
+      const bundleName = getHandBundleNameForLod(desiredLod);
+      let gltf = await loadBundle(bundleName);
+      if (!gltf && desiredLod === 'lod0') {
+        gltf = await loadBundle('story_hand');
+        actualLod = 'lod1';
+        entry = handMountCache.get('lod1') || null;
       }
-    });
-    handRoot.add(rig);
+      if (!gltf || seq !== handLodSwitchSeq) return false;
 
-    handMesh = rig.getObjectByName('fsv_story_lina_hand_lod0');
-    ringGoldMesh = rig.getObjectByName('fsv_story_lina_ring_gold_lod0');
-    ringSilverMesh = rig.getObjectByName('fsv_story_lina_ring_silver_lod0');
-    cuffMesh = rig.getObjectByName('fsv_story_lina_cuff_lod0');
+      if (!entry) {
+        const rig = gltf.scene.getObjectByName('fsv_story_lina_hand_rig') || gltf.scene;
+        rig.traverse((o) => {
+          if (o.isMesh || o.isSkinnedMesh) {
+            // 防止骨骼动画在视口边缘被错误视锥裁剪
+            o.frustumCulled = false;
+            o.castShadow = false;
+            o.receiveShadow = false;
+          }
+        });
 
-    // 从隐藏材质载体提取 84 岁高龄 PBR（皱纹法线 + 老年斑反照率 + 粗糙度），通过 onBeforeCompile 零增量纹理实现五年连续老化混合
-    const agedCarrier = rig.getObjectByName('fsv_story_lina_hand_aged_mat_carrier')
-      || gltf.scene.getObjectByName('fsv_story_lina_hand_aged_mat_carrier');
-    if (agedCarrier) {
-      agedCarrier.visible = false;
-      const agedMat = Array.isArray(agedCarrier.material) ? agedCarrier.material[0] : agedCarrier.material;
-      const baseMat = handMesh?.material ? (Array.isArray(handMesh.material) ? handMesh.material[0] : handMesh.material) : null;
-      if (baseMat && agedMat?.map && agedMat?.normalMap) {
-        handAgeUniforms = {
-          uAge: { value: 0.0 },
-          uAgedMap: { value: agedMat.map },
-          uAgedNormalMap: { value: agedMat.normalMap },
-          uAgedRoughMap: { value: agedMat.roughnessMap || baseMat.roughnessMap || null },
+        const hMesh = rig.getObjectByName('fsv_story_lina_hand_lod0');
+        const gMesh = rig.getObjectByName('fsv_story_lina_ring_gold_lod0');
+        const sMesh = rig.getObjectByName('fsv_story_lina_ring_silver_lod0');
+        const cMesh = rig.getObjectByName('fsv_story_lina_cuff_lod0');
+
+        let ageUniforms = null;
+        let dualReady = false;
+        const agedCarrier = rig.getObjectByName('fsv_story_lina_hand_aged_mat_carrier')
+          || gltf.scene.getObjectByName('fsv_story_lina_hand_aged_mat_carrier');
+        if (agedCarrier) {
+          agedCarrier.visible = false;
+          const agedMat = Array.isArray(agedCarrier.material) ? agedCarrier.material[0] : agedCarrier.material;
+          const baseMat = hMesh?.material ? (Array.isArray(hMesh.material) ? hMesh.material[0] : hMesh.material) : null;
+          if (baseMat && agedMat?.map && agedMat?.normalMap) {
+            ageUniforms = {
+              uAge: { value: 0.0 },
+              uAgedMap: { value: agedMat.map },
+              uAgedNormalMap: { value: agedMat.normalMap },
+              uAgedRoughMap: { value: agedMat.roughnessMap || baseMat.roughnessMap || null },
+            };
+            const hasAgedRough = !!ageUniforms.uAgedRoughMap.value;
+            baseMat.color?.setHex(0xffffff);
+            baseMat.onBeforeCompile = (shader) => {
+              shader.uniforms.uAge = ageUniforms.uAge;
+              shader.uniforms.uAgedMap = ageUniforms.uAgedMap;
+              shader.uniforms.uAgedNormalMap = ageUniforms.uAgedNormalMap;
+              if (hasAgedRough) shader.uniforms.uAgedRoughMap = ageUniforms.uAgedRoughMap;
+              shader.fragmentShader = shader.fragmentShader
+                .replace(
+                  '#include <common>',
+                  `#include <common>
+                  uniform float uAge;
+                  uniform sampler2D uAgedMap;
+                  uniform sampler2D uAgedNormalMap;
+                  ${hasAgedRough ? 'uniform sampler2D uAgedRoughMap;' : ''}`,
+                )
+                .replace(
+                  '#include <map_fragment>',
+                  `#ifdef USE_MAP
+                    vec4 sampledYoungColor = texture2D( map, vMapUv );
+                    vec4 sampledAgedColor = texture2D( uAgedMap, vMapUv );
+                    diffuseColor *= mix( sampledYoungColor, sampledAgedColor, clamp(uAge, 0.0, 1.0) );
+                  #endif`,
+                )
+                .replace(
+                  '#include <roughnessmap_fragment>',
+                  `float roughnessFactor = roughness;
+                  #ifdef USE_ROUGHNESSMAP
+                    vec4 texelRoughness = ${hasAgedRough
+                      ? 'mix( texture2D( roughnessMap, vRoughnessMapUv ), texture2D( uAgedRoughMap, vRoughnessMapUv ), clamp(uAge, 0.0, 1.0) )'
+                      : 'texture2D( roughnessMap, vRoughnessMapUv )'};
+                    roughnessFactor *= texelRoughness.g;
+                  #endif`,
+                )
+                .replace(
+                  '#include <normal_fragment_maps>',
+                  `#ifdef USE_NORMALMAP_TANGENTSPACE
+                    vec3 mapN = mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( uAgedNormalMap, vNormalMapUv ).xyz, clamp(uAge, 0.0, 1.0) ) * 2.0 - 1.0;
+                    mapN.xy *= normalScale;
+                    normal = normalize( tbn * mapN );
+                  #endif`,
+                );
+            };
+            baseMat.customProgramCacheKey = () => `lina_hand_dual_aging_v4_${actualLod}`;
+            baseMat.needsUpdate = true;
+            dualReady = true;
+          }
+        }
+
+        const applyWarmLampFill = (mesh, hex, intensity) => {
+          if (!mesh?.material) return;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const m of mats) {
+            if (m && m.emissive) {
+              m.emissive.setHex(hex);
+              m.emissiveIntensity = intensity;
+            }
+          }
         };
-        const hasAgedRough = !!handAgeUniforms.uAgedRoughMap.value;
-        baseMat.color?.setHex(0xffffff);
-        baseMat.onBeforeCompile = (shader) => {
-          shader.uniforms.uAge = handAgeUniforms.uAge;
-          shader.uniforms.uAgedMap = handAgeUniforms.uAgedMap;
-          shader.uniforms.uAgedNormalMap = handAgeUniforms.uAgedNormalMap;
-          if (hasAgedRough) shader.uniforms.uAgedRoughMap = handAgeUniforms.uAgedRoughMap;
-          shader.fragmentShader = shader.fragmentShader
-            .replace(
-              '#include <common>',
-              `#include <common>
-              uniform float uAge;
-              uniform sampler2D uAgedMap;
-              uniform sampler2D uAgedNormalMap;
-              ${hasAgedRough ? 'uniform sampler2D uAgedRoughMap;' : ''}`,
-            )
-            .replace(
-              '#include <map_fragment>',
-              `#ifdef USE_MAP
-                vec4 sampledYoungColor = texture2D( map, vMapUv );
-                vec4 sampledAgedColor = texture2D( uAgedMap, vMapUv );
-                diffuseColor *= mix( sampledYoungColor, sampledAgedColor, clamp(uAge, 0.0, 1.0) );
-              #endif`,
-            )
-            .replace(
-              '#include <roughnessmap_fragment>',
-              `float roughnessFactor = roughness;
-              #ifdef USE_ROUGHNESSMAP
-                vec4 texelRoughness = ${hasAgedRough
-                  ? 'mix( texture2D( roughnessMap, vRoughnessMapUv ), texture2D( uAgedRoughMap, vRoughnessMapUv ), clamp(uAge, 0.0, 1.0) )'
-                  : 'texture2D( roughnessMap, vRoughnessMapUv )'};
-                roughnessFactor *= texelRoughness.g;
-              #endif`,
-            )
-            .replace(
-              '#include <normal_fragment_maps>',
-              `#ifdef USE_NORMALMAP_TANGENTSPACE
-                vec3 mapN = mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( uAgedNormalMap, vNormalMapUv ).xyz, clamp(uAge, 0.0, 1.0) ) * 2.0 - 1.0;
-                mapN.xy *= normalScale;
-                normal = normalize( tbn * mapN );
-              #endif`,
-            );
-        };
-        baseMat.customProgramCacheKey = () => 'lina_hand_dual_aging_v2';
-        baseMat.needsUpdate = true;
-        handDualAgingReady = true;
+        applyWarmLampFill(hMesh, 0x4a311f, 0.22);
+        applyWarmLampFill(cMesh, 0x261d16, 0.18);
+        applyWarmLampFill(gMesh, 0xb6862e, 0.50);
+        applyWarmLampFill(sMesh, 0x8b98ae, 0.45);
+
+        const mixer = new THREE.AnimationMixer(rig);
+        const actions = {};
+        for (const clip of gltf.animations || []) {
+          actions[clip.name] = mixer.clipAction(clip);
+        }
+
+        const eh = gltf.scene.getObjectByName('fsv_story_elias_fp_hand_lod0') || null;
+        if (eh) {
+          eh.traverse((o) => {
+            if (o.isMesh) {
+              o.frustumCulled = false;
+              o.castShadow = false;
+            }
+          });
+          applyWarmLampFill(eh, 0x3b2a1c, 0.26);
+          eh.position.set(0.24, -0.24, -0.48);
+          eh.rotation.set(0.45, -0.35, 0.15);
+          eh.visible = false;
+        }
+
+        entry = { rig, handMesh: hMesh, ringGoldMesh: gMesh, ringSilverMesh: sMesh, cuffMesh: cMesh, mixer, actions, ageUniforms, dualReady, eliasFpHand: eh };
+        handMountCache.set(actualLod, entry);
       }
     }
 
-    // 赋予来自「书外暖光台灯」的柔和自发光底光（零额外动态光源与着色器重编），确保雪夜与室内均可清晰辨认手部、双戒与针织袖口
-    const applyWarmLampFill = (mesh, hex, intensity) => {
-      if (!mesh?.material) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of mats) {
-        if (m && m.emissive) {
-          m.emissive.setHex(hex);
-          m.emissiveIntensity = intensity;
-        }
-      }
-    };
-    applyWarmLampFill(handMesh, 0x4e3624, 0.30);
-    applyWarmLampFill(cuffMesh, 0x2e2218, 0.24);
-    applyWarmLampFill(ringGoldMesh, 0x8a6420, 0.42);
-    applyWarmLampFill(ringSilverMesh, 0x626c7c, 0.36);
+    if (seq !== handLodSwitchSeq) return false;
 
-    // 校准朝向：+Y 旋转使 glTF -Z 指尖向画幅中央偏左探入，-X 微倾朝向立体书山谷，+Z 自然垂腕
-    computeHandAnchor(_handAnchor);
-    handRoot.position.copy(_handAnchor).add(HAND_OFFSCREEN_DELTA);
-    handRoot.rotation.set(-0.34, 0.56, 0.26);
-    handRoot.scale.setScalar(0.55);
-    camera.add(handRoot);
-
-    handMixer = new THREE.AnimationMixer(rig);
-    for (const clip of gltf.animations || []) {
-      handActions[clip.name] = handMixer.clipAction(clip);
+    const prevVisible = !!handRoot?.visible;
+    const prevAction = handActiveAction;
+    if (!handRoot) {
+      handRoot = new THREE.Group();
+      handRoot.name = 'LinaHandStage';
+      handRoot.visible = false;
+      computeHandAnchor(_handAnchor);
+      handRoot.position.copy(_handAnchor).add(HAND_OFFSCREEN_DELTA);
+      // 校准朝向（ZXY）：ry=+72° 左探、rx=+48° 手背 3/4 朝向镜头（dorsal_z ≈ +0.74，皱纹/老年斑/双戒/五指指甲零遮挡正面呈现）、rz=+36° 右上斜下优雅轻抚山谷
+      handRoot.rotation.order = 'ZXY';
+      handRoot.rotation.set(0.84, 1.26, 0.63);
+      handRoot.scale.setScalar(0.54);
+      camera.add(handRoot);
     }
 
-    // 埃利亚斯第一人称年轻手（右下角轻量入画）
-    const eh = gltf.scene.getObjectByName('fsv_story_elias_fp_hand_lod0');
-    if (eh) {
-      eliasFpHand = eh;
-      eliasFpHand.traverse((o) => {
-        if (o.isMesh) {
-          o.frustumCulled = false;
-          o.castShadow = false;
-        }
-      });
-      applyWarmLampFill(eliasFpHand, 0x3b2a1c, 0.26);
-      eliasFpHand.position.set(0.24, -0.24, -0.48);
-      eliasFpHand.rotation.set(0.45, -0.35, 0.15);
-      eliasFpHand.visible = false;
+    // 切换挂载的 rig（复用缓存，零重复解析、零丢模型）
+    while (handRoot.children.length > 0) {
+      handRoot.remove(handRoot.children[0]);
+    }
+    handRoot.add(entry.rig);
+    handRoot.visible = prevVisible;
+
+    if (eliasFpHand && eliasFpHand !== entry.eliasFpHand && eliasFpHand.parent) {
+      eliasFpHand.parent.remove(eliasFpHand);
+    }
+    eliasFpHand = entry.eliasFpHand;
+    if (eliasFpHand && !eliasFpHand.parent) {
       camera.add(eliasFpHand);
     }
 
-    applyHandAgingTier(storyEngine?.getState?.()?.year || 1);
+    handMesh = entry.handMesh;
+    ringGoldMesh = entry.ringGoldMesh;
+    ringSilverMesh = entry.ringSilverMesh;
+    cuffMesh = entry.cuffMesh;
+    handMixer = entry.mixer;
+    handActions = entry.actions;
+    handAgeUniforms = entry.ageUniforms;
+    handDualAgingReady = entry.dualReady;
+    handLoaded = true;
+    handLoadedLod = actualLod;
+
+    applyHandAgingTier(lastAppliedHandYear || storyEngine?.getState?.()?.year || 1);
+    if (prevVisible && prevAction && handActions[prevAction]) {
+      handMixer.stopAllAction();
+      handActions[prevAction].reset().play();
+    }
     return true;
+  }
+
+  function setQualityTier(tier = 'high') {
+    const nextLod = tier === 'performance' ? 'lod1' : 'lod0';
+    if (nextLod === handTargetLod) return;
+    handTargetLod = nextLod;
+    // 仅在手部已延迟加载后才无缝热切换 LOD，绝不触发首屏预载
+    if (handLoaded && handLoadedLod !== nextLod) {
+      ensureHandMounted(nextLod);
+    }
   }
 
   function applyHandAgingTier(year = 1) {
     const yIdx = Math.max(1, Math.min(5, Math.round(Number(year) || 1)));
+    lastAppliedHandYear = yIdx;
     const cfg = STORY_YEARS[yIdx] || STORY_YEARS[1];
     const ageWeight = YEAR_AGE_WEIGHTS[yIdx - 1] ?? 0.0;
     if (handMesh?.material) {
@@ -452,8 +524,8 @@ export function createStory3DWorld({
           // 双贴图混合模式：保持底色白乘以完整保留 24→84 岁真实肤色、皱纹法线、老年斑与指甲
           mats[0].color?.setHex(0xffffff);
           handAgeUniforms.uAge.value = ageWeight;
-          if (mats[0].normalScale) mats[0].normalScale.setScalar(0.85 + ageWeight * 0.45);
-          mats[0].roughness = 0.92;
+          if (mats[0].normalScale) mats[0].normalScale.setScalar(0.95 + ageWeight * 0.65);
+          mats[0].roughness = 0.88 + ageWeight * 0.06;
         } else if (mats[0].color) {
           mats[0].color.setHex(cfg.handSkinHex);
           mats[0].roughness = cfg.handRough;
@@ -884,8 +956,14 @@ export function createStory3DWorld({
         };
       }
     }
+    const handTris = handMesh?.geometry
+      ? (handMesh.geometry.index ? Math.round(handMesh.geometry.index.count / 3) : Math.round((handMesh.geometry.attributes?.position?.count || 0) / 3))
+      : 0;
     return {
       loaded: handLoaded,
+      lodTier: handLoadedLod,
+      targetLodTier: handTargetLod,
+      handTris,
       visible: !!handRoot?.visible,
       phase: handPhase,
       activeAction: handActiveAction,
@@ -904,6 +982,7 @@ export function createStory3DWorld({
     loadBundle,
     ensureCoreMounted,
     ensureHandMounted,
+    setQualityTier,
     applyYearAging,
     playLinaHandCue,
     flashEliasHand,
