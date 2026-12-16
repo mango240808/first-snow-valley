@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#07152d" />
+    <meta name="description" content="初雪山谷 · 一封来自冬夜山谷的互动立体书邀请。选好画质，推开亮着暖灯的木屋。" />
+    <meta property="og:title" content="初雪山谷 · First Snow Valley" />
+    <meta property="og:description" content="风从山谷深处吹来，木屋还亮着一盏暖灯。点击进入 3D 冬夜交互体验。" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
+    <title>初雪山谷 · 朋友分享入口</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+        --bg-deep: #061226;
+        --bg-mid: #0c2142;
+        --card-bg: rgba(9, 22, 46, 0.74);
+        --card-line: rgba(215, 236, 255, 0.22);
+        --text-main: rgba(245, 250, 255, 0.96);
+        --text-sub: rgba(215, 232, 252, 0.78);
+        --text-muted: rgba(188, 212, 238, 0.64);
+        --amber: #f7c97e;
+        --amber-strong: #ffdfa8;
+        --ice: #8fd3ff;
+        --emerald: #6ee7b7;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        min-height: 100%;
+        background:
+          radial-gradient(ellipse 90% 55% at 50% -8%, rgba(74, 210, 178, 0.22), transparent 62%),
+          radial-gradient(ellipse 70% 50% at 82% 16%, rgba(92, 152, 255, 0.18), transparent 60%),
+          radial-gradient(circle at 24% 88%, rgba(247, 190, 108, 0.14), transparent 44%),
+          linear-gradient(180deg, #061124 0%, #0b1d3a 52%, #08152b 100%);
+        color: var(--text-main);
+        overflow-x: hidden;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #snow-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .valley-silhouette {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 28vh;
+        min-height: 110px;
+        pointer-events: none;
+        z-index: 0;
+        opacity: 0.72;
+      }
+
+      .page {
+        position: relative;
+        z-index: 1;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+          max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
+
+      .invite-card {
+        width: min(680px, 100%);
+        background: var(--card-bg);
+        border: 1px solid var(--card-line);
+        border-radius: 22px;
+        padding: 26px 28px 22px;
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        box-shadow:
+          0 24px 70px rgba(2, 8, 22, 0.62),
+          inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      }
+
+      .env-banner {
+        display: none;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding: 9px 12px;
+        border-radius: 12px;
+        background: rgba(247, 201, 126, 0.12);
+        border: 1px solid rgba(247, 201, 126, 0.34);
+        color: var(--amber-strong);
+        font-size: 12.5px;
+        line-height: 1.45;
+      }
+
+      .env-banner.is-visible {
+        display: flex;
+      }
+
+      .hero-row {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+      }
+
+      .brand-emblem {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: linear-gradient(145deg, rgba(143, 211, 255, 0.2), rgba(247, 201, 126, 0.14));
+        border: 1px solid rgba(220, 240, 255, 0.28);
+        box-shadow: 0 0 24px rgba(143, 211, 255, 0.16);
+      }
+
+      .brand-emblem svg {
+        width: 24px;
+        height: 24px;
+        stroke: #e4f3ff;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        fill: none;
+      }
+
+      .kicker {
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ice);
+        opacity: 0.9;
+        margin: 0 0 4px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(22px, 3.2vw, 29px);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
+      }
+
+      .device-pill {
+        flex-shrink: 0;
+        font-size: 12px;
+        color: var(--text-sub);
+        padding: 6px 11px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(215, 236, 255, 0.18);
+        white-space: nowrap;
+      }
+
+      .lead {
+        margin: 0 0 18px;
+        font-size: 14.5px;
+        line-height: 1.65;
+        color: var(--text-sub);
+      }
+
+      .lead strong {
+        color: var(--amber-strong);
+        font-weight: 500;
+      }
+
+      .section-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 0 9px;
+        font-size: 12.5px;
+        color: var(--text-muted);
+      }
+
+      .section-label .rec-note {
+        color: var(--emerald);
+        font-size: 12px;
+      }
+
+      .tier-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+
+      .tier-btn {
+        position: relative;
+        text-align: left;
+        cursor: pointer;
+        border-radius: 14px;
+        padding: 12px 12px 11px;
+        border: 1px solid rgba(215, 236, 255, 0.18);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--text-main);
+        transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+        font: inherit;
+      }
+
+      .tier-btn:hover {
+        border-color: rgba(143, 211, 255, 0.5);
+        background: rgba(143, 211, 255, 0.08);
+      }
+
+      .tier-btn.is-selected {
+        border-color: rgba(247, 201, 126, 0.85);
+        background: linear-gradient(160deg, rgba(247, 201, 126, 0.18), rgba(143, 211, 255, 0.08));
+        box-shadow: 0 0 0 1px rgba(247, 201, 126, 0.25), 0 10px 24px rgba(3, 10, 26, 0.35);
+      }
+
+      .tier-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 5px;
+      }
+
+      .tier-name {
+        font-size: 14.5px;
+        font-weight: 600;
+      }
+
+      .tier-tag {
+        font-size: 10.5px;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgba(110, 231, 183, 0.16);
+        color: var(--emerald);
+        border: 1px solid rgba(110, 231, 183, 0.34);
+        white-space: nowrap;
+      }
+
+      .tier-tag.is-warn {
+        background: rgba(247, 165, 92, 0.18);
+        color: #ffcf8f;
+        border-color: rgba(247, 165, 92, 0.45);
+      }
+
+      .tier-tag.is-hidden {
+        display: none;
+      }
+
+      .tier-desc {
+        display: block;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--text-muted);
+      }
+
+      .cta-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .enter-btn {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 46px;
+        padding: 11px 20px;
+        border-radius: 13px;
+        border: 1px solid rgba(255, 226, 174, 0.72);
+        background: linear-gradient(135deg, #f5c376 0%, #e7a455 100%);
+        color: #161a24;
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+        letter-spacing: 0.03em;
+        box-shadow: 0 10px 26px rgba(245, 195, 118, 0.28);
+        transition: transform 0.15s ease, filter 0.18s ease;
+      }
+
+      .enter-btn:hover {
+        filter: brightness(1.06);
+        transform: translateY(-1px);
+      }
+
+      .enter-btn:active {
+        transform: translateY(0);
+      }
+
+      .copy-btn {
+        flex-shrink: 0;
+        min-height: 46px;
+        padding: 10px 14px;
+        border-radius: 13px;
+        border: 1px solid rgba(215, 236, 255, 0.24);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-main);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        transition: background 0.18s ease, border-color 0.18s ease;
+      }
+
+      .copy-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(215, 236, 255, 0.42);
+      }
+
+      .tips-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(215, 236, 255, 0.12);
+        font-size: 12px;
+        color: var(--text-muted);
+        line-height: 1.5;
+      }
+
+      .tips-bar span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%) translateY(12px);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 10;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(8, 20, 42, 0.92);
+        border: 1px solid rgba(143, 211, 255, 0.35);
+        color: var(--text-main);
+        font-size: 12.5px;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+
+      .toast.is-show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      @media (max-width: 600px) {
+        .invite-card {
+          padding: 18px 16px 16px;
+          border-radius: 18px;
+        }
+        .hero-row {
+          flex-direction: column;
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+        .tier-grid {
+          grid-template-columns: 1fr;
+          gap: 8px;
+          margin-bottom: 14px;
+        }
+        .tier-btn {
+          padding: 10px 12px;
+        }
+        .cta-row {
+          flex-direction: column;
+          align-items: stretch;
+        }
+      }
+
+      @media (max-height: 480px) and (orientation: landscape) {
+        .page {
+          padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
+        }
+        .invite-card {
+          width: min(760px, 100%);
+          padding: 12px 16px 10px;
+          border-radius: 16px;
+        }
+        .env-banner {
+          margin-bottom: 6px;
+          padding: 5px 10px;
+          font-size: 11.5px;
+        }
+        .hero-row {
+          flex-direction: row;
+          align-items: center;
+          margin-bottom: 8px;
+        }
+        .brand-emblem {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+        }
+        .brand-emblem svg {
+          width: 19px;
+          height: 19px;
+        }
+        .kicker {
+          font-size: 10px;
+          margin-bottom: 1px;
+        }
+        h1 {
+          font-size: 19px;
+        }
+        .lead {
+          margin-bottom: 8px;
+          font-size: 12px;
+          line-height: 1.4;
+        }
+        .section-label {
+          margin-bottom: 6px;
+          font-size: 11.5px;
+        }
+        .tier-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px;
+          margin-bottom: 10px;
+        }
+        .tier-btn {
+          padding: 8px 10px;
+          border-radius: 11px;
+        }
+        .tier-name {
+          font-size: 13px;
+        }
+        .tier-desc {
+          font-size: 11px;
+          line-height: 1.3;
+        }
+        .cta-row {
+          flex-direction: row;
+          margin-bottom: 8px;
+        }
+        .enter-btn,
+        .copy-btn {
+          min-height: 38px;
+          padding: 7px 14px;
+          font-size: 13.5px;
+          border-radius: 10px;
+        }
+        .tips-bar {
+          padding-top: 7px;
+          gap: 4px 14px;
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+    <svg class="valley-silhouette" viewBox="0 0 1440 260" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 260 L0 165 Q180 95 360 150 T760 135 T1140 165 T1440 120 L1440 260 Z" fill="rgba(7, 22, 46, 0.72)" />
+      <path d="M0 260 L0 198 Q260 155 540 192 T1060 176 T1440 196 L1440 260 Z" fill="rgba(4, 13, 29, 0.92)" />
+      <g transform="translate(1070 152)">
+        <polygon points="0,28 28,6 56,28" fill="#0c1b33" />
+        <rect x="6" y="28" width="44" height="24" fill="#091529" />
+        <rect x="21" y="34" width="12" height="10" rx="1.5" fill="#f7c97e" opacity="0.92" />
+      </g>
+    </svg>
+
+    <main class="page">
+      <section class="invite-card" aria-labelledby="invite-title">
+        <div class="env-banner" id="wechat-banner" role="note">
+          <span>💡</span>
+          <span>检测到微信内置浏览器：可直接进入，若想更流畅或开启全屏横屏，建议点右上角 <strong>···</strong> 选择「在默认浏览器打开」。</span>
+        </div>
+
+        <header class="hero-row">
+          <div class="brand-lockup">
+            <span class="brand-emblem" aria-hidden="true">
+              <svg viewBox="0 0 36 36">
+                <path d="M18 3v30M5 10.5l26 15M31 10.5l-26 15M18 3l-3.5 4M18 3l3.5 4M18 33l-3.5-4M18 33l3.5-4" />
+              </svg>
+            </span>
+            <div>
+              <p class="kicker">FIRST SNOW VALLEY · 3D INTERACTIVE STORY</p>
+              <h1 id="invite-title">初雪山谷</h1>
+            </div>
+          </div>
+          <span class="device-pill" id="device-pill">正在识别设备…</span>
+        </header>
+
+        <p class="lead">
+          风从山谷深处吹来，河岸木屋还亮着一盏暖灯。请先选择适合当前设备的画质档位，进入后可随时在右上角无刷新切换，<strong>推开木屋大门</strong>展开冬夜里的秘密。
+        </p>
+
+        <div class="section-label">
+          <span>选择进场画质（将透传至主场景）</span>
+          <span class="rec-note" id="rec-note">已为朋友分享优先预选流畅档</span>
+        </div>
+
+        <div class="tier-grid" id="tier-grid" role="group" aria-label="进场画质选择">
+          <button type="button" class="tier-btn is-selected" data-tier="performance" aria-pressed="true">
+            <span class="tier-head">
+              <span class="tier-name">流畅模式</span>
+              <span class="tier-tag" data-rec="performance">分享推荐</span>
+            </span>
+            <span class="tier-desc">手机 / 轻薄本首选，首屏轻快稳帧，完整保留核心光影与全部剧情。</span>
+          </button>
+
+          <button type="button" class="tier-btn" data-tier="high" aria-pressed="false">
+            <span class="tier-head">
+              <span class="tier-name">高画质</span>
+              <span class="tier-tag is-hidden" data-rec="high">独显推荐</span>
+            </span>
+            <span class="tier-desc">中高端桌面显卡，开启体积光、水面折射与半分辨率环境光遮蔽。</span>
+          </button>
+
+          <button type="button" class="tier-btn" data-tier="cinematic" aria-pressed="false">
+            <span class="tier-head">
+              <span class="tier-name">电影级</span>
+              <span class="tier-tag is-warn" data-rec="cinematic" id="cinematic-tag">手机勿点</span>
+            </span>
+            <span class="tier-desc">仅限高性能独显电脑，请勿在手机端点击（全分辨率阴影与雪晶光晕）。</span>
+          </button>
+        </div>
+
+        <div class="cta-row">
+          <a class="enter-btn" id="enter-link" href="./index.html?quality=performance">
+            <span id="enter-label">走进雪谷（流畅模式）</span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <button type="button" class="copy-btn" id="copy-link-btn">复制分享链接</button>
+        </div>
+
+        <div class="tips-bar" id="tips-bar">
+          <span>⏱ 首次加载约 1 分钟，等待期间请勿刷新</span>
+          <span id="orient-tip">📱 手机建议横屏体验 · 卡住可点右上角切「流畅模式」</span>
+          <span>⚠️ 电影级请勿在手机端点击 · 靠近木屋按 E 或直接点击大门进入</span>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        const VALID_TIERS = { performance: '流畅模式', high: '高画质', cinematic: '电影级' };
+        const STORAGE_KEY = 'fsv_quality_tier';
+        const incomingParams = new URLSearchParams(window.location.search);
+
+        const ua = navigator.userAgent || '';
+        const isWeChat = /MicroMessenger/i.test(ua);
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua)
+          || incomingParams.get('mobile') === '1'
+          || incomingParams.get('mode') === 'mobile'
+          || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+        const wechatBanner = document.getElementById('wechat-banner');
+        const devicePill = document.getElementById('device-pill');
+        const recNote = document.getElementById('rec-note');
+        const orientTip = document.getElementById('orient-tip');
+        const enterLink = document.getElementById('enter-link');
+        const enterLabel = document.getElementById('enter-label');
+        const copyBtn = document.getElementById('copy-link-btn');
+        const toastEl = document.getElementById('toast');
+        const tierBtns = Array.from(document.querySelectorAll('.tier-btn'));
+
+        if (isWeChat && wechatBanner) {
+          wechatBanner.classList.add('is-visible');
+        }
+        if (devicePill) {
+          devicePill.textContent = isMobile ? '📱 移动设备' : '💻 桌面浏览器';
+        }
+        if (orientTip && isMobile) {
+          orientTip.textContent = '📱 建议手机横屏体验 · 卡住随时点右上角切「流畅模式」';
+        }
+        const cinematicTag = document.getElementById('cinematic-tag');
+        if (cinematicTag && !isMobile) {
+          cinematicTag.textContent = '独显专属';
+        }
+
+        const rawUrlQuality = (incomingParams.get('quality') || '').trim().toLowerCase();
+        let selectedTier = VALID_TIERS[rawUrlQuality] ? rawUrlQuality : 'performance';
+
+        if (VALID_TIERS[rawUrlQuality] && recNote) {
+          recNote.textContent = '已按分享链接预选：' + VALID_TIERS[rawUrlQuality];
+        } else if (!isMobile && recNote) {
+          recNote.textContent = '默认预选流畅档，独显电脑可切至高画质';
+        }
+
+        function buildTargetUrl(tier) {
+          const out = new URLSearchParams(incomingParams.toString());
+          out.set('quality', tier);
+          return './index.html?' + out.toString();
+        }
+
+        function buildShareUrl(tier) {
+          const out = new URLSearchParams(incomingParams.toString());
+          out.set('quality', tier);
+          const base = window.location.href.split('?')[0].split('#')[0];
+          return base + '?' + out.toString();
+        }
+
+        function applyTier(tier) {
+          selectedTier = VALID_TIERS[tier] ? tier : 'performance';
+          tierBtns.forEach((btn) => {
+            const active = btn.getAttribute('data-tier') === selectedTier;
+            btn.classList.toggle('is-selected', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+          const targetHref = buildTargetUrl(selectedTier);
+          if (enterLink) enterLink.setAttribute('href', targetHref);
+          if (enterLabel) enterLabel.textContent = '走进雪谷（' + VALID_TIERS[selectedTier] + '）';
+        }
+
+        tierBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const t = btn.getAttribute('data-tier');
+            applyTier(t);
+            if (isMobile && t === 'cinematic') {
+              showToast('电影级负载极高，手机端建议优先使用「流畅模式」');
+            }
+          });
+        });
+
+        if (enterLink) {
+          enterLink.addEventListener('click', () => {
+            try {
+              window.localStorage.setItem(STORAGE_KEY, selectedTier);
+            } catch (_) {}
+          });
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+          if (!toastEl) return;
+          toastEl.textContent = msg;
+          toastEl.classList.add('is-show');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toastEl.classList.remove('is-show'), 2200);
+        }
+
+        if (copyBtn) {
+          copyBtn.addEventListener('click', async () => {
+            const url = buildShareUrl(selectedTier);
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(url);
+                showToast('已复制' + VALID_TIERS[selectedTier] + '分享链接');
+                return;
+              }
+            } catch (_) {}
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = url;
+              ta.setAttribute('readonly', '');
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              document.body.removeChild(ta);
+              showToast('已复制' + VALID_TIERS[selectedTier] + '分享链接');
+            } catch (_) {
+              showToast('当前环境不支持自动复制，请直接复制地址栏链接');
+            }
+          });
+        }
+
+        applyTier(selectedTier);
+
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const canvas = document.getElementById('snow-canvas');
+        if (!reduceMotion && canvas && canvas.getContext) {
+          const ctx = canvas.getContext('2d');
+          let w = 0, h = 0, flakes = [];
+          function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+            w = window.innerWidth || 1280;
+            h = window.innerHeight || 720;
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const count = Math.min(48, Math.max(22, Math.round((w * h) / 28000)));
+            flakes = Array.from({ length: count }, () => ({
+              x: Math.random() * w,
+              y: Math.random() * h,
+              r: 0.9 + Math.random() * 1.9,
+              vy: 0.25 + Math.random() * 0.55,
+              vx: -0.18 + Math.random() * 0.36,
+              a: 0.22 + Math.random() * 0.5,
+              p: Math.random() * Math.PI * 2
+            }));
+          }
+          resize();
+          window.addEventListener('resize', resize, { passive: true });
+          function frame() {
+            ctx.clearRect(0, 0, w, h);
+            for (let i = 0; i < flakes.length; i++) {
+              const f = flakes[i];
+              f.p += 0.012;
+              f.x += f.vx + Math.sin(f.p) * 0.16;
+              f.y += f.vy;
+              if (f.y > h + 4) { f.y = -4; f.x = Math.random() * w; }
+              if (f.x < -4) f.x = w + 4;
+              if (f.x > w + 4) f.x = -4;
+              ctx.beginPath();
+              ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(224, 242, 255, ' + f.a.toFixed(2) + ')';
+              ctx.fill();
+            }
+            window.requestAnimationFrame(frame);
+          }
+          window.requestAnimationFrame(frame);
+        }
+      })();
+    </script>
+  </body>
+</html>
