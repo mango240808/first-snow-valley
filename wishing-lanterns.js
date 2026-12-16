@@ -462,7 +462,8 @@ export function createWishingLanternSystem({
           vc.srcRoot = glbRoot;
           for (const item of lanterns) {
             const wrap = item.variants[v.key]?.glbWrap;
-            if (wrap && wrap.children.length === 0) {
+            if (wrap) {
+              wrap.clear();
               wrap.add(glbRoot.clone(true));
             }
           }

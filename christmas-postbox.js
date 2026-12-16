@@ -329,7 +329,8 @@ export function createChristmasPostbox({
   root.add(glbGroup, procGroup);
 
   const mountPostboxGlb = (glbRoot) => {
-    if (!glbRoot || glbGroup.children.length > 0) return;
+    if (!glbRoot) return;
+    glbGroup.clear();
     glbGroup.add(glbRoot.clone(true));
   };
   const slotRec = heroAssets?.getSlot?.('christmas_postbox') || null;

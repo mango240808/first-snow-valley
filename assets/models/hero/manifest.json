@@ -686,52 +686,32 @@
     "wishing_lantern": {
       "slot": "wishing_lantern",
       "file": "wishing_lantern.glb",
+      "lod0File": "wishing_lantern_lod0.glb",
       "enabled": true,
       "preset": "antique_brass_wood",
-      "source": "blender_sculpt_christmas_v2",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 35120,
-      "triangles": 14000,
-      "rawBytes": 4782408,
-      "bytes": 1409324,
-      "sizeKB": 1376.3,
-      "compressionRatio": 0.7053,
-      "targetHeight": 0.54,
+      "rawTris": 500000,
+      "triangles": 5200,
+      "lod0Triangles": 14498,
+      "rawBytes": 59349401,
+      "bytes": 847268,
+      "sizeKB": 827.4,
+      "lod0Bytes": 2293876,
+      "lod0SizeKB": 2240.1,
+      "targetHeight": 0.56,
       "dimensionsXYZ": [
-        0.4066,
-        0.54,
-        0.3899
+        0.45,
+        0.56,
+        0.4314
       ],
       "minY": 0,
       "yawOffset": 0,
-      "groundOffsetY": 0,
-      "textures": [
-        {
-          "name": "WishingLantern_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "WishingLantern_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "WishingLantern_rough",
-          "size": [
-            1024,
-            1024
-          ]
-        }
-      ],
-      "seconds": 3.13
+      "groundOffsetY": 0
     },
     "wishing_stand": {
       "slot": "wishing_stand",
@@ -842,52 +822,32 @@
     "wishing_lantern_lotus": {
       "slot": "wishing_lantern_lotus",
       "file": "wishing_lantern_lotus.glb",
+      "lod0File": "wishing_lantern_lotus_lod0.glb",
       "enabled": true,
       "preset": "antique_brass_wood",
-      "source": "blender_sculpt_christmas_v2",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 11940,
-      "triangles": 11940,
-      "rawBytes": 2370696,
-      "bytes": 733396,
-      "sizeKB": 716.2,
-      "compressionRatio": 0.6906,
-      "targetHeight": 0.42,
+      "rawTris": 500000,
+      "triangles": 5000,
+      "lod0Triangles": 14000,
+      "rawBytes": 61488537,
+      "bytes": 735816,
+      "sizeKB": 718.6,
+      "lod0Bytes": 2079992,
+      "lod0SizeKB": 2031.2,
+      "targetHeight": 0.44,
       "dimensionsXYZ": [
-        0.7886,
-        0.42,
-        0.7871
+        0.5879,
+        0.44,
+        0.5706
       ],
       "minY": 0,
       "yawOffset": 0,
-      "groundOffsetY": 0,
-      "textures": [
-        {
-          "name": "WishingLanternLotus_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "WishingLanternLotus_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "WishingLanternLotus_rough",
-          "size": [
-            1024,
-            1024
-          ]
-        }
-      ],
-      "seconds": 1.85
+      "groundOffsetY": 0
     },
     "wishing_lantern_chalet": {
       "slot": "wishing_lantern_chalet",
@@ -992,52 +952,32 @@
     "christmas_postbox": {
       "slot": "christmas_postbox",
       "file": "christmas_postbox.glb",
+      "lod0File": "christmas_postbox_lod0.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_christmas_v2",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 10714,
-      "triangles": 10714,
-      "rawBytes": 2318544,
-      "bytes": 662072,
-      "sizeKB": 646.6,
-      "compressionRatio": 0.7144,
+      "rawTris": 500000,
+      "triangles": 5000,
+      "lod0Triangles": 14000,
+      "rawBytes": 49471815,
+      "bytes": 795220,
+      "sizeKB": 776.6,
+      "lod0Bytes": 2038808,
+      "lod0SizeKB": 1991.0,
       "targetHeight": 1.58,
       "dimensionsXYZ": [
-        0.7384,
+        0.8063,
         1.58,
-        0.5481
+        0.8162
       ],
       "minY": 0,
       "yawOffset": 0,
-      "groundOffsetY": 0,
-      "textures": [
-        {
-          "name": "ChristmasPostbox_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "ChristmasPostbox_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "ChristmasPostbox_rough",
-          "size": [
-            1024,
-            1024
-          ]
-        }
-      ],
-      "seconds": 1.54
+      "groundOffsetY": 0
     },
     "firework_launcher": {
       "slot": "firework_launcher",

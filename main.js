@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261217f';
+import * as SH from './shaders.js?v=20261217g';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217f';
-import { setupSnowValley } from './snowvalley.js?v=20261216c';
+import { setupSnowValley } from './snowvalley.js?v=20261217g';
 import { buildCabin } from './cabin.js?v=20261217f';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -12,8 +12,8 @@ import { createTeddyNPC } from './teddy-npc.js?v=20261217a';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261217a';
 import { buildBridgeToCabinPath } from './cabin-path.js';
 import { createSnowballGame } from './snowball-game.js';
-import { createWishingLanternSystem } from './wishing-lanterns.js';
-import { createChristmasPostbox } from './christmas-postbox.js';
+import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261217g';
+import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
 import { createFireworkStation } from './firework-station.js';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217d';
 import { createPolaroidCamera } from './polaroid-camera.js';
@@ -24,7 +24,7 @@ import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217d';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217g';
 import {
   createQualityManager,
   QUALITY_PRESETS,

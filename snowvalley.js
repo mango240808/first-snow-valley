@@ -1823,16 +1823,16 @@ export function setupSnowValley(ctx) {
         if (x0 < 0 || z0 < 0 || x0 >= TRACK_RES || z0 >= TRACK_RES) continue;
         const baseIdx = (z0 * TRACK_RES + x0) * 2;
         if (r2 <= 1.0) {
-          // R 通道：凹陷靴印（中央扎实压深 + 平滑边缘）
-          const falloff = 1.0 - r2;
-          const depth = (0.45 + 0.55 * falloff) * falloff * 235 * scaleBoost;
+          // R 通道：陡壁平底深靴印（更像真正陷入 20cm 厚粉雪的立体深坑，而非浅碟）
+          const falloff = Math.pow(Math.max(0, 1.0 - r2), 0.52);
+          const depth = (0.55 + 0.45 * falloff) * falloff * 255 * scaleBoost;
           const vR = trackData[baseIdx] + depth;
           trackData[baseIdx] = vR > 255 ? 255 : vR;
         } else {
-          // G 通道：鞋印外圈被踩挤出的微隆雪边（1.0 < r2 <= 2.05）
-          const ringT = 1.0 - Math.abs((r2 - 1.45) / 0.58);
+          // G 通道：鞋印外圈被挤压推高的厚雪唇边（1.0 < r2 <= 2.05）
+          const ringT = 1.0 - Math.abs((r2 - 1.42) / 0.58);
           if (ringT > 0) {
-            const vG = trackData[baseIdx + 1] + ringT * ringT * 175 * scaleBoost;
+            const vG = trackData[baseIdx + 1] + ringT * ringT * 230 * scaleBoost;
             trackData[baseIdx + 1] = vG > 255 ? 255 : vG;
           }
         }
