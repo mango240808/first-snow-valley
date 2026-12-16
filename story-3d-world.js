@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
-import { STORY_YEARS } from './story-immersion-data.js';
+import { STORY_YEARS } from './story-immersion-data.js?v=20261216c';
 
 /**
  * 《书里的人》3D 延迟加载运行时模块（零首屏加载开销）
@@ -92,7 +92,7 @@ export function createStory3DWorld({
         if (inlineMap && (inlineMap[name] || (name === 'story_hand_lod0' && inlineMap.story_hand))) {
           gltf = await loader.loadAsync(inlineMap[name] || inlineMap.story_hand);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216b`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216c`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {

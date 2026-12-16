@@ -8,7 +8,8 @@ import {
   ENDING_DATA,
   PAPERCRAFT_STORY,
   LENA_JOURNAL_FRAGMENTS,
-} from './story-data.js';
+  LAST_PAGE_SCRIPT,
+} from './story-data.js?v=20261216c';
 import {
   STORY_YEARS,
   ATTITUDE_META,
@@ -19,7 +20,7 @@ import {
   KEY_CHOICES,
   ENDING_VARIANTS,
   getAskLenaResponse,
-} from './story-immersion-data.js';
+} from './story-immersion-data.js?v=20261216c';
 
 /**
  * 《书里的人》核心状态机引擎（沉浸感升级版：五年循环 + 隐藏关系 + 记忆袋 + 怀疑日志 + 6 结局变体）
@@ -205,7 +206,9 @@ export function createStoryEngine(hooks = {}) {
       secondRun,
       yearConfig: yCfg,
       eliasGoal: state.phase === 'ending'
-        ? (state.endingChoice === 'close_book' ? '山谷安静下来了。你想再走走也可以。' : '又翻了一页。时钟停在十一点四十七分。')
+        ? (state.endingChoice === 'close_book'
+          ? '晨曦越过木桥，时钟停在 12:00。回头也是路，你想再走走也可以。'
+          : '翻页风暴落定，时钟仍停在 23:47，桥头空钩旁多了一盏新灯。')
         : yCfg.eliasGoal,
       question: getCurrentQuestion(),
     };
@@ -417,6 +420,12 @@ export function createStoryEngine(hooks = {}) {
     }
     const cnt = state.interactCounts[id] || 1;
     const isAfterTruth = state.phase === 'truth' || state.phase === 'ending';
+    const userWish = (state.memoryTexts?.wish_tag || '').trim() || '雪还没停';
+
+    if (id === 'mailbox_open' && !isAfterTruth && (state.year >= 3 || cnt === 2)) {
+      const dynamicReply = `刚投进信，立刻退回一封苍老的新信，笔迹抖得厉害：“作坊关了，我在女儿家台灯下翻书。你写的‘${userWish}’，我都看见了。信到了就好。不必回。”`;
+      return { text: dynamicReply, surface: rec.surface };
+    }
 
     if (isAfterTruth && rec.afterTruth) return { text: rec.afterTruth, surface: rec.surface, isAfterTruth: true };
     if (state.phase === 'truth_ready' && rec.truthReady) return { text: rec.truthReady, surface: rec.surface, isTruthReady: true };
@@ -602,6 +611,7 @@ export function createStoryEngine(hooks = {}) {
     if (envHooks.showEndingChoice) {
       envHooks.showEndingChoice({
         data: ENDING_DATA,
+        script: LAST_PAGE_SCRIPT,
         state: getSnapshot(),
         currentChoice: state.endingChoice,
         source,
@@ -706,7 +716,7 @@ export function createStoryEngine(hooks = {}) {
     if (state.phase === 'truth' && !state.interactCounts['papercraft_close_shown']) {
       state.interactCounts['papercraft_close_shown'] = 1;
       saveState();
-      presentLine(STORY_TEXTS.papercraft_close.afterTruth, { surface: 'card', kicker: '回到木屋', title: '书里的人' });
+      presentLine(STORY_TEXTS.papercraft_close.afterTruth, { surface: 'card', kicker: '回到木屋', title: '致一夜后的你' });
     }
   }
 
@@ -835,6 +845,7 @@ export function createStoryEngine(hooks = {}) {
     computeEndingVariant,
     getJournalFragments: () => LENA_JOURNAL_FRAGMENTS,
     getPapercraftStory: () => PAPERCRAFT_STORY,
+    getLastPageScript: () => LAST_PAGE_SCRIPT,
     getDoubtDefs: () => DOUBT_ENTRIES,
     getMemoryDefs: () => MEMORY_ARTIFACTS,
     getWorkshopGifts: () => WORKSHOP_GIFTS,

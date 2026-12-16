@@ -1,7 +1,7 @@
-import { createStoryMinigames } from './story-minigames.js';
+import { createStoryMinigames } from './story-minigames.js?v=20261216c';
 
 /**
- * 《书里的人》沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
+ * 《致一夜后的你》（原题《书里的人》）沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
  * 包含：
  * 1. 两级字幕与自言自语目标条（不设任务栏，用埃利亚斯一句话自言自语）
  * 2. 分段故事卡片（真相揭晓 / 邮筒读信 / 6 种双结局变体，350ms 防连点）
@@ -139,20 +139,24 @@ body.fsv-mode-mobile .fsv-subtitle {
 .fsv-card-body { font-size: 15px; line-height: 1.9; color: #ede4d4; white-space: pre-line; min-height: 88px; }
 .fsv-card-sig {
   margin-top: 16px;
-  padding-top: 12px;
+  padding: 12px 6px 2px 0;
   border-top: 1px dashed rgba(226, 198, 144, 0.28);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Georgia, "Times New Roman", "Noto Serif SC", serif;
   font-style: italic;
-  font-size: 22px;
-  letter-spacing: 0.12em;
+  font-size: clamp(16px, 2.8vw, 19px);
+  line-height: 1.4;
+  letter-spacing: 0.06em;
   color: #f3d59c;
   text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
   opacity: 0;
-  animation: fsvSignWrite 1.4s ease forwards;
+  animation: fsvSignWrite 0.7s ease forwards;
 }
 @keyframes fsvSignWrite {
-  0% { opacity: 0; clip-path: inset(0 100% 0 0); }
-  100% { opacity: 1; clip-path: inset(0 0 0 0); }
+  0% { opacity: 0; transform: translateY(5px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 .fsv-card-foot { margin-top: 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fsv-card-dots { display: flex; gap: 6px; }
@@ -214,8 +218,9 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
 .fsv-journal-sheet {
   position: relative;
   width: min(600px, 95vw);
-  max-height: 88vh;
+  max-height: 92dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 22px 24px 20px;
   border-radius: 18px;
   background: linear-gradient(165deg, rgba(19, 26, 42, 0.96), rgba(10, 15, 27, 0.98));
@@ -304,6 +309,30 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
 @media (max-width: 760px) {
   .fsv-card-box { padding: 20px 18px 18px; }
   .fsv-card-body { font-size: 14px; line-height: 1.75; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .fsv-card-modal,
+  .fsv-journal-modal,
+  .fsv-mini-modal { padding: 8px 12px !important; }
+  .fsv-card-box,
+  .fsv-journal-sheet {
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    padding: 14px 16px 12px !important;
+    border-radius: 14px;
+  }
+  .fsv-card-title { margin: 0 0 8px; font-size: 17px; }
+  .fsv-card-body { font-size: 13.5px; line-height: 1.65; min-height: 48px; }
+  .fsv-card-sig { margin-top: 10px; padding-top: 8px; font-size: 15.5px; }
+  .fsv-card-foot { margin-top: 12px; }
+  .fsv-journal-title { font-size: 16.5px; }
+  .fsv-journal-q { margin-bottom: 8px; font-size: 12px; }
+  .fsv-year-bar { padding: 7px 10px; margin-bottom: 8px; }
+  .fsv-mini-card {
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    padding: 12px 15px 12px !important;
+  }
 }
 `;
 
@@ -512,7 +541,7 @@ export function createStoryUI(engine) {
     topJournalBtn.id = 'story-journal-button';
     topJournalBtn.type = 'button';
     topJournalBtn.className = 'glass-button';
-    topJournalBtn.title = '打开《书里的人》测绘手记与怀疑日志';
+    topJournalBtn.title = '打开《致一夜后的你》测绘手记与怀疑日志';
     topJournalBtn.innerHTML = '<span>📖 手记</span>';
 
     topActions.insertBefore(topPouchBtn, topActions.firstChild);
@@ -566,10 +595,12 @@ export function createStoryUI(engine) {
       const card = document.createElement('div');
       card.className = 'fsv-pouch-card' + (has ? '' : ' is-empty');
       const customNote = st.memoryTexts?.[def.id];
+      const showLenaLine = has && def.lenaLine && (st.phase === 'truth' || st.phase === 'ending');
       card.innerHTML = `
         <div style="font-size:14px;font-weight:500;margin-bottom:4px;">${def.icon} ${def.name}</div>
         <div style="font-size:12px;color:#d6cab4;line-height:1.55;">${has ? def.descByYear[yIdx] : '尚未收入布袋'}</div>
         ${has && customNote ? `<div style="margin-top:5px;font-size:11.5px;color:#e7c587;">「${customNote}」</div>` : ''}
+        ${showLenaLine ? `<div style="margin-top:5px;font-size:11px;color:#cfdcf0;font-style:italic;line-height:1.45;">莉娜：${def.lenaLine}</div>` : ''}
       `;
       grid.appendChild(card);
     }
@@ -618,7 +649,7 @@ export function createStoryUI(engine) {
     e.stopPropagation();
     const on = engine.toggleLantern();
     renderPouch();
-    if (on) showSubtitle('提着铜灯走在雪地上，暖光照出脚下淡淡的纸纤维与印刷网点。', { kicker: '提灯巡谷' });
+    if (on) showSubtitle('提着铜灯走在雪地上，暖光照出纸纹细线——袜子、照片、信与愿望牌全汇聚向书脊。', { kicker: '提灯巡谷 · 书脊纸纹' });
   });
   pouchModal.querySelector('#fsv-pouch-to-lastpage').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -637,12 +668,13 @@ export function createStoryUI(engine) {
     <div class="fsv-journal-sheet">
       <button type="button" class="fsv-journal-close" id="fsv-journal-close" aria-label="关闭手记">×</button>
       <div class="fsv-journal-kicker" id="fsv-journal-act">初雪山谷 · 测绘手记</div>
-      <h3 class="fsv-journal-title" id="fsv-journal-title">书里的人</h3>
+      <h3 class="fsv-journal-title" id="fsv-journal-title">致一夜后的你</h3>
       <p class="fsv-journal-q" id="fsv-journal-q"></p>
       <div class="fsv-year-bar">
-        <div>
-          <div style="font-size:13px;color:#fff4dc;" id="fsv-year-label">第一年 · 重逢</div>
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:13px;color:#fff4dc;" id="fsv-year-label">第一年 · 重逢（林间初雪）</div>
           <div style="font-size:11.5px;color:#cbbca2;margin-top:2px;" id="fsv-year-goal"></div>
+          <div style="font-size:11px;color:#e3c387;margin-top:3px;opacity:0.9;" id="fsv-year-ledger"></div>
         </div>
         <button type="button" class="fsv-wax-btn" id="fsv-wax-stamp-btn">
           <span class="fsv-wax-fill" id="fsv-wax-fill"></span>
@@ -689,6 +721,12 @@ export function createStoryUI(engine) {
     journalModal.querySelector('#fsv-journal-q').textContent = st.enabled ? st.question : '（当前处于自由漫游模式，仅保留山谷探索体验）';
     journalModal.querySelector('#fsv-year-label').textContent = st.yearConfig?.title || '第一年';
     journalModal.querySelector('#fsv-year-goal').textContent = st.eliasGoal || '';
+    const ledgerEl = journalModal.querySelector('#fsv-year-ledger');
+    if (ledgerEl) {
+      const ledgerText = st.yearConfig?.marginLedger || '';
+      ledgerEl.textContent = ledgerText ? `页脚边角账：${ledgerText}` : '';
+      ledgerEl.hidden = !ledgerText;
+    }
     journalModal.querySelector('#fsv-wax-label').textContent = st.year < 5
       ? `按住盖蜡印 · 翻至第 ${st.year + 1} 年`
       : (st.truthPlayed ? '翻开最后一页' : '按住盖下第 5 枚蜡印');
