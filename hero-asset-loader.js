@@ -80,6 +80,9 @@ export function calibrateHeroGLB(sceneRoot, {
     const geo = obj.geometry;
     if (geo.index) triangles += Math.floor(geo.index.count / 3);
     else if (geo.attributes?.position) triangles += Math.floor(geo.attributes.position.count / 3);
+    // Meshopt 解码后重算精确包围盒/包围球，杜绝边缘视锥误裁导致物体突然“闪没/掉面”
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
 
     const isGlowPart = /(_glow|glass|filament|flame|bulb)/i.test(obj.name || '')
       || (Array.isArray(obj.material) ? obj.material : [obj.material]).some((m) => /(_glow|glass|filament|flame|bulb)/i.test(m?.name || ''));
@@ -209,6 +212,7 @@ export function calibrateHeroGLB(sceneRoot, {
           envMap: isIndoor ? indoorEnvMap : null,
           envMapIntensity: 0.56,
         });
+        outMat.side = THREE.DoubleSide;
         src.dispose?.();
       } else if (preset === 'snow_hero') {
         outMat = upgradeToPhysicalWithSheen(src, {
@@ -231,11 +235,13 @@ export function calibrateHeroGLB(sceneRoot, {
           outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
         }
         outMat.envMapIntensity = 0.64;
+        outMat.side = THREE.DoubleSide;
       } else if (preset === 'gift_wrap') {
         // Cycles-baked 1K WebP PBR atlas: keep maps authoritative (matte paper 0.80-0.92 vs satin ribbon 0.28-0.34 & gold foil stars 0.85 metal)
         outMat.roughness = 1.0;
         outMat.metalness = 1.0;
         outMat.aoMapIntensity = 0.72;
+        outMat.side = THREE.DoubleSide;
         if (outMat.normalScale) outMat.normalScale.set(0.92, 0.92);
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
         outMat.envMapIntensity = isIndoor ? 0.65 : 0.78;
@@ -255,6 +261,7 @@ export function calibrateHeroGLB(sceneRoot, {
         }
         outMat.transparent = true;
         outMat.opacity = 0.99;
+        outMat.side = THREE.DoubleSide;
       }
 
       if (!isIndoor && preset !== 'sleigh_hero' && csm && typeof csm.setupMaterial === 'function') {

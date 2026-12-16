@@ -184,8 +184,50 @@ body.fsv-mode-mobile .fsv-subtitle {
 }
 .fsv-card-modal[data-variant="ending-close"] .fsv-card-box,
 .fsv-card-modal[data-variant="ending-turn"] .fsv-card-box {
-  background: linear-gradient(180deg, rgba(28, 22, 17, 0.96), rgba(16, 13, 11, 0.98));
-  border-top-color: rgba(234, 196, 128, 0.68);
+  width: min(640px, 92vw);
+  padding: 42px 46px 34px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(236, 194, 122, 0.11), transparent 58%),
+    linear-gradient(180deg, rgba(28, 22, 17, 0.97), rgba(14, 11, 9, 0.985));
+  border-top: 1px solid rgba(238, 200, 130, 0.72);
+  border-bottom: 1px solid rgba(238, 200, 130, 0.46);
+  box-shadow: 0 38px 96px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(255, 232, 186, 0.14);
+}
+.fsv-card-modal[data-variant="ending-close"] .fsv-card-box::before,
+.fsv-card-modal[data-variant="ending-turn"] .fsv-card-box::before,
+.fsv-card-modal[data-variant="ending-close"] .fsv-card-box::after,
+.fsv-card-modal[data-variant="ending-turn"] .fsv-card-box::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(234, 196, 128, 0.34) 20%, rgba(234, 196, 128, 0.34) 80%, transparent);
+}
+.fsv-card-modal[data-variant="ending-close"] .fsv-card-box::before,
+.fsv-card-modal[data-variant="ending-turn"] .fsv-card-box::before { top: 10px; }
+.fsv-card-modal[data-variant="ending-close"] .fsv-card-box::after,
+.fsv-card-modal[data-variant="ending-turn"] .fsv-card-box::after { bottom: 10px; }
+.fsv-card-modal[data-variant="ending-close"] .fsv-card-title,
+.fsv-card-modal[data-variant="ending-turn"] .fsv-card-title {
+  font-size: clamp(21px, 2.8vw, 26px);
+  letter-spacing: 0.15em;
+  color: #fff6e4;
+  text-shadow: 0 2px 16px rgba(234, 196, 128, 0.16);
+}
+.fsv-card-modal[data-variant="ending-close"] .fsv-card-sig,
+.fsv-card-modal[data-variant="ending-turn"] .fsv-card-sig {
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: none;
+  background-image: linear-gradient(90deg, transparent, rgba(234, 196, 128, 0.38) 60%, rgba(234, 196, 128, 0.12));
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-position: top;
+  font-size: clamp(17px, 2.8vw, 21px);
+  color: #f3d497;
+  letter-spacing: 0.12em;
 }
 .fsv-card-kicker {
   font-family: var(--font-serif, "Songti SC", Georgia, serif);

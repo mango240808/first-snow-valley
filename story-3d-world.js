@@ -297,9 +297,9 @@ export function createStory3DWorld({
   let handActiveAction = '';
   let handFollowIdle = false;
   let handIdleSwitched = false;
-  const HAND_ENTER_DUR = 0.55;
-  const HAND_EXIT_DUR = 0.65;
-  const HAND_OFFSCREEN_DELTA = new THREE.Vector3(0.58, 0.26, 0.20);
+  const HAND_ENTER_DUR = 0.85;
+  const HAND_EXIT_DUR = 0.90;
+  const HAND_OFFSCREEN_DELTA = new THREE.Vector3(1.15, 0.92, 0.35);
   const _handAnchor = new THREE.Vector3();
 
   function computeHandAnchor(out) {
@@ -307,10 +307,10 @@ export function createStory3DWorld({
       1.0,
       Math.min(2.2, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
     );
-    // 右上角视口边缘入画锚点：只露五指、清晰 3/4 手背半掌与极窄一小截精致针织袖口，袖管后端稳稳藏出视口右缘（maxX > 1.10，0 浮空截断面）
-    const baseX = THREE.MathUtils.clamp(0.82 + (aspect - 1.33) * 0.54, 0.72, 1.30);
-    const baseY = 0.27;
-    const baseZ = -1.26;
+    // 天际巨手入画锚点：大幅放大并抬升至雪谷上方苍穹，五指与手背3/4俯临天幕、下方留足雪山与木桥视野，袖管后端稳藏视口右上缘外（0截断面）
+    const baseX = THREE.MathUtils.clamp(1.22 + (aspect - 1.33) * 0.92, 0.98, 1.92);
+    const baseY = 0.72;
+    const baseZ = -2.28;
     return out.set(baseX, baseY, baseZ);
   }
 
@@ -468,10 +468,10 @@ export function createStory3DWorld({
       handRoot.visible = false;
       computeHandAnchor(_handAnchor);
       handRoot.position.copy(_handAnchor).add(HAND_OFFSCREEN_DELTA);
-      // 校准朝向（ZXY）：ry=+72° 左探、rx=+48° 手背 3/4 朝向镜头（dorsal_z ≈ +0.74，皱纹/老年斑/双戒/五指指甲零遮挡正面呈现）、rz=+36° 右上斜下优雅轻抚山谷
+      // 天际巨手俯临姿态（ZXY）：ry=+68° 探向天幕中上方、rx=+43° 手背 3/4 朝向镜头（皱纹/老年斑/双戒/指甲清晰可辨）、rz=+31° 从苍穹温柔垂抚山谷
       handRoot.rotation.order = 'ZXY';
-      handRoot.rotation.set(0.84, 1.26, 0.63);
-      handRoot.scale.setScalar(0.54);
+      handRoot.rotation.set(0.75, 1.18, 0.54);
+      handRoot.scale.setScalar(1.26);
       camera.add(handRoot);
     }
 
@@ -961,27 +961,147 @@ export function createStory3DWorld({
     playLinaHandCue('lina_hand_enter_hover', 7.5, { followWithIdle: true });
   }
 
-  // ── 6. 独立轻量书外房间 3D 尾声视口（延迟加载 story_room.glb）─────────────────
+  // ── 6. 独立轻量书外房间 3D 尾声视口（延迟加载 story_room.glb · 电影级终幕 UI）──
   let outerRoomStop = null;
 
   async function openOuterRoomEpilogue({ choice = 'close_book', subtitle = '', onDone = null } = {}) {
     if (outerRoomStop) outerRoomStop();
     const gltf = await loadBundle('story_room');
 
+    if (!document.getElementById('fsv-outer-room-style')) {
+      const stEl = document.createElement('style');
+      stEl.id = 'fsv-outer-room-style';
+      stEl.textContent = `
+        #fsv-outer-room-modal {
+          position: fixed; inset: 0; z-index: 178; background: #070a12;
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          opacity: 0; transition: opacity 0.72s ease; overflow: hidden;
+          font-family: var(--font-serif, "Songti SC", "Noto Serif SC", Georgia, serif);
+        }
+        #fsv-outer-room-canvas { width: 100%; height: 100%; display: block; }
+        .fsv-ep-vignette {
+          position: fixed; inset: 0; pointer-events: none;
+          background:
+            linear-gradient(180deg, rgba(6, 9, 17, 0.78) 0%, rgba(6, 9, 17, 0.14) 22%, rgba(6, 9, 17, 0.0) 45%, rgba(6, 9, 17, 0.16) 72%, rgba(5, 8, 15, 0.86) 100%),
+            radial-gradient(ellipse at 50% 48%, rgba(0, 0, 0, 0) 48%, rgba(4, 7, 14, 0.58) 100%);
+        }
+        .fsv-ep-header {
+          position: fixed; top: clamp(20px, 4vh, 38px); left: 50%; transform: translateX(-50%);
+          width: min(680px, 90vw); text-align: center; pointer-events: none;
+          color: #f6ecd8; animation: fsvEpFadeDown 0.9s ease forwards;
+        }
+        .fsv-ep-kicker {
+          display: inline-flex; align-items: center; gap: 14px;
+          font-size: 11px; letter-spacing: 0.36em; color: rgba(232, 194, 128, 0.88);
+          text-transform: uppercase;
+        }
+        .fsv-ep-kicker::before, .fsv-ep-kicker::after {
+          content: ""; width: 28px; height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(232, 194, 128, 0.55));
+        }
+        .fsv-ep-kicker::after {
+          background: linear-gradient(90deg, rgba(232, 194, 128, 0.55), transparent);
+        }
+        .fsv-ep-title {
+          margin-top: 10px; font-size: clamp(18px, 2.5vw, 24px); font-weight: 400;
+          letter-spacing: 0.16em; line-height: 1.48; color: #fff8ea;
+          text-shadow: 0 2px 18px rgba(0, 0, 0, 0.72);
+        }
+        .fsv-ep-subline {
+          margin-top: 6px; font-size: 12px; letter-spacing: 0.22em;
+          color: rgba(218, 206, 186, 0.66);
+        }
+        .fsv-ep-footer {
+          position: fixed; bottom: clamp(22px, 4.2vh, 42px); left: 50%; transform: translateX(-50%);
+          width: min(760px, 92vw); display: flex; flex-direction: column; align-items: center; gap: 18px;
+          pointer-events: none;
+        }
+        #fsv-outer-snow-msg {
+          max-width: min(560px, 88vw); min-height: 24px;
+          padding: 0 12px; text-align: center; pointer-events: none;
+          color: rgba(248, 240, 224, 0.95); font-size: clamp(13.5px, 1.7vw, 15.5px);
+          line-height: 1.9; letter-spacing: 0.08em;
+          text-shadow: 0 2px 16px rgba(0, 0, 0, 0.92), 0 0 26px rgba(6, 10, 20, 0.85);
+          opacity: 0; transform: translateY(6px);
+          transition: opacity 0.45s ease, transform 0.45s ease;
+        }
+        #fsv-outer-snow-msg.is-shown { opacity: 1; transform: translateY(0); }
+        .fsv-ep-actions {
+          display: flex; align-items: center; justify-content: center; gap: 28px; flex-wrap: wrap;
+          pointer-events: auto;
+        }
+        .fsv-ep-btn {
+          position: relative; background: transparent; border: none; padding: 8px 6px 10px;
+          color: #f6ead4; font-family: inherit; font-size: 14px; letter-spacing: 0.22em;
+          cursor: pointer; transition: color 0.24s ease, transform 0.24s ease;
+        }
+        .fsv-ep-btn::after {
+          content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(232, 194, 128, 0.72), transparent);
+          transition: opacity 0.24s ease, transform 0.24s ease;
+        }
+        .fsv-ep-btn:hover { color: #f4d394; transform: translateY(-1px); }
+        .fsv-ep-btn:hover::after { background: linear-gradient(90deg, transparent, #f4d394, transparent); }
+        .fsv-ep-btn--primary {
+          padding: 9px 22px 10px;
+          border-top: 1px solid rgba(232, 194, 128, 0.32);
+          border-bottom: 1px solid rgba(232, 194, 128, 0.68);
+          background: linear-gradient(180deg, rgba(232, 194, 128, 0.08), rgba(232, 194, 128, 0.02));
+          color: #fff6e4;
+        }
+        .fsv-ep-btn--primary::after { display: none; }
+        .fsv-ep-btn--primary:hover {
+          border-top-color: rgba(244, 211, 148, 0.65);
+          border-bottom-color: #f4d394;
+          background: linear-gradient(180deg, rgba(232, 194, 128, 0.16), rgba(232, 194, 128, 0.04));
+        }
+        .fsv-ep-btn--ghost { color: rgba(226, 218, 204, 0.74); font-size: 13px; }
+        .fsv-ep-btn--ghost::after {
+          background: linear-gradient(90deg, transparent, rgba(226, 218, 204, 0.34), transparent);
+        }
+        .fsv-ep-colophon {
+          position: fixed; left: 26px; bottom: 20px; pointer-events: none;
+          font-size: 11px; letter-spacing: 0.22em; color: rgba(226, 212, 186, 0.42);
+        }
+        .fsv-ep-yearmark {
+          position: fixed; right: 26px; bottom: 20px; pointer-events: none;
+          font-family: Georgia, "Times New Roman", serif; font-style: italic;
+          font-size: 12px; letter-spacing: 0.10em; color: rgba(232, 194, 128, 0.46);
+        }
+        @keyframes fsvEpFadeDown {
+          from { opacity: 0; transform: translate(-50%, -8px); }
+          to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        @media (max-height: 460px) {
+          .fsv-ep-header { top: 12px; }
+          .fsv-ep-title { font-size: 16px; margin-top: 4px; }
+          .fsv-ep-subline, .fsv-ep-colophon, .fsv-ep-yearmark { display: none; }
+          .fsv-ep-footer { bottom: 12px; gap: 10px; }
+        }
+      `;
+      document.head.appendChild(stEl);
+    }
+
     const overlay = document.createElement('div');
     overlay.id = 'fsv-outer-room-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:178;background:#070a12;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;transition:opacity 0.55s ease;';
+    const isClose = choice === 'close_book';
     overlay.innerHTML = `
-      <canvas id="fsv-outer-room-canvas" style="width:100%;height:100%;display:block;"></canvas>
-      <div style="position:fixed;top:18px;left:50%;transform:translateX(-50%);text-align:center;color:#f3e5cc;pointer-events:none;text-shadow:0 2px 12px rgba(0,0,0,0.75);">
-        <div style="font-size:11px;letter-spacing:0.26em;color:#e5c282;">书外 · 八十四岁的圣诞夜</div>
-        <div style="font-size:18px;margin-top:4px;letter-spacing:0.08em;">${subtitle || (choice === 'close_book' ? '台灯熄灭，窗外真雪落了下来' : '台灯还亮着，她又翻开一页')}</div>
+      <canvas id="fsv-outer-room-canvas"></canvas>
+      <div class="fsv-ep-vignette"></div>
+      <div class="fsv-ep-header">
+        <div class="fsv-ep-kicker">终幕 · 书外 · 八十四岁的圣诞夜</div>
+        <div class="fsv-ep-title">${subtitle || (isClose ? '台灯熄灭，窗外真雪落了下来' : '台灯还亮着，她又翻开一页')}</div>
+        <div class="fsv-ep-subline">${isClose ? '十二点整的晨曦越过木桥，书脊轻轻合拢' : '雪夜仍停在二十三点四十七分，风从纸页间吹过'}</div>
       </div>
-      <div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;">
-        <button type="button" id="fsv-catch-snow-btn" style="padding:9px 18px;border-radius:999px;border:1px solid rgba(235,204,146,0.58);background:rgba(16,22,36,0.82);color:#fff4df;font-size:13px;cursor:pointer;backdrop-filter:blur(8px);">❄️ 伸手接一片雪</button>
-        <button type="button" id="fsv-outer-room-close" style="padding:9px 18px;border-radius:999px;border:1px solid rgba(235,204,146,0.42);background:rgba(235,196,128,0.2);color:#fff6e6;font-size:13px;cursor:pointer;backdrop-filter:blur(8px);">回到初雪山谷</button>
+      <div class="fsv-ep-footer">
+        <div id="fsv-outer-snow-msg"></div>
+        <div class="fsv-ep-actions">
+          <button type="button" id="fsv-catch-snow-btn" class="fsv-ep-btn fsv-ep-btn--primary">伸手接一片雪</button>
+          <button type="button" id="fsv-outer-room-close" class="fsv-ep-btn fsv-ep-btn--ghost">重回初雪山谷</button>
+        </div>
       </div>
-      <div id="fsv-outer-snow-msg" style="position:fixed;bottom:76px;left:50%;transform:translateX(-50%);max-width:min(520px,90vw);padding:10px 18px;border-radius:12px;background:rgba(10,14,24,0.82);border:1px solid rgba(232,198,140,0.35);color:#f4ead8;font-size:13.5px;line-height:1.65;text-align:center;opacity:0;transition:opacity 0.3s;pointer-events:none;"></div>
+      <div class="fsv-ep-colophon">致一夜后的你 · 初雪山谷</div>
+      <div class="fsv-ep-yearmark">${isClose ? 'Elias · 回头也是路' : '1965 — 2025 · 又一夜'}</div>
     `;
     document.body.appendChild(overlay);
     requestAnimationFrame(() => { overlay.style.opacity = '1'; });
@@ -1077,7 +1197,7 @@ export function createStory3DWorld({
       msgEl.textContent = choice === 'close_book'
         ? '雪片落在他年轻的掌心里，第一次慢慢化成了水。微凉，是真的雪。'
         : '雪片停在他掌心里，一整分钟都没有化。外面的人还在翻着这一页。';
-      msgEl.style.opacity = '1';
+      msgEl.classList.add('is-shown');
       try { if (storyEngine?.getState?.()?.hapticsEnabled) navigator.vibrate?.(18); } catch (_) {}
     });
     overlay.querySelector('#fsv-outer-room-close').addEventListener('click', (e) => {

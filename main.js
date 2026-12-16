@@ -18,11 +18,11 @@ import { createSnowCampfire } from './campfire-marshmallow.js';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js?v=20261216c';
-import { createStoryUI } from './story-ui.js?v=20261216e';
-import { createStory3DWorld } from './story-3d-world.js?v=20261216f';
+import { createStoryUI } from './story-ui.js?v=20261217b';
+import { createStory3DWorld } from './story-3d-world.js?v=20261217b';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217a';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217b';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -1493,8 +1493,8 @@ async function init(){
       Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z),
       Math.hypot(x - ISL.x, z - ISL.z),
     );
-    const LOD0_R = initialResolvedTier === 'performance' ? 115 : 150;
-    const LOD1_R = initialResolvedTier === 'performance' ? 280 : 360;
+    const LOD0_R = initialResolvedTier === 'performance' ? 165 : 220;
+    const LOD1_R = initialResolvedTier === 'performance' ? 360 : 460;
     const SHADOW_MAX_R = initialResolvedTier === 'performance' ? 340 : 640;
 
     const setChunkBounds = (mesh, list, treeH) => {
@@ -6396,15 +6396,15 @@ async function init(){
           smoothFps += (instFps - smoothFps) * 0.08;
         }
 
-        // 方案三：进场第 1.0s ~ 5.5s 低帧率自动保护看门狗（未截断真实 measureDt + 样本/时间双阈值防极端低帧饥饿）
+        // 方案三：进场第 3.5s ~ 9.5s 低帧率自动保护看门狗（避开开局前 3s 后台 GLB 解码尖峰；尊重用户手动选择的高画质/电影级，绝不误降档砍模型面数）
         if (watchdog.active && !watchdog.triggered && watchdog.enteredAt > 0 && !document.hidden) {
           const sinceEnter = (now - watchdog.enteredAt) / 1000;
           const evaluateWatchdog = (isFinalPass) => {
             const avgFps = watchdog.samples / Math.max(0.1, watchdog.dtSum);
             watchdog.measuredFps = +avgFps.toFixed(1);
             const curTier = qualityManager.getTier();
-            const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
-            if (avgFps < 28 && !lockManualCinematic && (curTier === 'cinematic' || curTier === 'high')) {
+            const lockManualHigh = userManuallyPickedQuality && (curTier === 'cinematic' || curTier === 'high');
+            if (avgFps < 20 && !lockManualHigh && (curTier === 'cinematic' || curTier === 'high')) {
               const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
               watchdog.triggered = true;
               watchdog.active = false;
@@ -6417,7 +6417,7 @@ async function init(){
               drsState.lastAction = watchdog.action;
               qualityManager.setQuality(nextTier, { persist: false, silent: true });
               window.__merged?.toast?.(`检测到当前设备负载较高，已自动切换至${QUALITY_PRESETS[nextTier].label}模式（右上角可随时切回）`);
-            } else if (avgFps < (lockManualCinematic ? 26 : 22) && resScale > 0.86) {
+            } else if (avgFps < (lockManualHigh ? 22 : 20) && resScale > 0.86) {
               watchdog.triggered = true;
               watchdog.active = false;
               watchdog.action = 'resScale:1.0->0.85';
@@ -6430,30 +6430,30 @@ async function init(){
               resScale = 0.85;
               syncRenderTargets();
               window.__merged?.toast?.('检测到当前设备负载较高，已自动微调渲染分辨率以保流畅');
-            } else if (isFinalPass || sinceEnter >= 4.8) {
+            } else if (isFinalPass || sinceEnter >= 8.5) {
               watchdog.active = false;
             }
           };
-          if (sinceEnter >= 1.0 && sinceEnter <= 5.5) {
+          if (sinceEnter >= 3.5 && sinceEnter <= 9.5) {
             if (!skipPerfSample) {
               watchdog.samples += 1;
               watchdog.dtSum += measureDt;
             }
-            if ((watchdog.samples >= 24 && sinceEnter >= 2.2) || (sinceEnter >= 3.2 && watchdog.samples >= 6)) {
+            if ((watchdog.samples >= 32 && sinceEnter >= 5.2) || (sinceEnter >= 7.0 && watchdog.samples >= 10)) {
               evaluateWatchdog(false);
             }
-          } else if (sinceEnter > 5.5) {
+          } else if (sinceEnter > 9.5) {
             if (watchdog.samples >= 4) evaluateWatchdog(true);
             else watchdog.active = false;
           }
         } else if (!watchdog.active && !document.hidden && !qs.has('noautoquality') && !skipPerfSample) {
-          // 全档位连续动态分辨率缩放（Continuous DRS，含手动电影级）+ 触底持续低帧自动跨档降级（无 20-26 FPS 死区）
+          // 全档位连续动态分辨率缩放（Continuous DRS，保模型面数不跳档；仅自动档极端持续低帧 <18 FPS 才跨档降级）
           if (drsState.cooldown > 0) {
             drsState.cooldown = Math.max(0, drsState.cooldown - measureDt);
           } else {
             drsState.samples += 1;
             drsState.dtSum += measureDt;
-            if ((drsState.dtSum >= 1.8 && drsState.samples >= 12) || (drsState.dtSum >= 2.5 && drsState.samples >= 4)) {
+            if ((drsState.dtSum >= 2.2 && drsState.samples >= 14) || (drsState.dtSum >= 3.0 && drsState.samples >= 5)) {
               const avgFps = drsState.samples / Math.max(0.1, drsState.dtSum);
               const winSec = drsState.dtSum;
               drsState.lastFps = +avgFps.toFixed(1);
@@ -6462,17 +6462,17 @@ async function init(){
               const steps = [0.70, 0.85, 1.0];
               const curIdx = resScale < 0.77 ? 0 : (resScale < 0.92 ? 1 : 2);
               const curTier = qualityManager.getTier();
-              const lockManualCinematic = userManuallyPickedQuality && curTier === 'cinematic';
-              if (avgFps < 26 && curIdx > 0) {
+              const lockManualHigh = userManuallyPickedQuality && (curTier === 'cinematic' || curTier === 'high');
+              if (avgFps < 22 && curIdx > 0) {
                 const prevScale = resScale;
                 resScale = steps[curIdx - 1];
                 syncRenderTargets();
                 drsState.cooldown = 3.0;
                 drsState.severeLowSec = 0;
                 drsState.lastAction = `drs:${prevScale.toFixed(2)}->${resScale.toFixed(2)}`;
-              } else if (avgFps < 25 && !lockManualCinematic && curIdx === 0 && curTier !== 'performance') {
+              } else if (avgFps < 18 && !lockManualHigh && curIdx === 0 && curTier !== 'performance') {
                 drsState.severeLowSec += winSec;
-                if (drsState.severeLowSec >= 3.2) {
+                if (drsState.severeLowSec >= 4.5) {
                   const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
                   drsState.severeLowSec = 0;
                   drsState.cooldown = 5.0;
@@ -6480,14 +6480,14 @@ async function init(){
                   qualityManager.setQuality(nextTier, { persist: false, silent: true });
                   window.__merged?.toast?.(`检测到持续低帧（${avgFps.toFixed(0)} FPS），已自动降为${QUALITY_PRESETS[nextTier].label}以保流畅`);
                 }
-              } else if (avgFps > 50 && curIdx < 2) {
+              } else if (avgFps > 48 && curIdx < 2) {
                 const prevScale = resScale;
                 resScale = steps[curIdx + 1];
                 syncRenderTargets();
                 drsState.cooldown = 4.0;
                 drsState.severeLowSec = 0;
                 drsState.lastAction = `drs:${prevScale.toFixed(2)}->${resScale.toFixed(2)}`;
-              } else if (avgFps >= 26) {
+              } else if (avgFps >= 22) {
                 drsState.severeLowSec = 0;
               }
             }
