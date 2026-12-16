@@ -1,9 +1,9 @@
 {
-  "version": "20261215e",
+  "version": "20261216a",
   "quality": "neon_voxel_sculpt_pil_2k_pbr",
-  "totalKB": 4009.2,
-  "totalMB": 3.92,
-  "totalTris": 52988,
+  "totalKB": 5250.8,
+  "totalMB": 5.13,
+  "totalTris": 67350,
   "bundles": {
     "story_core": {
       "file": "story_core.glb",
@@ -58,20 +58,21 @@
     },
     "story_room": {
       "file": "story_room.glb",
-      "kb": 1272.5,
-      "totalTris": 16040,
+      "kb": 2514.1,
+      "totalTris": 30402,
       "parts": {
         "fsv_story_outer_room_shell_lod0": 6212,
         "fsv_story_outer_desk_set_lod0": 2676,
         "fsv_story_outer_popup_book_lod0": 1224,
         "fsv_story_outer_lamp_lod0": 856,
         "fsv_story_outer_family_frames_lod0": 474,
-        "fsv_story_outer_lena_back_lod0": 3638,
+        "fsv_story_outer_lena_back_lod0": 18000,
         "fsv_story_outer_window_glow": 12,
         "fsv_story_outer_book_glow": 420,
         "fsv_story_outer_lamp_shade_glow": 528
       },
-      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-room.png"
+      "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\shots\\story-preview-room.png",
+      "lenaSource": "Hyper3D Rodin Gen-2.5-Max v4 (18K Watertight + Cycles Rebaked 1K Normal WebP)"
     },
     "story_props": {
       "file": "story_props.glb",

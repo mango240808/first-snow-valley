@@ -92,7 +92,7 @@ export function createStory3DWorld({
         if (inlineMap && inlineMap[name]) {
           gltf = await loader.loadAsync(inlineMap[name]);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261215e`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216a`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {
