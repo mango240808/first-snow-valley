@@ -5,9 +5,9 @@
   "compression": "EXT_meshopt_compression+WEBP",
   "slotCount": 44,
   "totalRawMB": 83.24,
-  "totalBytes": 11544168,
-  "totalKB": 11273.6,
-  "totalMB": 11.01,
+  "totalBytes": 16428264,
+  "totalKB": 16043.2,
+  "totalMB": 15.67,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -15,20 +15,20 @@
       "lod0File": "teddy_npc_lod0.glb",
       "enabled": true,
       "preset": "plush",
-      "source": "hyper3d_rodin_v2_dual_lod",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_v2_cycles_16k_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
       "rawTris": 91592,
-      "triangles": 5000,
-      "lod0Triangles": 10200,
+      "triangles": 5400,
+      "lod0Triangles": 15998,
       "rawBytes": 14000468,
-      "bytes": 495920,
-      "sizeKB": 484.3,
-      "lod0Bytes": 1080872,
-      "lod0SizeKB": 1055.5,
+      "bytes": 544100,
+      "sizeKB": 531.3,
+      "lod0Bytes": 1541776,
+      "lod0SizeKB": 1505.6,
       "compressionRatio": 0.9646,
       "targetHeight": 1.18,
       "dimensionsXYZ": [
@@ -70,20 +70,20 @@
       "lod0File": "fireplace_cat_lod0.glb",
       "enabled": true,
       "preset": "fur",
-      "source": "hyper3d_rodin_v2_dual_lod",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_v2_cycles_16k_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
       "rawTris": 87231,
-      "triangles": 4798,
-      "lod0Triangles": 9998,
+      "triangles": 5200,
+      "lod0Triangles": 15500,
       "rawBytes": 16383680,
-      "bytes": 373296,
-      "sizeKB": 364.5,
-      "lod0Bytes": 848960,
-      "lod0SizeKB": 829.1,
+      "bytes": 520988,
+      "sizeKB": 508.8,
+      "lod0Bytes": 1656184,
+      "lod0SizeKB": 1617.4,
       "compressionRatio": 0.9772,
       "targetHeight": 0.235,
       "dimensionsXYZ": [
@@ -117,23 +117,23 @@
           ]
         }
       ],
-      "seconds": 46.0
+      "seconds": 46
     },
     "nordic_armchair": {
       "slot": "nordic_armchair",
       "file": "nordic_armchair.glb",
       "enabled": true,
       "preset": "furniture_fabric",
-      "source": "blender_sculpt",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
       "rawTris": 10172,
-      "triangles": 10172,
+      "triangles": 3661,
       "rawBytes": 2006808,
-      "bytes": 351352,
-      "sizeKB": 343.1,
+      "bytes": 324344,
+      "sizeKB": 316.7,
       "compressionRatio": 0.8249,
       "targetHeight": 0.86,
       "dimensionsXYZ": [
@@ -167,7 +167,11 @@
           ]
         }
       ],
-      "seconds": 1.26
+      "seconds": 1.26,
+      "lod0File": "nordic_armchair_lod0.glb",
+      "lod0Triangles": 10172,
+      "lod0Bytes": 514432,
+      "lod0SizeKB": 502.4
     },
     "nutcracker": {
       "slot": "nutcracker",
@@ -296,16 +300,16 @@
       "file": "nordic_sofa.glb",
       "enabled": true,
       "preset": "furniture_fabric",
-      "source": "blender_sculpt",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
       "rawTris": 15408,
-      "triangles": 14000,
+      "triangles": 8011,
       "rawBytes": 2247444,
-      "bytes": 437776,
-      "sizeKB": 427.5,
+      "bytes": 485708,
+      "sizeKB": 474.3,
       "compressionRatio": 0.8052,
       "targetHeight": 0.85,
       "dimensionsXYZ": [
@@ -339,23 +343,27 @@
           ]
         }
       ],
-      "seconds": 1.53
+      "seconds": 1.53,
+      "lod0File": "nordic_sofa_lod0.glb",
+      "lod0Triangles": 15408,
+      "lod0Bytes": 703360,
+      "lod0SizeKB": 686.9
     },
     "vintage_gramophone": {
       "slot": "vintage_gramophone",
       "file": "vintage_gramophone.glb",
       "enabled": true,
       "preset": "antique_brass_wood",
-      "source": "blender_sculpt",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
       "rawTris": 4860,
-      "triangles": 4860,
+      "triangles": 1749,
       "rawBytes": 1510572,
-      "bytes": 244452,
-      "sizeKB": 238.7,
+      "bytes": 228652,
+      "sizeKB": 223.3,
       "compressionRatio": 0.8382,
       "targetHeight": 1.24,
       "dimensionsXYZ": [
@@ -389,7 +397,11 @@
           ]
         }
       ],
-      "seconds": 1.13
+      "seconds": 1.13,
+      "lod0File": "vintage_gramophone_lod0.glb",
+      "lod0Triangles": 4860,
+      "lod0Bytes": 347212,
+      "lod0SizeKB": 339.1
     },
     "mantel_clock": {
       "slot": "mantel_clock",
@@ -497,24 +509,24 @@
       "lod0File": "cabin_wreath_lod0.glb",
       "enabled": true,
       "preset": "foliage_festive",
-      "source": "hyper3d_rodin_v2_dual_lod",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_v2_cycles_16k_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
       "rawTris": 101234,
-      "triangles": 3927,
-      "lod0Triangles": 7589,
-      "bytes": 458404,
-      "sizeKB": 447.7,
-      "lod0Bytes": 870332,
-      "lod0SizeKB": 849.9,
+      "triangles": 4800,
+      "lod0Triangles": 14500,
+      "bytes": 697464,
+      "sizeKB": 681.1,
+      "lod0Bytes": 1811256,
+      "lod0SizeKB": 1768.8,
       "targetHeight": 0.66,
       "dimensionsXYZ": [
         0.5808,
         0.66,
-        0.186
+        0.2325
       ],
       "minY": 0,
       "yawOffset": 0,
@@ -638,22 +650,22 @@
       "file": "snowball_station.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_v2",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 53492,
-      "triangles": 13999,
+      "rawTris": 500000,
+      "triangles": 4800,
       "rawBytes": 3437048,
-      "bytes": 749792,
-      "sizeKB": 732.2,
+      "bytes": 706700,
+      "sizeKB": 690.1,
       "compressionRatio": 0.7819,
       "targetHeight": 1.08,
       "dimensionsXYZ": [
-        1.051,
-        1.08,
-        0.7545
+        1.1123,
+        1.12,
+        1.1918
       ],
       "minY": 0,
       "yawOffset": 0,
@@ -681,7 +693,12 @@
           ]
         }
       ],
-      "seconds": 2.76
+      "seconds": 2.76,
+      "lod0File": "snowball_station_lod0.glb",
+      "lod0TexMaxRes": 2048,
+      "lod0Triangles": 14000,
+      "lod0Bytes": 1858748,
+      "lod0SizeKB": 1815.2
     },
     "wishing_lantern": {
       "slot": "wishing_lantern",
@@ -718,22 +735,22 @@
       "file": "wishing_stand.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_christmas_v2",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 14454,
-      "triangles": 14454,
+      "rawTris": 500000,
+      "triangles": 5200,
       "rawBytes": 2875872,
-      "bytes": 880248,
-      "sizeKB": 859.6,
+      "bytes": 872356,
+      "sizeKB": 851.9,
       "compressionRatio": 0.6939,
       "targetHeight": 1.66,
       "dimensionsXYZ": [
-        1.4571,
+        1.4175,
         1.66,
-        1.093
+        1.0093
       ],
       "minY": 0,
       "yawOffset": 0,
@@ -761,7 +778,12 @@
           ]
         }
       ],
-      "seconds": 1.81
+      "seconds": 1.81,
+      "lod0File": "wishing_stand_lod0.glb",
+      "lod0TexMaxRes": 2048,
+      "lod0Triangles": 15000,
+      "lod0Bytes": 2258816,
+      "lod0SizeKB": 2205.9
     },
     "vinyl_record_crate": {
       "slot": "vinyl_record_crate",
@@ -968,7 +990,7 @@
       "bytes": 795220,
       "sizeKB": 776.6,
       "lod0Bytes": 2038808,
-      "lod0SizeKB": 1991.0,
+      "lod0SizeKB": 1991,
       "targetHeight": 1.58,
       "dimensionsXYZ": [
         0.8063,
@@ -984,22 +1006,22 @@
       "file": "firework_launcher.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_christmas_v2",
-      "compression": "meshopt+webp",
+      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 14744,
-      "triangles": 14744,
+      "rawTris": 500000,
+      "triangles": 5000,
       "rawBytes": 2733096,
-      "bytes": 804312,
-      "sizeKB": 785.5,
+      "bytes": 837584,
+      "sizeKB": 818,
       "compressionRatio": 0.7057,
       "targetHeight": 1.36,
       "dimensionsXYZ": [
-        1.9495,
+        1.379,
         1.36,
-        0.7392
+        0.7391
       ],
       "minY": 0,
       "yawOffset": 0,
@@ -1027,7 +1049,12 @@
           ]
         }
       ],
-      "seconds": 1.72
+      "seconds": 1.72,
+      "lod0File": "firework_launcher_lod0.glb",
+      "lod0TexMaxRes": 2048,
+      "lod0Triangles": 14500,
+      "lod0Bytes": 2206204,
+      "lod0SizeKB": 2154.5
     },
     "snow_campfire": {
       "slot": "snow_campfire",
@@ -1035,8 +1062,8 @@
       "lod0File": "snow_campfire_lod0.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_v4_marshmallow_dual_lod",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_v4_marshmallow_dual_lod_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "lod0TexMaxRes": 1024,
       "keepParts": true,
@@ -1058,13 +1085,13 @@
         "Campfire_Skewer": 1088,
         "Campfire_Marshmallows": 3240
       },
-      "triangles": 8439,
+      "triangles": 9283,
       "lod0Triangles": 27312,
       "rawKB": 3569.1,
-      "bytes": 548296,
-      "sizeKB": 535.4,
-      "lod0Bytes": 781152,
-      "lod0SizeKB": 762.8,
+      "bytes": 716540,
+      "sizeKB": 699.7,
+      "lod0Bytes": 1262420,
+      "lod0SizeKB": 1232.8,
       "compressionRatio": 0.85,
       "dimensionsXYZ": [
         2.677,
@@ -1273,8 +1300,8 @@
       "lod0File": "nordic_christmas_arch_lod0.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_nordic_p0_dual_lod",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_nordic_p0_dual_lod_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "lod0TexMaxRes": 1024,
       "keepParts": true,
@@ -1284,11 +1311,11 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 3397.4,
-      "bytes": 776272,
-      "sizeKB": 758.1,
-      "lod0Bytes": 1033012,
-      "lod0SizeKB": 1008.8,
-      "triangles": 6990,
+      "bytes": 837608,
+      "sizeKB": 818,
+      "lod0Bytes": 1556160,
+      "lod0SizeKB": 1519.7,
+      "triangles": 7487,
       "lod0Triangles": 24864,
       "parts": {
         "Arch_Main": 6950,
@@ -1305,8 +1332,8 @@
       "file": "nordic_street_lamp.glb",
       "enabled": true,
       "preset": "wrought_iron",
-      "source": "blender_sculpt_nordic_p0",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_nordic_p0_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
@@ -1321,14 +1348,19 @@
         0
       ],
       "rawKB": 2380.4,
-      "sizeKB": 330.5,
-      "triangles": 3880,
+      "sizeKB": 272.3,
+      "triangles": 1717,
       "parts": {
         "Lamp_Post_Body": 3744,
         "Lamp_Glass_Glow": 20,
         "Lamp_Filament_Glow": 116
       },
-      "buildSec": 13.78
+      "buildSec": 13.78,
+      "lod0File": "nordic_street_lamp_lod0.glb",
+      "lod0Triangles": 4560,
+      "lod0Bytes": 406748,
+      "lod0SizeKB": 397.2,
+      "bytes": 278828
     },
     "iron_chandelier": {
       "slot": "iron_chandelier",
@@ -1628,8 +1660,8 @@
       "lod0File": "mantel_snowglobe_lod0.glb",
       "enabled": true,
       "preset": "antique_brass_wood",
-      "source": "blender_sculpt_concept_v2_dual_lod",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_concept_v2_dual_lod_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "lod0TexMaxRes": 1024,
       "keepParts": true,
@@ -1640,11 +1672,11 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 8749.5,
-      "bytes": 634556,
-      "sizeKB": 619.7,
-      "lod0Bytes": 1635796,
-      "lod0SizeKB": 1597.5,
-      "triangles": 11302,
+      "bytes": 1623936,
+      "sizeKB": 1585.9,
+      "lod0Bytes": 2682092,
+      "lod0SizeKB": 2619.2,
+      "triangles": 11659,
       "lod0Triangles": 33320,
       "parts": {
         "Snowglobe_Base": 6952,
@@ -1663,8 +1695,8 @@
       "file": "trail_signpost.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_nordic_p2",
-      "compression": "meshopt+webp",
+      "source": "blender_sculpt_nordic_p2_cycles_gi",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
@@ -1673,13 +1705,18 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 2553,
-      "sizeKB": 285.5,
-      "triangles": 3816,
+      "sizeKB": 441.7,
+      "triangles": 8240,
       "parts": {
         "Signpost_Body": 2504,
         "Signpost_Chime": 1312
       },
-      "buildSec": 18.46
+      "buildSec": 18.46,
+      "lod0File": "trail_signpost_lod0.glb",
+      "lod0Triangles": 22896,
+      "lod0Bytes": 823576,
+      "lod0SizeKB": 804.3,
+      "bytes": 452292
     },
     "jack_in_box": {
       "slot": "jack_in_box",
@@ -1859,5 +1896,6 @@
       "buildSec": 5.4
     }
   },
-  "generatedAt": "2026-12-15 01:31:17"
+  "generatedAt": "2026-12-15 01:31:17",
+  "dualLodSlotCount": 20
 }

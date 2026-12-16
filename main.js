@@ -10,11 +10,11 @@ import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261217a';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261217a';
-import { buildBridgeToCabinPath } from './cabin-path.js';
-import { createSnowballGame } from './snowball-game.js';
-import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261217g';
+import { buildBridgeToCabinPath } from './cabin-path.js?v=20261217h';
+import { createSnowballGame } from './snowball-game.js?v=20261217h';
+import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261217h';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
-import { createFireworkStation } from './firework-station.js';
+import { createFireworkStation } from './firework-station.js?v=20261217h';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217d';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
@@ -24,7 +24,7 @@ import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217g';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217h';
 import {
   createQualityManager,
   QUALITY_PRESETS,

@@ -131,8 +131,11 @@ export function createFireworkStation({
   procGroup.name = 'firework-launcher-proc';
   root.add(glbGroup, procGroup);
 
+  let mountedLauncherSrcRoot = null;
   const mountLauncherGlb = (glbRoot) => {
-    if (!glbRoot || glbGroup.children.length > 0) return;
+    if (!glbRoot || mountedLauncherSrcRoot === glbRoot) return;
+    mountedLauncherSrcRoot = glbRoot;
+    glbGroup.clear();
     glbGroup.add(glbRoot.clone(true));
   };
   const slotRec = heroAssets?.getSlot?.('firework_launcher') || null;

@@ -47,6 +47,9 @@ function upgradeToPhysicalWithSheen(src, {
     metalnessMap: maxMetalness > 0.01 ? (src.metalnessMap || null) : null,
     aoMap: src.aoMap || null,
     aoMapIntensity: src.aoMapIntensity ?? 0.8,
+    emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: src.emissiveMap || null,
+    emissiveIntensity: src.emissiveMap ? (src.emissiveIntensity ?? 1.0) : 0.0,
     roughness: Math.max(minRoughness, src.roughness ?? 0.88),
     metalness: Math.min(maxMetalness, src.metalness ?? 0.0),
     sheen,
@@ -101,7 +104,7 @@ export function calibrateHeroGLB(sceneRoot, {
       configureTexture(src.roughnessMap, false, maxAniso);
       configureTexture(src.metalnessMap, false, maxAniso);
       configureTexture(src.aoMap, false, maxAniso);
-      for (const t of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap]) {
+      for (const t of [src.map, src.emissiveMap, src.normalMap, src.roughnessMap, src.metalnessMap, src.aoMap]) {
         if (t?.uuid) textureUuids.add(t.uuid);
       }
 
@@ -325,7 +328,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261217g`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261217h`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -414,7 +417,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261217g`;
+          const url = `${basePath}/${targetFile}?v=20261217h`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {

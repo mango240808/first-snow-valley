@@ -463,13 +463,17 @@ export function buildBridgeToCabinPath({
       onLoaded: (glbRoot) => {
         const bodyPart = glbRoot.getObjectByName('Signpost_Body');
         const chimePart = glbRoot.getObjectByName('Signpost_Chime');
-        if (bodyPart && !signGlb.children.includes(bodyPart)) {
-          bodyPart.position.set(0, 0, 0);
-          signGlb.add(bodyPart);
+        if (bodyPart) {
+          signGlb.clear();
+          const bClone = bodyPart.clone(true);
+          bClone.position.set(0, 0, 0);
+          signGlb.add(bClone);
         }
-        if (chimePart && !chimeGlb.children.includes(chimePart)) {
-          chimePart.position.set(0, 0, 0);
-          chimeGlb.add(chimePart);
+        if (chimePart) {
+          chimeGlb.clear();
+          const cClone = chimePart.clone(true);
+          cClone.position.set(0, 0, 0);
+          chimeGlb.add(cClone);
         }
       },
       onModeChange: (mode) => {

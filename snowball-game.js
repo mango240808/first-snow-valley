@@ -280,12 +280,6 @@ export function createSnowballGame({
   const hitCylMat = new THREE.MeshBasicMaterial({ visible: false });
 
   for (const st of stationDefs) {
-    if (hasGlb) {
-      const cloned = glbSlot.root.clone(true);
-      cloned.position.copy(st.pos);
-      cloned.rotation.y = st.yaw;
-      stationGlbGroup.add(cloned);
-    }
     const proc = buildProceduralStation(csm);
     proc.position.copy(st.pos);
     proc.rotation.y = st.yaw;
@@ -320,8 +314,11 @@ export function createSnowballGame({
     }
   }
 
+  let mountedStationSrcRoot = null;
   const mountStationsGlb = (glbRoot) => {
-    if (!glbRoot || stationGlbGroup.children.length > 0) return;
+    if (!glbRoot || mountedStationSrcRoot === glbRoot) return;
+    mountedStationSrcRoot = glbRoot;
+    stationGlbGroup.clear();
     for (const st of stationDefs) {
       const cloned = glbRoot.clone(true);
       cloned.position.copy(st.pos);

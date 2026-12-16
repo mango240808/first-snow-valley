@@ -329,8 +329,11 @@ export function createWishingLanternSystem({
   }
   const launchWaterPos = new THREE.Vector3(launchX, waterY, launchZ);
 
+  let mountedStandSrcRoot = null;
   const mountStandGlb = (glbRoot) => {
-    if (!glbRoot || standGlbGroup.children.length > 0) return;
+    if (!glbRoot || mountedStandSrcRoot === glbRoot) return;
+    mountedStandSrcRoot = glbRoot;
+    standGlbGroup.clear();
     const clonedStand = glbRoot.clone(true);
     clonedStand.position.copy(standPos);
     clonedStand.rotation.y = standYaw;
