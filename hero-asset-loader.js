@@ -114,18 +114,36 @@ export function calibrateHeroGLB(sceneRoot, {
 
       let outMat = src;
       if (preset === 'plush') {
-        outMat = upgradeToPhysicalWithSheen(src, {
-          sheen: 0.74,
-          sheenRoughness: 0.72,
-          sheenColor: 0xe8bc8c,
-          minRoughness: 0.86,
-          maxMetalness: 0.0,
-          envMap: isIndoor ? indoorEnvMap : null,
-          envMapIntensity: isIndoor ? 0.34 : 0.44,
-        });
-        // Preserve soft knitted fleece texture without harsh plastic highlights
-        if (outMat.normalScale) outMat.normalScale.set(0.82, 0.82);
-        src.dispose?.();
+        if (/eye|gloss/i.test(src.name || '')) {
+          // Preserve glossy jet-black glass button eyes (low roughness + clearcoat, zero matte sheen)
+          outMat = new THREE.MeshPhysicalMaterial({
+            name: src.name || 'hero-plush-eye',
+            color: src.color ? src.color.clone() : new THREE.Color(0x0b0909),
+            map: src.map || null,
+            roughness: Math.max(0.08, Math.min(0.20, src.roughness ?? 0.14)),
+            metalness: Math.min(0.08, src.metalness ?? 0.04),
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05,
+            reflectivity: 1.0,
+            side: src.side ?? THREE.FrontSide,
+            envMap: isIndoor ? indoorEnvMap : (src.envMap || null),
+            envMapIntensity: isIndoor ? 0.95 : 1.1,
+          });
+          src.dispose?.();
+        } else {
+          outMat = upgradeToPhysicalWithSheen(src, {
+            sheen: 0.74,
+            sheenRoughness: 0.72,
+            sheenColor: 0xe8bc8c,
+            minRoughness: 0.86,
+            maxMetalness: 0.0,
+            envMap: isIndoor ? indoorEnvMap : null,
+            envMapIntensity: isIndoor ? 0.34 : 0.44,
+          });
+          // Preserve soft knitted fleece texture without harsh plastic highlights
+          if (outMat.normalScale) outMat.normalScale.set(0.82, 0.82);
+          src.dispose?.();
+        }
       } else if (preset === 'fur') {
         outMat = upgradeToPhysicalWithSheen(src, {
           sheen: 0.68,
@@ -280,6 +298,7 @@ export async function createHeroAssetSystem({
   onProgress = null,
   startupBudgetMs = 3500,
   deferBackgroundStart = false,
+  initialQualityTier = 'high',
 } = {}) {
   const maxAniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 4);
   const loader = new GLTFLoader();
@@ -299,7 +318,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261217a`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -308,9 +327,38 @@ export async function createHeroAssetSystem({
   }
 
   const slotData = {};
+  const lodCache = new Map(); // `${slotId}:${lod}` -> slot record
+  const lodPending = new Map(); // `${slotId}:${lod}` -> Promise<slot record>
   const registeredSlots = new Map();
   let currentMode = 'glb'; // 'glb' | 'procedural'
+  let currentQualityTier = initialQualityTier === 'performance' ? 'performance' : (initialQualityTier || 'high');
   let switchCount = 0;
+
+  function getDesiredLodForSlot(cfg) {
+    if (!cfg?.lod0File || loadSource === 'inline_single_file') return 'lod1';
+    return currentQualityTier === 'performance' ? 'lod1' : 'lod0';
+  }
+
+  function mountSlotRecord(slotId, rec) {
+    if (!rec || !rec.loaded || !rec.root) return;
+    slotData[slotId] = rec;
+    const reg = registeredSlots.get(slotId);
+    if (!reg) return;
+    if (reg.attachRoot !== false && reg.glbGroup) {
+      if (reg.mountedRoot && reg.mountedRoot !== rec.root && reg.mountedRoot.parent === reg.glbGroup) {
+        reg.glbGroup.remove(reg.mountedRoot);
+      }
+      if (!reg.glbGroup.children.includes(rec.root)) {
+        reg.glbGroup.add(rec.root);
+      }
+      reg.mountedRoot = rec.root;
+    }
+    reg.hasGlb = !!(reg.glbGroup || reg.attachRoot === false);
+    if (typeof reg.onLoaded === 'function') {
+      try { reg.onLoaded(rec.root, rec.meta, rec.lodTier); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
+    }
+    applySlotMode(reg);
+  }
 
   const slotEntries = Object.entries(manifest?.slots || {}).filter(([, cfg]) => cfg && cfg.enabled !== false);
   const INDOOR_SLOT_IDS = new Set([
@@ -343,89 +391,116 @@ export async function createHeroAssetSystem({
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
   ]);
 
-  async function loadSingleSlot(slotId, cfg) {
-    if (slotData[slotId]?.loaded) return;
-    const t0 = performance.now();
-    try {
-      let gltf = null;
-      if (inlineFiles && inlineFiles[slotId]) {
-        const buf = base64ToArrayBuffer(inlineFiles[slotId]);
-        gltf = await loader.parseAsync(buf, '');
-      } else {
-        const url = `${basePath}/${cfg.file}`;
-        let buf = null;
-        let lastErr = null;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
-          try {
-            const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-            if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
-            buf = await resp.arrayBuffer();
-            if (timer) clearTimeout(timer);
-            break;
-          } catch (e) {
-            if (timer) clearTimeout(timer);
-            lastErr = e;
-            if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
+  async function loadSlotLod(slotId, cfg, requestedLod) {
+    const effectiveLod = (cfg?.lod0File && loadSource !== 'inline_single_file' && requestedLod === 'lod0') ? 'lod0' : 'lod1';
+    const cacheKey = `${slotId}:${effectiveLod}`;
+    const cached = lodCache.get(cacheKey);
+    if (cached?.loaded) return cached;
+    if (lodPending.has(cacheKey)) return lodPending.get(cacheKey);
+
+    const task = (async () => {
+      const t0 = performance.now();
+      try {
+        let gltf = null;
+        if (inlineFiles && inlineFiles[slotId]) {
+          const buf = base64ToArrayBuffer(inlineFiles[slotId]);
+          gltf = await loader.parseAsync(buf, '');
+        } else {
+          const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
+          const url = `${basePath}/${targetFile}?v=20261217a`;
+          let buf = null;
+          let lastErr = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+            try {
+              const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+              if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${url}`);
+              buf = await resp.arrayBuffer();
+              if (timer) clearTimeout(timer);
+              break;
+            } catch (e) {
+              if (timer) clearTimeout(timer);
+              lastErr = e;
+              if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
+            }
           }
+          if (!buf) throw lastErr || new Error(`Timeout loading ${url}`);
+          gltf = await loader.parseAsync(buf, '');
         }
-        if (!buf) throw lastErr || new Error(`Timeout loading ${url}`);
-        gltf = await loader.parseAsync(buf, '');
+        const root = gltf.scene || gltf.scenes?.[0];
+        if (!root) throw new Error('Empty GLTF scene');
+
+        const isIndoor = INDOOR_SLOT_IDS.has(slotId);
+        const castShadow = !NO_SHADOW_SLOT_IDS.has(slotId);
+        const receiveShadow = slotId !== 'santa_sleigh';
+
+        const resolvedIndoorEnv = isIndoor
+          ? (typeof getIndoorEnvMap === 'function' ? (getIndoorEnvMap() || indoorEnvMap) : indoorEnvMap)
+          : indoorEnvMap;
+
+        const stats = calibrateHeroGLB(root, {
+          preset: cfg.preset || 'painted_wood',
+          isIndoor,
+          maxAniso,
+          csm,
+          indoorEnvMap: resolvedIndoorEnv,
+          castShadow,
+          receiveShadow,
+          groundOffsetY: cfg.groundOffsetY || 0.0,
+          preserveLayout: !!cfg.keepParts,
+        });
+
+        const rec = {
+          loaded: true,
+          root,
+          meta: cfg,
+          stats,
+          lodTier: effectiveLod,
+          loadMs: +(performance.now() - t0).toFixed(1),
+          error: null,
+        };
+        lodCache.set(cacheKey, rec);
+        return rec;
+      } catch (err) {
+        console.warn(`[hero-asset-loader] Failed loading slot '${slotId}' (${effectiveLod}), will use procedural fallback:`, err);
+        return {
+          loaded: false,
+          root: null,
+          meta: cfg,
+          stats: null,
+          lodTier: effectiveLod,
+          loadMs: +(performance.now() - t0).toFixed(1),
+          error: String(err?.message || err),
+        };
+      } finally {
+        lodPending.delete(cacheKey);
       }
-      const root = gltf.scene || gltf.scenes?.[0];
-      if (!root) throw new Error('Empty GLTF scene');
+    })();
 
-      const isIndoor = INDOOR_SLOT_IDS.has(slotId);
-      const castShadow = !NO_SHADOW_SLOT_IDS.has(slotId);
-      const receiveShadow = slotId !== 'santa_sleigh';
+    lodPending.set(cacheKey, task);
+    return task;
+  }
 
-      const resolvedIndoorEnv = isIndoor
-        ? (typeof getIndoorEnvMap === 'function' ? (getIndoorEnvMap() || indoorEnvMap) : indoorEnvMap)
-        : indoorEnvMap;
-
-      const stats = calibrateHeroGLB(root, {
-        preset: cfg.preset || 'painted_wood',
-        isIndoor,
-        maxAniso,
-        csm,
-        indoorEnvMap: resolvedIndoorEnv,
-        castShadow,
-        receiveShadow,
-        groundOffsetY: cfg.groundOffsetY || 0.0,
-        preserveLayout: !!cfg.keepParts,
-      });
-
-      slotData[slotId] = {
-        loaded: true,
-        root,
-        meta: cfg,
-        stats,
-        loadMs: +(performance.now() - t0).toFixed(1),
-        error: null,
-      };
-      // 若该槽位已被前端提前 bindSlot（后台懒加载完成），立刻热挂载切换为 GLB 形态
-      const reg = registeredSlots.get(slotId);
-      if (reg && !reg.hasGlb) {
-        if (reg.attachRoot !== false && reg.glbGroup && !reg.glbGroup.children.includes(root)) {
-          reg.glbGroup.add(root);
-        }
-        reg.hasGlb = true;
-        if (typeof reg.onLoaded === 'function') {
-          try { reg.onLoaded(root, cfg); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
-        }
-        applySlotMode(reg);
+  async function loadSingleSlot(slotId, cfg) {
+    const targetLod = getDesiredLodForSlot(cfg);
+    if (slotData[slotId]?.loaded && slotData[slotId]?.lodTier === targetLod) return;
+    const rec = await loadSlotLod(slotId, cfg, targetLod);
+    if (rec?.loaded) {
+      const latestDesired = getDesiredLodForSlot(cfg);
+      if (latestDesired === rec.lodTier || !slotData[slotId]?.loaded) {
+        mountSlotRecord(slotId, rec);
       }
-    } catch (err) {
-      console.warn(`[hero-asset-loader] Failed loading slot '${slotId}', will use procedural fallback:`, err);
-      slotData[slotId] = {
-        loaded: false,
-        root: null,
-        meta: cfg,
-        stats: null,
-        loadMs: +(performance.now() - t0).toFixed(1),
-        error: String(err?.message || err),
-      };
+      // If quality tier changed mid-flight, seamlessly catch up to latest desired LOD
+      if (latestDesired !== rec.lodTier) {
+        loadSlotLod(slotId, cfg, latestDesired).then((nextRec) => {
+          if (nextRec?.loaded && getDesiredLodForSlot(cfg) === nextRec.lodTier) {
+            mountSlotRecord(slotId, nextRec);
+          }
+        }).catch(() => {});
+      }
+    } else if (!slotData[slotId]?.loaded) {
+      slotData[slotId] = rec;
     }
   }
 
@@ -521,13 +596,17 @@ export async function createHeroAssetSystem({
   function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, onLoaded, attachRoot = true } = {}) {
     const rec = slotData[slotId];
     const hasGlb = !!(rec && rec.loaded && rec.root && (glbGroup || attachRoot === false));
-    if (attachRoot && hasGlb && glbGroup && !glbGroup.children.includes(rec.root)) {
-      glbGroup.add(rec.root);
+    let mountedRoot = null;
+    if (attachRoot && hasGlb && glbGroup) {
+      if (!glbGroup.children.includes(rec.root)) {
+        glbGroup.add(rec.root);
+      }
+      mountedRoot = rec.root;
     }
-    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, onModeChange, onLoaded, attachRoot };
+    const entry = { slotId, proceduralGroup, glbGroup, hasGlb, mountedRoot, onModeChange, onLoaded, attachRoot };
     registeredSlots.set(slotId, entry);
     if (hasGlb && typeof onLoaded === 'function') {
-      try { onLoaded(rec.root, rec.meta); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
+      try { onLoaded(rec.root, rec.meta, rec.lodTier); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
     }
     applySlotMode(entry);
     return {
@@ -535,7 +614,31 @@ export async function createHeroAssetSystem({
       root: hasGlb ? rec.root : null,
       meta: rec?.meta || null,
       stats: rec?.stats || null,
+      lodTier: rec?.lodTier || null,
     };
+  }
+
+  function setQualityTier(tier) {
+    currentQualityTier = tier === 'performance' ? 'performance' : (tier || 'high');
+    if (loadSource === 'inline_single_file') return currentQualityTier;
+    for (const [slotId, cfg] of slotEntries) {
+      if (!cfg?.lod0File) continue;
+      const activeRec = slotData[slotId];
+      if (!activeRec?.loaded) continue; // Not yet loaded; background loader will pick up currentQualityTier
+      const desiredLod = getDesiredLodForSlot(cfg);
+      if (activeRec.lodTier === desiredLod) continue;
+      const cached = lodCache.get(`${slotId}:${desiredLod}`);
+      if (cached?.loaded) {
+        mountSlotRecord(slotId, cached);
+      } else {
+        loadSlotLod(slotId, cfg, desiredLod).then((rec) => {
+          if (rec?.loaded && getDesiredLodForSlot(cfg) === rec.lodTier) {
+            mountSlotRecord(slotId, rec);
+          }
+        }).catch(() => {});
+      }
+    }
+    return currentQualityTier;
   }
 
   function clonePart(slotId, partName) {
@@ -716,19 +819,24 @@ export async function createHeroAssetSystem({
       const reg = registeredSlots.get(id);
       const loaded = !!(rec && rec.loaded);
       const activeKind = (currentMode === 'glb' && loaded && reg?.hasGlb) ? 'glb' : 'procedural';
+      const slotSizeKB = rec?.lodTier === 'lod0'
+        ? (rec?.meta?.lod0SizeKB ?? rec?.meta?.sizeKB ?? 0)
+        : (rec?.meta?.sizeKB || 0);
       if (loaded) {
         loadedCount++;
         totalTris += rec.stats?.triangles || 0;
-        totalKB += rec.meta?.sizeKB || 0;
+        totalKB += slotSizeKB;
       }
       if (activeKind === 'glb') activeGlbCount++;
       slots[id] = {
         loaded,
         bound: !!reg,
         activeKind,
+        lodTier: rec?.lodTier || (rec?.meta?.lod0File ? getDesiredLodForSlot(rec.meta) : 'lod1'),
+        hasDualLod: !!rec?.meta?.lod0File,
         source: rec?.meta?.source || 'none',
         compression: rec?.meta?.compression || 'none',
-        sizeKB: rec?.meta?.sizeKB || 0,
+        sizeKB: slotSizeKB,
         rawMB: rec?.meta?.rawBytes ? +(rec.meta.rawBytes / 1048576).toFixed(2) : 0,
         triangles: rec?.stats?.triangles || 0,
         meshCount: rec?.stats?.meshCount || 0,
@@ -742,6 +850,7 @@ export async function createHeroAssetSystem({
 
     return {
       mode: currentMode,
+      qualityTier: currentQualityTier,
       loadSource,
       decoder: 'MeshoptDecoder (embedded zero-CORS)',
       switchCount,
@@ -798,6 +907,8 @@ export async function createHeroAssetSystem({
     getNordicLampKit,
     setMode,
     getMode: () => currentMode,
+    setQualityTier,
+    getQualityTier: () => currentQualityTier,
     getSlot: (id) => slotData[id] || null,
     startOutdoorBackground,
     startIndoorBackground,

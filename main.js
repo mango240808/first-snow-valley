@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=11';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { setupSnowValley } from './snowvalley.js?v=20261216c';
-import { buildCabin } from './cabin.js?v=20261215f';
+import { buildCabin } from './cabin.js?v=20261217a';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
-import { createTeddyNPC } from './teddy-npc.js';
-import { createInteractiveSnowman } from './snowman-physics.js';
+import { createTeddyNPC } from './teddy-npc.js?v=20261217a';
+import { createInteractiveSnowman } from './snowman-physics.js?v=20261217a';
 import { buildBridgeToCabinPath } from './cabin-path.js';
 import { createSnowballGame } from './snowball-game.js';
 import { createWishingLanternSystem } from './wishing-lanterns.js';
@@ -22,7 +22,7 @@ import { createStoryUI } from './story-ui.js?v=20261216e';
 import { createStory3DWorld } from './story-3d-world.js?v=20261216f';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
-import { createHeroAssetSystem } from './hero-asset-loader.js';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217a';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -606,6 +606,7 @@ async function init(){
     basePath: './assets/models/hero',
     startupBudgetMs: 3500,
     deferBackgroundStart: true,
+    initialQualityTier: initialResolvedTier,
     onProgress: (done, total) => {
       const f = 0.56 + (done / Math.max(1, total)) * 0.05;
       tick(`正在装载高精 3D 英雄资产（${done}/${total}）…`, f, { forceYield: false });
@@ -4048,6 +4049,8 @@ async function init(){
     }
   });
   window.__teddyNpc = teddyNpc;
+  window.__dbg = window.__dbg || {};
+  window.__dbg.teddy = teddyNpc;
 
   // ── Phase 4：河心岛 8 部件 cannon-es 真实物理可推倒雪人（撞击碎雪摊一地 + 一键复原）──
   const smAnchor = islandDeckInfo.snowmanAnchor || { x: ISL.x + 4.35, z: ISL.z + 3.65, yaw: 0 };
@@ -5418,6 +5421,7 @@ async function init(){
       islandTree.setParticleDensity?.(preset.treeDensity ?? 1.0);
       window.__christmas?.setDustScale?.(preset.volumetrics.dustScale);
       story3D.setQualityTier?.(preset.id);
+      heroAssets.setQualityTier?.(preset.id);
 
       // 同步加载页画质预选胶囊状态
       if (window.FirstSnowLoader?.setRecommendedQuality) {

@@ -789,7 +789,9 @@ export function createTeddyNPC({
   glbPivot.name = 'teddy-glb-hero';
   glbPivot.visible = false;
   const glbLanternHolder = new THREE.Group();
-  glbLanternHolder.position.set(-0.34, 0.56, 0.14);
+  glbLanternHolder.name = 'teddy-glb-lantern-holder';
+  // 匹配 Round 5 新泰迪自然微张右手掌坐标（环扣贴靠右手外前缘、与熊腿保持 ~12cm 干净间隙）
+  glbLanternHolder.position.set(-0.415, 0.372, 0.088);
   const glbLanternClone = rig3d.lanternPivot.clone(true);
   glbLanternClone.position.set(0, 0, 0);
   glbLanternClone.scale.setScalar(0.92);

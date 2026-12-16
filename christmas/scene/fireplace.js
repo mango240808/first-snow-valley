@@ -1251,11 +1251,12 @@ export function createFireplace(materials, textures, heroAssets = null) {
         const unfinPart = root.getObjectByName("Stocking_Unfinished");
         for (const st of stockings) {
           const glbGrp = st.mesh.userData._sockGlb;
-          if (!glbGrp || glbGrp.children.length > 0) continue;
+          if (!glbGrp) continue;
           const srcPart = (st.mesh.userData._isUnfinished && unfinPart)
             ? unfinPart
             : (st.mesh.userData._sockSide >= 0 ? rightPart : leftPart);
           if (srcPart) {
+            while (glbGrp.children.length > 0) glbGrp.remove(glbGrp.children[0]);
             const clone = srcPart.clone(true);
             clone.position.set(0, 0, 0);
             glbGrp.add(clone);

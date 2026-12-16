@@ -12,102 +12,112 @@
     "teddy_npc": {
       "slot": "teddy_npc",
       "file": "teddy_npc.glb",
+      "lod0File": "teddy_npc_lod0.glb",
       "enabled": true,
       "preset": "plush",
-      "source": "ai_raw",
+      "source": "hyper3d_rodin_v2_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 668512,
-      "triangles": 18000,
-      "rawBytes": 35084484,
-      "bytes": 734688,
-      "sizeKB": 717.5,
-      "compressionRatio": 0.9791,
+      "rawTris": 91592,
+      "triangles": 5000,
+      "lod0Triangles": 10200,
+      "rawBytes": 14000468,
+      "bytes": 495920,
+      "sizeKB": 484.3,
+      "lod0Bytes": 1080872,
+      "lod0SizeKB": 1055.5,
+      "compressionRatio": 0.9646,
       "targetHeight": 1.18,
       "dimensionsXYZ": [
-        0.669,
+        0.8425,
         1.18,
-        0.4985
+        0.5409
       ],
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
       "textures": [
         {
-          "name": "texture_diffuse",
+          "name": "teddy_albedo_lod1",
           "size": [
             1024,
             1024
           ]
         },
         {
-          "name": "texture_metallic-texture_roughness",
+          "name": "teddy_orm_lod1",
           "size": [
             1024,
             1024
           ]
         },
         {
-          "name": "texture_normal",
+          "name": "teddy_normal_lod1",
           "size": [
             1024,
             1024
           ]
         }
       ],
-      "seconds": 26.18
+      "seconds": 87.8
     },
     "fireplace_cat": {
       "slot": "fireplace_cat",
       "file": "fireplace_cat.glb",
+      "lod0File": "fireplace_cat_lod0.glb",
       "enabled": true,
       "preset": "fur",
-      "source": "blender_sculpt_v2",
+      "source": "hyper3d_rodin_v2_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 14704,
-      "triangles": 14000,
-      "rawBytes": 2606808,
-      "bytes": 524980,
-      "sizeKB": 512.7,
-      "compressionRatio": 0.7986,
-      "targetHeight": 0.21,
+      "rawTris": 87231,
+      "triangles": 4798,
+      "lod0Triangles": 9998,
+      "rawBytes": 16383680,
+      "bytes": 373296,
+      "sizeKB": 364.5,
+      "lod0Bytes": 848960,
+      "lod0SizeKB": 829.1,
+      "compressionRatio": 0.9772,
+      "targetHeight": 0.235,
       "dimensionsXYZ": [
-        0.4086,
-        0.21,
-        0.3816
+        0.3275,
+        0.235,
+        0.3402
       ],
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
       "textures": [
         {
-          "name": "FireplaceCatV3_albedo",
+          "name": "cat_albedo",
           "size": [
             1024,
             1024
           ]
         },
         {
-          "name": "FireplaceCatV3_normal",
+          "name": "cat_normal",
           "size": [
             1024,
             1024
           ]
         },
         {
-          "name": "FireplaceCatV3_rough",
+          "name": "cat_orm",
           "size": [
             1024,
             1024
           ]
         }
       ],
-      "seconds": 1.89
+      "seconds": 46.0
     },
     "nordic_armchair": {
       "slot": "nordic_armchair",
@@ -484,61 +494,42 @@
     "cabin_wreath": {
       "slot": "cabin_wreath",
       "file": "cabin_wreath.glb",
+      "lod0File": "cabin_wreath_lod0.glb",
       "enabled": true,
       "preset": "foliage_festive",
-      "source": "blender_sculpt",
+      "source": "hyper3d_rodin_v2_dual_lod",
       "compression": "meshopt+webp",
-      "texMaxRes": 512,
+      "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 10880,
-      "triangles": 9000,
-      "rawBytes": 959960,
-      "bytes": 235876,
-      "sizeKB": 230.3,
-      "compressionRatio": 0.7543,
+      "rawTris": 101234,
+      "triangles": 3927,
+      "lod0Triangles": 7589,
+      "bytes": 458404,
+      "sizeKB": 447.7,
+      "lod0Bytes": 870332,
+      "lod0SizeKB": 849.9,
       "targetHeight": 0.66,
       "dimensionsXYZ": [
-        0.5921,
+        0.5808,
         0.66,
-        0.1447
+        0.186
       ],
       "minY": 0,
       "yawOffset": 0,
-      "groundOffsetY": 0,
-      "textures": [
-        {
-          "name": "CabinWreath_albedo",
-          "size": [
-            512,
-            512
-          ]
-        },
-        {
-          "name": "CabinWreath_normal",
-          "size": [
-            512,
-            512
-          ]
-        },
-        {
-          "name": "CabinWreath_rough",
-          "size": [
-            512,
-            512
-          ]
-        }
-      ],
-      "seconds": 0.7
+      "groundOffsetY": 0
     },
     "island_snowman": {
       "slot": "island_snowman",
       "file": "island_snowman.glb",
+      "lod0File": "island_snowman_lod0.glb",
       "enabled": true,
       "preset": "snow_hero",
-      "source": "blender_sculpt_v2",
+      "source": "blender_sculpt_v3_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": true,
       "partNames": [
         "Snowman_ArmL",
@@ -550,45 +541,42 @@
         "Snowman_Scarf",
         "Snowman_Torso"
       ],
-      "rawTris": 18116,
-      "triangles": 15995,
-      "rawBytes": 2386600,
-      "bytes": 530524,
-      "sizeKB": 518.1,
-      "compressionRatio": 0.7777,
+      "rawTris": 20032,
+      "triangles": 5403,
+      "lod0Triangles": 10608,
+      "bytes": 384224,
+      "sizeKB": 375.2,
+      "lod0Bytes": 838892,
+      "lod0SizeKB": 819.2,
       "targetHeight": 1.995,
       "dimensionsXYZ": [
         1.8573,
         1.995,
         0.9091
       ],
-      "minY": 0.01385,
+      "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
-      "textures": [
-        {
-          "name": "IslandSnowman_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "IslandSnowman_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "IslandSnowman_rough",
-          "size": [
-            1024,
-            1024
-          ]
-        }
-      ],
-      "seconds": 1.87
+      "parts": {
+        "Snowman_Base": 960,
+        "Snowman_Torso": 960,
+        "Snowman_Head": 1056,
+        "Snowman_Nose": 220,
+        "Snowman_Hat": 816,
+        "Snowman_Scarf": 863,
+        "Snowman_ArmL": 264,
+        "Snowman_ArmR": 264
+      },
+      "lod0Parts": {
+        "Snowman_Base": 2000,
+        "Snowman_Torso": 2000,
+        "Snowman_Head": 2200,
+        "Snowman_Nose": 380,
+        "Snowman_Hat": 1700,
+        "Snowman_Scarf": 1800,
+        "Snowman_ArmL": 264,
+        "Snowman_ArmR": 264
+      }
     },
     "bridge_module_kit": {
       "slot": "bridge_module_kit",
@@ -1590,11 +1578,13 @@
     "knit_stocking": {
       "slot": "knit_stocking",
       "file": "knit_stocking.glb",
+      "lod0File": "knit_stocking_lod0.glb",
       "enabled": true,
       "preset": "plush",
-      "source": "blender_sculpt_nordic_p1_neon",
+      "source": "hyper3d_rodin_v2_dual_lod",
       "compression": "meshopt+webp",
       "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
       "keepParts": true,
       "partNames": [
         "Stocking_Right",
@@ -1602,15 +1592,23 @@
         "Stocking_Unfinished"
       ],
       "groundOffsetY": 0,
-      "rawKB": 2504,
-      "sizeKB": 329.9,
-      "triangles": 4590,
+      "rawTris": 68978,
+      "bytes": 336464,
+      "sizeKB": 328.6,
+      "lod0Bytes": 765036,
+      "lod0SizeKB": 747.1,
+      "triangles": 4110,
+      "lod0Triangles": 7860,
       "parts": {
-        "Stocking_Right": 1338,
-        "Stocking_Left": 1338,
-        "Stocking_Unfinished": 1914
+        "Stocking_Right": 1250,
+        "Stocking_Left": 1250,
+        "Stocking_Unfinished": 1610
       },
-      "buildSec": 15.31
+      "lod0Parts": {
+        "Stocking_Right": 2500,
+        "Stocking_Left": 2500,
+        "Stocking_Unfinished": 2860
+      }
     },
     "mantel_candles": {
       "slot": "mantel_candles",

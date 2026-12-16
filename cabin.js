@@ -1945,7 +1945,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       // Phase 3 Hero GLB 花环容器（minY=0 底部对齐至 -0.35m，与门面精准贴合）
       const wreathGlb = new THREE.Group();
       wreathGlb.name = "door-wreath-glb";
-      wreathGlb.position.set(0, -0.36, 0.035);
+      wreathGlb.position.set(0, -0.36, 0.072);
       wreathGlb.userData.noBatch = true;
       wreathGlb.visible = false;
       wreath.add(wreathGlb);

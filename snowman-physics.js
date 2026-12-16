@@ -571,10 +571,17 @@ export function createInteractiveSnowman({
       onLoaded: (glbRoot) => {
         if (!glbRoot) return;
         for (const pObj of parts) {
-          if (pObj.wrapperGlb.children.length > 0) continue;
           const glbNode = glbRoot.getObjectByName(pObj.spec.name);
           if (!glbNode) continue;
+          // 支持双档 LOD 热切换：清除旧 LOD 节点后挂载新 LOD（保留 wrapperGlb 上其它非 GLB 子节点）
+          for (let i = pObj.wrapperGlb.children.length - 1; i >= 0; i--) {
+            if (pObj.wrapperGlb.children[i].userData?._snowmanLodMesh || pObj.wrapperGlb.children[i].name === pObj.spec.name) {
+              pObj.wrapperGlb.remove(pObj.wrapperGlb.children[i]);
+            }
+          }
           const cloned = glbNode.clone(true);
+          cloned.userData = cloned.userData || {};
+          cloned.userData._snowmanLodMesh = true;
           cloned.position.set(0, 0, 0);
           cloned.quaternion.identity();
           cloned.scale.set(1, 1, 1);
