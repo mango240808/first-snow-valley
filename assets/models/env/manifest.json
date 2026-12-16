@@ -1,0 +1,58 @@
+{
+  "version": "20261217e",
+  "assets": [
+    {
+      "id": "nordic_spruce_tall",
+      "rawTris": 500000,
+      "lods": {
+        "LOD0": 9000,
+        "LOD1": 2600,
+        "LOD2": 680
+      },
+      "sizeKB": 1776.5,
+      "norm": {
+        "scale": 4.3483,
+        "size_xyz_blender": [
+          6.704,
+          6.849,
+          8.4
+        ]
+      }
+    },
+    {
+      "id": "nordic_fir_broad",
+      "rawTris": 500000,
+      "lods": {
+        "LOD0": 23180,
+        "LOD1": 22666,
+        "LOD2": 22666
+      },
+      "sizeKB": 4821.8,
+      "norm": {
+        "scale": 3.9053,
+        "size_xyz_blender": [
+          6.82,
+          6.563,
+          7.4
+        ]
+      }
+    },
+    {
+      "id": "nordic_snow_boulder",
+      "rawTris": 500000,
+      "lods": {
+        "LOD0": 2400,
+        "LOD1": 720
+      },
+      "sizeKB": 611.8,
+      "norm": {
+        "scale": 1.1051,
+        "size_xyz_blender": [
+          2.059,
+          2.1,
+          1.854
+        ]
+      }
+    }
+  ]
+}

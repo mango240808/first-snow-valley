@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=11';
+import * as SH from './shaders.js?v=20261217e';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217e';
 import { setupSnowValley } from './snowvalley.js?v=20261216c';
 import { buildCabin } from './cabin.js?v=20261217a';
 import { createIslandTree } from './island-tree.js';
@@ -1136,15 +1137,42 @@ async function init(){
     scene.add(mesh);
   }
 
-  // boulders
+  // 加载 Hyper3D Gen-2.5-High + Blender 烘焙写实北欧压雪云杉林与覆雪花岗岩巨石套件（失败自动回退程序化）
+  const envKit = await loadEnvRealisticKit({ renderer, timeoutMs: 12000 });
+  window.__dbg = window.__dbg || {};
+  window.__dbg.envKit = envKit ? {
+    loadedCount: envKit.loadedCount,
+    spruceTall: envKit.spruceTall?.tris || null,
+    firBroad: envKit.firBroad?.tris || null,
+    snowBoulder: envKit.snowBoulder?.tris || null,
+  } : null;
+
+  // boulders（优先使用 Hyper3D 写实覆雪北欧花岗岩巨石 InstancedMesh，零破洞、自然岸线接地）
   {
-    const geo = new THREE.IcosahedronGeometry(1, 3);
-    const mat = new THREE.ShaderMaterial({
-      uniforms: withU({}), vertexShader: SH.rockVert(COMMON, true), fragmentShader: SH.rockFrag(COMMON) });
+    const bKit = envKit?.snowBoulder;
+    const useRealBoulder = !!(bKit && bKit.lods?.length);
+    const geo = useRealBoulder
+      ? (initialResolvedTier === 'performance' ? (bKit.lods[1] || bKit.lods[0]) : bKit.lods[0])
+      : new THREE.IcosahedronGeometry(1, 3);
+    const mat = useRealBoulder
+      ? new THREE.ShaderMaterial({
+          uniforms: withU({
+            uMap: { value: bKit.map },
+            uNormalMap: { value: bKit.normalMap },
+            uOrmMap: { value: bKit.ormMap },
+          }),
+          vertexShader: SH.envBoulderVert(COMMON),
+          fragmentShader: SH.envBoulderFrag(COMMON),
+        })
+      : new THREE.ShaderMaterial({
+          uniforms: withU({}),
+          vertexShader: SH.rockVert(COMMON, true),
+          fragmentShader: SH.rockFrag(COMMON),
+        });
     const { mesh, offsets, params } = instanced(geo, boulders.length, mat);
     boulders.forEach((b, i) => {
-      offsets[i*3]=b.x; offsets[i*3+1]=b.y + b.s*0.12; offsets[i*3+2]=b.z;
-      params[i*4]=b.s; params[i*4+1]=b.yaw; params[i*4+2]=b.seed; params[i*4+3]=b.flat;
+      offsets[i*3]=b.x; offsets[i*3+1]=b.y + (useRealBoulder ? -0.02 : b.s*0.12); offsets[i*3+2]=b.z;
+      params[i*4]=b.s * (useRealBoulder ? 1.15 : 1.0); params[i*4+1]=b.yaw; params[i*4+2]=b.seed; params[i*4+3]=b.flat;
     });
     scene.add(mesh);
   }
@@ -1494,8 +1522,13 @@ async function init(){
       Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z),
       Math.hypot(x - ISL.x, z - ISL.z),
     );
-    const LOD0_R = initialResolvedTier === 'performance' ? 165 : 220;
-    const LOD1_R = initialResolvedTier === 'performance' ? 360 : 460;
+    const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
+    const LOD0_R = hasRealTrees
+      ? (initialResolvedTier === 'performance' ? 75 : 115)
+      : (initialResolvedTier === 'performance' ? 165 : 220);
+    const LOD1_R = hasRealTrees
+      ? (initialResolvedTier === 'performance' ? 210 : 300)
+      : (initialResolvedTier === 'performance' ? 360 : 460);
     const SHADOW_MAX_R = initialResolvedTier === 'performance' ? 340 : 640;
 
     const setChunkBounds = (mesh, list, treeH) => {
@@ -1534,24 +1567,45 @@ async function init(){
       shadowProxyTrees: 0,
     };
 
-    for (const a of arch){
+    for (let archIdx = 0; archIdx < arch.length; archIdx++){
+      const a = arch[archIdx];
       if (!a.list.length) continue;
-      const woodMat = new THREE.ShaderMaterial({
+
+      // 优先用 Hyper3D + Blender 写实压雪北欧云杉/老冷杉 3 档 LOD 替换圆锥树（保留空间分块视锥裁剪与风动 CSM 阴影代理）
+      const kitForArch = (archIdx === SPRUCE || archIdx === PINE)
+        ? (envKit?.spruceTall || envKit?.firBroad || null)
+        : (envKit?.firBroad || envKit?.spruceTall || null);
+      const useRealTree = !!(kitForArch && kitForArch.lods?.length >= 1);
+      const realScaleMul = archIdx === SAPLING
+        ? (2.25 / Math.max(1.0, kitForArch?.height || 7.4))
+        : (archIdx === PINE ? 1.08 : 1.0);
+
+      const envTreeMat = useRealTree ? new THREE.ShaderMaterial({
+        uniforms: withU({
+          uMap: { value: kitForArch.map },
+          uNormalMap: { value: kitForArch.normalMap },
+          uOrmMap: { value: kitForArch.ormMap },
+        }),
+        vertexShader: SH.envTreeVert(COMMON),
+        fragmentShader: SH.envTreeFrag(COMMON),
+      }) : null;
+
+      const woodMat = !useRealTree ? new THREE.ShaderMaterial({
         uniforms: withU({
           uBarkA: { value: new THREE.Vector3(...a.A.bark) },
           uBarkB: { value: new THREE.Vector3(...a.A.bark2) },
         }),
-        vertexShader: SH.treeWoodVert(COMMON), fragmentShader: SH.treeWoodFrag(COMMON) });
-      const leafMat = new THREE.ShaderMaterial({
+        vertexShader: SH.treeWoodVert(COMMON), fragmentShader: SH.treeWoodFrag(COMMON) }) : null;
+      const leafMat = !useRealTree ? new THREE.ShaderMaterial({
         uniforms: withU({}), vertexShader: SH.treeLeafVert(COMMON),
-        fragmentShader: SH.treeLeafFrag(COMMON), side: THREE.DoubleSide });
+        fragmentShader: SH.treeLeafFrag(COMMON), side: THREE.DoubleSide }) : null;
       const woodDepthMat = new THREE.ShaderMaterial({
         uniforms: withU({}),
         vertexShader: SH.treeWoodDepthVert(COMMON),
         fragmentShader: SH.treeDepthFrag,
       });
 
-      const treeH = a.A.P.height || 8.5;
+      const treeH = useRealTree ? (kitForArch.height * realScaleMul) : (a.A.P.height || 8.5);
       const chunkMap = new Map();
       const shadowList = [];
 
@@ -1569,23 +1623,55 @@ async function init(){
       }
 
       for (const { lod, list } of chunkMap.values()) {
-        const gPack = a.lods[lod];
-        const woodTris = (gPack.woodGeo.index?.count || 0) / 3;
-        const leafTris = (gPack.leafGeo.index?.count || 0) / 3;
-        forestLodStats.totalForestTris += Math.round((woodTris + leafTris) * list.length);
-
-        for (const [geo, mat] of [[gPack.woodGeo, woodMat], [gPack.leafGeo, leafMat]]){
-          const { mesh, offsets, params } = instanced(geo, list.length, mat);
+        if (useRealTree) {
+          const effLod = archIdx === SAPLING ? Math.min(2, lod + 1) : Math.min(kitForArch.lods.length - 1, lod);
+          // 远山 LOD2 (>300m) 优先复用 680 tris 超轻云杉轮廓，画质无损且全谷三角面直降 500 万+
+          const geo = (effLod >= 2 && envKit?.spruceTall?.lods?.[2])
+            ? envKit.spruceTall.lods[2]
+            : kitForArch.lods[effLod];
+          const matToUse = (effLod >= 2 && envKit?.spruceTall?.lods?.[2] && kitForArch !== envKit.spruceTall)
+            ? new THREE.ShaderMaterial({
+                uniforms: withU({
+                  uMap: { value: envKit.spruceTall.map },
+                  uNormalMap: { value: envKit.spruceTall.normalMap },
+                  uOrmMap: { value: envKit.spruceTall.ormMap },
+                }),
+                vertexShader: SH.envTreeVert(COMMON),
+                fragmentShader: SH.envTreeFrag(COMMON),
+              })
+            : envTreeMat;
+          const tCount = geo.index ? (geo.index.count / 3) : ((geo.attributes.position?.count || 0) / 3);
+          forestLodStats.totalForestTris += Math.round(tCount * list.length);
+          const { mesh, offsets, params } = instanced(geo, list.length, matToUse);
           for (let i = 0; i < list.length; i++) {
             const tr = list[i];
-            offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.04; offsets[i*3+2]=tr.z;
-            params[i*4]=tr.s; params[i*4+1]=tr.yaw; params[i*4+2]=tr.seed; params[i*4+3]=tr.dly;
+            offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.06; offsets[i*3+2]=tr.z;
+            params[i*4]=tr.s * realScaleMul; params[i*4+1]=tr.yaw; params[i*4+2]=tr.seed; params[i*4+3]=tr.dly;
           }
           setChunkBounds(mesh, list, treeH);
           mesh.castShadow = false;
           mesh.userData.noRefr = true;
           scene.add(mesh);
           forestLodStats.chunkMeshes += 1;
+        } else {
+          const gPack = a.lods[lod];
+          const woodTris = (gPack.woodGeo.index?.count || 0) / 3;
+          const leafTris = (gPack.leafGeo.index?.count || 0) / 3;
+          forestLodStats.totalForestTris += Math.round((woodTris + leafTris) * list.length);
+
+          for (const [geo, mat] of [[gPack.woodGeo, woodMat], [gPack.leafGeo, leafMat]]){
+            const { mesh, offsets, params } = instanced(geo, list.length, mat);
+            for (let i = 0; i < list.length; i++) {
+              const tr = list[i];
+              offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.04; offsets[i*3+2]=tr.z;
+              params[i*4]=tr.s; params[i*4+1]=tr.yaw; params[i*4+2]=tr.seed; params[i*4+3]=tr.dly;
+            }
+            setChunkBounds(mesh, list, treeH);
+            mesh.castShadow = false;
+            mesh.userData.noRefr = true;
+            scene.add(mesh);
+            forestLodStats.chunkMeshes += 1;
+          }
         }
       }
 
