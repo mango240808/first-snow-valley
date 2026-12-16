@@ -328,7 +328,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261217h`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261217i`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -417,7 +417,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261217h`;
+          const url = `${basePath}/${targetFile}?v=20261217i`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {

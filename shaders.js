@@ -2167,93 +2167,69 @@ ${common}
 uniform sampler2D uMap;
 uniform sampler2D uNormalMap;
 uniform sampler2D uOrmMap;
+uniform float uIsFoliageCard;
 varying vec3 vWp;
 varying vec3 vN;
 varying vec2 vUv;
 varying float vSeed;
 varying float vLocalY;
 void main(){
+  vec4 texSample = texture2D(uMap, vUv);
+  if (uIsFoliageCard > 0.5 && texSample.a < 0.42) discard;
+
   vec3 toP = vWp - cameraPosition;
   float dist = length(toP);
   vec3 vd = toP / max(dist, 0.001);
 
-  vec3 texAlb = texture2D(uMap, vUv).rgb;
   // sRGB -> Linear 解码
-  vec3 alb = pow(max(texAlb, vec3(0.0001)), vec3(2.2));
+  vec3 alb = pow(max(texSample.rgb, vec3(0.0001)), vec3(2.2));
   vec3 orm = texture2D(uOrmMap, vUv).rgb;
-  float ao = mix(0.62, 1.06, orm.r);
-  float rough = clamp(mix(0.74, 0.96, orm.g), 0.52, 0.98);
+  float ao = mix(0.58, 1.05, orm.r);
+  float rough = clamp(mix(0.42, 0.96, orm.g), 0.36, 0.98);
 
+  vec3 baseN = vN;
+  if (uIsFoliageCard > 0.5 && !gl_FrontFacing) baseN = -baseN;
   vec3 nSample = texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0;
-  vec3 N = safeNorm(vN + vec3(nSample.x * 0.36, nSample.z * 0.14 - 0.14, nSample.y * 0.36));
+  vec3 N = safeNorm(baseN + vec3(nSample.x * 0.46, nSample.z * 0.16 - 0.16, nSample.y * 0.46));
 
-  // 按宏观色彩精准区分三类材质：积雪 / 树皮 / 深绿松针（放宽树干灰褐暗部识别，确保整根树干全覆盖刀刻树皮裂纹）
-  float lum = dot(alb, vec3(0.30, 0.55, 0.15));
-  float snowMask = smoothstep(0.28, 0.60, lum) * smoothstep(-0.20, 0.48, N.y);
-  float greenExcess = smoothstep(0.015, 0.075, alb.g - alb.r);
-  float barkMask = (1.0 - snowMask) * (1.0 - greenExcess) * smoothstep(0.62, 0.05, abs(vN.y));
-  float needleMask = clamp((1.0 - snowMask) * (1.0 - barkMask), 0.0, 1.0);
-
-  // ── 10x 近景高频微细节锐化（世界空间连续采样，彻底消除单张 2K 贴图近看模糊！）──
-  float detailFade = 1.0 - smoothstep(12.0, 48.0, dist);
-  if (detailFade > 0.01) {
-    // 1) 枝顶积雪：叠加扫描真雪高频 Albedo 与法线颗粒
-    vec2 snowUv = vWp.xz * 1.55 + vec2(vWp.y * 0.48, -vWp.y * 0.40);
-    vec3 scanSnowAlb = texture2D(uPbrSnowAlbedo, snowUv).rgb;
-    vec3 scanSnowN = texture2D(uPbrSnowNormal, snowUv).rgb * 2.0 - 1.0;
-
-    // 2) 树干树皮：高频纵向拉伸扫描岩皮法线 + 深邃纵裂沟槽反差
-    vec2 barkUv = vec2((vWp.x + vWp.z) * 2.6, vWp.y * 0.68);
-    vec3 barkN = texture2D(uPbrRockNormal, barkUv).rgb * 2.0 - 1.0;
-    vec4 barkNoise = texture2D(uProcNoise, vec2((vWp.x - vWp.z) * 5.6, vWp.y * 1.35));
-    float barkRidge = smoothstep(0.18, 0.86, barkNoise.r * 0.60 + barkNoise.a * 0.40);
-
-    // 3) 松针簇：高频交叉尖刺噪声 + 细碎针叶明暗纹理
-    vec2 nUv1 = vec2(vWp.x * 6.2 + vWp.y * 4.2, vWp.z * 6.2 - vWp.y * 3.4);
-    vec2 nUv2 = vec2((vWp.x - vWp.z) * 11.5, vWp.y * 12.0);
-    vec4 nd1 = texture2D(uProcNoise, nUv1);
-    vec4 nd2 = texture2D(uProcNoise, nUv2);
-    float needleGrain = nd1.g * 0.52 + nd2.b * 0.48;
-    vec3 needleDetN = vec3((nd2.r - 0.5) * 1.65, (nd1.a - 0.5) * 1.05, (nd2.g - 0.5) * 1.65);
-
-    // 合并微法线（强化立体凹凸）
-    vec3 microN = scanSnowN * snowMask * 0.95
-                + vec3(barkN.x * 1.55, barkN.y * 0.42, barkN.x * 1.05) * barkMask
-                + needleDetN * needleMask * 0.88;
-    N = safeNorm(N + microN * 0.52 * detailFade);
-
-    // 合并高锐度微观反照率与凹槽 AO（立竿见影消除糊感）
-    alb = mix(alb, alb * mix(vec3(0.82), scanSnowAlb * 1.16, 0.76), snowMask * detailFade);
-    alb *= mix(1.0, 0.48 + 0.92 * barkRidge, barkMask * detailFade);
-    alb *= mix(1.0, 0.56 + 0.84 * needleGrain, needleMask * detailFade);
-    ao *= mix(1.0, 0.66 + 0.44 * barkRidge, barkMask * detailFade);
-    ao *= mix(1.0, 0.70 + 0.40 * needleGrain, needleMask * detailFade);
-    rough = mix(rough, clamp(rough + (0.5 - needleGrain) * 0.26, 0.46, 0.98), needleMask * detailFade);
-  }
-
-  // 每棵树独特微色相/明暗变化（彻底消灭千树一律）
   float h1 = hash12(vec2(vSeed, 3.17));
   float h2 = hash12(vec2(vSeed, 11.41));
-  vec3 needleTint = mix(vec3(0.80, 0.94, 0.86), vec3(1.04, 0.98, 0.88), h1);
-  alb = mix(alb * mix(vec3(1.0), needleTint, needleMask) * (0.78 + 0.24 * h2), alb * vec3(0.88, 0.92, 0.99), snowMask);
 
-  // 底部树根与厚雪接壤：柔雪裙埋根 + 接地 Contact AO
-  float baseSnow = (1.0 - smoothstep(0.02, 0.42, vLocalY)) * 0.66;
-  alb = mix(alb, vec3(0.66, 0.74, 0.86), baseSnow);
-  float baseAo = smoothstep(0.0, 1.15, vLocalY);
-  ao *= mix(0.62, 1.0, baseAo);
+  float snowMask = 0.0;
+  if (uIsFoliageCard > 0.5) {
+    // ── 3A 真松针 Alpha 插片分支：清晰针叶 + 枝脊霜雪 + 逆光翠绿透光 SSS ──
+    float lum = dot(alb, vec3(0.30, 0.55, 0.15));
+    snowMask = smoothstep(0.32, 0.62, lum);
+    vec3 needleTint = mix(vec3(0.84, 0.96, 0.88), vec3(1.04, 0.98, 0.88), h1);
+    alb = mix(alb * needleTint * (0.82 + 0.24 * h2), alb * vec3(0.90, 0.94, 1.0), snowMask);
+    // 树冠内侧靠近树干暗部自然加深立体层次
+    ao *= mix(0.68, 1.04, clamp(vLocalY * 0.18 + 0.35, 0.0, 1.0));
+  } else {
+    // ── 3A 无缝平铺扫描树皮树干：PolyHaven bark_brown_02 超清竖向裂纹 + 根部雪裙 ──
+    alb *= (0.82 + 0.22 * h2);
+    float baseSnow = (1.0 - smoothstep(0.02, 0.46, vLocalY)) * 0.72;
+    alb = mix(alb, vec3(0.66, 0.74, 0.86), baseSnow);
+    ao *= mix(0.55, 1.0, smoothstep(0.0, 1.25, vLocalY));
+    snowMask = baseSnow * 0.8;
+  }
 
-  vec3 col = litSurface(alb, N, vWp, vd, mix(0.03, 0.09, snowMask), rough, ao);
+  vec3 col = litSurface(alb, N, vWp, vd, mix(0.04, 0.11, snowMask), rough, ao);
 
-  // 枝顶积雪冷蓝 SSS 与近景粉雪微晶星闪
+  // 松针逆光翠绿次表面透光 SSS（太阳/月光穿透薄针叶时的真实生机）
+  if (uIsFoliageCard > 0.5) {
+    float backLit = safePow(clamp(dot(vd, uSunDir), 0.0, 1.0), 3.0);
+    col += vec3(0.10, 0.26, 0.12) * backLit * (1.0 - snowMask) * (uSunColor * 0.55 + uSkyZenith * 0.35);
+  }
+
+  // 枝脊积雪冷蓝 SSS 与近景微晶星闪
   float rim = safePow(1.0 - max(dot(N, -vd), 0.0), 2.4);
-  col += vec3(0.24, 0.50, 0.92) * (0.045 + 0.11 * rim) * snowMask * (uSkyZenith * 1.20 + vec3(0.06));
-  if (snowMask > 0.2 && dist < 48.0) {
+  col += vec3(0.24, 0.50, 0.92) * (0.045 + 0.10 * rim) * snowMask * (uSkyZenith * 1.15 + vec3(0.06));
+  if (snowMask > 0.22 && dist < 44.0) {
     float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
     vec3 lDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
     vec3 hv = safeNorm(lDir - vd);
     float sp = smoothstep(0.984, 0.998, hash12(floor(vWp.xz * 42.0 + vWp.y * 28.0 + hv.xz * 16.0)));
-    col += mix(uSunColor * 0.72, vec3(0.64, 0.90, 1.0) * 1.75, nightS) * sp * snowMask * smoothstep(48.0, 3.0, dist);
+    col += mix(uSunColor * 0.72, vec3(0.64, 0.90, 1.0) * 1.65, nightS) * sp * snowMask * smoothstep(44.0, 3.0, dist);
   }
 
   col = applyAtmo(col, vWp);

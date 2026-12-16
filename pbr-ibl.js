@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HDRLoader } from './vendor/addons/loaders/HDRLoader.js';
 
-const PBR_SLOTS = ['snow', 'rock', 'wood_log', 'wood_floor', 'ice'];
+const PBR_SLOTS = ['snow', 'rock', 'wood_log', 'wood_floor', 'ice', 'deck_planks'];
 const IBL_SLOTS = ['night', 'dawn', 'noon', 'dusk', 'indoor'];
 
 /** 1×1 neutral fallback DataTexture (zero-404 safety net) */
@@ -95,9 +95,9 @@ export async function loadScannedPBRSuite(renderer, basePath = './assets/pbr') {
   await Promise.all(
     PBR_SLOTS.map(async (slot) => {
       const injSlot = injected?.[slot] || null;
-      const albUrl = injSlot?.albedo || `${basePath}/${slot}/albedo.webp`;
-      const norUrl = injSlot?.normal_gl || `${basePath}/${slot}/normal_gl.webp`;
-      const ormUrl = injSlot?.orm || `${basePath}/${slot}/orm.webp`;
+      const albUrl = injSlot?.albedo || `${basePath}/${slot}/albedo.webp?v=20261217i`;
+      const norUrl = injSlot?.normal_gl || `${basePath}/${slot}/normal_gl.webp?v=20261217i`;
+      const ormUrl = injSlot?.orm || `${basePath}/${slot}/orm.webp?v=20261217i`;
 
       const [alb, nor, orm] = await Promise.all([
         loadOne(albUrl, true, [200, 205, 215]),

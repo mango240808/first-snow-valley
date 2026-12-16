@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261217g';
+import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217f';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
 import { setupSnowValley } from './snowvalley.js?v=20261217g';
 import { buildCabin } from './cabin.js?v=20261217f';
 import { createIslandTree } from './island-tree.js';
@@ -23,8 +23,8 @@ import { createStoryUI } from './story-ui.js?v=20261217c';
 import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
-import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217h';
+import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217i';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -1654,15 +1654,24 @@ async function init(){
         ? (2.25 / Math.max(1.0, kitForArch?.height || 7.4))
         : (archIdx === PINE ? 1.08 : 1.0);
 
-      const envTreeMat = useRealTree ? new THREE.ShaderMaterial({
+      const makeEnvTreeShaderMat = (texPack, isFoliageCard) => new THREE.ShaderMaterial({
         uniforms: withU({
-          uMap: { value: kitForArch.map },
-          uNormalMap: { value: kitForArch.normalMap },
-          uOrmMap: { value: kitForArch.ormMap },
+          uMap: { value: texPack.map },
+          uNormalMap: { value: texPack.normalMap },
+          uOrmMap: { value: texPack.ormMap },
+          uIsFoliageCard: { value: isFoliageCard ? 1.0 : 0.0 },
         }),
         vertexShader: SH.envTreeVert(COMMON),
         fragmentShader: SH.envTreeFrag(COMMON),
-      }) : null;
+        side: isFoliageCard ? THREE.DoubleSide : THREE.FrontSide,
+      });
+
+      const envTrunkMat = (useRealTree && kitForArch.isDualPartTree)
+        ? makeEnvTreeShaderMat(kitForArch.trunk, false) : null;
+      const envFoliageMat = (useRealTree && kitForArch.isDualPartTree)
+        ? makeEnvTreeShaderMat(kitForArch.foliage, true) : null;
+      const envTreeMat = (useRealTree && !kitForArch.isDualPartTree)
+        ? makeEnvTreeShaderMat(kitForArch, false) : null;
 
       const woodMat = !useRealTree ? new THREE.ShaderMaterial({
         uniforms: withU({
@@ -1697,26 +1706,36 @@ async function init(){
       }
 
       for (const { lod, list } of chunkMap.values()) {
-        if (useRealTree) {
+        if (useRealTree && kitForArch.isDualPartTree) {
+          const effLod = archIdx === SAPLING ? Math.min(2, lod + 1) : Math.min(kitForArch.foliageLods.length - 1, lod);
+          const trunkGeo = kitForArch.trunkLods[Math.min(effLod, kitForArch.trunkLods.length - 1)];
+          const foliageGeo = kitForArch.foliageLods[Math.min(effLod, kitForArch.foliageLods.length - 1)];
+          const parts = [
+            { geo: trunkGeo, mat: envTrunkMat },
+            { geo: foliageGeo, mat: envFoliageMat },
+          ];
+          for (const part of parts) {
+            if (!part.geo || !part.mat) continue;
+            const tCount = part.geo.index ? (part.geo.index.count / 3) : ((part.geo.attributes.position?.count || 0) / 3);
+            forestLodStats.totalForestTris += Math.round(tCount * list.length);
+            const { mesh, offsets, params } = instanced(part.geo, list.length, part.mat);
+            for (let i = 0; i < list.length; i++) {
+              const tr = list[i];
+              offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.06; offsets[i*3+2]=tr.z;
+              params[i*4]=tr.s * realScaleMul; params[i*4+1]=tr.yaw; params[i*4+2]=tr.seed; params[i*4+3]=tr.dly;
+            }
+            setChunkBounds(mesh, list, treeH);
+            mesh.castShadow = false;
+            mesh.userData.noRefr = true;
+            scene.add(mesh);
+            forestLodStats.chunkMeshes += 1;
+          }
+        } else if (useRealTree) {
           const effLod = archIdx === SAPLING ? Math.min(2, lod + 1) : Math.min(kitForArch.lods.length - 1, lod);
-          // 远山 LOD2 (>300m) 优先复用 680 tris 超轻云杉轮廓，画质无损且全谷三角面直降 500 万+
-          const geo = (effLod >= 2 && envKit?.spruceTall?.lods?.[2])
-            ? envKit.spruceTall.lods[2]
-            : kitForArch.lods[effLod];
-          const matToUse = (effLod >= 2 && envKit?.spruceTall?.lods?.[2] && kitForArch !== envKit.spruceTall)
-            ? new THREE.ShaderMaterial({
-                uniforms: withU({
-                  uMap: { value: envKit.spruceTall.map },
-                  uNormalMap: { value: envKit.spruceTall.normalMap },
-                  uOrmMap: { value: envKit.spruceTall.ormMap },
-                }),
-                vertexShader: SH.envTreeVert(COMMON),
-                fragmentShader: SH.envTreeFrag(COMMON),
-              })
-            : envTreeMat;
+          const geo = kitForArch.lods[effLod];
           const tCount = geo.index ? (geo.index.count / 3) : ((geo.attributes.position?.count || 0) / 3);
           forestLodStats.totalForestTris += Math.round(tCount * list.length);
-          const { mesh, offsets, params } = instanced(geo, list.length, matToUse);
+          const { mesh, offsets, params } = instanced(geo, list.length, envTreeMat);
           for (let i = 0; i < list.length; i++) {
             const tr = list[i];
             offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.06; offsets[i*3+2]=tr.z;
@@ -2540,16 +2559,71 @@ async function init(){
       }
       deckGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
+    // 河心平台 3A 真实摄影扫描木甲板（PolyHaven dark_wooden_planks + 边缘霜雪 + 宏观破重复 + 道具脚底接触阴影 AO）
+    const hasScanDeck = !!(pbrSuite?.deck_planks && pbrSuite.report?.deck_planks?.loaded !== false);
+    const deckScan = hasScanDeck ? pbrSuite.deck_planks.cloneWithRepeat(1.15, 1.15) : null;
+    if (deckGeo.attributes.uv && !deckGeo.attributes.uv1) {
+      deckGeo.setAttribute('uv1', deckGeo.attributes.uv.clone());
+    }
     const deckMat = new THREE.MeshStandardMaterial({
-      map: deckPBR.map,
-      normalMap: deckPBR.normalMap,
-      normalScale: new THREE.Vector2(1.55, 1.55),
-      roughnessMap: deckPBR.roughnessMap,
-      roughness: 0.84,
-      metalness: 0.05,
+      map: deckScan ? deckScan.albedo : deckPBR.map,
+      normalMap: deckScan ? deckScan.normal_gl : deckPBR.normalMap,
+      normalScale: new THREE.Vector2(1.45, 1.45),
+      roughnessMap: deckScan ? deckScan.orm : deckPBR.roughnessMap,
+      aoMap: deckScan ? deckScan.orm : null,
+      aoMapIntensity: 0.78,
+      roughness: deckScan ? 0.96 : 0.84,
+      metalness: 0.04,
+      envMapIntensity: 0.95,
     });
     const deckMesh = new THREE.Mesh(deckGeo, deckMat);
     csm.setupMaterial(deckMat);
+    {
+      const prevDeckOBC = deckMat.onBeforeCompile;
+      deckMat.onBeforeCompile = (shader, rendererRef) => {
+        if (typeof prevDeckOBC === 'function') prevDeckOBC(shader, rendererRef);
+        shader.uniforms.uDeckCenter = { value: new THREE.Vector3(iX, DECK_Y, iZ) };
+        shader.uniforms.uDeckRadius = { value: DECK_R };
+        shader.uniforms.uPlanterR = { value: PLANTER_R };
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vDeckWp;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDeckWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>
+uniform vec3 uDeckCenter;
+uniform float uDeckRadius;
+uniform float uPlanterR;
+varying vec3 vDeckWp;
+float deckHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float deckNoise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(deckHash(i), deckHash(i+vec2(1,0)), f.x), mix(deckHash(i+vec2(0,1)), deckHash(i+vec2(1,1)), f.x), f.y);
+}`)
+          .replace('#include <map_fragment>', `#include <map_fragment>
+  vec2 dRel = vDeckWp.xz - uDeckCenter.xz;
+  float dR = length(dRel);
+  // 宏观破重复潮湿与老木深浅变化（彻底消灭瓷砖平铺重复感）
+  float macroVar = deckNoise(vDeckWp.xz * 0.28) * 0.65 + deckNoise(vDeckWp.xz * 0.72 + vec2(4.2, -3.1)) * 0.35;
+  diffuseColor.rgb *= mix(0.76, 1.16, macroVar);
+  // 护栏外缘 1.3m 与木板缝隙自然薄霜积雪（中央主步径被踩净露湿润深木）
+  float rimSnow = smoothstep(uDeckRadius - 2.35, uDeckRadius - 0.55, dR) * smoothstep(0.32, 0.78, macroVar + 0.14);
+  float planterFrost = smoothstep(uPlanterR + 0.95, uPlanterR + 0.08, dR) * 0.42 * macroVar;
+  float deckFrost = clamp(rimSnow * 0.78 + planterFrost, 0.0, 0.84);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.81, 0.91), deckFrost);
+  // 强接地接触阴影（树坛脚下 + 护栏底脚 + 道具落位区，彻底消除物体浮空感）
+  float planterAO = smoothstep(uPlanterR + 0.02, uPlanterR + 0.95, dR);
+  float railAO = smoothstep(uDeckRadius - 0.12, uDeckRadius - 1.05, dR);
+  float contactAO = mix(0.46, 1.0, planterAO) * mix(0.56, 1.0, railAO);
+  diffuseColor.rgb *= contactAO;`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  // 中央走道踩踏半湿微高光（0.42）vs 边缘粉雪哑光（0.92）拉开 3A 材质质感跨度
+  float walkWet = (1.0 - smoothstep(uPlanterR + 0.3, uDeckRadius - 1.4, length(vDeckWp.xz - uDeckCenter.xz))) * smoothstep(0.35, 0.75, deckNoise(vDeckWp.xz * 0.42));
+  roughnessFactor = clamp(mix(roughnessFactor, 0.40, walkWet * 0.58), 0.32, 0.96);
+  roughnessFactor = mix(roughnessFactor, 0.92, smoothstep(uDeckRadius - 2.2, uDeckRadius - 0.6, length(vDeckWp.xz - uDeckCenter.xz)) * 0.65);`);
+      };
+      deckMat.customProgramCacheKey = () => 'aaa-island-deck-planks-v1';
+      deckMat.needsUpdate = true;
+    }
     deckMesh.position.set(iX, DECK_Y - deckThickness - 0.03, iZ);
     deckMesh.receiveShadow = true;
     deckMesh.castShadow = true;
@@ -3713,6 +3787,14 @@ async function init(){
   });
   scene.add(islandTree.root);
   outdoorNodes.push(islandTree.root);
+  // 挂载 3A 实体真松针插片圣诞树芯（聚拢时与璀璨星光粒子/彩球完美融合，散开成星云时随 form 丝滑隐退）
+  let islandPineCore = null;
+  if (envKit?.islandChristmasPine?.root) {
+    islandPineCore = envKit.islandChristmasPine.root.clone(true);
+    islandPineCore.name = 'island-christmas-pine-aaa-core';
+    islandPineCore.position.set(0, 1.05, 0);
+    islandTree.root.add(islandPineCore);
+  }
   U.uTreePos.value.set(ISL.x, islandDeckInfo.deckY, ISL.z);
 
   // 轻量室外 WebAudio 烟花音效回退（优先复用室内 Audio，否则独立极简合成不报错）
@@ -5172,6 +5254,15 @@ async function init(){
     // 获取当前昼夜光照系数（雪夜 0 → 正午 1）防正午爆白
     const dayF = clamp((U.uSunDir.value.y - 0.02) * 3.2, 0, 1);
     islandTree.update(dt, t, camera, dayF);
+    if (islandPineCore) {
+      const fForm = islandTree.getNebulaState?.().form ?? 1.0;
+      const visW = THREE.MathUtils.smoothstep(fForm, 0.35, 0.88);
+      islandPineCore.visible = visW > 0.02;
+      if (islandPineCore.visible) {
+        const sc = 0.25 + 0.75 * visW;
+        islandPineCore.scale.set(sc, sc, sc);
+      }
+    }
 
     if (fwShow.on && !isIn) {
       fwShow.next -= dt;

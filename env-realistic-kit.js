@@ -3,13 +3,15 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
 
 /**
- * 写实北欧山谷环境资产加载器（Hyper3D Gen-2.5-High + Blender 多档 LOD Cycles PBR 套件）
- * - 支持在线 HTTP 懒加载与离线单文件 window.__ENV_GLB_ASSETS 零 CORS 内联解析
- * - 统一提取 LOD0/LOD1/LOD2 几何体与共享 Albedo/Normal/ORM 贴图，供全谷 InstancedMesh 直接消费
+ * 写实北欧山谷 3A 环境资产加载器：
+ * - 双部件 3A 真松针插片树（实心扫描树皮 Trunk + Alpha Cutout 弯曲松针卡片 Foliage，每档 3 级 LOD）
+ * - 河心圣诞树 3A 实体真松针树芯（island_christmas_pine.glb）
+ * - 覆雪花岗岩巨石 & 河岸覆雪枯木冻石（单部件多档 LOD）
+ * - 100% 兼容在线 HTTP 懒加载与离线单文件 window.__ENV_GLB_ASSETS 内联零 CORS 解析
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261217f';
+const ENV_VER = '20261217i';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);
@@ -38,24 +40,183 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
   const fallbackNrm = makeSolidTex(128, 128, 255, 255, false);
   const fallbackOrm = makeSolidTex(255, 224, 0, 255, false);
 
-  async function loadOne(id, lodNames) {
+  const configureTex = (tex, repeat = false, forStandardMat = false) => {
+    if (!tex) return;
+    tex.colorSpace = forStandardMat ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+  };
+
+  async function fetchGltf(id) {
+    if (inlineMap && inlineMap[id]) {
+      const buf = base64ToArrayBuffer(inlineMap[id]);
+      return loader.parseAsync(buf, '');
+    }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-      let gltf = null;
-      if (inlineMap && inlineMap[id]) {
-        const buf = base64ToArrayBuffer(inlineMap[id]);
-        gltf = await loader.parseAsync(buf, '');
-      } else {
-        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-        try {
-          const resp = await fetch(`${ENV_BASE}/${id}.glb?v=${ENV_VER}`, ctrl ? { signal: ctrl.signal } : undefined);
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          const buf = await resp.arrayBuffer();
-          gltf = await loader.parseAsync(buf, '');
-        } finally {
-          if (timer) clearTimeout(timer);
+      const resp = await fetch(`${ENV_BASE}/${id}.glb?v=${ENV_VER}`, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const buf = await resp.arrayBuffer();
+      return loader.parseAsync(buf, '');
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function extractGeo(obj) {
+    const geo = obj.geometry.clone();
+    obj.updateMatrixWorld(true);
+    if (!obj.matrixWorld.equals(new THREE.Matrix4())) {
+      geo.applyMatrix4(obj.matrixWorld);
+    }
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    if (!geo.attributes.uv) {
+      geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    }
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
+  function countGeoTris(g) {
+    if (!g) return 0;
+    return g.index ? Math.round(g.index.count / 3) : Math.round((g.attributes.position?.count || 0) / 3);
+  }
+
+  async function loadDualTree(id, lodNames) {
+    try {
+      const gltf = await fetchGltf(id);
+      const scene = gltf?.scene;
+      if (!scene) return null;
+
+      const trunkGeos = {};
+      const foliageGeos = {};
+      let trunkMats = { map: null, normalMap: null, ormMap: null };
+      let foliageMats = { map: null, normalMap: null, ormMap: null };
+
+      scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const nameU = (obj.name || '').toUpperCase();
+        const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        const isFoliage = nameU.includes('FOLIAGE') || /foliage|needle|bough|card/i.test(m?.name || '');
+        const bucket = isFoliage ? foliageGeos : trunkGeos;
+        const mSlot = isFoliage ? foliageMats : trunkMats;
+        if (m) {
+          if (!mSlot.map && m.map) mSlot.map = m.map;
+          if (!mSlot.normalMap && m.normalMap) mSlot.normalMap = m.normalMap;
+          if (!mSlot.ormMap && (m.roughnessMap || m.aoMap)) mSlot.ormMap = m.roughnessMap || m.aoMap;
         }
-      }
+        const geo = extractGeo(obj);
+        for (const ln of lodNames) {
+          if (nameU.includes(ln.toUpperCase())) bucket[ln] = geo;
+        }
+        if (!bucket._first) bucket._first = geo;
+      });
+
+      configureTex(trunkMats.map, true, false);
+      configureTex(trunkMats.normalMap, true, false);
+      configureTex(trunkMats.ormMap, true, false);
+      configureTex(foliageMats.map, false, false);
+      configureTex(foliageMats.normalMap, false, false);
+      configureTex(foliageMats.ormMap, false, false);
+
+      const trunkLods = lodNames.map((ln) => trunkGeos[ln] || trunkGeos._first).filter(Boolean);
+      const foliageLods = lodNames.map((ln) => foliageGeos[ln] || foliageGeos._first).filter(Boolean);
+      if (!foliageLods.length) return null;
+
+      const bb = new THREE.Box3();
+      if (trunkLods[0]?.boundingBox) bb.union(trunkLods[0].boundingBox);
+      if (foliageLods[0]?.boundingBox) bb.union(foliageLods[0].boundingBox);
+      const height = Math.max(1.0, bb.max.y - bb.min.y);
+
+      return {
+        id,
+        isDualPartTree: true,
+        height,
+        lods: foliageLods,
+        trunkLods,
+        foliageLods,
+        trunk: {
+          map: trunkMats.map || fallbackAlb,
+          normalMap: trunkMats.normalMap || fallbackNrm,
+          ormMap: trunkMats.ormMap || fallbackOrm,
+        },
+        foliage: {
+          map: foliageMats.map || fallbackAlb,
+          normalMap: foliageMats.normalMap || fallbackNrm,
+          ormMap: foliageMats.ormMap || fallbackOrm,
+        },
+        // 向下兼容字段
+        map: foliageMats.map || fallbackAlb,
+        normalMap: foliageMats.normalMap || fallbackNrm,
+        ormMap: foliageMats.ormMap || fallbackOrm,
+        tris: lodNames.map((_, idx) => countGeoTris(trunkLods[idx]) + countGeoTris(foliageLods[idx])),
+      };
+    } catch (err) {
+      console.warn(`[env-realistic-kit] skip dual tree ${id}:`, err?.message || err);
+      return null;
+    }
+  }
+
+  async function loadIslandPineRoot(id) {
+    try {
+      const gltf = await fetchGltf(id);
+      const scene = gltf?.scene;
+      if (!scene) return null;
+      let tris = 0;
+      scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        tris += countGeoTris(obj.geometry);
+        obj.geometry.computeBoundingBox();
+        obj.geometry.computeBoundingSphere();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m) continue;
+          const isFoliage = /foliage|card|needle/i.test((obj.name || '') + ' ' + (m.name || ''));
+          if (m.map) {
+            m.map.colorSpace = THREE.SRGBColorSpace;
+            m.map.anisotropy = maxAniso;
+            m.map.wrapS = m.map.wrapT = isFoliage ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+            m.map.needsUpdate = true;
+          }
+          for (const t of [m.normalMap, m.roughnessMap, m.aoMap]) {
+            if (!t) continue;
+            t.colorSpace = THREE.NoColorSpace;
+            t.anisotropy = maxAniso;
+            t.wrapS = t.wrapT = isFoliage ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+            t.needsUpdate = true;
+          }
+          if (isFoliage) {
+            m.alphaTest = 0.40;
+            m.transparent = false;
+            m.side = THREE.DoubleSide;
+            m.roughness = 0.72;
+            m.envMapIntensity = 0.52;
+            // 柔和暖绿自发光衬托河心树灯晕（绝不死黑）
+            m.emissive = new THREE.Color(0x0b2214);
+            m.emissiveIntensity = 0.36;
+          } else {
+            m.roughness = 0.90;
+            m.envMapIntensity = 0.38;
+          }
+          m.needsUpdate = true;
+        }
+        obj.castShadow = false;
+        obj.receiveShadow = true;
+      });
+      return { id, root: scene, tris };
+    } catch (err) {
+      console.warn(`[env-realistic-kit] skip island pine ${id}:`, err?.message || err);
+      return null;
+    }
+  }
+
+  async function loadSingleProp(id, lodNames) {
+    try {
+      const gltf = await fetchGltf(id);
       const scene = gltf?.scene;
       if (!scene) return null;
 
@@ -72,45 +233,22 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
           if (!normalMap && m.normalMap) normalMap = m.normalMap;
           if (!ormMap && (m.roughnessMap || m.aoMap)) ormMap = m.roughnessMap || m.aoMap;
         }
-        const geo = obj.geometry.clone();
-        // 应用节点自身变换（glTF 导出通常已 apply，保险起见处理旋转缩放）
-        obj.updateMatrixWorld(true);
-        if (!obj.matrixWorld.equals(new THREE.Matrix4())) {
-          geo.applyMatrix4(obj.matrixWorld);
-        }
-        if (!geo.attributes.normal) geo.computeVertexNormals();
-        if (!geo.attributes.uv) {
-          geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-        }
-        geo.computeBoundingBox();
-        geo.computeBoundingSphere();
-
+        const geo = extractGeo(obj);
         const upper = (obj.name || '').toUpperCase();
         for (const ln of lodNames) {
-          if (upper.includes(ln.toUpperCase())) {
-            foundGeos[ln] = geo;
-          }
+          if (upper.includes(ln.toUpperCase())) foundGeos[ln] = geo;
         }
         if (!foundGeos._first) foundGeos._first = geo;
       });
 
-      const configureTex = (tex, isColor) => {
-        if (!tex) return;
-        // ShaderMaterial 内自己做 sRGB->Linear 近似，避免部分 WebGL 驱动重复解码
-        tex.colorSpace = THREE.NoColorSpace;
-        tex.anisotropy = maxAniso;
-        tex.wrapS = THREE.ClampToEdgeWrapping;
-        tex.wrapT = THREE.ClampToEdgeWrapping;
-        tex.needsUpdate = true;
-      };
-      configureTex(map, true);
-      configureTex(normalMap, false);
-      configureTex(ormMap, false);
+      configureTex(map, false, false);
+      configureTex(normalMap, false, false);
+      configureTex(ormMap, false, false);
 
       const lods = lodNames.map((ln) => foundGeos[ln] || foundGeos._first).filter(Boolean);
       if (!lods.length) return null;
       const bb = lods[0].boundingBox;
-      const height = bb ? Math.max(0.5, bb.max.y - bb.min.y) : 7.5;
+      const height = bb ? Math.max(0.5, bb.max.y - bb.min.y) : 1.5;
       return {
         id,
         lods,
@@ -118,7 +256,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
         normalMap: normalMap || fallbackNrm,
         ormMap: ormMap || fallbackOrm,
         height,
-        tris: lods.map((g) => (g.index ? Math.round(g.index.count / 3) : Math.round((g.attributes.position?.count || 0) / 3))),
+        tris: lods.map(countGeoTris),
       };
     } catch (err) {
       console.warn(`[env-realistic-kit] skip ${id}:`, err?.message || err);
@@ -126,18 +264,20 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     }
   }
 
-  const [spruceTall, firBroad, snowBoulder, shoreDriftwood] = await Promise.all([
-    loadOne('nordic_spruce_tall', ['LOD0', 'LOD1', 'LOD2']),
-    loadOne('nordic_fir_broad', ['LOD0', 'LOD1', 'LOD2']),
-    loadOne('nordic_snow_boulder', ['LOD0', 'LOD1']),
-    loadOne('nordic_shore_driftwood', ['LOD0', 'LOD1']),
+  const [spruceTall, firBroad, islandChristmasPine, snowBoulder, shoreDriftwood] = await Promise.all([
+    loadDualTree('nordic_spruce_tall', ['LOD0', 'LOD1', 'LOD2']),
+    loadDualTree('nordic_fir_broad', ['LOD0', 'LOD1', 'LOD2']),
+    loadIslandPineRoot('island_christmas_pine'),
+    loadSingleProp('nordic_snow_boulder', ['LOD0', 'LOD1']),
+    loadSingleProp('nordic_shore_driftwood', ['LOD0', 'LOD1']),
   ]);
 
   return {
     spruceTall,
     firBroad,
+    islandChristmasPine,
     snowBoulder,
     shoreDriftwood,
-    loadedCount: [spruceTall, firBroad, snowBoulder, shoreDriftwood].filter(Boolean).length,
+    loadedCount: [spruceTall, firBroad, islandChristmasPine, snowBoulder, shoreDriftwood].filter(Boolean).length,
   };
 }
