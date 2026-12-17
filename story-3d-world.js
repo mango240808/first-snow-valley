@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
-import { STORY_YEARS } from './story-immersion-data.js?v=20261216c';
+import { STORY_YEARS } from './story-immersion-data.js?v=20261217p';
 
 /**
- * 《书里的人》3D 延迟加载运行时模块（零首屏加载开销）
+ * 《圣诞书 · 致一夜后的你》3D 延迟加载运行时模块（零首屏加载开销）
  * - 分包延迟加载：story_core.glb / story_hand.glb / story_room.glb / story_props.glb
  * - 纸边世界组：远山折痕（polygonOffset 防 z-fighting）、桥尽头微翘页边、天空撕纸裂缝、提灯纸纹贴花
  * - 莉娜之手（16 骨 + 3 形态键 + 6 动作 + 5 档老化）与埃利亚斯年轻第一人称手
@@ -485,6 +485,13 @@ export function createStory3DWorld({
   let handActiveAction = '';
   let handFollowIdle = false;
   let handIdleSwitched = false;
+  const PROCEDURAL_GESTURES = ['lina_hand_tap_fingers', 'lina_hand_withdraw', 'lina_hand_hesitate'];
+  let activeProceduralGesture = null;
+  let proceduralElapsed = 0;
+  let lastHandPlayerX = null;
+  let lastHandPlayerZ = null;
+  let hesitateRetreatK = 0;
+  const HAND_BASE_ROT = { x: 0.75, y: 1.18, z: 0.54 };
   const HAND_ENTER_DUR = 0.85;
   const HAND_EXIT_DUR = 0.90;
   const HAND_OFFSCREEN_DELTA = new THREE.Vector3(1.15, 0.92, 0.35);
@@ -1054,6 +1061,11 @@ export function createStory3DWorld({
     if (!ok || !handRoot || tok !== handCueToken) return false;
     applyHandAgingTier(storyEngine?.getState?.()?.year || 1);
     handRoot.visible = true;
+    const isProcedural = PROCEDURAL_GESTURES.includes(actionName);
+    activeProceduralGesture = isProcedural ? actionName : null;
+    proceduralElapsed = 0;
+    hesitateRetreatK = 0;
+
     if (handPhase === 'hidden' || handPhase === 'exiting') {
       handPhase = 'entering';
       handPhaseT = 0;
@@ -1062,17 +1074,29 @@ export function createStory3DWorld({
     handActiveAction = actionName;
     handFollowIdle = !!followWithIdle;
     handIdleSwitched = false;
-    const act = handActions[actionName] || Object.values(handActions)[0];
+
+    const baseClipName = isProcedural
+      ? (actionName === 'lina_hand_hesitate'
+          ? 'lina_hand_touch_pause'
+          : (actionName === 'lina_hand_tap_fingers' ? 'lina_hand_enter_hover' : 'lina_hand_tremble_idle'))
+      : actionName;
+    const act = handActions[baseClipName] || handActions.lina_hand_enter_hover || Object.values(handActions)[0];
     if (act && handMixer) {
       handMixer.stopAllAction();
       act.reset();
-      const isLoop = actionName === 'lina_hand_tremble_idle';
+      const isLoop = baseClipName === 'lina_hand_tremble_idle' || isProcedural;
       act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
       act.clampWhenFinished = !isLoop;
       act.fadeIn(0.28).play();
     }
+    if (handRoot) {
+      handRoot.rotation.set(HAND_BASE_ROT.x, HAND_BASE_ROT.y, HAND_BASE_ROT.z);
+    }
     try {
-      window.__fsvAudio?.playPaperRustle?.(actionName === 'lina_hand_turn_page' ? 1.15 : 0.72);
+      const rustleVol = actionName === 'lina_hand_turn_page'
+        ? 1.15
+        : (actionName === 'lina_hand_withdraw' ? 0.45 : (actionName === 'lina_hand_tap_fingers' ? 0.35 : 0.72));
+      window.__fsvAudio?.playPaperRustle?.(rustleVol);
     } catch (_) {}
     return true;
   }
@@ -1583,18 +1607,69 @@ export function createStory3DWorld({
       pageStormObj.visible = pageStormTimer > 0.02;
     }
 
-    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 -> 平滑收回画外（彻底消除 visible=false 突兀凭空消失）
+    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 + Round 14B 三种程序化手势叠加 -> 平滑收回画外
     if (handMixer && handRoot?.visible) {
       handMixer.update(dt);
       computeHandAnchor(_handAnchor);
+      proceduralElapsed += dt;
+
+      // 玩家步速感知（供 lina_hand_hesitate 响应：玩家靠近/移动时手略微退缩，停步时轻探半寸）
+      let playerStepSpeed = 0;
+      if (playerPos) {
+        if (lastHandPlayerX !== null && lastHandPlayerZ !== null) {
+          playerStepSpeed = Math.hypot(playerPos.x - lastHandPlayerX, playerPos.z - lastHandPlayerZ) / Math.max(0.008, dt);
+        }
+        lastHandPlayerX = playerPos.x;
+        lastHandPlayerZ = playerPos.z;
+      }
+
+      let procDx = 0, procDy = 0, procDz = 0;
+      let procRx = 0, procRy = 0, procRz = 0;
+      if (activeProceduralGesture === 'lina_hand_tap_fingers') {
+        // 桌面/门框轻叩三下微节奏（每 1.35s 一组三连轻叩）
+        const cyc = proceduralElapsed % 1.35;
+        let tap = 0;
+        for (let k = 0; k < 3; k++) {
+          const u = (cyc - k * 0.24) / 0.16;
+          if (u >= 0 && u <= 1) tap = Math.max(tap, Math.sin(u * Math.PI));
+        }
+        procDy = -tap * 0.048;
+        procRx = tap * 0.095;
+        procRz = -tap * 0.032;
+      } else if (activeProceduralGesture === 'lina_hand_withdraw') {
+        // 第 2 年拒绝：干脆向后上方缩回并微转手腕退远
+        const k = Math.min(1, proceduralElapsed / 0.95);
+        const ease = 1 - Math.pow(1 - k, 3);
+        procDx = ease * 0.42;
+        procDy = ease * 0.28;
+        procDz = ease * 0.16;
+        procRy = -ease * 0.22;
+        procRz = ease * 0.18;
+      } else if (activeProceduralGesture === 'lina_hand_hesitate') {
+        // 第 3 年犹豫悬停：微颤 + 玩家移动时退后、停步时轻探
+        const targetRetreat = playerStepSpeed > 0.65 ? 1.0 : 0.0;
+        hesitateRetreatK = THREE.MathUtils.lerp(hesitateRetreatK, targetRetreat, Math.min(1, dt * 3.2));
+        const trem = Math.sin(elapsed * 7.8) * 0.008 + Math.cos(elapsed * 11.4) * 0.005;
+        procDx = hesitateRetreatK * 0.24 + trem;
+        procDy = hesitateRetreatK * 0.15 + Math.sin(elapsed * 2.1) * 0.018;
+        procDz = (hesitateRetreatK - 0.35) * 0.14;
+        procRx = -hesitateRetreatK * 0.08 + Math.sin(elapsed * 3.4) * 0.025;
+        procRz = hesitateRetreatK * 0.10 + trem * 1.4;
+      }
+
       if (handPhase === 'entering') {
         handPhaseT = Math.min(1, handPhaseT + dt / HAND_ENTER_DUR);
         const easeOut = 1 - Math.pow(1 - handPhaseT, 3);
         const offMul = 1 - easeOut;
         handRoot.position.set(
-          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * offMul,
-          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * offMul,
-          _handAnchor.z + HAND_OFFSCREEN_DELTA.z * offMul,
+          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * offMul + procDx * easeOut,
+          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * offMul + procDy * easeOut,
+          _handAnchor.z + HAND_OFFSCREEN_DELTA.z * offMul + procDz * easeOut,
+        );
+        handRoot.rotation.set(
+          HAND_BASE_ROT.x + procRx * easeOut,
+          HAND_BASE_ROT.y + procRy * easeOut,
+          HAND_BASE_ROT.z + procRz * easeOut,
         );
         if (handPhaseT >= 1) {
           handPhase = 'holding';
@@ -1603,7 +1678,8 @@ export function createStory3DWorld({
       } else if (handPhase === 'holding') {
         const swayY = Math.sin(elapsed * 1.45) * 0.012;
         const swayX = Math.cos(elapsed * 1.1) * 0.008;
-        handRoot.position.set(_handAnchor.x + swayX, _handAnchor.y + swayY, _handAnchor.z);
+        handRoot.position.set(_handAnchor.x + swayX + procDx, _handAnchor.y + swayY + procDy, _handAnchor.z + procDz);
+        handRoot.rotation.set(HAND_BASE_ROT.x + procRx, HAND_BASE_ROT.y + procRy, HAND_BASE_ROT.z + procRz);
         if (handVisibleTimer > 0) {
           handVisibleTimer -= dt;
           if (handFollowIdle && !handIdleSwitched && handActiveAction !== 'lina_hand_tremble_idle' && handVisibleTimer < 2.6) {
@@ -1611,6 +1687,7 @@ export function createStory3DWorld({
             if (idleAct) {
               handIdleSwitched = true;
               handActiveAction = 'lina_hand_tremble_idle';
+              activeProceduralGesture = null;
               idleAct.reset().setLoop(THREE.LoopRepeat, Infinity);
               idleAct.fadeIn(0.45).play();
             }
@@ -1623,15 +1700,22 @@ export function createStory3DWorld({
       } else if (handPhase === 'exiting') {
         handPhaseT = Math.min(1, handPhaseT + dt / HAND_EXIT_DUR);
         const easeIn = handPhaseT * handPhaseT * handPhaseT;
+        const keep = 1 - easeIn;
         handRoot.position.set(
-          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * easeIn,
-          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * easeIn,
-          _handAnchor.z + HAND_OFFSCREEN_DELTA.z * easeIn,
+          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * easeIn + procDx * keep,
+          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * easeIn + procDy * keep,
+          _handAnchor.z + HAND_OFFSCREEN_DELTA.z * easeIn + procDz * keep,
+        );
+        handRoot.rotation.set(
+          HAND_BASE_ROT.x + procRx * keep,
+          HAND_BASE_ROT.y + procRy * keep,
+          HAND_BASE_ROT.z + procRz * keep,
         );
         if (handPhaseT >= 1) {
           handRoot.visible = false;
           handPhase = 'hidden';
           handPhaseT = 0;
+          activeProceduralGesture = null;
         }
       }
     }
@@ -1710,6 +1794,8 @@ export function createStory3DWorld({
       visible: !!handRoot?.visible,
       phase: handPhase,
       activeAction: handActiveAction,
+      activeProceduralGesture,
+      proceduralAvailable: PROCEDURAL_GESTURES.slice(),
       availableActions: Object.keys(handActions),
       inSceneTree,
       cameraInScene: camera?.parent === scene,

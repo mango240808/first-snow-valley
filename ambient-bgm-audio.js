@@ -100,6 +100,9 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   let footstepDistAccum = 0;
   let padVoices = [];
   let activePadStage = 0;
+  let refusalMuted = false;
+  let year5PaperTimer = 7.5;
+  let lastOuterCueAt = -99;
 
   // 可选外部 MP3 懒加载覆盖（不阻塞、无文件时静默使用内置编曲引擎）
   let extBgmEl = null;
@@ -392,10 +395,135 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     src.start(now, Math.random() * 1.0, 0.72);
   }
 
+  /**
+   * 书外真实生活隔墙环境声（纯 WebAudio 零外链，隔墙低通滤波、绝不上字幕）
+   * kind: 'baby_cry_brief' | 'wood_plane' | 'family_chatter' | 'paper_only_year5'
+   */
+  function playOuterLifeCue(kind) {
+    if (disposed || !ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return false;
+    if (mix.master <= 0.005 || mix.sfx <= 0.005) return false;
+    const now = ctx.currentTime;
+    if (kind !== 'paper_only_year5' && now - lastOuterCueAt < 1.2) return false;
+    lastOuterCueAt = now;
+
+    if (kind === 'baby_cry_brief') {
+      // 隔墙模糊的 1.1s 极轻婴儿短啼（共振峰 + 540Hz 低通模拟隔墙）
+      const osc = ctx.createOscillator();
+      const vib = ctx.createOscillator();
+      const vibGain = ctx.createGain();
+      const bp = ctx.createBiquadFilter();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(415, now);
+      osc.frequency.exponentialRampToValueAtTime(478, now + 0.28);
+      osc.frequency.exponentialRampToValueAtTime(365, now + 1.08);
+      vib.frequency.value = 5.4;
+      vibGain.gain.value = 11;
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+      bp.type = 'bandpass';
+      bp.frequency.value = 560;
+      bp.Q.value = 2.4;
+      lp.type = 'lowpass';
+      lp.frequency.value = 620;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.036, now + 0.16);
+      g.gain.exponentialRampToValueAtTime(0.018, now + 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+      osc.connect(bp);
+      bp.connect(lp);
+      lp.connect(g);
+      g.connect(sfxBus);
+      osc.start(now);
+      vib.start(now);
+      osc.stop(now + 1.22);
+      vib.stop(now + 1.22);
+      return true;
+    }
+
+    if (kind === 'wood_plane') {
+      // 隔墙木匠刨木花的柔和沙沙声（3 下短促带通滤波噪声）
+      for (let i = 0; i < 3; i++) {
+        const t = now + i * 0.62;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(420 + i * 35, t);
+        bp.frequency.exponentialRampToValueAtTime(760, t + 0.34);
+        bp.Q.value = 1.8;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 680;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.055, t + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+        src.connect(bp);
+        bp.connect(lp);
+        lp.connect(g);
+        g.connect(sfxBus);
+        src.start(t, Math.random() * 0.8, 0.46);
+      }
+      return true;
+    }
+
+    if (kind === 'family_chatter') {
+      // 隔墙温暖低语共振包络（无清晰字词，3 个低频柔音重叠）
+      const freqs = [178, 224, 286];
+      freqs.forEach((baseHz, i) => {
+        const t = now + i * 0.34;
+        const osc = ctx.createOscillator();
+        const mod = ctx.createOscillator();
+        const modG = ctx.createGain();
+        const lp = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(baseHz, t);
+        osc.frequency.linearRampToValueAtTime(baseHz * (i % 2 === 0 ? 1.07 : 0.94), t + 1.2);
+        mod.frequency.value = 3.2 + i * 0.9;
+        modG.gain.value = 9;
+        mod.connect(modG);
+        modG.connect(osc.frequency);
+        lp.type = 'lowpass';
+        lp.frequency.value = 460;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.022, t + 0.25);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.55);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(sfxBus);
+        osc.start(t);
+        mod.start(t);
+        osc.stop(t + 1.6);
+        mod.stop(t + 1.6);
+      });
+      return true;
+    }
+
+    if (kind === 'paper_only_year5') {
+      playPaperRustle(0.42);
+      year5PaperTimer = 8.5;
+      return true;
+    }
+    return false;
+  }
+
+  function setRefusalMute(active) {
+    refusalMuted = !!active;
+    if (ctx && musicDuckGain && unlocked) {
+      const target = refusalMuted ? 0.22 : 1.0;
+      musicDuckGain.gain.setTargetAtTime(target, ctx.currentTime, 0.28);
+    }
+  }
+
   function update(dt, { indoor = false, onBridge = false, moveSpeed = 0, grounded = true, windStrength = 0.45 } = {}) {
     if (disposed || !ctx || !unlocked || ctx.state !== 'running') return;
 
-    // 1. 剧情阶段同步 & 室内黑胶机自动闪避
+    // 1. 剧情阶段同步 & 室内黑胶机/第 5 年极静/第 2 年拒绝自动闪避
+    const stNow = storyEngine?.getState?.();
+    const isYear5Quiet = !!(stNow && stNow.year >= 5 && !stNow.endingChoice);
     const desiredStage = resolveStageFromStory();
     if (desiredStage !== currentStage) {
       currentStage = desiredStage;
@@ -403,21 +531,32 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     }
     const vinylPlaying = !!(indoor && window.__christmas?.audio?.musicOn);
     if (musicDuckGain) {
-      const targetDuck = vinylPlaying ? 0.12 : (indoor ? 0.72 : 1.0);
+      let targetDuck = vinylPlaying ? 0.12 : (indoor ? 0.72 : 1.0);
+      if (refusalMuted) targetDuck = Math.min(targetDuck, 0.22);
+      if (isYear5Quiet) targetDuck = Math.min(targetDuck, 0.12);
       musicDuckGain.gain.setTargetAtTime(targetDuck, ctx.currentTime, 0.35);
     }
     if (extBgmEl && extBgmActive) {
-      const targetVol = clamp01(mix.master * mix.music * 0.55 * (vinylPlaying ? 0.12 : 1.0), 0);
+      const duckMul = isYear5Quiet ? 0.12 : (refusalMuted ? 0.22 : (vinylPlaying ? 0.12 : 1.0));
+      const targetVol = clamp01(mix.master * mix.music * 0.55 * duckMul, 0);
       extBgmEl.volume = targetVol;
     }
 
-    // 2. 寒夜柔风（室外随风速呼吸；室内轻退到远景沉闷）
+    // 2. 寒夜柔风（室外随风速呼吸；室内轻退到远景沉闷；第 5 年衰至 0.12 并偶发轻翻纸声）
     if (windGain && windFilter) {
       const chWindActive = !!(window.__christmas?.audio?.windSource);
       const baseWind = chWindActive ? 0.014 : 0.052;
-      const targetGain = indoor ? baseWind * 0.22 : baseWind * (0.55 + clamp01(windStrength, 0.4) * 0.85);
+      let targetGain = indoor ? baseWind * 0.22 : baseWind * (0.55 + clamp01(windStrength, 0.4) * 0.85);
+      if (isYear5Quiet) targetGain *= 0.12;
       windGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.45);
       windFilter.frequency.setTargetAtTime(indoor ? 180 : (290 + clamp01(windStrength, 0.4) * 260), ctx.currentTime, 0.45);
+    }
+    if (isYear5Quiet) {
+      year5PaperTimer -= dt;
+      if (year5PaperTimer <= 0) {
+        year5PaperTimer = 9.5 + Math.random() * 6.5;
+        playPaperRustle(0.32);
+      }
     }
 
     // 3. 脚步声节拍
@@ -498,6 +637,8 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     update,
     playFootstep,
     playPaperRustle,
+    playOuterLifeCue,
+    setRefusalMute,
     setMaster: (v) => setChannel('master', v),
     setMusic: (v) => setChannel('music', v),
     setSfx: (v) => setChannel('sfx', v),

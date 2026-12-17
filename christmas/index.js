@@ -657,9 +657,43 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
 
   let papercraftHintTimer = null;
 
-  function setLedgerOpen(open) {
+  let ledgerPendingOpenPage = null;
+  let ledgerIframeLoaded = false;
+  let ledgerIframeReady = false;
+  if (ledgerIframeEl) {
+    ledgerIframeEl.addEventListener("load", () => {
+      ledgerIframeLoaded = true;
+      if (ledgerBookOpen && ledgerIframeReady && ledgerPendingOpenPage !== null) {
+        const idx = ledgerPendingOpenPage;
+        ledgerPendingOpenPage = null;
+        try { ledgerIframeEl.contentWindow?.postMessage({ type: "fsv:ledger-open-page", pageIdx: idx }, "*"); } catch (_) {}
+      }
+      if (ledgerBookOpen) {
+        window.__story?.onLedgerOpened?.();
+      }
+    });
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "fsv:ledger-ready") {
+        ledgerIframeReady = true;
+        if (ledgerBookOpen && ledgerPendingOpenPage !== null) {
+          const idx = ledgerPendingOpenPage;
+          ledgerPendingOpenPage = null;
+          try { ledgerIframeEl?.contentWindow?.postMessage({ type: "fsv:ledger-open-page", pageIdx: idx }, "*"); } catch (_) {}
+        }
+        if (ledgerBookOpen) {
+          window.__story?.onLedgerOpened?.();
+        }
+      }
+    });
+  }
+
+  function setLedgerOpen(open, opts = {}) {
     const next = !!open;
+    const targetPageIdx = Number.isInteger(opts?.pageIdx) ? opts.pageIdx : null;
     if (next === ledgerBookOpen && !next) return;
+    const wasOpen = ledgerBookOpen;
     ledgerBookOpen = next;
     sharedState.diaryOpen = next;
     if (typeof window !== "undefined") {
@@ -670,6 +704,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       ledgerModalEl.classList.toggle("is-visible", next);
       ledgerModalEl.setAttribute("aria-hidden", next ? "false" : "true");
     }
+    if (typeof document !== "undefined" && document.body) {
+      document.body.classList.toggle("is-ledger-open", next);
+    }
     if (next) {
       if (sharedState.snowglobeOpen) setSnowglobeOpen(false);
       if (sharedState.shredTreeActive) setShredTreeInspect(false);
@@ -678,10 +715,23 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         try { document.exitPointerLock?.(); } catch (_) {}
       }
       if (ledgerIframeEl) {
+        window.__story?.registerIframe?.(ledgerIframeEl);
         const curSrc = ledgerIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          const targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261217o";
+          ledgerIframeLoaded = false;
+          ledgerIframeReady = false;
+          ledgerPendingOpenPage = targetPageIdx;
+          const targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261217p";
           ledgerIframeEl.setAttribute("src", targetSrc);
+        } else {
+          if (targetPageIdx !== null) {
+            if (ledgerIframeReady) {
+              try { ledgerIframeEl.contentWindow?.postMessage({ type: "fsv:ledger-open-page", pageIdx: targetPageIdx }, "*"); } catch (_) {}
+            } else {
+              ledgerPendingOpenPage = targetPageIdx;
+            }
+          }
+          window.__story?.onLedgerOpened?.();
         }
       }
       setTimeout(() => {
@@ -689,6 +739,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }, 80);
       clearHoverHighlight();
       if (promptEl) promptEl.classList.remove("is-visible");
+    } else if (wasOpen) {
+      ledgerPendingOpenPage = null;
+      window.__story?.onLedgerClosed?.();
     }
   }
 
@@ -1164,10 +1217,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "snowglobe": {
         invoke(fireplace, "shakeSnowGlobe");
         audio.unlock().then((ready) => ready && audio.bell());
-        const stPhase = window.__story?.getState?.()?.phase;
-        if (window.__story?.isEnabled?.() && stPhase === "truth_ready") {
-          window.__story.triggerCrystalBallShake({ fromIframe: false });
-        } else if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SG_HTML) {
+        if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SG_HTML) {
           if (window.__story?.isEnabled?.()) {
             window.__story.trigger("crystal_ball", { fallback: "❄️ 水晶球内飘起冬夜细雪" });
           } else {

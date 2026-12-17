@@ -907,14 +907,10 @@ export function createTeddyNPC({
     playTeddyVoice(opt.mood || 'greet');
     renderOptions();
 
-    if (opt.triggersTruth && window.__story?.triggerTruthReveal) {
+    if (opt.opensEnding && window.__story?.openEndingChoice) {
       setDialogOpen(false);
-      window.__story.triggerTruthReveal({ source: 'teddy', leadText: opt.reply });
+      window.__story.openEndingChoice({ source: 'teddy' });
       return;
-    }
-    if (opt.togglesLantern && window.__story?.toggleLantern) {
-      window.__story.toggleLantern();
-      renderOptions();
     }
     if ((opt.id === 'tree' || opt.id === 'valley') && typeof onTreeMention === 'function') {
       onTreeMention();

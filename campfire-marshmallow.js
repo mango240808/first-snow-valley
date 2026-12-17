@@ -489,6 +489,9 @@ export function createSnowCampfire({
       smokePuffs.forEach((m) => { m.visible = false; });
       roastedCount += 1;
       playCampfireAudio('done');
+      // Round 14B：记录第 1 年棉花糖焦度，供第 5 年由莉娜亲口回响
+      const donenessTier = roastProgress >= 0.90 ? 'charred' : (roastProgress >= 0.52 ? 'golden' : 'pale');
+      window.__story?.recordPlayerMemory?.('marshmallowDoneness', donenessTier);
       if (roastProgress >= 0.90) {
         const fb = '💨 咔嚓！微微烤焦冒小烟的棉花糖别有一番露营风味！';
         if (window.__story?.isEnabled?.()) window.__story.trigger('campfire_burnt', { fallback: fb });

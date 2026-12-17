@@ -3,25 +3,25 @@ import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
 import { setupSnowValley } from './snowvalley.js?v=20261217n';
-import { buildCabin } from './cabin.js?v=20261217o';
+import { buildCabin } from './cabin.js?v=20261217p';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
-import { createTeddyNPC } from './teddy-npc.js?v=20261217a';
+import { createTeddyNPC } from './teddy-npc.js?v=20261217p';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261217n';
 import { buildBridgeToCabinPath } from './cabin-path.js?v=20261217h';
 import { createSnowballGame } from './snowball-game.js?v=20261217h';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261217h';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
-import { createFireworkStation } from './firework-station.js?v=20261217h';
-import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217d';
+import { createFireworkStation } from './firework-station.js?v=20261217p';
+import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217p';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
-import { createStoryEngine } from './story-engine.js?v=20261217l';
-import { createStoryUI } from './story-ui.js?v=20261217n';
-import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
-import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
+import { createStoryEngine } from './story-engine.js?v=20261217p';
+import { createStoryUI } from './story-ui.js?v=20261217p';
+import { createStory3DWorld } from './story-3d-world.js?v=20261217p';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217p';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
 import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217n';
@@ -606,7 +606,7 @@ async function init(){
     csm,
     getIndoorEnvMap: () => iblSystemRef?.getIndoorEnvTexture?.() || null,
     basePath: './assets/models/hero',
-    startupBudgetMs: 3500,
+    startupBudgetMs: 1200,
     deferBackgroundStart: true,
     initialQualityTier: initialResolvedTier,
     onProgress: (done, total) => {
@@ -3806,6 +3806,82 @@ float deckNoise(vec2 p){
     showSubtitle: storyUI.showSubtitle,
     showSequenceCard: storyUI.showSequenceCard,
     showEndingChoice: storyUI.showEndingChoice,
+    showCustomChoice: storyUI.showCustomChoice,
+    onOpenLedgerLastPage: ({ pageIdx = 5 } = {}) => {
+      if (window.__christmas?.setLedgerOpen) {
+        window.__christmas.setLedgerOpen(true, { pageIdx });
+        return true;
+      }
+      // 室外兜底：尚未进入木屋初始化 window.__christmas 时直接拉起 #ledger-modal 并握手直达第 5 开页
+      const modal = document.getElementById('ledger-modal');
+      const ifr = document.getElementById('ledger-iframe');
+      if (!modal || !ifr) return false;
+      if (document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      window.__ledgerBookOpen = true;
+      window.__papercraftBookOpen = true;
+      document.body.classList.add('is-ledger-open');
+      modal.classList.add('is-visible');
+      modal.setAttribute('aria-hidden', 'false');
+      storyEngine.registerIframe?.(ifr);
+      if (!window.__fsvFallbackLedgerBound) {
+        window.__fsvFallbackLedgerBound = true;
+        window.addEventListener('message', (ev) => {
+          if (ev?.data?.type === 'fsv:ledger-ready') {
+            window.__fsvFallbackLedgerReady = true;
+            if (window.__ledgerBookOpen && Number.isInteger(window.__fsvFallbackPendingPage)) {
+              const idx = window.__fsvFallbackPendingPage;
+              window.__fsvFallbackPendingPage = null;
+              try { ifr.contentWindow?.postMessage({ type: 'fsv:ledger-open-page', pageIdx: idx }, '*'); } catch (_) {}
+            }
+            if (window.__ledgerBookOpen) storyEngine.onLedgerOpened?.();
+          } else if (ev?.data?.type === 'fsv:close-ledger-book' && !window.__christmas?.setLedgerOpen) {
+            window.__ledgerBookOpen = false;
+            window.__papercraftBookOpen = false;
+            document.body.classList.remove('is-ledger-open');
+            modal.classList.remove('is-visible');
+            modal.setAttribute('aria-hidden', 'true');
+            storyEngine.onLedgerClosed?.();
+          }
+        });
+      }
+      const curSrc = ifr.getAttribute('src');
+      const curSrcdoc = ifr.getAttribute('srcdoc');
+      if (!curSrcdoc && (!curSrc || curSrc === 'about:blank')) {
+        window.__fsvFallbackLedgerReady = false;
+        window.__fsvFallbackPendingPage = pageIdx;
+        if (window.__LEDGER_HTML) {
+          ifr.removeAttribute('src');
+          ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
+        } else {
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261217p';
+          const sep = base.includes('?') ? '&' : '?';
+          ifr.setAttribute('src', `${base}${sep}page=${pageIdx}`);
+        }
+      } else if (window.__fsvFallbackLedgerReady) {
+        try { ifr.contentWindow?.postMessage({ type: 'fsv:ledger-open-page', pageIdx }, '*'); } catch (_) {}
+        storyEngine.onLedgerOpened?.();
+      } else {
+        window.__fsvFallbackPendingPage = pageIdx;
+      }
+      return true;
+    },
+    onCloseLedgerModal: () => {
+      if (window.__christmas?.setLedgerOpen) {
+        window.__christmas.setLedgerOpen(false);
+        return;
+      }
+      const modal = document.getElementById('ledger-modal');
+      if (modal) {
+        window.__ledgerBookOpen = false;
+        window.__papercraftBookOpen = false;
+        document.body.classList.remove('is-ledger-open');
+        modal.classList.remove('is-visible');
+        modal.setAttribute('aria-hidden', 'true');
+        storyEngine.onLedgerClosed?.();
+      }
+    },
     onSnowReverse: (sec) => snowValley.triggerSnowReverse?.(sec),
     onAuroraBoost: (sec) => snowValley.triggerAuroraBoost?.(sec),
     onSetSnowMode: (mode, opts) => window.__merged?.setSnowMode?.(mode, opts),
@@ -4418,6 +4494,7 @@ float deckNoise(vec2 p){
     storyEngine,
   });
   window.__story3D = story3D;
+  window.__story3d = story3D;
 
   // 五阶段渐进故事 BGM + 拟真环境音效（零体积 WebAudio + 三轨滑块联动）
   const ambientAudio = createAmbientBgmAudio({ storyEngine });
@@ -4459,6 +4536,8 @@ float deckNoise(vec2 p){
     onEliasHandFlash: (sec) => story3D.flashEliasHand(sec),
     onLinaHandCue: (act, sec, opts) => story3D.playLinaHandCue(act, sec, opts),
     onOuterRoomEpilogue: (opts) => story3D.openOuterRoomEpilogue(opts),
+    onOuterLifeCue: (kind) => ambientAudio.playOuterLifeCue?.(kind),
+    onAudioRefusal: (active) => ambientAudio.setRefusalMute?.(active),
   });
 
   // ── Phase 4：木桥岸头 → 木屋门廊林间蜿蜒雪径小路（粗凿青石踏步石 + 指路牌风铃 + 4 盏暖光柱灯）──
@@ -6135,7 +6214,10 @@ float deckNoise(vec2 p){
           traverseVisible() {},
           traverse(cb) { for (let i = 0; i < _initCompileList.length; i++) cb(_initCompileList[i]); },
         };
-        await renderer.compileAsync(_initCompileProxy, camera, scene);
+        await Promise.race([
+          renderer.compileAsync(_initCompileProxy, camera, scene),
+          new Promise((r) => setTimeout(r, 2200)),
+        ]);
       } catch (_) {}
     }
     await tick('正在预热首帧画面…', 0.98);

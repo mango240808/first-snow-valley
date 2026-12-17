@@ -79,8 +79,8 @@ export const STORY_YEARS = {
     year: 4,
     act: '第二幕 · 怀疑',
     title: '第四年 · 最后一个音（河心平台与泰迪）',
-    eliasGoal: '陪泰迪守灯放七朵烟花，用提灯照出纸纹细线，补上音乐盒最后一个音。',
-    lenaVoice: '声音慢下来，未开书那年的黑暗记忆浮现；她伸手从缝外扶正了圣诞树。',
+    eliasGoal: '陪泰迪守灯放七朵烟花，补上音乐盒最后一个音，再去木屋翻看灰布旧账本。',
+    lenaVoice: '声音慢下来，她伸手从缝外扶正了圣诞树；七朵烟花时还故意数错逗你。',
     marginLedger: '今年，没打开。对不起，也没什么对不起的。',
     handTier: 4,
     handCuffHex: 0x25324a, // 祖母藏青袖口
@@ -95,14 +95,14 @@ export const STORY_YEARS = {
     snowmanScarfHex: 0x7a514d,
     photoCount: 9,
     stockingsVisible: 4,
-    teddyOpening: '“灯油快见底了。拿提灯照照纸纹吧，线全都连着书脊。”',
+    teddyOpening: '“灯油快见底了。屋里茶几上那本灰布旧账，可以再翻一翻。”',
     pageTurnNote: '第四枚蜡印落下。边角账写着：“今年，没打开。对不起，也没什么对不起的。”',
   },
   5: {
     year: 5,
     act: '第三幕 · 告别',
     title: '第五年 · 最后一页（极光雪山）',
-    eliasGoal: '把五件钥匙摆上最后一页，划掉怀疑日志，先问她想不想合上。',
+    eliasGoal: '翻开《边角账》最后一页，想留几件物件就摆几件，先问她想不想合上。',
     lenaVoice: '八十四岁的她在女儿家台灯下捧着书，字很大，猫窝空了，雪人只剩围巾。',
     marginLedger: '第六十年：最后一页留白，交给你来定。',
     handTier: 5,
@@ -130,60 +130,69 @@ export const ATTITUDE_META = {
   silence: { id: 'silence', label: '沉默', relation: 'peace' },
 };
 
-/** 7 条怀疑日志（严格对齐新脚本七大伏笔：春天融雪/雪不化、23:47、家里人/围巾、桥与雪崩夜空钩绳索、未来留话/回信、纸纹汇聚书脊、母亲留白/山脊折痕） */
+/** 7 条怀疑日志（2026-12-17 定版「4 核心 + 3 物件」收敛） */
 export const DOUBT_ENTRIES = [
+  // ── 4 核心 ──
+  {
+    id: 'bridge_slip',
+    year: 1,
+    category: 'core',
+    title: '桥上滑，走到桥中央总过不去',
+    note: '她一再提醒“慢些，桥上滑”。快跑会被送回桥头，脚印总停在河心，对岸雪面完好无损。',
+    resolvedNote: '暴雪夜他强行过桥，差一座桥停在了纸边；不是桥滑，是这一页纸只折到了桥心。',
+  },
+  {
+    id: 'empty_hook_lantern',
+    year: 1,
+    category: 'core',
+    title: '桥头悬着空钩，提灯本来不是你的',
+    note: '桥头钉着一只空钩，桥栏缠着一段新绳。泰迪护着铜灯，提醒过灯本来不该被带走。',
+    resolvedNote: '雪崩夜他带走了共用的提灯与绳索，把另一名赶路人留在了风雪里。',
+  },
   {
     id: 'snow_no_melt',
     year: 1,
-    title: '雪球拿到火边也不化，只变轻',
-    note: '画册里有春天融雪的河，可这里的雪握在手心不凉，凑近炉火也没一滴水。',
+    category: 'core',
+    title: '雪球拿到火边也不化，只在掌心变轻',
+    note: '凑近炉火也没一滴水，握久了干干凉凉，散开时轻得像细碎的白纸屑。',
     resolvedNote: '假雪当然不会化；只有放下执念、合上书后的清晨，才能摸到会融化的真雪。',
   },
   {
-    id: 'clock_1147',
+    id: 'last_page_blank',
+    year: 4,
+    category: 'core',
+    title: '远山是一道直折痕，最后一页留着空白',
+    note: '望远镜里山脊笔直得像折纸压痕，星星排列得像印上去的；账本最后一页只留着人形空白。',
+    resolvedNote: '书要留气口，人要留退路。最后一页的留白，是她留给他的自由。',
+  },
+  // ── 3 物件 ──
+  {
+    id: 'red_thread',
     year: 2,
-    title: '挂钟死停在 23:47，可可永远不烫',
-    note: '盯着钟等了一分钟，指针只在原地抖；书里一切不老，只有照片和信在变旧。',
-    resolvedNote: '她把时间定格在雪崩前那一刻——他的一夜，换了她在书外老去的六十年。',
+    category: 'object',
+    title: '灰布旧账本上的酒红缝线',
+    note: '木屋茶几上那本《边角账》用酒红棉线斜缝着，未翻到的页一碰就被线扯回。',
+    resolvedNote: '二十一岁那夜她亲手缝起这本账，把想留住与说不出口的话都压进了纸背。',
   },
   {
     id: 'stockings_grow',
     year: 2,
-    title: '袜子一双比一双大，围巾逐年变旧',
-    note: '最小那双只有巴掌大，她说“家里人的”；雪人和空椅上的红围巾磨出了毛球。',
-    resolvedNote: '她嫁木匠、生儿女、守作坊到七十岁。她过完了完整的一生，不是空等。',
+    category: 'object',
+    title: '壁炉边的针织袜一双比一双大',
+    note: '最小那双只有巴掌长，问起时她第一次带了脾气，说那是“家里人的”。',
+    resolvedNote: '她嫁了木匠、有了儿女、好好活完了自己的一生，并不是在书外空等。',
   },
   {
-    id: 'bridge_paper_edge',
+    id: 'musicbox_missing_note',
     year: 3,
-    title: '桥中央过不去，桥头悬着空钩与新绳',
-    note: '快跑会被送回桥头，雪球变纸屑，脚印断在桥心；泰迪说“灯本来不是你的”。',
-    resolvedNote: '暴雪夜他带走共用提灯和绳索强行过桥，差一座桥死在纸边，也害死了另一名赶路人。',
-  },
-  {
-    id: 'letters_larger',
-    year: 3,
-    title: '苍老回信立刻到达，还引用了愿望原句',
-    note: '没有邮票，字一年比一年大、越来越抖；童年图册扉页旁竟多出同一支笔的续句。',
-    resolvedNote: '她怕他看不清，也记着他每一句愿望。“画不完的，留给活人走。”',
-  },
-  {
-    id: 'lantern_paper_grain',
-    year: 4,
-    title: '提灯照出纸纹细线，全汇聚向书脊',
-    note: '袜子、照片、信、愿望牌与泰迪的灯被细线牵在一起；那年书页曾一片漆黑。',
-    resolvedNote: '所有年份在书里同时存在。儿子病走那年她没打开书，二十一岁的原句就缝在书脊里。',
-  },
-  {
-    id: 'stars_nailed',
-    year: 4,
-    title: '望远镜里山脊是直折痕，星星印刷排列',
-    note: '远山没有融雪河与清晨木屋，只是一页纸的折边；他当年为“地图不留白”和她吵过架。',
-    resolvedNote: '装订匠母亲教过留白——书要留气口，人要留退路。最后一页的留白，是她留给他的自由。',
+    category: 'object',
+    title: '旋转木马音乐盒总差最后一个音',
+    note: '旋律每次都在同一个缺口停住又重头开始，她说“老了，唱不完”。',
+    resolvedNote: '等书真正合上、时间离开 23:47 那一刻，那最后一个音才会完整落下。',
   },
 ];
 
-/** 5 件钥匙记忆物件（第五年组装最后一页缺一不可；每放一件莉娜说一句短话） */
+/** 5 件记忆物件（第五页 0–5 件任选摆放，摆几件留几件，无硬门槛） */
 export const MEMORY_ARTIFACTS = [
   {
     id: 'wish_tag',
@@ -193,7 +202,7 @@ export const MEMORY_ARTIFACTS = [
     lenaLine: '“你第一年写下的愿望，我抄在边角账里，翻了六十年。”',
     descByYear: [
       '崭新的桦木小牌，记着你亲手写下的第一句愿望。',
-      '木牌边缘泛出暖黄，连着一缕极细的纸纹。',
+      '木牌边缘泛出暖黄，浸着淡淡松木香。',
       '背面多了一行她的字：“女儿考试顺利。”',
       '麻绳微微起毛，木纹深了一层，像被常年摩挲。',
       '六十年过去，牌子旧了，愿望原句还没褪。',
@@ -224,7 +233,7 @@ export const MEMORY_ARTIFACTS = [
       '页脚记着一行账：“今年，女儿会走路了。”',
       '苍老回信立刻到达，引用了你的愿望：“信到了就好。不必回。”',
       '缺页补记：“今年，没打开。对不起，也没什么对不起的。”',
-      '字写得很大很慢，旁边浮出成年续句：“画不完的，留给活人走。”',
+      '字写得很大很慢，纸角留着一圈台灯烤暖的折痕。',
     ],
   },
   {
@@ -237,8 +246,8 @@ export const MEMORY_ARTIFACTS = [
       '刚从松林捡来的干爽松果，送给守灯的小熊泰迪。',
       '鳞片微微张开，泰迪一直揣在围巾兜里。',
       '松果被摸得发亮，带着淡淡松香与纸味。',
-      '颜色深如老木，压在书脊边能听见旧年的回响。',
-      '最后一页的五把钥匙之一，留着六十个冬天的气味。',
+      '颜色深如老木，压在书边能闻见旧冬天的松脂味。',
+      '留着六十个冬天的松香，想带走或留下都可以。',
     ],
   },
   {
@@ -266,64 +275,57 @@ export const WORKSHOP_GIFTS = [
 export const BRIDGE_FAILURES = [
   {
     kind: 'curl',
-    doubt: 'bridge_paper_edge',
+    doubt: 'bridge_slip',
     text: '他加快脚步冲向桥对岸，雪面却轻颤着翘起一角淡黄纸边——一晃神，人又站回了桥头空钩旁。',
   },
   {
     kind: 'confetti',
-    doubt: 'bridge_paper_edge',
-    text: '他往对岸掷出一颗雪球，雪球在桥中央炸开成一蓬细碎白纸屑，对岸雪面依旧毫无脚印。',
+    doubt: 'empty_hook_lantern',
+    text: '他往对岸掷出一颗雪球，雪球在桥中央炸开成一蓬细碎白纸屑，桥头空钩轻轻晃了一下。',
   },
   {
     kind: 'crease',
-    doubt: 'bridge_paper_edge',
+    doubt: 'last_page_blank',
     text: '他扶住缠着新绳的桥栏远望，山脊分明是一道笔直的纸折痕。对岸很近，却隔着书里书外。',
   },
 ];
 
-/** 4 个关键抉择链（记录态度与隐藏关系：trust / peace / obsession，沉默是正式选择） */
+/** 4 个关键抉择（2026-12-17 定版：全部收束为「问 / 不问」二选一，水晶球绝不触发真相） */
 export const KEY_CHOICES = {
   choice_snow: {
     id: 'choice_snow',
-    title: '第一年 · 雪球在火边没有化',
-    prompt: '他把雪球举到火边，火光映在雪上，没有一滴水落下来，只在手心变轻。莉娜的声音轻声问：“怎么发呆了？”',
+    title: '第一年 · 火边不化的雪',
+    prompt: '他把雪球举到火边，火光映在雪上，没有一滴水落下来，只在手心变轻。莉娜的声音从近处传来：“怎么发呆了？”',
     options: [
-      { id: 'probe', label: '追问：“今年的雪为什么拿到火边也不化？”', attitude: 'probe', delta: { obsession: 2 }, reply: '那边停顿了两秒，她轻轻笑了一声：“假的才不会化。别想了，烤棉花糖吧。”' },
-      { id: 'comfort', label: '装没事：“没事，火生起来了，暖和得很。”', attitude: 'comfort', delta: { peace: 2 }, reply: '她的声音明显放松下来：“暖就好。你手一直凉，慢点吃，烫。”' },
-      { id: 'joke', label: '玩笑：“大概是连雪都想留下来陪你过夜。”', attitude: 'joke', delta: { trust: 2 }, reply: '她笑出声来：“还是那么会哄人。”' },
-      { id: 'silence', label: '沉默……', attitude: 'silence', delta: { peace: 1, obsession: 1 }, reply: '他把变轻的雪球悄悄放回窗台，没再追问。' },
+      { id: 'ask', kind: 'ask', label: '问：“今年的雪，怎么拿到火边也不化？”', attitude: 'probe', delta: { obsession: 1 }, reply: '那边停顿了两秒，她轻轻笑了一声：“假的才不会化。别想了，烤棉花糖吧。”' },
+      { id: 'quiet', kind: 'quiet', label: '不问：把雪球悄悄放回窗台，顺着她说火很暖', attitude: 'comfort', delta: { peace: 1 }, reply: '她的声音明显放松下来：“暖就好。你手一直凉，慢点吃，烫。”' },
     ],
   },
   choice_stocking: {
     id: 'choice_stocking',
-    title: '第二年 · 壁炉边变大的针织袜',
-    prompt: '袜子一双比一双大，最小的一双只有巴掌长；壁炉摆钟停在 23:47，远处刚飘过一声小女孩的笑。',
+    title: '第二年 · 壁炉边巴掌大的小袜子',
+    prompt: '壁炉边新挂了一双巴掌大的针织小袜子，摆钟停在 23:47，隔墙似有极轻的刨木声。',
     options: [
-      { id: 'probe', label: '问袜子：“最小这双是谁的？”', attitude: 'probe', delta: { obsession: 2 }, reply: '“家里人的。”她的语气第一次带上一点脾气，“她长得很快，袜子织不及。”' },
-      { id: 'joke', label: '问她：“你为什么总不出来见我？”', attitude: 'joke', delta: { trust: 1, obsession: 1 }, reply: '门外的泰迪赶紧岔开话头：“哎呀，可可要凉了，快先吃姜饼吧！”' },
-      { id: 'comfort', label: '帮她把几双袜子挂整齐', attitude: 'comfort', delta: { peace: 2, trust: 1 }, reply: '毛线很软。他把歪掉的袜子一双双理顺，她轻声说：“你还是这么细心。”' },
-      { id: 'silence', label: '沉默……', attitude: 'silence', delta: { peace: 1 }, reply: '他望着那双巴掌大的袜子，在 23:47 的滴答声里站了很久。' },
+      { id: 'ask', kind: 'ask', label: '问：“最小这双袜子……是谁的？”', attitude: 'probe', delta: { obsession: 1 }, triggersRefusal: true, reply: '“家里人的。”她的语气第一次带了脾气，随后声音退远，屋里一下子静了下来。' },
+      { id: 'quiet', kind: 'quiet', label: '不问：安静替她把几双袜子理整齐', attitude: 'comfort', delta: { peace: 1 }, reply: '毛线很软。他把歪掉的袜子一双双理顺，隔了一会儿，她轻声说：“你还是这么细心。”' },
     ],
   },
   choice_bridge: {
     id: 'choice_bridge',
-    title: '第三年 · 过不去的折纸木桥',
-    prompt: '三次过桥全部失败，望远镜里山脊是一道直折痕。天空裂缝边伸出一只停顿的手；泰迪低声说：“灯本来不是你的。”',
+    title: '第三年 · 过不去的木桥',
+    prompt: '桥中央的脚印又断在原处，远山像一道直折痕。空钩静静悬在桥头，门缝外似有迟疑的呼吸。',
     options: [
-      { id: 'probe', label: '质问泰迪：“她到底在哪儿？你别瞒我了。”', attitude: 'probe', delta: { obsession: 2 }, reply: '泰迪沉默了一下，终于说出半句真话：“她在外面。外面冷，她年纪大了。”' },
-      { id: 'comfort', label: '朝天空轻声说：“没关系，我在桥这边等你。”', attitude: 'comfort', delta: { peace: 2, trust: 1 }, reply: '裂缝边那只手微微一颤。书外传来她又哭又笑的声音：“傻瓜，别等太久。”' },
-      { id: 'joke', label: '假装结冰：“桥上太滑了，我先回屋烤火。”', attitude: 'joke', delta: { trust: 1, peace: 1 }, reply: '泰迪低头看着铜灯，罕见地一句话也没接，只是沉默地陪他往回走。' },
-      { id: 'silence', label: '沉默……', attitude: 'silence', delta: { peace: 1, obsession: 1 }, reply: '他蹲在桥头空钩下，摸了摸那段绷紧的新绳，暴雪夜的画面拼出了一半。' },
+      { id: 'ask', kind: 'ask', label: '问：“你到底在哪儿？桥对面是不是过不去？”', attitude: 'probe', delta: { obsession: 1 }, reply: '一阵安静后，她声音哑了半拍：“你别过来了……算了，你站那儿吧。”' },
+      { id: 'quiet', kind: 'quiet', label: '不问：扶着桥栏停下来，朝雪夜轻声说不急', attitude: 'comfort', delta: { peace: 1 }, reply: '门缝边那只手停了停，轻轻收回半寸，雪落得比刚才慢了一些。' },
     ],
   },
   choice_crystal: {
     id: 'choice_crystal',
-    title: '第四年 · 摇不摇水晶球',
-    prompt: '提灯已照出连向书脊的纸纹细线，音乐盒补上了最后一个音，灯油快见底。泰迪问：“摇下去就会看见真相——你现在问，还是陪完今晚？”',
+    title: '第四年 · 摇晃的水晶球',
+    prompt: '壁炉架上的玻璃水晶球里雪花缓缓飘落，茶几上那本灰布旧账本《边角账》正静静摊在暖灯边。',
     options: [
-      { id: 'shake_now', label: '摇晃水晶球，现在就问真相', attitude: 'probe', delta: { obsession: 2 }, triggersTruth: true, reply: '整个山谷晃了一下。纸雪不再落下，天空裂开一道缝，暖黄的台灯光倾泻进来。' },
-      { id: 'stay_tonight', label: '放下水晶球，陪完今晚再翻最后一页', attitude: 'comfort', delta: { peace: 2, trust: 1 }, reply: '他把水晶球轻轻放稳：“先把今晚的七朵烟花看完。”泰迪点点头，握紧了铜灯。' },
-      { id: 'silence', label: '沉默……', attitude: 'silence', delta: { peace: 1 }, reply: '他隔着玻璃望了望缩小的山谷与木桥，深吸一口气，决定自己承担接下来的答案。' },
+      { id: 'ask', kind: 'ask', label: '问：“这颗球里，装的是不是同一座山谷？”', attitude: 'probe', delta: { obsession: 1 }, reply: '水晶球里的雪落稳了。她隔着很远轻声答：“别只看球了，茶几上那本旧账，你翻到第四页看看。”' },
+      { id: 'quiet', kind: 'quiet', label: '不问：轻轻把水晶球放稳，回头看屋里的灯', attitude: 'comfort', delta: { peace: 1 }, reply: '细雪慢慢沉回微缩木屋顶。炉火安静地跳着，茶几上那本灰布旧账泛着微暖的页边。' },
     ],
   },
 };

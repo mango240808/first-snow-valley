@@ -9,7 +9,7 @@ import {
   PAPERCRAFT_STORY,
   LENA_JOURNAL_FRAGMENTS,
   LAST_PAGE_SCRIPT,
-} from './story-data.js?v=20261217l';
+} from './story-data.js?v=20261217p';
 import {
   STORY_YEARS,
   ATTITUDE_META,
@@ -20,7 +20,7 @@ import {
   KEY_CHOICES,
   ENDING_VARIANTS,
   getAskLenaResponse,
-} from './story-immersion-data.js?v=20261216c';
+} from './story-immersion-data.js?v=20261217p';
 
 /**
  * 《书里的人》核心状态机引擎（沉浸感升级版：五年循环 + 隐藏关系 + 记忆袋 + 怀疑日志 + 6 结局变体）
@@ -77,6 +77,18 @@ function createFreshState(enabled = true) {
     askLenaDone: false,
     hapticsEnabled: true,
     minigamesDone: {}, // survey / doll_walk / clock_gears / music_note / knitting
+    // Round 14 统一状态中枢（与《边角账》1:1 双向同步）
+    bookPageUnlocked: [true, false, false, false, false, false],
+    playerMemory: {
+      marshmallowDoneness: null, // 'pale' | 'golden' | 'charred'
+      photoTilt: null,            // 'straight' | 'tilted'
+      fireworkCorrected: false,   // 第 4 年是否纠正她故意数错的烟花
+      wishQuote: '雪还没停',       // 第 1 年河灯愿望原句
+    },
+    linaRefusal: { active: false, year: 0, calmedBy: null },
+    linaAsked: false,
+    linaAccompanied: false,
+    lastEndingMeta: null,
   };
 }
 
@@ -104,6 +116,11 @@ export function createStoryEngine(hooks = {}) {
     onEliasHandFlash: null,
     onLinaHandCue: null,
     onOuterRoomEpilogue: null,
+    onOpenLedgerLastPage: null,
+    onCloseLedgerModal: null,
+    onLedgerPageUnlocked: null,
+    onOuterLifeCue: null,
+    onAudioRefusal: null,
     ...hooks,
   };
 
@@ -115,6 +132,19 @@ export function createStoryEngine(hooks = {}) {
   let openingShown = false;
   let pendingTruthAfterClose = false;
   let lastSavedSnowMode = 'fine';
+  let pendingLedgerReaction = null;
+  let year5MarshmallowEchoed = false;
+  let year3HesitateShown = false;
+  let year4MiscountShown = false;
+  let year3HesitateTimer = null;
+
+  function syncBodyStoryYear() {
+    try {
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.dataset.storyYear = String(state.year || 1);
+      }
+    } catch (_) {}
+  }
 
   // 从 localStorage 恢复（若上一轮已达成结局，则重置探索进度开启二周目，保留 priorEnding）
   (() => {
@@ -146,7 +176,15 @@ export function createStoryEngine(hooks = {}) {
         interactCounts: parsed.interactCounts && typeof parsed.interactCounts === 'object' ? parsed.interactCounts : {},
         attitudes: { probe: 0, comfort: 0, joke: 0, silence: 0, ...(parsed.attitudes || {}) },
         relations: { trust: 0, peace: 0, obsession: 0, ...(parsed.relations || {}) },
-        doubts: parsed.doubts && typeof parsed.doubts === 'object' ? parsed.doubts : {},
+        doubts: (() => {
+          const clean = {};
+          if (parsed.doubts && typeof parsed.doubts === 'object') {
+            for (const [k, v] of Object.entries(parsed.doubts)) {
+              if (DOUBT_SET.has(k)) clean[k] = v;
+            }
+          }
+          return clean;
+        })(),
         memories: Array.isArray(parsed.memories) && parsed.memories.length ? parsed.memories : ['snowball_confetti'],
         memoryTexts: { wish_tag: '雪还没停', postcard: '信到了就好', ...(parsed.memoryTexts || {}) },
         choices: parsed.choices && typeof parsed.choices === 'object' ? parsed.choices : {},
@@ -154,6 +192,25 @@ export function createStoryEngine(hooks = {}) {
         minigamesDone: parsed.minigamesDone && typeof parsed.minigamesDone === 'object' ? parsed.minigamesDone : {},
         truthPlayed: !!parsed.truthPlayed,
         endingChoice: parsed.endingChoice === 'close_book' || parsed.endingChoice === 'turn_page' ? parsed.endingChoice : null,
+        bookPageUnlocked: Array.isArray(parsed.bookPageUnlocked) && parsed.bookPageUnlocked.length === 6
+          ? [true, ...parsed.bookPageUnlocked.slice(1).map(Boolean)]
+          : [true, false, false, false, false, false],
+        playerMemory: {
+          marshmallowDoneness: null,
+          photoTilt: null,
+          fireworkCorrected: false,
+          wishQuote: '雪还没停',
+          ...(parsed.playerMemory && typeof parsed.playerMemory === 'object' ? parsed.playerMemory : {}),
+        },
+        linaRefusal: {
+          active: false,
+          year: 0,
+          calmedBy: null,
+          ...(parsed.linaRefusal && typeof parsed.linaRefusal === 'object' ? parsed.linaRefusal : {}),
+        },
+        linaAsked: !!parsed.linaAsked,
+        linaAccompanied: !!parsed.linaAccompanied,
+        lastEndingMeta: parsed.lastEndingMeta || null,
       };
       state.exploredCount = Object.keys(state.explored).filter((k) => state.explored[k] && KEY_POINT_SET.has(k)).length;
       if (parsed.phase && ['early', 'mid', 'truth_ready', 'truth', 'ending'].includes(parsed.phase)) {
@@ -167,6 +224,7 @@ export function createStoryEngine(hooks = {}) {
       state = createFreshState(true);
     }
   })();
+  syncBodyStoryYear();
 
   function saveState() {
     safeSetStorage(STATE_STORAGE_KEY, JSON.stringify(state));
@@ -202,6 +260,12 @@ export function createStoryEngine(hooks = {}) {
       choices: { ...state.choices },
       assemblyPlaced: state.assemblyPlaced.slice(),
       minigamesDone: { ...state.minigamesDone },
+      bookPageUnlocked: state.bookPageUnlocked.slice(),
+      playerMemory: { ...state.playerMemory },
+      linaRefusal: { ...state.linaRefusal },
+      linaAsked: !!state.linaAsked,
+      linaAccompanied: !!state.linaAccompanied,
+      lastEndingMeta: state.lastEndingMeta ? { ...state.lastEndingMeta } : null,
       priorEnding,
       secondRun,
       yearConfig: yCfg,
@@ -215,11 +279,150 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function emitChange(reason = 'update') {
+    syncBodyStoryYear();
     const snap = getSnapshot();
     for (const fn of listeners) {
       try { fn(snap, reason); } catch (_) {}
     }
     broadcastToIframes();
+  }
+
+  function postToLedgerFrames(msg) {
+    const targets = new Set(iframeTargets);
+    try {
+      const el = typeof document !== 'undefined' ? document.getElementById('ledger-iframe') : null;
+      if (el) targets.add(el);
+    } catch (_) {}
+    for (const el of targets) {
+      try { el?.contentWindow?.postMessage(msg, '*'); } catch (_) {}
+    }
+  }
+
+  function unlockLedgerPage(pageIdx, { hint = null } = {}) {
+    const idx = Math.max(0, Math.min(5, Math.round(Number(pageIdx) || 0)));
+    const wasUnlocked = !!state.bookPageUnlocked[idx];
+    state.bookPageUnlocked[idx] = true;
+    saveState();
+    postToLedgerFrames({
+      type: 'fsv:ledger-unlock',
+      pageIdx: idx,
+      unlockedArray: state.bookPageUnlocked.slice(),
+    });
+    envHooks.onLedgerPageUnlocked?.(idx, { hint, newlyUnlocked: !wasUnlocked });
+    if (!wasUnlocked && hint && state.enabled) {
+      presentLine(hint, { surface: 'toast' });
+    }
+    emitChange('ledger_unlock');
+    return !wasUnlocked;
+  }
+
+  function syncLedgerMemory() {
+    postToLedgerFrames({
+      type: 'fsv:ledger-sync-memory',
+      items: state.memories.slice(),
+      playerMemory: { ...state.playerMemory },
+    });
+  }
+
+  function recordPlayerMemory(key, value) {
+    if (!key) return;
+    state.playerMemory[key] = value;
+    saveState();
+    syncLedgerMemory();
+    emitChange('player_memory');
+  }
+
+  function triggerLinaRefusal(year = state.year || 2) {
+    state.linaRefusal = { active: true, year: Number(year) || 2, calmedBy: null };
+    saveState();
+    emitChange('lina_refusal');
+    envHooks.onLinaHandCue?.('lina_hand_withdraw', 2.4);
+    envHooks.onAudioRefusal?.(true);
+    if (state.enabled) {
+      presentLine('“家里人的。”她的语气第一次带了脾气，随后声音退远，屋里静了下来。', { surface: 'subtitle' });
+    }
+    return { ...state.linaRefusal };
+  }
+
+  function calmLinaRefusal(action = 'stockings') {
+    if (!state.linaRefusal?.active) return false;
+    state.linaRefusal = { active: false, year: state.linaRefusal.year || 2, calmedBy: action };
+    saveState();
+    envHooks.onAudioRefusal?.(false);
+    if (state.enabled) {
+      presentLine('过了好一会儿，她的声音才回到近处，轻得像没生过气：“……吃饭了没。”', { surface: 'subtitle' });
+    }
+    unlockLedgerPage(2, { hint: '茶几上那本灰布旧账，第二页的红线松开了。' });
+    emitChange('lina_calmed');
+    return true;
+  }
+
+  function echoMarshmallowMemoryIfNeeded() {
+    if (!state.enabled || state.year < 5 || year5MarshmallowEchoed) return false;
+    const tier = state.playerMemory?.marshmallowDoneness;
+    if (!tier) return false;
+    year5MarshmallowEchoed = true;
+    const line = tier === 'charred'
+      ? '她在很近的地方轻笑了一声：“第一年烤棉花糖，你还真听话，烤那么焦。”'
+      : tier === 'pale'
+        ? '她轻轻嗔了一句：“那年的棉花糖还是烤那么白，跟以前一样。”'
+        : '她轻声笑起来：“那年烤成金黄色的棉花糖，香味好像还留在火边。”';
+    presentLine(line, { surface: 'subtitle', kicker: '她的记性' });
+    return true;
+  }
+
+  function triggerYear3Hesitate() {
+    if (!state.enabled || state.year < 3 || year3HesitateShown) return false;
+    year3HesitateShown = true;
+    presentLine('她隔着门缝有点得意地说起女儿考试，说着忽然顿住：“……你别过来了。”', { surface: 'subtitle' });
+    envHooks.onLinaHandCue?.('lina_hand_hesitate', 5.8);
+    if (year3HesitateTimer) clearTimeout(year3HesitateTimer);
+    year3HesitateTimer = setTimeout(() => {
+      year3HesitateTimer = null;
+      if (!state.enabled) return;
+      presentLine('停了不到两秒，她又改了主意，声音放轻：“……算了，你站那儿吧。”', { surface: 'subtitle' });
+    }, 1800);
+    return true;
+  }
+
+  function triggerYear4FireworkMiscount() {
+    if (!state.enabled || state.year < 4 || year4MiscountShown) return false;
+    year4MiscountShown = true;
+    if (envHooks.showCustomChoice) {
+      envHooks.showCustomChoice({
+        kicker: '第四年 · 河心烟花',
+        title: '第七朵烟花升空了',
+        prompt: '第七朵烟花在夜空散开。她却故意数错，笑着说：“好了，六朵。”',
+        options: [
+          {
+            id: 'correct',
+            label: '纠正她：“不对，明明是七朵。”',
+            reply: '她先是装生气“哼”了一声，没绷住又笑场了：“行行行，七朵，你记性最好。”',
+            onSelect: () => {
+              recordPlayerMemory('fireworkCorrected', true);
+              recordAttitude('joke', { trust: 1 });
+            },
+          },
+          {
+            id: 'indulge',
+            label: '不纠正，顺着她点点头',
+            reply: '她轻轻笑了一声：“你就惯着我吧。”',
+            onSelect: () => {
+              recordPlayerMemory('fireworkCorrected', false);
+              recordAttitude('comfort', { peace: 1 });
+            },
+          },
+        ],
+        onDone: () => {
+          if (state.minigamesDone.music_note || state.interactCounts.music_box) {
+            unlockLedgerPage(4, { hint: '泰迪低声说：“茶几上那本灰布旧账，第四页松开了。”' });
+          }
+        },
+      });
+    } else {
+      presentLine('第七朵烟花散开时，她故意数成“六朵”，不等你辩解自己先笑出了声。', { surface: 'subtitle' });
+    }
+    return true;
   }
 
   function broadcastToIframes() {
@@ -267,17 +470,47 @@ export function createStoryEngine(hooks = {}) {
   /** 盖蜡印翻页推进年份（1 -> 2 -> 3 -> 4 -> 5） */
   function advanceYear({ silent = false } = {}) {
     if (!state.enabled) return state.year;
-    if (state.year >= 5) {
-      if (!state.truthPlayed) triggerTruthReveal({ source: 'year_5' });
-      else openEndingChoice({ source: 'year_5' });
+    if (state.year === 2 && state.linaRefusal?.active) {
+      if (!silent) {
+        presentLine('她走开了。先把壁炉边那几双袜子理整齐，或者把火调暖一点吧。', { surface: 'toast' });
+      }
       return state.year;
     }
+    if (state.year >= 5) {
+      unlockLedgerPage(5);
+      openEndingChoice({ source: 'year_5' });
+      return state.year;
+    }
+    const prevYear = state.year;
     state.year = Math.min(5, state.year + 1);
+    // 宽松容错：盖印进下一年时保证前一年对应的账本开页保持解锁可重翻
+    if (prevYear >= 1 && prevYear <= 4) {
+      state.bookPageUnlocked[prevYear] = true;
+    }
+    if (state.year >= 5) {
+      state.bookPageUnlocked[4] = true;
+      state.bookPageUnlocked[5] = true;
+    }
     recomputePhase();
     saveState();
+    syncBodyStoryYear();
+    postToLedgerFrames({
+      type: 'fsv:ledger-unlock',
+      pageIdx: Math.min(5, state.year),
+      unlockedArray: state.bookPageUnlocked.slice(),
+    });
     vibrateSoft(22);
     envHooks.onYearChanged?.(state.year, getYearConfig(state.year));
     emitChange('year');
+
+    // 书外家人环境声（纯滤波环境声，不上字幕）
+    if (state.year === 2) {
+      envHooks.onOuterLifeCue?.('baby_cry_brief');
+    } else if (state.year === 3 || state.year === 4) {
+      envHooks.onOuterLifeCue?.('family_chatter');
+    } else if (state.year >= 5) {
+      envHooks.onOuterLifeCue?.('paper_only_year5');
+    }
 
     const yCfg = getYearConfig(state.year);
     if (!silent) {
@@ -345,13 +578,16 @@ export function createStoryEngine(hooks = {}) {
     emitChange('attitude');
   }
 
-  function recordChoice(choiceId, optId, { attitude = null, delta = null, triggersTruth = false } = {}) {
+  function recordChoice(choiceId, optId, { attitude = null, delta = null } = {}) {
     state.choices[choiceId] = optId;
     recordAttitude(attitude, delta);
     saveState();
     emitChange('choice');
-    if (triggersTruth && !state.truthPlayed) {
-      triggerTruthReveal({ source: choiceId });
+    // 第 2 年选「问」小袜子：触发她的真实拒绝
+    if (choiceId === 'choice_stocking' && optId === 'ask') {
+      triggerLinaRefusal(state.year || 2);
+    } else if (choiceId === 'choice_bridge' && optId === 'ask') {
+      envHooks.onLinaHandCue?.('lina_hand_hesitate', 5.2);
     }
   }
 
@@ -368,7 +604,7 @@ export function createStoryEngine(hooks = {}) {
     state.lanternHeld = next;
     saveState();
     if (next) {
-      addDoubt('lantern_paper_grain', { silent: true });
+      addDoubt('empty_hook_lantern', { silent: true });
       envHooks.onEliasHandFlash?.(2.0);
     }
     emitChange('lantern');
@@ -378,6 +614,12 @@ export function createStoryEngine(hooks = {}) {
   function markMinigameDone(id) {
     state.minigamesDone[id] = true;
     saveState();
+    if (id === 'music_note') {
+      addDoubt('musicbox_missing_note', { silent: true });
+      if (state.year >= 4) {
+        unlockLedgerPage(4, { hint: '泰迪低声说：“茶几上那本灰布旧账，第四页松开了。”' });
+      }
+    }
     emitChange('minigame');
   }
 
@@ -391,8 +633,12 @@ export function createStoryEngine(hooks = {}) {
     saveState();
     envHooks.onBridgeFailVisual?.(item.kind);
     if (state.year >= 3) {
-      // 第 3 年起裂缝边首次出现停顿的手（接通 lina_hand_touch_pause，第 4 年起衔接年迈微颤）
-      envHooks.onLinaHandCue?.('lina_hand_touch_pause', 5.4, { followWithIdle: state.year >= 4 });
+      // 第 3 年起裂缝边首次出现犹豫/停顿的手
+      envHooks.onLinaHandCue?.(state.bridgeFailCount >= 3 ? 'lina_hand_hesitate' : 'lina_hand_touch_pause', 5.4, { followWithIdle: state.year >= 4 });
+      if (state.bridgeFailCount >= 3) {
+        unlockLedgerPage(3, { hint: '茶几上那本灰布旧账，第三页的断桥松开了。' });
+        triggerYear3Hesitate();
+      }
     }
     presentLine(item.text, { surface: 'toast' });
     emitChange('bridge_fail');
@@ -449,27 +695,56 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function sideEffectsForTrigger(id, opts = {}) {
-    // 自动收集记忆袋物件 + 记录怀疑日志 + 轻触发第一人称手部动作
-    if (id === 'wish_lantern') collectMemory('wish_tag', opts.customWish || null);
-    else if (id === 'polaroid') collectMemory('polaroid');
-    else if (id === 'mailbox_open' || id === 'mailbox_send') {
+    // 自动收集记忆袋物件 + 记录 4+3 怀疑日志 + 跨年自动解锁《边角账》+ 拒绝哄回与书外环境声
+    if (id === 'wish_lantern') {
+      collectMemory('wish_tag', opts.customWish || null);
+      if (typeof opts.customWish === 'string' && opts.customWish.trim()) {
+        recordPlayerMemory('wishQuote', opts.customWish.trim().slice(0, 64));
+      }
+      if (state.year === 1) unlockLedgerPage(1, { hint: '泰迪轻声说：“茶几上那本账，今年多了一页。”' });
+    } else if (id === 'polaroid' || id === 'star_tree_upload') {
+      collectMemory('polaroid');
+      if (state.year === 1) unlockLedgerPage(1, { hint: '泰迪轻声说：“茶几上那本账，今年多了一页。”' });
+    } else if (id === 'campfire_roast' || id === 'campfire_burnt') {
+      if (state.year === 1) unlockLedgerPage(1, { hint: '泰迪轻声说：“茶几上那本账，今年多了一页。”' });
+    } else if (id === 'mailbox_open' || id === 'mailbox_send') {
       collectMemory('postcard', opts.customMessage || null);
-      addDoubt('letters_larger', { silent: true });
+      if (state.year >= 3) {
+        unlockLedgerPage(3, { hint: '茶几上那本灰布旧账，第三页的断桥松开了。' });
+        triggerYear3Hesitate();
+      }
     } else if (id === 'snowball_pick') {
       collectMemory('snowball_confetti');
       addDoubt('snow_no_melt', { silent: true });
-    } else if (id === 'clock') {
-      addDoubt('clock_1147', { silent: true });
     } else if (id === 'stockings') {
       addDoubt('stockings_grow', { silent: true });
+      if (state.linaRefusal?.active) {
+        calmLinaRefusal('stockings');
+      }
+    } else if (id === 'fireplace_low' || id === 'fireplace_med' || id === 'fireplace_high') {
+      if (state.linaRefusal?.active) {
+        calmLinaRefusal('fireplace');
+      }
+    } else if (id === 'music_box') {
+      addDoubt('musicbox_missing_note', { silent: true });
+      if (state.year >= 4 && (state.interactCounts.fireworks || year4MiscountShown)) {
+        unlockLedgerPage(4, { hint: '泰迪低声说：“茶几上那本灰布旧账，第四页松开了。”' });
+      }
     } else if (id === 'telescope') {
-      addDoubt('stars_nailed', { silent: true });
+      addDoubt('last_page_blank', { silent: true });
       envHooks.onRidgeCrease?.(3.6);
     } else if (id === 'bridge_cross' || id === 'bridge_pause') {
+      addDoubt('bridge_slip', { silent: true });
+      addDoubt('empty_hook_lantern', { silent: true });
       if (state.year >= 3 && !opts.silent) {
         envHooks.onBridgeFailVisual?.(state.bridgeFailCount % 2 === 0 ? 'curl' : 'confetti');
-        envHooks.onLinaHandCue?.('lina_hand_touch_pause', 5.2, { followWithIdle: state.year >= 4 });
-        addDoubt('bridge_paper_edge', { silent: true });
+        envHooks.onLinaHandCue?.('lina_hand_hesitate', 5.2, { followWithIdle: state.year >= 4 });
+      }
+    } else if (id === 'cabin_enter') {
+      if (state.year === 2) {
+        envHooks.onOuterLifeCue?.('wood_plane');
+      } else if (state.year >= 5) {
+        setTimeout(() => echoMarshmallowMemoryIfNeeded(), 700);
       }
     } else if (id === 'cocoa') {
       envHooks.onEliasHandFlash?.(1.8);
@@ -534,35 +809,32 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function triggerCrystalBallShake({ fromIframe = false } = {}) {
+    // 2026-12-17 定版：水晶球绝不触发真相（真相唯一入口为《边角账》第 4 页提灯照透 3 行字）
     if (!state.enabled) return { triggeredTruth: false, text: null };
-    if (state.phase === 'truth_ready' && !state.truthPlayed) {
-      const lead = resolveText('crystal_ball', { countIncrement: true })?.text || '';
-      triggerTruthReveal({ source: 'crystal_ball', leadText: lead });
-      return { triggeredTruth: true, text: lead };
-    }
     const text = trigger('crystal_ball', { silent: fromIframe });
     return { triggeredTruth: false, text };
   }
 
-  function updateWaxSeals(count, { onAfterTruth = null } = {}) {
+  function updateWaxSeals(count) {
+    // 2026-12-17 定版：蜡印绝不触发真相，仅同步年份与旧账本容错解锁
     const next = Math.max(0, Math.min(5, Number(count) || 0));
     markKeyPoint('papercraft_any');
     if (next > state.waxSeals) {
       state.waxSeals = next;
       if (next > state.year) state.year = Math.min(5, next);
+      for (let i = 1; i <= Math.min(5, state.year); i++) {
+        state.bookPageUnlocked[i] = true;
+      }
       recomputePhase();
       saveState();
+      syncBodyStoryYear();
       envHooks.onYearChanged?.(state.year, getYearConfig(state.year));
       emitChange('wax');
-    }
-    if (state.enabled && next >= 5 && !state.truthPlayed) {
-      triggerTruthReveal({ source: 'wax_seals', onComplete: onAfterTruth });
-      return { triggeredTruth: true };
     }
     return { triggeredTruth: false };
   }
 
-  function triggerTruthReveal({ source = 'unknown', leadText = null, onComplete = null } = {}) {
+  function triggerTruthReveal({ source = 'ledger_page4', leadText = null, onComplete = null } = {}) {
     if (!state.enabled || state.truthPlayed) {
       onComplete?.();
       return false;
@@ -570,7 +842,15 @@ export function createStoryEngine(hooks = {}) {
     state.truthPlayed = true;
     state.phase = 'truth';
     if (state.year < 5) state.year = 5;
+    state.bookPageUnlocked[4] = true;
+    state.bookPageUnlocked[5] = true;
     saveState();
+    syncBodyStoryYear();
+    postToLedgerFrames({
+      type: 'fsv:ledger-unlock',
+      pageIdx: 5,
+      unlockedArray: state.bookPageUnlocked.slice(),
+    });
     emitChange('truth');
 
     // 零资源 + 延迟 3D 视听演出：雪花逆升 + 天空撕纸裂缝 + 莉娜之手缓入 + 摆钟余响
@@ -578,6 +858,7 @@ export function createStoryEngine(hooks = {}) {
     envHooks.onAuroraBoost?.(4.5);
     envHooks.onClockChime?.();
     envHooks.onTruthVisuals?.();
+    envHooks.onOuterLifeCue?.('paper_only_year5');
     vibrateSoft(28);
 
     const pages = leadText ? [leadText, ...TRUTH_SEQUENCE.pages] : TRUTH_SEQUENCE.pages.slice();
@@ -607,7 +888,13 @@ export function createStoryEngine(hooks = {}) {
 
   function openEndingChoice({ source = 'teddy' } = {}) {
     if (!state.enabled) return false;
-    if (state.phase !== 'truth' && state.phase !== 'ending') return false;
+    if (state.year < 5 && state.phase !== 'truth' && state.phase !== 'ending') return false;
+    unlockLedgerPage(5);
+    // Round 14A：优先拉起《边角账》第 5 开页作为与主山谷正反面合一的统一最后一页
+    if (typeof envHooks.onOpenLedgerLastPage === 'function') {
+      const opened = envHooks.onOpenLedgerLastPage({ source, pageIdx: 5 });
+      if (opened) return true;
+    }
     if (envHooks.showEndingChoice) {
       envHooks.showEndingChoice({
         data: ENDING_DATA,
@@ -617,6 +904,8 @@ export function createStoryEngine(hooks = {}) {
         source,
         onAskLena: () => {
           state.askLenaDone = true;
+          state.linaAsked = true;
+          state.linaAccompanied = true;
           saveState();
           return getAskLenaResponse(state.relations);
         },
@@ -625,37 +914,92 @@ export function createStoryEngine(hooks = {}) {
           if (signatureDataUrl) state.signatureDataUrl = signatureDataUrl;
           saveState();
         },
-        onChoose: (choice) => applyEndingChoice(choice),
+        onChoose: (choice) => applyEndingChoice(choice, {
+          linaAsked: state.linaAsked,
+          linaAccompanied: state.linaAccompanied,
+          placedItems: state.assemblyPlaced,
+        }),
       });
       return true;
     }
     return false;
   }
 
-  function applyEndingChoice(choice) {
+  function applyEndingChoice(rawChoice, { linaAsked, linaAccompanied, placedItems } = {}) {
+    const choice = rawChoice === 'close' ? 'close_book' : rawChoice;
     if (choice !== 'close_book' && choice !== 'turn_page') return;
+    if (typeof linaAsked === 'boolean') state.linaAsked = linaAsked;
+    if (typeof linaAccompanied === 'boolean') state.linaAccompanied = linaAccompanied;
+    if (Array.isArray(placedItems)) {
+      state.assemblyPlaced = placedItems.map((it) => (typeof it === 'string' ? { id: it } : it));
+    }
+    const askedAndAccompanied = !!(state.linaAsked && state.linaAccompanied);
     const variant = computeEndingVariant();
     state.endingChoice = choice;
     state.endingVariant = variant;
     state.phase = 'ending';
     priorEnding = choice;
     safeSetStorage(ENDING_STORAGE_KEY, choice);
-    saveState();
-    emitChange('ending');
 
     const cfg = ENDING_DATA.choices[choice];
     const vCfg = ENDING_VARIANTS[choice]?.[variant] || null;
+    let handCue = 'lina_hand_close_book';
+    let mergedPages = [];
+    let farewellSpoken = false;
+
     if (choice === 'close_book') {
       envHooks.onSetSnowMode?.('stopped', { silent: true });
       envHooks.onClockChime?.();
       envHooks.onSetPhase?.(1, { silent: true }); // 晨曦
-      envHooks.onLinaHandCue?.('lina_hand_close_book', 5.0);
+      handCue = 'lina_hand_close_book';
+      envHooks.onLinaHandCue?.(handCue, 5.0);
+      if (askedAndAccompanied) {
+        farewellSpoken = true;
+        mergedPages = [
+          '合上书前，台灯下的她轻声说：“合吧。我自己的书，我看完了。”',
+          ...cfg.pages,
+          ...(vCfg ? [vCfg.extraPage] : []),
+        ];
+      } else {
+        // 未问或跳过陪伴：她的告别声音缺席，只剩合书纸声与晨曦 12:00
+        mergedPages = [
+          '他没有问她，直接合上了书页。屋里只剩干脆的合书纸声，她的声音没有再响起。',
+          '时钟走过 23:47，稳稳停在 12:00。假雪停下，晨曦铺满山谷，一片真雪在掌心安静地化成了水。',
+        ];
+      }
     } else {
       envHooks.onSetSnowMode?.(lastSavedSnowMode || 'fine', { silent: true });
-      envHooks.onLinaHandCue?.('lina_hand_turn_page', 4.2);
+      if (askedAndAccompanied) {
+        farewellSpoken = true;
+        // 问过并陪完 + 再翻一页：保留「那就……明年见。」并触发她亲自伸手扶正圣诞树！
+        handCue = 'lina_hand_straighten_tree';
+        envHooks.onLinaHandCue?.(handCue, 6.0, { followWithIdle: true });
+        mergedPages = [
+          '她隔着纸页轻声应了一句：“那就……明年见。”\n一只布满皱纹的手缓缓伸回裂缝，把歪掉的圣诞树轻轻扶正。',
+          ...cfg.pages,
+          ...(vCfg ? [vCfg.extraPage] : []),
+        ];
+      } else {
+        // 未问或跳过陪伴：声音缺席，只有纸屑风暴、时钟 23:47 与桥头新灯
+        handCue = 'lina_hand_turn_page';
+        envHooks.onLinaHandCue?.(handCue, 4.2);
+        mergedPages = [
+          '他没有问她，掀开了下一页。纸屑风暴呼啸掠过山谷，她始终没有开口。',
+          '时钟仍停在 23:47，桥头空钩旁多了一盏新灯，书页边缘比去年更脆了。',
+        ];
+      }
     }
 
-    const mergedPages = vCfg ? [...cfg.pages, vCfg.extraPage] : cfg.pages;
+    state.lastEndingMeta = {
+      choice,
+      askedAndAccompanied,
+      farewellSpoken,
+      handCue,
+      placedCount: state.assemblyPlaced.length,
+    };
+    saveState();
+    emitChange('ending');
+
     if (envHooks.showSequenceCard && cfg) {
       envHooks.showSequenceCard({
         kicker: choice === 'close_book' ? '结局一 · 合上书' : '结局二 · 再翻一页',
@@ -664,11 +1008,18 @@ export function createStoryEngine(hooks = {}) {
         signature: cfg.signature || null,
         variant: choice === 'close_book' ? 'ending-close' : 'ending-turn',
         onComplete: () => {
-          // 结尾卡片播完后进入 3D 书外房间尾声 + 伸手接真雪（零打断，可随时关闭返回自由探索）
-          envHooks.onOuterRoomEpilogue?.({ choice, subtitle: vCfg?.subtitle || cfg.title });
+          // 结尾卡片播完后进入 3D 书外房间尾声 + 伸手接真雪
+          envHooks.onOuterRoomEpilogue?.({
+            choice,
+            askedAndAccompanied,
+            subtitle: askedAndAccompanied
+              ? (vCfg?.subtitle || cfg.title)
+              : (choice === 'close_book' ? '合书纸声落定，晨曦停在十二点整' : '纸屑落定，雪夜停在二十三点四十七分'),
+          });
         },
       });
     }
+    return state.lastEndingMeta;
   }
 
   function getTeddyDialogData() {
@@ -683,36 +1034,51 @@ export function createStoryEngine(hooks = {}) {
       : (TEDDY_STORY_DIALOG.greetings[greetingKey] || TEDDY_STORY_DIALOG.greetings.early);
     const options = TEDDY_STORY_DIALOG.options
       .filter((o) => o.phases.includes(ph))
-      .map((o) => {
-        let reply = o.reply;
-        if (o.id === 'valley') {
-          reply = ph === 'early' ? o.replyEarly : o.replyMid;
-        }
-        return { ...o, reply };
-      });
-    // 第 4 年起增加「接过泰迪的铜灯巡谷」选项
-    if (state.year >= 4 || ph === 'truth_ready' || ph === 'truth') {
-      options.push({
-        id: 'borrow_lantern',
-        label: state.lanternHeld ? '“把铜灯先还给你。”' : '“借你的铜灯照一照雪地。”',
-        reply: state.lanternHeld
-          ? '泰迪接回铜灯，轻轻晃了晃：“纸纹看清楚了吗？”'
-          : '泰迪把铜灯递进你手里：“提着走吧。灯光照到的地方，雪下面会露出纸纹。”',
-        mood: 'greet',
-        tag: state.lanternHeld ? '🏮 已归还铜灯' : '🏮 已提灯：走动时灯光下将显现雪面纸纹',
-        togglesLantern: true,
-      });
-    }
+      .map((o) => ({ ...o }));
     return { greeting, options, phase: ph, year: state.year, question: getCurrentQuestion() };
+  }
+
+  function onLedgerOpened() {
+    if (!state.enabled) return;
+    addDoubt('red_thread', { silent: true });
+    postToLedgerFrames({
+      type: 'fsv:ledger-unlock',
+      pageIdx: Math.min(5, state.year),
+      unlockedArray: state.bookPageUnlocked.slice(),
+    });
+    syncLedgerMemory();
+    if (state.year === 2) {
+      envHooks.onOuterLifeCue?.('wood_plane');
+    } else if (state.year >= 5) {
+      setTimeout(() => echoMarshmallowMemoryIfNeeded(), 600);
+    }
+  }
+
+  function onLedgerClosed() {
+    if (!state.enabled) return;
+    const pending = pendingLedgerReaction;
+    pendingLedgerReaction = null;
+    if (!pending) return;
+    setTimeout(() => {
+      if (!state.enabled) return;
+      if (pending.kind === 'hard_pull' || pending.kind === 'pull_out_doll') {
+        envHooks.onLinaHandCue?.('lina_hand_tap_fingers', 3.6);
+        presentLine('合上账本回到木屋，隔着墙像有人指尖轻叩桌面，随即退远了半步。', { surface: 'toast' });
+      } else if (pending.kind === 'lantern_drop_3') {
+        envHooks.onLinaHandCue?.('lina_hand_hesitate', 4.6);
+        presentLine('远处传来一声极轻的笑，像在说：那盏小纸灯本来就挂不住。', { surface: 'toast' });
+      } else if (pending.kind === 'page4_truth_revealed') {
+        if (!state.truthPlayed) {
+          triggerTruthReveal({ source: 'ledger_page4' });
+        } else {
+          envHooks.onLinaHandCue?.('lina_hand_enter_hover', 4.8, { followWithIdle: true });
+        }
+      }
+    }, 400);
   }
 
   function onPapercraftClosed() {
     if (!state.enabled) return;
-    if (pendingTruthAfterClose && !state.truthPlayed) {
-      pendingTruthAfterClose = false;
-      triggerTruthReveal({ source: 'wax_seals' });
-      return;
-    }
     if (state.phase === 'truth' && !state.interactCounts['papercraft_close_shown']) {
       state.interactCounts['papercraft_close_shown'] = 1;
       saveState();
@@ -746,7 +1112,13 @@ export function createStoryEngine(hooks = {}) {
     if (keepEnding) state.memoryTexts = { ...state.memoryTexts, ...savedTexts };
     secondRun = !!priorEnding;
     openingShown = false;
+    pendingLedgerReaction = null;
+    year5MarshmallowEchoed = false;
+    year3HesitateShown = false;
+    year4MiscountShown = false;
+    envHooks.onAudioRefusal?.(false);
     saveState();
+    syncBodyStoryYear();
     emitChange('restart');
     envHooks.onYearChanged?.(1, STORY_YEARS[1]);
     envHooks.onSetPhase?.(0, { silent: true });
@@ -770,12 +1142,7 @@ export function createStoryEngine(hooks = {}) {
       return;
     }
     if (d.type === 'fsv-story-wax-seals') {
-      const res = updateWaxSeals(d.count);
-      if (res.triggeredTruth) {
-        for (const el of iframeTargets) {
-          try { el?.contentWindow?.postMessage({ type: 'fsv-story-truth-active', active: true }, '*'); } catch (_) {}
-        }
-      }
+      updateWaxSeals(d.count);
       return;
     }
     if (d.type === 'fsv-story-open-ending') {
@@ -787,11 +1154,64 @@ export function createStoryEngine(hooks = {}) {
       try {
         ev.source?.postMessage({
           type: 'fsv-story-crystal-reply',
-          triggeredTruth: res.triggeredTruth,
+          triggeredTruth: false,
           text: res.text,
           phase: state.phase,
         }, '*');
       } catch (_) {}
+      return;
+    }
+    // ── 《边角账》双向同步协议（Round 14A） ──
+    if (d.type === 'fsv:ledger-state' && d.state && typeof d.state === 'object') {
+      const ls = d.state;
+      let changed = false;
+      if (Array.isArray(ls.book_page_unlocked) && ls.book_page_unlocked.length === 6) {
+        for (let i = 0; i < 6; i++) {
+          if (ls.book_page_unlocked[i] && !state.bookPageUnlocked[i]) {
+            state.bookPageUnlocked[i] = true;
+            changed = true;
+          }
+        }
+      }
+      if (typeof ls.lina_asked === 'boolean' && state.linaAsked !== ls.lina_asked) {
+        state.linaAsked = ls.lina_asked;
+        changed = true;
+      }
+      if (typeof ls.lina_accompanied === 'boolean' && state.linaAccompanied !== ls.lina_accompanied) {
+        state.linaAccompanied = ls.lina_accompanied;
+        changed = true;
+      }
+      if (Array.isArray(ls.placed_items)) {
+        state.assemblyPlaced = ls.placed_items.map((id) => ({ id }));
+        changed = true;
+      }
+      if (changed) {
+        saveState();
+        emitChange('ledger_sync');
+      }
+      // 真相唯一出口：《边角账》第 4 开页提灯照透 3 行纸背字
+      if (
+        Array.isArray(ls.page4_revealed_lines)
+        && ls.page4_revealed_lines.length === 3
+        && ls.page4_revealed_lines.every(Boolean)
+        && !state.truthPlayed
+      ) {
+        triggerTruthReveal({ source: 'ledger_page4' });
+      }
+      return;
+    }
+    if (d.type === 'fsv:ledger-reaction' && d.kind) {
+      pendingLedgerReaction = { kind: d.kind, pageIdx: Number(d.pageIdx) || 0 };
+      if (d.kind === 'hard_pull') addDoubt('red_thread', { silent: true });
+      return;
+    }
+    if (d.type === 'fsv:ledger-ending' && d.choice) {
+      envHooks.onCloseLedgerModal?.();
+      applyEndingChoice(d.choice === 'close' ? 'close_book' : 'turn_page', {
+        linaAsked: !!d.lina_asked,
+        linaAccompanied: !!d.lina_accompanied,
+        placedItems: Array.isArray(d.placed_items) ? d.placed_items : null,
+      });
     }
   }
 
@@ -826,13 +1246,23 @@ export function createStoryEngine(hooks = {}) {
     applyEndingChoice,
     getTeddyDialogData,
     onPapercraftClosed,
+    onLedgerOpened,
+    onLedgerClosed,
     setEnabled,
     setHapticsEnabled,
     restartNight,
     rememberSnowMode,
     getClockDirective,
-    // 沉浸感升级版新 API
+    // 沉浸感升级版 & Round 14 统一状态中枢 API
     advanceYear,
+    unlockLedgerPage,
+    syncLedgerMemory,
+    recordPlayerMemory,
+    triggerLinaRefusal,
+    calmLinaRefusal,
+    echoMarshmallowMemoryIfNeeded,
+    triggerYear3Hesitate,
+    triggerYear4FireworkMiscount,
     addDoubt,
     crossOutDoubt,
     collectMemory,
@@ -849,6 +1279,7 @@ export function createStoryEngine(hooks = {}) {
     getDoubtDefs: () => DOUBT_ENTRIES,
     getMemoryDefs: () => MEMORY_ARTIFACTS,
     getWorkshopGifts: () => WORKSHOP_GIFTS,
+    getKeyChoices: () => KEY_CHOICES,
     getKeyChoice: (id) => KEY_CHOICES[id] || null,
     isEnabled: () => !!state.enabled,
     KEY_POINTS: STORY_KEY_POINTS,

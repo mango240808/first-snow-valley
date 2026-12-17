@@ -70,8 +70,23 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#19130e');
 
-// 35mm 等效、略俯视 30° 固定面对木屋茶几上的立体书（书占画面 ~85%）
-const camera = new THREE.PerspectiveCamera(31, window.innerWidth / window.innerHeight, 0.2, 60);
+// 35mm 等效、略俯视 30° 固定面对木屋茶几上的立体书（书占画面 ~85%，窄窗/4:3 时按水平视野守恒自适应拉高 FOV 防左右书页裁切）
+const BASE_ASPECT = 1.78;
+const BASE_VFOV_DEG = 31;
+const BASE_HFOV_RAD = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_VFOV_DEG * 0.5)) * BASE_ASPECT);
+const camera = new THREE.PerspectiveCamera(BASE_VFOV_DEG, window.innerWidth / window.innerHeight, 0.2, 60);
+function applyResponsiveCameraProjection() {
+  const aspect = Math.max(0.75, window.innerWidth / Math.max(1, window.innerHeight));
+  camera.aspect = aspect;
+  if (aspect < BASE_ASPECT) {
+    const neededVfov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(BASE_HFOV_RAD * 0.5) / aspect));
+    camera.fov = Math.min(48, Math.max(BASE_VFOV_DEG, neededVfov));
+  } else {
+    camera.fov = BASE_VFOV_DEG;
+  }
+  camera.updateProjectionMatrix();
+}
+applyResponsiveCameraProjection();
 camera.position.set(0, 7.6, 10.7);
 camera.lookAt(0, 0.42, 0.15);
 
@@ -467,6 +482,7 @@ pageScenes.set(0, buildPrologueSpread({
     },
     onHardPull(count) {
       audio.playThreadTaut(1.2);
+      store.sendReaction('hard_pull', 0);
       if (!currentWasSeen && count === 1) {
         showLine(pageDefsByIndex.get(0).lines.pullAgain);
       }
@@ -487,6 +503,7 @@ pageScenes.set(1, buildSpread1Sample({
     },
     onTryPullOut() {
       audio.playThreadTaut(1.35);
+      store.sendReaction('pull_out_doll', 1);
       if (!currentWasSeen) {
         const l = pageDefsByIndex.get(1).lines.tryPullOut;
         setTimeout(() => showLine(l), (l.delaySec || 2.0) * 1000);
@@ -525,6 +542,7 @@ pageScenes.set(3, buildSpread3Lantern({
     onThirdStop() {
       store.markMechanismDone(3);
       audio.playThreadTaut(0.8);
+      store.sendReaction('lantern_drop_3', 3);
       if (!currentWasSeen) showLine(pageDefsByIndex.get(3).lines.thirdDragOrTimeout);
       refreshTurnButtons();
       renderMechDock();
@@ -552,6 +570,7 @@ pageScenes.set(4, buildSpread4Unopened({
       }
       if (allDone) {
         store.markMechanismDone(4);
+        store.sendReaction('page4_truth_revealed', 4);
         targetExposure = 1.04; // 三行全显现后恢复正常曝光
         if (!currentWasSeen) showLine(pageDefsByIndex.get(4).lines.thirdHiddenLine);
         refreshTurnButtons();
@@ -622,7 +641,16 @@ function applyPageLighting(idx) {
 // ── 翻页动画（正常翻页 / 第 4 页 ×1.6 阻力 / 未解锁线缝扯回）─────────────────────
 let turnAnim = null;
 
-function playStitchedPullbackAnim() {
+const STITCHED_HINTS = {
+  1: '线还缝着——先回山谷生火、烤棉花糖或放盏河灯，今年再翻。',
+  2: '线还缝着——这一页要等第二年在木屋把她哄回来才解开。',
+  3: '线还缝着——这一页要等第三年去桥上走一遭、收到回信才解开。',
+  4: '线还缝着——这一页要等第四年陪泰迪补上音乐盒最后一个音才解开。',
+  5: '最后一页还缝着——等走完五年或照透第四页纸背再翻。',
+  6: '合上书或再翻一页之后，才能翻到封底。',
+};
+
+function playStitchedPullbackAnim(targetIdx = 1) {
   audio.playStitchedPullback();
   turnLeafPivot.visible = true;
   pullBackThread.visible = true;
@@ -631,15 +659,17 @@ function playStitchedPullbackAnim() {
     t: 0,
     dur: 0.58,
   };
+  const hint = STITCHED_HINTS[targetIdx] || '这一页的红线还缝着，先回山谷继续今年的故事吧。';
+  showLine({ text: hint, spatial: 'through_paper' }, 4400);
 }
 
 function goToPage(nextIdx, { skipAnim = false } = {}) {
   const target = Math.max(-1, Math.min(6, nextIdx));
   if (target === currentIndex && !skipAnim) return;
 
-  // 未解锁页：线缝状态，翻到一半被线扯回，配纸声，不弹提示框
+  // 未解锁页：线缝状态，翻到一半被线扯回，配纸声与页底轻提示（不弹硬提示框）
   if (target > currentIndex && !store.isPageUnlocked(target)) {
-    playStitchedPullbackAnim();
+    playStitchedPullbackAnim(target);
     return;
   }
 
@@ -1310,9 +1340,41 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// 监听主山谷主动打开指定开页（例如第 5 年统一最后一页直达第 5 开页）及解锁刷新
+store.subscribe((_st, reason) => {
+  if (reason === 'unlock') refreshTurnButtons();
+});
+window.addEventListener('message', (ev) => {
+  const msg = ev?.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'fsv:ledger-open-page' && Number.isInteger(msg.pageIdx)) {
+    const targetIdx = Math.max(-1, Math.min(6, msg.pageIdx));
+    if (targetIdx >= 0 && targetIdx <= 5) {
+      store.unlockPage(targetIdx);
+      store.get().cover_opened_once = true;
+    }
+    commitPageSwitch(targetIdx);
+  }
+});
+
+// 支持 URL ?page=5 直达，并主动向父窗口发出 ready 握手以彻底消除 top-level await 异步竞态（兼容离线 srcdoc）
+try {
+  const initPageParam = new URLSearchParams(window.location.search).get('page');
+  if (initPageParam !== null && /^-?\d+$/.test(initPageParam)) {
+    const targetIdx = Math.max(-1, Math.min(6, Number(initPageParam)));
+    if (targetIdx >= 0 && targetIdx <= 5) {
+      store.unlockPage(targetIdx);
+      store.get().cover_opened_once = true;
+    }
+    commitPageSwitch(targetIdx);
+  }
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'fsv:ledger-ready' }, '*');
+  }
+} catch (_) {}
+
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  applyResponsiveCameraProjection();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 

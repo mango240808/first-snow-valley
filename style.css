@@ -1602,7 +1602,7 @@ body.is-telescope-open .gesture-panel {
 .diary-modal {
   position: fixed;
   inset: 0;
-  z-index: 44;
+  z-index: 120;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1618,6 +1618,15 @@ body.is-telescope-open .gesture-panel {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+}
+body.is-ledger-open .door-hint,
+body.is-ledger-open .interact-prompt,
+body.is-ledger-open .tree-prompt,
+body.is-ledger-open .fsv-subtitle,
+body.is-ledger-open .fsv-selftalk {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 .papercraft-frame-wrap {
   position: relative;
@@ -3439,4 +3448,33 @@ body.is-virtual-landscape #xmas-loader-canvas {
 }
 body.is-virtual-landscape .mc-rotate-card {
   width: min(calc(var(--vl-w, 100vh) * 0.84), 320px);
+}
+
+/* ── Round 14A：随剧情年份阶梯淡隐非核心 HUD（不破坏「景致」手动展开）── */
+.metrics,
+#perf-hud,
+.interaction-hint,
+.control-dock,
+.story {
+  transition: opacity 0.85s ease;
+}
+body[data-story-year="3"] .metrics,
+body[data-story-year="3"] #perf-hud,
+body[data-story-year="4"] .metrics,
+body[data-story-year="4"] #perf-hud,
+body[data-story-year="5"] .metrics,
+body[data-story-year="5"] #perf-hud {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body[data-story-year="4"]:not(.fsv-hud-tools-open) .interaction-hint,
+body[data-story-year="4"]:not(.fsv-hud-tools-open) .control-dock,
+body[data-story-year="5"]:not(.fsv-hud-tools-open) .interaction-hint,
+body[data-story-year="5"]:not(.fsv-hud-tools-open) .control-dock {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body[data-story-year="5"]:not(.fsv-hud-tools-open) .story {
+  opacity: 0.14 !important;
+  pointer-events: none !important;
 }

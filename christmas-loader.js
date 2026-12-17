@@ -1108,9 +1108,9 @@
     }
     const diff = effectiveTarget - state.displayProgress;
     if (diff > 0) {
-      const rate = state.sceneReady ? 1.15 : 0.72;
-      const easeStep = Math.max(0.08 * rdt, diff * (1 - Math.exp(-rdt * (state.sceneReady ? 7.5 : 5.2))));
-      state.displayProgress = Math.min(effectiveTarget, state.displayProgress + Math.min(diff, Math.max(easeStep, rate * rdt * 0.45)));
+      const rate = state.sceneReady ? 2.4 : 1.35;
+      const easeStep = Math.max(0.16 * rdt, diff * (1 - Math.exp(-rdt * (state.sceneReady ? 14 : 9.5))));
+      state.displayProgress = Math.min(effectiveTarget, state.displayProgress + Math.min(diff, Math.max(easeStep, rate * rdt * 0.55)));
     } else if (diff < 0 && state.targetProgress < state.displayProgress) {
       state.displayProgress = state.targetProgress;
     }
@@ -1685,11 +1685,10 @@
     complete() {
       state.sceneReady = true;
       state.targetProgress = 1.0;
+      state.displayProgress = 1.0;
       state.stageLabel = '圣诞书已就绪，点击翻开冬夜之旅';
       syncStatusDOM();
       if (INSTANT_EXIT) {
-        state.displayProgress = 1.0;
-        syncStatusDOM();
         dismissLoader();
         return;
       }

@@ -1,14 +1,14 @@
-import { MEMORY_ARTIFACTS, KEY_CHOICES } from './story-immersion-data.js?v=20261216c';
-import { LAST_PAGE_SCRIPT } from './story-data.js?v=20261217l';
+import { MEMORY_ARTIFACTS, KEY_CHOICES } from './story-immersion-data.js?v=20261217p';
+import { LAST_PAGE_SCRIPT } from './story-data.js?v=20261217p';
 
 /**
- * 《致一夜后的你》（原题《书里的人》）沉浸交互玩法套件（零额外大资源、全触屏友好、无失败惩罚）
+ * 《圣诞书 · 致一夜后的你》沉浸交互玩法套件（零额外大资源、全触屏友好、无失败惩罚）
  * 包含：
  * 1. 测绘仪测量小游戏（桥头 / 木屋 / 远山三点测绘，等高线逐段绘制，桥段永远差一截）
  * 2. 纸偶回忆漫步（操控小纸偶埃利亚斯沿雪径走向莉娜挂灯；第 4-5 年对岸只留浅色人形压痕）
  * 3. 音乐盒补音 & 织袜节奏 & 拆钟看纸齿轮
- * 4. 关键抉择四态度弹窗（追问 / 安慰 / 玩笑 / 沉默）
- * 5. 最后一页组装台（摆放 5 件记忆物件 + 手写描摹名字 + 询问莉娜意愿 + 导出个性化藏书票 PNG）
+ * 4. 关键抉择二选一纸签弹窗（问 / 不问）与第 4 年烟花数错轻互动
+ * 5. 最后一页兜底组装台（0-5 件记忆物件任选摆放 + 手写描摹名字 + 询问莉娜意愿 + 导出个性化藏书票 PNG）
  */
 
 const MINI_ICONS = {
@@ -352,7 +352,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     });
   }
 
-  // ── 4. 关键抉择四态度弹窗 ───────────────────────────────────────────────────
+  // ── 4. 关键抉择二选一纸签弹窗（2026-12-17 定版：问 / 不问）───────────────────
   function openKeyChoice(choiceId, { onAfter = null } = {}) {
     const cfg = KEY_CHOICES[choiceId];
     if (!cfg) return;
@@ -360,10 +360,11 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       cfg.title,
       '这一夜的选择',
       `
-        <p style="font-size:14.5px;line-height:1.85;margin:0 0 14px;color:#efe5d2;">${cfg.prompt}</p>
-        <div id="fsv-kc-opts" style="display:flex;flex-direction:column;gap:8px;"></div>
-        <p id="fsv-kc-reply" style="font-size:14px;line-height:1.8;margin:12px 0 0;color:#f3d79d;display:none;"></p>
+        <p style="font-size:14.5px;line-height:1.85;margin:0 0 14px;color:#3d2b18;">${cfg.prompt}</p>
+        <div id="fsv-kc-opts" style="display:flex;flex-direction:column;gap:9px;"></div>
+        <p id="fsv-kc-reply" style="font-size:14px;line-height:1.82;margin:12px 0 0;color:#5c3a1a;display:none;"></p>
       `,
+      { maxW: 520, parchment: true },
     );
     const optsEl = wrap.querySelector('#fsv-kc-opts');
     const replyEl = wrap.querySelector('#fsv-kc-reply');
@@ -372,7 +373,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'fsv-jbtn';
-      btn.style.cssText = 'text-align:left;padding:10px 14px;border-radius:10px;';
+      btn.style.cssText = 'text-align:left;padding:11px 14px;border-radius:3px;color:#2e1f12;border:1px solid rgba(138,100,48,0.45);background:rgba(255,250,238,0.86);';
       btn.textContent = opt.label;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -382,17 +383,58 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
         engine.recordChoice(choiceId, opt.id, {
           attitude: opt.attitude,
           delta: opt.delta,
-          triggersTruth: !!opt.triggersTruth,
         });
         const okBtn = document.createElement('button');
         okBtn.type = 'button';
         okBtn.className = 'fsv-jbtn is-primary';
-        okBtn.style.marginTop = '12px';
+        okBtn.style.cssText = 'margin-top:12px;color:#2e1f12;border-color:#8c5e24;background:rgba(206,162,90,0.32);';
         okBtn.textContent = '继续';
         okBtn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           closeActive();
           onAfter?.(opt);
+        });
+        wrap.querySelector('.fsv-mini-body').appendChild(okBtn);
+      });
+      optsEl.appendChild(btn);
+    }
+  }
+
+  function openCustomChoice({ kicker = '这一夜', title = '', prompt = '', options = [], onDone = null } = {}) {
+    if (!Array.isArray(options) || !options.length) return;
+    const wrap = makeShell(
+      title,
+      kicker,
+      `
+        <p style="font-size:14.5px;line-height:1.85;margin:0 0 14px;color:#3d2b18;">${prompt}</p>
+        <div id="fsv-cc-opts" style="display:flex;flex-direction:column;gap:9px;"></div>
+        <p id="fsv-cc-reply" style="font-size:14px;line-height:1.82;margin:12px 0 0;color:#5c3a1a;display:none;"></p>
+      `,
+      { maxW: 520, parchment: true },
+    );
+    const optsEl = wrap.querySelector('#fsv-cc-opts');
+    const replyEl = wrap.querySelector('#fsv-cc-reply');
+    for (const opt of options) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fsv-jbtn';
+      btn.style.cssText = 'text-align:left;padding:11px 14px;border-radius:3px;color:#2e1f12;border:1px solid rgba(138,100,48,0.45);background:rgba(255,250,238,0.86);';
+      btn.textContent = opt.label;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        optsEl.style.display = 'none';
+        replyEl.textContent = opt.reply || '';
+        replyEl.style.display = 'block';
+        try { opt.onSelect?.(); } catch (_) {}
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'fsv-jbtn is-primary';
+        okBtn.style.cssText = 'margin-top:12px;color:#2e1f12;border-color:#8c5e24;background:rgba(206,162,90,0.32);';
+        okBtn.textContent = '继续';
+        okBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          closeActive();
+          onDone?.(opt);
         });
         wrap.querySelector('.fsv-mini-body').appendChild(okBtn);
       });
@@ -707,8 +749,8 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
             <canvas id="fsv-sig-canvas" width="520" height="220" style="position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;"></canvas>
             <div id="fsv-asm-items" style="position:absolute;inset:0;pointer-events:none;"></div>
             <span class="fsv-lp-plate-tag">EX-LIBRIS · 1965</span>
-            <span id="fsv-asm-count" class="fsv-lp-count">五件钥匙 · 0 / 5</span>
-            <span class="fsv-lp-hint">在轮廓中蘸墨写下名字 · 摆上五件钥匙听她回应</span>
+            <span id="fsv-asm-count" class="fsv-lp-count">已留物件 · 0 / 5</span>
+            <span class="fsv-lp-hint">在轮廓中蘸墨写下名字 · 0–5 件物件任选摆放</span>
           </div>
 
           <div class="fsv-lp-tools">
@@ -853,9 +895,9 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
         itemsLayer.appendChild(tag);
       }
       if (countEl) {
-        countEl.textContent = placed.size >= MEMORY_ARTIFACTS.length
-          ? '五件钥匙齐备 · 门已开'
-          : `五件钥匙 · ${placed.size} / ${MEMORY_ARTIFACTS.length}`;
+        countEl.textContent = placed.size === 0
+          ? '已留物件 · 0 / 5（可空页落笔）'
+          : `已留物件 · ${placed.size} / ${MEMORY_ARTIFACTS.length}`;
       }
       if (spineBoxEl && placed.size >= MEMORY_ARTIFACTS.length) {
         spineBoxEl.style.display = 'block';
@@ -957,12 +999,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     });
 
     const finalize = (choice) => {
-      MEMORY_ARTIFACTS.forEach((def, idx) => {
-        if (!placed.has(def.id)) {
-          const sl = defaultSlots[idx % defaultSlots.length];
-          placed.set(def.id, { id: def.id, x: sl.x, y: sl.y, rot: sl.rot });
-        }
-      });
+      // 0–5 件任选摆放，尊重玩家留白，绝不强制自动补满
       onSaveAssembly?.({
         placed: Array.from(placed.values()),
         signatureDataUrl: hasStroke ? sigCv.toDataURL('image/png') : null,
@@ -980,6 +1017,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     openPaperDollMemory,
     openRhythmOrClockMini,
     openKeyChoice,
+    openCustomChoice,
     openLastPageAssembly,
     closeActive,
     isOpen: () => !!activeModal,

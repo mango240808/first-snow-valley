@@ -1,13 +1,13 @@
-import { createStoryMinigames } from './story-minigames.js?v=20261217l';
+import { createStoryMinigames } from './story-minigames.js?v=20261217p';
 
 /**
- * 《致一夜后的你》（原题《书里的人》）沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
+ * 《圣诞书 · 致一夜后的你》沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
  * 包含：
  * 1. 两级字幕与自言自语目标条（不设任务栏，用埃利亚斯一句话自言自语）
- * 2. 分段故事卡片（真相揭晓 / 邮筒读信 / 6 种双结局变体，350ms 防连点）
- * 3. 实体感「🎒 记忆袋」面板（5 件逐年老化记忆物件 + 3 选 1 工坊礼物 + 泰迪铜灯开关）
- * 4. 「📖 测绘手记 & 怀疑日志」面板（五年年份进度 + 按住盖蜡印翻页 + 可划掉的 7 条怀疑日志 + 交互小玩法入口 + 12 雪花印记 + 4 篇莉娜碎片 + 故事/漫游/震动开关）
- * 5. 最后一页组装台（通过 story-minigames.js 提供 5 物件摆放 + 签名描摹 + 询问莉娜意愿 + 藏书票导出）
+ * 2. 分段故事卡片（真相揭晓 / 邮筒读信 / 双结局变体，350ms 防连点）
+ * 3. 实体感「记忆袋」面板（5 件逐年老化记忆物件 + 3 选 1 工坊礼物）
+ * 4. 「测绘手记 & 怀疑日志」面板（五年年份进度 + 按住盖蜡印翻页 + 4+3 怀疑日志 + 交互小玩法入口 + 12 雪花印记 + 4 篇边角索引 + 故事/漫游/震动开关）
+ * 5. 最后一页兜底组装台（常规优先直达《边角账》第 5 开页，0-5 件任选无硬门槛）
  */
 
 const STYLE_ID = 'fsv-story-ui-style';
@@ -87,29 +87,31 @@ body.fsv-mode-mobile .fsv-selftalk {
   font-size: 12px;
 }
 
-/* 电影原片字幕：彻底去框化！仅用无边界底部柔和暗雾托起清晰暖白衬线字幕 */
+/* 电影原片字幕：避开底部漫游提示与「进入木屋」按钮，绝不裁切、绝不拦截点击 */
 .fsv-subtitle {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 50%;
+  bottom: 54px;
+  transform: translateX(-50%);
   z-index: 62;
-  width: 100%;
-  padding: 44px 28px 26px;
-  background: linear-gradient(180deg, rgba(4, 9, 18, 0) 0%, rgba(4, 9, 18, 0.42) 38%, rgba(4, 9, 18, 0.78) 100%);
+  width: min(740px, calc(100vw - 64px));
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  padding: 16px 26px 14px;
+  background: radial-gradient(ellipse at 50% 60%, rgba(5, 10, 20, 0.72) 0%, rgba(5, 10, 20, 0.42) 68%, rgba(5, 10, 20, 0) 100%);
   border: none;
-  border-radius: 0;
+  border-radius: 12px;
   color: #faf4e8;
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 16px;
-  line-height: 1.85;
-  letter-spacing: 0.07em;
+  font-size: 15.5px;
+  line-height: 1.78;
+  letter-spacing: 0.06em;
   text-align: center;
   text-shadow: 0 2px 16px rgba(2, 6, 16, 0.96), 0 1px 3px rgba(0, 0, 0, 0.95);
   white-space: pre-line;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.36s ease;
 }
 .fsv-subtitle > span {
   display: block;
@@ -119,22 +121,31 @@ body.fsv-mode-mobile .fsv-selftalk {
 }
 .fsv-subtitle.is-visible {
   opacity: 1;
-  pointer-events: auto;
-  cursor: pointer;
+  pointer-events: none;
 }
 .fsv-subtitle-kicker {
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 11.5px;
   letter-spacing: 0.28em;
-  color: rgba(236, 200, 134, 0.92);
-  margin-bottom: 6px;
+  color: rgba(236, 200, 134, 0.94);
+  margin-bottom: 5px;
 }
 .fsv-subtitle-hint {
-  margin-top: 8px;
+  display: inline-block !important;
+  margin-top: 7px;
+  padding: 2px 10px;
+  border-radius: 999px;
   font-family: var(--font-ui, sans-serif);
-  font-size: 10.5px;
-  color: rgba(232, 224, 208, 0.50);
-  letter-spacing: 0.16em;
+  font-size: 11px;
+  color: rgba(236, 226, 206, 0.78);
+  background: rgba(12, 18, 30, 0.56);
+  border: 1px solid rgba(236, 200, 134, 0.28);
+  letter-spacing: 0.14em;
+  pointer-events: auto;
+  cursor: pointer;
+}
+body.fsv-has-subtitle .door-hint.is-visible {
+  bottom: 204px;
 }
 body.is-mobile-touch .fsv-subtitle,
 body.fsv-mode-mobile .fsv-subtitle {
@@ -755,6 +766,12 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
 }
 .fsv-jbtn:hover { background: rgba(214, 182, 130, 0.18); border-color: rgba(230, 189, 118, 0.65); }
 .fsv-jbtn.is-primary { border-color: rgba(236, 200, 134, 0.78); background: rgba(214, 166, 90, 0.24); color: #fff8ea; }
+.fsv-wax-btn.is-refused {
+  opacity: 0.52;
+  filter: grayscale(0.72);
+  cursor: not-allowed;
+}
+.fsv-wax-btn.is-refused:hover { transform: none; }
 
 @media (max-width: 780px) {
   .fsv-book-spread {
@@ -877,10 +894,15 @@ export function createStoryUI(engine) {
     const body = document.createElement('span');
     body.textContent = text;
     subEl.appendChild(body);
-    if (text.length > 48) {
+    if (text.length > 36 || kicker) {
       const h = document.createElement('span');
       h.className = 'fsv-subtitle-hint';
       h.textContent = '轻触收起';
+      h.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (performance.now() < subLockUntil) return;
+        hideSubtitle();
+      });
       subEl.appendChild(h);
     }
     subEl.classList.add('is-visible');
@@ -1009,7 +1031,7 @@ export function createStoryUI(engine) {
     topPouchBtn.id = 'story-pouch-button';
     topPouchBtn.type = 'button';
     topPouchBtn.className = 'glass-button is-story-entry';
-    topPouchBtn.title = '打开记忆袋（随身物件与提灯）';
+    topPouchBtn.title = '打开记忆袋（随身物件）';
     topPouchBtn.innerHTML = `${UI_ICONS.pouch}<span>记忆袋</span>`;
 
     topJournalBtn = document.createElement('button');
@@ -1076,8 +1098,7 @@ export function createStoryUI(engine) {
         <div id="fsv-gift-row" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
       </div>
       <div class="fsv-journal-actions">
-        <button type="button" class="fsv-jbtn" id="fsv-btn-lantern-toggle">${UI_ICONS.lantern}<span>提灯照纸纹：关</span></button>
-        <button type="button" class="fsv-jbtn is-primary" id="fsv-pouch-to-lastpage" hidden>翻开最后一页摆上物件</button>
+        <button type="button" class="fsv-jbtn is-primary" id="fsv-pouch-to-lastpage" hidden>翻开《边角账》最后一页</button>
       </div>
     </div>
   `;
@@ -1125,10 +1146,8 @@ export function createStoryUI(engine) {
       giftRow.appendChild(b);
     }
 
-    const lanBtn = pouchModal.querySelector('#fsv-btn-lantern-toggle');
-    lanBtn.innerHTML = `${UI_ICONS.lantern}<span>${st.lanternHeld ? '提灯照纸纹：开（雪面显纸纹）' : '借泰迪铜灯照纸纹：关'}</span>`;
     const lpBtn = pouchModal.querySelector('#fsv-pouch-to-lastpage');
-    lpBtn.hidden = !(st.enabled && (st.phase === 'truth' || st.phase === 'ending'));
+    lpBtn.hidden = !(st.enabled && (st.year >= 5 || st.phase === 'truth' || st.phase === 'ending'));
   }
 
   function setPouchOpen(open) {
@@ -1147,12 +1166,6 @@ export function createStoryUI(engine) {
 
   pouchModal.querySelector('#fsv-pouch-close').addEventListener('click', (e) => { e.stopPropagation(); setPouchOpen(false); });
   pouchModal.addEventListener('click', (e) => { if (e.target === pouchModal) setPouchOpen(false); });
-  pouchModal.querySelector('#fsv-btn-lantern-toggle').addEventListener('click', (e) => {
-    e.stopPropagation();
-    const on = engine.toggleLantern();
-    renderPouch();
-    if (on) showSubtitle('提着铜灯走在雪地上，暖光照出纸纹细线——袜子、照片、信与愿望牌全汇聚向书脊。', { kicker: '提灯巡谷 · 书脊纸纹' });
-  });
   pouchModal.querySelector('#fsv-pouch-to-lastpage').addEventListener('click', (e) => {
     e.stopPropagation();
     setPouchOpen(false);
@@ -1242,9 +1255,23 @@ export function createStoryUI(engine) {
       ledgerEl.textContent = ledgerText ? `页脚边角账：${ledgerText}` : '';
       ledgerEl.hidden = !ledgerText;
     }
-    journalModal.querySelector('#fsv-wax-label').textContent = st.year < 5
-      ? `按住盖蜡印 · 翻至第 ${st.year + 1} 年`
-      : (st.truthPlayed ? '翻开最后一页《致一页前的你》' : '按住盖下第 5 枚蜡印');
+    const refused = !!(st.year === 2 && st.linaRefusal?.active);
+    const waxBtnEl = journalModal.querySelector('#fsv-wax-stamp-btn');
+    const waxSubEl = waxBtnEl?.querySelector('.fsv-wax-sub');
+    if (waxBtnEl) {
+      waxBtnEl.classList.toggle('is-refused', refused);
+      waxBtnEl.setAttribute('aria-disabled', refused ? 'true' : 'false');
+    }
+    journalModal.querySelector('#fsv-wax-label').textContent = refused
+      ? '她先走开了 · 暂不能翻到下一年'
+      : st.year < 5
+        ? `按住盖蜡印 · 翻至第 ${st.year + 1} 年`
+        : '翻开《边角账》最后一页《致一页前的你》';
+    if (waxSubEl) {
+      waxSubEl.textContent = refused
+        ? '回壁炉边把几双袜子理整齐，或添柴把火调暖，再听她开口'
+        : '长按压下红蜡印章，翻往雪谷的下一冬';
+    }
 
     // Tab 1: 怀疑日志
     const doubtList = journalModal.querySelector('#fsv-doubt-list');
@@ -1333,6 +1360,11 @@ export function createStoryUI(engine) {
   }
   waxBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
+    const curSt = engine.getState();
+    if (curSt.year === 2 && curSt.linaRefusal?.active) {
+      showShortToast('她走开了。先把壁炉边那几双袜子理整齐，或者把火调暖一点吧。');
+      return;
+    }
     waxStartAt = performance.now();
     cancelWaxHold();
     waxHoldTimer = setInterval(() => {
@@ -1446,6 +1478,7 @@ export function createStoryUI(engine) {
     showSequenceCard,
     showEndingChoice: (opts) => minigames.openLastPageAssembly(opts),
     openKeyChoice: (id, opts) => minigames.openKeyChoice(id, opts),
+    showCustomChoice: (opts) => minigames.openCustomChoice(opts),
     openMini: (kind) => {
       if (kind === 'survey') minigames.openTheodoliteSurvey();
       else if (kind === 'doll') minigames.openPaperDollMemory();

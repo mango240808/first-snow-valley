@@ -8,7 +8,8 @@
 import { LEDGER_DEFAULT_STATE } from './ledger-spec-data.js';
 
 const STORAGE_KEY = 'fsv_ledger_book_state_v1';
-const STORY_STORAGE_KEY = 'fsv_story_state_v2';
+const STORY_STORAGE_KEY = 'fsv_story_state_v1';
+const LEGACY_STORY_STORAGE_KEY = 'fsv_story_state_v2';
 
 function cloneDefault() {
   return {
@@ -60,22 +61,38 @@ export function createLedgerState() {
     } catch (_) {}
   }
 
-  // 与主山谷故事存档同步年份解锁（先经历后看书；若主山谷已推进年份则自动补解锁）
+  // 与主山谷故事存档同步年份解锁（先经历后看书；统一读取 fsv_story_state_v1 并兼容旧键）
   try {
-    const storyRaw = localStorage.getItem(STORY_STORAGE_KEY);
+    const storyRaw = localStorage.getItem(STORY_STORAGE_KEY) || localStorage.getItem(LEGACY_STORY_STORAGE_KEY);
     if (storyRaw) {
       const st = JSON.parse(storyRaw);
       const yr = Number(st?.year || 1);
       // 序页永远解锁
       state.book_page_unlocked[0] = true;
+      if (Array.isArray(st?.bookPageUnlocked) && st.bookPageUnlocked.length === 6) {
+        for (let i = 0; i < 6; i++) {
+          if (st.bookPageUnlocked[i]) state.book_page_unlocked[i] = true;
+        }
+      }
       // 若主山谷已走过对应年份或处于真相/结局阶段，确保已历年份页可重翻
       if (yr >= 2) state.book_page_unlocked[1] = true;
       if (yr >= 3) state.book_page_unlocked[2] = true;
       if (yr >= 4) state.book_page_unlocked[3] = true;
-      if (yr >= 5) state.book_page_unlocked[4] = true;
+      if (yr >= 5) {
+        state.book_page_unlocked[4] = true;
+        state.book_page_unlocked[5] = true;
+      }
       if (st?.phase === 'truth' || st?.phase === 'ending') {
         state.book_page_unlocked[4] = true;
         state.book_page_unlocked[5] = true;
+      }
+      if (st?.linaAsked) state.lina_asked = true;
+      if (st?.linaAccompanied) state.lina_accompanied = true;
+      if (st?.playerMemory && typeof st.playerMemory === 'object') {
+        state.player_memory = { ...st.playerMemory };
+      }
+      if (Array.isArray(st?.memories)) {
+        state.available_memory_items = [...st.memories];
       }
     }
   } catch (_) {}
@@ -94,11 +111,12 @@ export function createLedgerState() {
     } catch (_) {}
   }
 
-  function emit(reason = 'change') {
+  function emit(reason = 'change', { broadcast = true } = {}) {
     save();
     for (const fn of listeners) {
       try { fn(state, reason); } catch (_) {}
     }
+    if (!broadcast) return;
     try {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({
@@ -114,25 +132,60 @@ export function createLedgerState() {
             ending_choice: state.ending_choice,
             placed_items: [...state.placed_items],
             signature_done: state.signature_done,
+            page4_revealed_lines: [...state.page4_revealed_lines],
+            page4_teddy_lit: !!state.page4_teddy_lit,
           },
         }, '*');
       }
     } catch (_) {}
   }
 
-  // 接收主山谷主动推送的解锁/重置指令
+  function sendReaction(kind, pageIdx = 0) {
+    if (!kind) return;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          type: 'fsv:ledger-reaction',
+          kind,
+          pageIdx,
+        }, '*');
+      }
+    } catch (_) {}
+  }
+
+  // 接收主山谷主动推送的解锁/记忆同步指令
   window.addEventListener('message', (ev) => {
     const msg = ev?.data;
     if (!msg || typeof msg !== 'object') return;
-    if (msg.type === 'fsv:ledger-unlock' && Number.isInteger(msg.pageIdx)) {
-      const idx = Math.max(0, Math.min(5, msg.pageIdx));
-      if (!state.book_page_unlocked[idx]) {
-        state.book_page_unlocked[idx] = true;
-        emit('unlock');
+    if (msg.type === 'fsv:ledger-unlock') {
+      let changed = false;
+      if (Array.isArray(msg.unlockedArray) && msg.unlockedArray.length === 6) {
+        for (let i = 0; i < 6; i++) {
+          if (msg.unlockedArray[i] && !state.book_page_unlocked[i]) {
+            state.book_page_unlocked[i] = true;
+            changed = true;
+          }
+        }
       }
-    } else if (msg.type === 'fsv:ledger-sync-memory' && Array.isArray(msg.items)) {
-      state.available_memory_items = msg.items;
-      emit('memory');
+      if (Number.isInteger(msg.pageIdx)) {
+        const idx = Math.max(0, Math.min(5, msg.pageIdx));
+        if (!state.book_page_unlocked[idx]) {
+          state.book_page_unlocked[idx] = true;
+          changed = true;
+        }
+      }
+      if (changed) emit('unlock', { broadcast: false });
+    } else if (msg.type === 'fsv:ledger-sync-memory') {
+      let changed = false;
+      if (Array.isArray(msg.items)) {
+        state.available_memory_items = [...msg.items];
+        changed = true;
+      }
+      if (msg.playerMemory && typeof msg.playerMemory === 'object') {
+        state.player_memory = { ...msg.playerMemory };
+        changed = true;
+      }
+      if (changed) emit('memory', { broadcast: false });
     }
   });
 
@@ -228,6 +281,7 @@ export function createLedgerState() {
         emit('page4_teddy');
       }
     },
+    sendReaction,
     resetForTest() {
       state = cloneDefault();
       emit('reset');

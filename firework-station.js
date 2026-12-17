@@ -373,6 +373,12 @@ export function createFireworkStation({
       const fb = `🔥 引信点燃！${pMeta.icon} 「${pMeta.name}」直冲极光夜空，抬头欣赏吧！`;
       if (window.__story?.isEnabled?.()) {
         window.__story.trigger('fireworks', { keyPoint: 'fireworks', fallback: fb });
+        const stYear = window.__story.getState?.()?.year || 1;
+        if (stYear >= 4 && launchedCount >= 7) {
+          setTimeout(() => {
+            window.__story?.triggerYear4FireworkMiscount?.();
+          }, 1100);
+        }
       } else if (typeof onToast === 'function') {
         onToast(fb);
       }
