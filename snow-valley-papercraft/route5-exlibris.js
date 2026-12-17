@@ -130,7 +130,7 @@ function drawExLibrisSpreadCanvas(collectedSet, { highRes = false } = {}) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `bold ${highRes ? 28 : 20}px "Songti SC", "STSong", serif`;
-  ctx.fillText('EX LIBRIS · 初雪山谷守灯人', cx, by + bh * 0.34);
+  ctx.fillText('EX LIBRIS · 圣诞书', cx, by + bh * 0.34);
   ctx.font = `${highRes ? 20 : 14}px "Kaiti SC", "STKaiti", serif`;
   ctx.fillStyle = '#6c4926';
   ctx.fillText(`雪花蜡封印章 ${count} / 5 · ${nowStr}`, cx, by + bh * 0.70);

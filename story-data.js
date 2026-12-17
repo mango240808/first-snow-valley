@@ -21,7 +21,7 @@ export const STORY_KEY_POINTS = [
 
 export const STORY_OPENINGS = {
   first: {
-    title: '序 · 致一夜后的你',
+    title: '第一页 · 致一夜后的你',
     lines: [
       '雪是从傍晚开始下的。桥头钉着一只空钩，桥栏缠着一段新绳。埃利亚斯站在桥头，望着河心岛的灯。',
       '远处有声音，轻得像雪落在纸上：“你到了吗？慢些，桥上滑。”',
@@ -666,8 +666,8 @@ export const TRUTH_SEQUENCE = {
 
 /** 双结局序列与最后一页空白压痕配置 */
 export const ENDING_DATA = {
-  promptKicker: '最后一页 · 人形留白与书脊',
-  promptTitle: '合上书，还是再翻一页',
+  promptKicker: '圣诞书 · 最后一页',
+  promptTitle: '致一页前的你',
   promptBody: '最后一页几乎空白，只有一道人形压痕。五件钥匙——愿望、照片、明信片、松果、纸屑雪球——缺一不可。泰迪递过快见底的铜灯：“按规矩翻到最后一页必须关灯……合上以后，我去哪儿？”\n\n六十年都是她决定打开，这一次，先问问她想不想合上。',
   choices: {
     close_book: {
@@ -695,7 +695,7 @@ export const ENDING_DATA = {
 
 /** 供 Round 3 组装台与书脊交互直接引用的《致一夜后的你》标准锚点文案 */
 export const LAST_PAGE_SCRIPT = {
-  title: '致一夜后的你',
+  title: '致一页前的你',
   tagline: '他的一夜，她的六十年',
   atlasFrontLine: '长大以后，要把所有路都画完',
   atlasAdultReply: '画不完的，留给活人走',

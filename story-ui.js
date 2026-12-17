@@ -1,4 +1,4 @@
-import { createStoryMinigames } from './story-minigames.js?v=20261217c';
+import { createStoryMinigames } from './story-minigames.js?v=20261217l';
 
 /**
  * 《致一夜后的你》（原题《书里的人》）沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
@@ -1012,7 +1012,7 @@ export function createStoryUI(engine) {
     topJournalBtn.id = 'story-journal-button';
     topJournalBtn.type = 'button';
     topJournalBtn.className = 'glass-button is-story-entry';
-    topJournalBtn.title = '打开《致一夜后的你》测绘手记与怀疑日志';
+    topJournalBtn.title = '打开《圣诞书》测绘手记与怀疑日志';
     topJournalBtn.innerHTML = `${UI_ICONS.book}<span>手记</span>`;
 
     topActions.insertBefore(topPouchBtn, topActions.firstChild);
@@ -1161,7 +1161,7 @@ export function createStoryUI(engine) {
       <button type="button" class="fsv-journal-close" id="fsv-journal-close" aria-label="关闭手记">×</button>
       <div class="fsv-book-spread">
         <div class="fsv-book-col fsv-book-left">
-          <div class="fsv-journal-kicker" id="fsv-journal-act">初雪山谷 · 测绘手记</div>
+          <div class="fsv-journal-kicker" id="fsv-journal-act">圣诞书 · 测绘手记</div>
           <h3 class="fsv-journal-title" id="fsv-journal-title">致一夜后的你</h3>
           <p class="fsv-journal-q" id="fsv-journal-q"></p>
           <div class="fsv-year-block">
@@ -1196,7 +1196,7 @@ export function createStoryUI(engine) {
               <button type="button" class="fsv-book-foot-link" id="fsv-btn-toggle-haptics">触感震动：开</button>
               <button type="button" class="fsv-book-foot-link" id="fsv-btn-restart-story">重开这一夜</button>
             </div>
-            <button type="button" class="fsv-book-foot-link" id="fsv-btn-open-lastpage" style="color:#8b2b25;font-weight:600;" hidden>翻开最后一页 →</button>
+            <button type="button" class="fsv-book-foot-link" id="fsv-btn-open-lastpage" style="color:#8b2b25;font-weight:600;" hidden>翻开最后一页《致一页前的你》 →</button>
           </div>
         </div>
         <div class="fsv-book-col fsv-book-right">
@@ -1222,7 +1222,7 @@ export function createStoryUI(engine) {
 
   function renderJournal() {
     const st = engine.getState();
-    journalModal.querySelector('#fsv-journal-act').textContent = `初雪山谷 · ${st.yearConfig?.act || '测绘手记'}`;
+    journalModal.querySelector('#fsv-journal-act').textContent = `圣诞书 · ${st.yearConfig?.act || '测绘手记'}`;
     journalModal.querySelector('#fsv-journal-q').textContent = st.enabled ? st.question : '（当前处于自由漫游模式，仅保留山谷探索体验）';
     journalModal.querySelector('#fsv-year-label').textContent = st.yearConfig?.title || '第一年';
     journalModal.querySelector('#fsv-year-goal').textContent = st.eliasGoal || '';
@@ -1234,7 +1234,7 @@ export function createStoryUI(engine) {
     }
     journalModal.querySelector('#fsv-wax-label').textContent = st.year < 5
       ? `按住盖蜡印 · 翻至第 ${st.year + 1} 年`
-      : (st.truthPlayed ? '翻开最后一页' : '按住盖下第 5 枚蜡印');
+      : (st.truthPlayed ? '翻开最后一页《致一页前的你》' : '按住盖下第 5 枚蜡印');
 
     // Tab 1: 怀疑日志
     const doubtList = journalModal.querySelector('#fsv-doubt-list');

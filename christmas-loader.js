@@ -421,7 +421,7 @@
     snowballCrashed: false,
     snowballRot: 0,
     // 阶段文案与性能遥测
-    stageLabel: '正在唤醒初雪山谷…',
+    stageLabel: '正在翻开圣诞书…',
     creepCap: 0.04,
     frameCount: 0,
     frameTimeSumMs: 0,
@@ -1088,7 +1088,7 @@
       lastRenderedPct = pct;
       stagePctEl.textContent = `${pct}%`;
     }
-    const text = state.sceneReady && pct >= 100 ? '初雪山谷已就绪，点击进入冬夜之旅' : state.stageLabel;
+    const text = state.sceneReady && pct >= 100 ? '圣诞书已就绪，点击翻开冬夜之旅' : state.stageLabel;
     if (stageTextEl && text !== lastRenderedStage) {
       lastRenderedStage = text;
       stageTextEl.textContent = text;
@@ -1685,7 +1685,7 @@
     complete() {
       state.sceneReady = true;
       state.targetProgress = 1.0;
-      state.stageLabel = '初雪山谷已就绪，点击进入冬夜之旅';
+      state.stageLabel = '圣诞书已就绪，点击翻开冬夜之旅';
       syncStatusDOM();
       if (INSTANT_EXIT) {
         state.displayProgress = 1.0;

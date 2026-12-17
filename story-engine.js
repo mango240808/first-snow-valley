@@ -9,7 +9,7 @@ import {
   PAPERCRAFT_STORY,
   LENA_JOURNAL_FRAGMENTS,
   LAST_PAGE_SCRIPT,
-} from './story-data.js?v=20261216c';
+} from './story-data.js?v=20261217l';
 import {
   STORY_YEARS,
   ATTITUDE_META,
@@ -507,7 +507,7 @@ export function createStoryEngine(hooks = {}) {
     const cleanLen = text.replace(/\s+/g, '').length;
     if (surface === 'card' && envHooks.showSequenceCard) {
       envHooks.showSequenceCard({
-        kicker: kicker || '初雪山谷',
+        kicker: kicker || '圣诞书',
         title: title || '',
         pages: text.split(/\n{2,}/).filter(Boolean),
       });

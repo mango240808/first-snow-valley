@@ -1,5 +1,5 @@
 import { MEMORY_ARTIFACTS, KEY_CHOICES } from './story-immersion-data.js?v=20261216c';
-import { LAST_PAGE_SCRIPT } from './story-data.js?v=20261216c';
+import { LAST_PAGE_SCRIPT } from './story-data.js?v=20261217l';
 
 /**
  * 《致一夜后的你》（原题《书里的人》）沉浸交互玩法套件（零额外大资源、全触屏友好、无失败惩罚）
@@ -695,8 +695,8 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     (state.assemblyPlaced || []).forEach((it) => placed.set(it.id, it));
 
     const wrap = makeShell(
-      data.promptTitle || '合上书，还是再翻一页',
-      data.promptKicker || '最后一页 · 藏书票与书脊',
+      data.promptTitle || '致一页前的你',
+      data.promptKicker || '圣诞书 · 最后一页',
       `
         <div class="fsv-lp-card">
           <p class="fsv-lp-lead">${data.promptBody}</p>
@@ -934,7 +934,7 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       octx.fillStyle = '#3b2614';
       octx.font = '600 25px Georgia, "Songti SC", serif';
       octx.textAlign = 'center';
-      octx.fillText(`EX-LIBRIS · 初雪山谷《${lpScript.title}》`, 480, 102);
+      octx.fillText(`EX-LIBRIS · 圣诞书《${lpScript.title}》`, 480, 102);
       octx.font = '14.5px Georgia, "Songti SC", serif';
       octx.fillStyle = '#6e502d';
       octx.fillText(`${lpScript.tagline} · 五枚雪花蜡印 · ${new Date().toISOString().slice(0, 10)} · 愿望：${userWish}`, 480, 134);

@@ -4,12 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#07111f" />
-    <meta name="description" content="初雪山谷 · 一封来自冬夜山谷的互动立体书邀请。选好画质，推开亮着暖灯的木屋。" />
-    <meta property="og:title" content="初雪山谷 · 致一夜后的你" />
+    <meta name="description" content="圣诞书 · 一封来自冬夜山谷的互动立体书邀请。选好画质，推开亮着暖灯的木屋。" />
+    <meta property="og:title" content="圣诞书" />
     <meta property="og:description" content="风从山谷深处吹来，木屋还亮着一盏暖灯。点击走进 3D 冬夜交互立体书。" />
     <meta property="og:type" content="website" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23e6bd76'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
-    <title>初雪山谷 · 致一夜后的你</title>
+    <title>圣诞书</title>
     <style>
       :root {
         color-scheme: dark;
@@ -549,12 +549,12 @@
           <img class="wax-crest" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
           <div>
             <p class="subtitle-tag">致一夜后的你 · 3D 纸艺立体书</p>
-            <h1 id="invite-title">初雪山谷</h1>
+            <h1 id="invite-title">圣诞书</h1>
           </div>
         </header>
 
         <div class="meta-strip">
-          <span>FIRST SNOW VALLEY</span>
+          <span>THE CHRISTMAS BOOK</span>
           <span>·</span>
           <span class="device-pill" id="device-pill">正在识别设备…</span>
         </div>
@@ -619,7 +619,7 @@
             </label>
             <label class="customizer-field is-full">
               <span>一句话冬夜赠言（会印在扉页与游戏终幕）</span>
-              <input type="text" id="ded-note-input" maxlength="68" placeholder="愿初雪山谷的暖灯陪你度过这个冬天" />
+              <input type="text" id="ded-note-input" maxlength="68" placeholder="愿圣诞书的暖灯陪你度过这个冬天" />
             </label>
           </div>
           <div class="customizer-actions">
@@ -695,7 +695,7 @@
           const hasAny = !!(dedication.to || dedication.from || dedication.note);
           if (dedCard) dedCard.classList.toggle('is-visible', hasAny);
           if (!hasAny) {
-            document.title = '初雪山谷 · 致一夜后的你';
+            document.title = '圣诞书';
             return;
           }
           const parts = [];
@@ -706,7 +706,7 @@
             dedNote.textContent = dedication.note || '推开木屋大门，替我看看山谷里的新雪。';
           }
           if (dedication.to) {
-            document.title = '初雪山谷 · 致 ' + dedication.to;
+            document.title = '圣诞书 · 致 ' + dedication.to;
           }
         }
 
