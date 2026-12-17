@@ -24,7 +24,7 @@ import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217j';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217k';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -1876,7 +1876,7 @@ async function init(){
   let islandDeckQuery = () => null;
   let islandDeckInfo = { deckY: WATER_Y + 3.18, deckR: 8.4, planterR: 2.35, entryAngle: Math.PI };
   {
-    const bpos = [], bnrm = [], bwood = [], bidx = [];
+    const bpos = [], bnrm = [], bwood = [], buv = [], bidx = [];
     const V = THREE.Vector3;
     function addBox(c, hx, hy, hz, seed, kind){
       const faces = [[hx,hy,hz],[hx.clone().negate(),hz,hy],[hy,hz,hx],
@@ -1884,9 +1884,14 @@ async function init(){
       for (const [nv,uv,vv] of faces){
         const nn = nv.clone().normalize();
         const base = bpos.length/3;
+        const uScale = uv.length() / 1.3;
+        const vScale = vv.length() / 1.1;
+        const uOff = (seed * 0.173) % 1.0;
+        const vOff = (seed * 0.317) % 1.0;
         for (const [su,sv] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
           const p = c.clone().add(nv).addScaledVector(uv, su).addScaledVector(vv, sv);
           bpos.push(p.x,p.y,p.z); bnrm.push(nn.x,nn.y,nn.z); bwood.push(seed, kind);
+          buv.push(uOff + (su * 0.5 + 0.5) * uScale, vOff + (sv * 0.5 + 0.5) * vScale);
         }
         bidx.push(base,base+1,base+2, base,base+2,base+3);
       }
@@ -2280,8 +2285,8 @@ async function init(){
       pushG(brProcSnowGeos, new THREE.BoxGeometry(HALFW*2.22, 0.12, 0.68), c.x, WATER_Y + 0.40, c.z, 0, yawB, 0);
       pushG(brProcIronGeos, new THREE.BoxGeometry(HALFW*2.54, 0.06, 0.30), c.x, capY, c.z, 0, yawB, 0);
 
-      // Phase 4 Blender 5.3.0 石砌破冰分水桥墩模块（合批 InstancedMesh）
-      if (hasBridgeKit) {
+      // Phase 4 Blender 5.3.0 石砌破冰分水桥墩模块（无条件收集，确保后台流式到达/双档热切 100% 挂载）
+      {
         const pierTopY = capY - 0.04;
         const pierBotY = Math.min(bedC - 0.35, WATER_Y - 1.15);
         const pierH = Math.max(2.15, pierTopY - pierBotY);
@@ -2379,9 +2384,7 @@ async function init(){
         postBases[side].push(new V(ex, c.y - 0.10, ez));
         postMeta[side].push({ ex, ey: c.y, ez, postYaw, right: right.clone() });
 
-        if (hasBridgeKit) {
-          pushKitMatrix('Bridge_KingPost_Iron', ex, c.y - 0.10, ez, 0, postYaw, 0, 1, 1, 1);
-        }
+        pushKitMatrix('Bridge_KingPost_Iron', ex, c.y - 0.10, ez, 0, postYaw, 0, 1, 1, 1);
       }
     }
     for (const side of [-1, 1]){
@@ -2391,7 +2394,7 @@ async function init(){
         pushBeamG(brProcOakGeos, postTops[side][i], postBots[side][i+1], 0.030);
         pushBeamG(brProcOakGeos, postBots[side][i], postTops[side][i+1], 0.030);
 
-        if (hasBridgeKit) {
+        {
           const p0 = postBases[side][i];
           const p1 = postBases[side][i + 1];
           const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
@@ -2442,8 +2445,8 @@ async function init(){
       if (!m) continue;
       // 程序化灯（仅 procedural 模式可见）
       addWarmLantern(m.ex, m.ey + 1.26, m.ez, bp.light, brProcIronGeos, bridgeProcDecorGroup);
-      // GLB 天鹅颈铜顶桥灯（向桥面内侧优雅悬挑，合批 InstancedMesh）
-      if (hasBridgeKit) {
+      // GLB 天鹅颈铜顶桥灯（向桥面内侧优雅悬挑，无条件收集以支持异步流式/双档热切）
+      {
         const inwardX = -bp.side * m.right.x;
         const inwardZ = -bp.side * m.right.z;
         pushKitMatrix('Bridge_Lantern_Gooseneck', m.ex, m.ey + 1.18, m.ez, 0, Math.atan2(-inwardX, -inwardZ), 0, 1, 1, 1);
@@ -2451,25 +2454,32 @@ async function init(){
     }
     scene.userData.outdoorLanternPositions = outdoorLanternPositions;
 
-    // 将 4 类木桥 GLB 模块构建为 4 个 InstancedMesh（支持同步初始化与 HTTP 异步后台到达热挂载，关闭 frustumCulled 彻底杜绝栏杆消失）
+    // 将 4 类木桥 GLB 模块构建为多材质合批 InstancedMesh（支持同步初始化、HTTP 异步热挂载与 high <-> performance 双档无重影热切换）
+    let mountedBridgeKitSrcRoot = null;
     const mountBridgeKit = (kitRoot) => {
-      if (!kitRoot || bridgeGlbDecorGroup.children.length > 0) return;
+      if (!kitRoot || mountedBridgeKitSrcRoot === kitRoot) return;
+      mountedBridgeKitSrcRoot = kitRoot;
+      bridgeGlbDecorGroup.clear();
       for (const [partName, mats] of Object.entries(brKitMats)) {
         if (!mats.length) continue;
         const srcNode = kitRoot.getObjectByName(partName);
-        let srcMesh = null;
-        if (srcNode?.isMesh) srcMesh = srcNode;
-        else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
-        if (!srcMesh || !srcMesh.geometry || !srcMesh.material) continue;
-        const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
-        inst.name = `${partName}_instanced`;
-        inst.castShadow = true;
-        inst.receiveShadow = true;
-        inst.frustumCulled = false;
-        for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
-        inst.instanceMatrix.needsUpdate = true;
-        inst.computeBoundingSphere();
-        bridgeGlbDecorGroup.add(inst);
+        if (!srcNode) continue;
+        const srcMeshes = [];
+        if (srcNode.isMesh) srcMeshes.push(srcNode);
+        else srcNode.traverse?.((o) => { if (o.isMesh) srcMeshes.push(o); });
+        for (let mi = 0; mi < srcMeshes.length; mi++) {
+          const srcMesh = srcMeshes[mi];
+          if (!srcMesh?.geometry || !srcMesh?.material) continue;
+          const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
+          inst.name = `${partName}_instanced_${mi}`;
+          inst.castShadow = srcMesh.castShadow !== false;
+          inst.receiveShadow = srcMesh.receiveShadow !== false;
+          inst.frustumCulled = false;
+          for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+          inst.instanceMatrix.needsUpdate = true;
+          inst.computeBoundingSphere();
+          bridgeGlbDecorGroup.add(inst);
+        }
       }
     };
     if (hasBridgeKit) mountBridgeKit(heroAssets.getSlot('bridge_module_kit')?.root);
@@ -2506,9 +2516,53 @@ async function init(){
     bgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bpos), 3));
     bgeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(bnrm), 3));
     bgeo.setAttribute('aWood', new THREE.BufferAttribute(new Float32Array(bwood), 2));
+    const buvAttr = new THREE.BufferAttribute(new Float32Array(buv), 2);
+    bgeo.setAttribute('uv', buvAttr);
+    bgeo.setAttribute('uv1', buvAttr.clone());
     bgeo.setIndex(bidx);
-    const bmat = new THREE.ShaderMaterial({ uniforms: withU({}),
-      vertexShader: SH.bridgeVert, fragmentShader: SH.bridgeFrag(COMMON), side: THREE.DoubleSide });
+    const hasBridgeScanDeck = !!(pbrSuite?.deck_planks && pbrSuite.report?.deck_planks?.loaded !== false);
+    let bmat;
+    if (hasBridgeScanDeck) {
+      const bridgeScan = pbrSuite.deck_planks.cloneWithRepeat(1.0, 1.0);
+      bmat = new THREE.MeshStandardMaterial({
+        map: bridgeScan.albedo,
+        normalMap: bridgeScan.normal_gl,
+        normalScale: new THREE.Vector2(1.38, 1.38),
+        roughnessMap: bridgeScan.orm,
+        aoMap: bridgeScan.orm,
+        aoMapIntensity: 0.78,
+        roughness: 0.95,
+        metalness: 0.04,
+        envMapIntensity: 0.92,
+        side: THREE.DoubleSide,
+      });
+      csm.setupMaterial(bmat);
+      const prevBridgeOBC = bmat.onBeforeCompile;
+      bmat.onBeforeCompile = (shader, rendererRef) => {
+        if (typeof prevBridgeOBC === 'function') prevBridgeOBC(shader, rendererRef);
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec2 aWood;\nvarying vec2 vBridgeWood;\nvarying vec3 vBridgeWp;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBridgeWood = aWood;\nvBridgeWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>
+varying vec2 vBridgeWood;
+varying vec3 vBridgeWp;
+float brDeckHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float brDeckNoise(vec2 p){
+  vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(brDeckHash(i), brDeckHash(i+vec2(1,0)), f.x), mix(brDeckHash(i+vec2(0,1)), brDeckHash(i+vec2(1,1)), f.x), f.y);
+}`)
+          .replace('#include <map_fragment>', `#include <map_fragment>
+  float brMacro = brDeckNoise(vBridgeWp.xz * 0.30) * 0.65 + brDeckNoise(vBridgeWp.xz * 0.78 + vec2(3.7, -2.4)) * 0.35;
+  float plankTone = mix(0.84, 1.14, fract(sin(vBridgeWood.x * 19.37) * 43758.5453));
+  float beamDark = mix(1.0, 0.74, step(0.5, vBridgeWood.y));
+  diffuseColor.rgb *= mix(0.80, 1.14, brMacro) * plankTone * beamDark;`);
+      };
+      bmat.customProgramCacheKey = () => 'bridge_scan_deck_v1';
+    } else {
+      bmat = new THREE.ShaderMaterial({ uniforms: withU({}),
+        vertexShader: SH.bridgeVert, fragmentShader: SH.bridgeFrag(COMMON), side: THREE.DoubleSide });
+    }
     const bridge = new THREE.Mesh(bgeo, bmat);
     bridge.frustumCulled = false;
     bridge.castShadow = true;
@@ -2734,24 +2788,31 @@ float deckNoise(vec2 p){
       pushG(snowGeos, new THREE.SphereGeometry(0.68, 8, 6), cornerSnowX, DECK_Y + 0.05, cornerSnowZ, 0, k * 1.1, 0, 1.35, 0.24, 0.95);
     }
 
+    let mountedRailKitSrcRoot = null;
     const mountPlatformRailingKit = (rKitRoot) => {
-      if (!rKitRoot || railGlbGroup.children.length > 0) return;
+      if (!rKitRoot || mountedRailKitSrcRoot === rKitRoot) return;
+      mountedRailKitSrcRoot = rKitRoot;
+      railGlbGroup.clear();
       const mountKitInst = (partName, mats) => {
         if (!mats.length) return;
         const srcNode = rKitRoot.getObjectByName(partName);
-        let srcMesh = null;
-        if (srcNode?.isMesh) srcMesh = srcNode;
-        else srcNode?.traverse?.((o) => { if (!srcMesh && o.isMesh) srcMesh = o; });
-        if (!srcMesh || !srcMesh.geometry || !srcMesh.material) return;
-        const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
-        inst.name = `${partName}_instanced`;
-        inst.castShadow = true;
-        inst.receiveShadow = true;
-        inst.frustumCulled = false;
-        for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
-        inst.instanceMatrix.needsUpdate = true;
-        inst.computeBoundingSphere();
-        railGlbGroup.add(inst);
+        if (!srcNode) return;
+        const srcMeshes = [];
+        if (srcNode.isMesh) srcMeshes.push(srcNode);
+        else srcNode.traverse?.((o) => { if (o.isMesh) srcMeshes.push(o); });
+        for (let mi = 0; mi < srcMeshes.length; mi++) {
+          const srcMesh = srcMeshes[mi];
+          if (!srcMesh?.geometry || !srcMesh?.material) continue;
+          const inst = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, mats.length);
+          inst.name = `${partName}_instanced_${mi}`;
+          inst.castShadow = srcMesh.castShadow !== false;
+          inst.receiveShadow = srcMesh.receiveShadow !== false;
+          inst.frustumCulled = false;
+          for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+          inst.instanceMatrix.needsUpdate = true;
+          inst.computeBoundingSphere();
+          railGlbGroup.add(inst);
+        }
       };
       mountKitInst('Platform_Railing_Panel', railPanelMats);
       mountKitInst('Platform_Corner_Post', railPostMats);

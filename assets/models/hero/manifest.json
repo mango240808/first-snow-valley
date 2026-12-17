@@ -4,10 +4,10 @@
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
   "slotCount": 44,
-  "totalRawMB": 83.24,
-  "totalBytes": 15498024,
-  "totalKB": 15134.8,
-  "totalMB": 14.78,
+  "totalRawMB": 326.23,
+  "totalBytes": 20825565,
+  "totalKB": 20337.5,
+  "totalMB": 19.86,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -595,9 +595,9 @@
       "file": "bridge_module_kit.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_v2",
-      "compression": "meshopt+webp",
-      "texMaxRes": 1024,
+      "source": "aaa_polyhaven_scan_bridge_kit",
+      "compression": "webp",
+      "texMaxRes": 512,
       "keepParts": true,
       "partNames": [
         "Bridge_KingPost_Iron",
@@ -605,45 +605,69 @@
         "Bridge_Pier_Icebreaker",
         "Bridge_Truss_Panel"
       ],
-      "rawTris": 12556,
-      "triangles": 12556,
-      "rawBytes": 2392184,
-      "bytes": 510836,
-      "sizeKB": 498.9,
-      "compressionRatio": 0.7865,
-      "targetHeight": 2.1815,
+      "rawTris": 5456,
+      "triangles": 3248,
+      "rawBytes": 2785288,
+      "bytes": 674288,
+      "sizeKB": 658.5,
+      "compressionRatio": 0.7579,
+      "targetHeight": 2.181,
       "dimensionsXYZ": [
         2.42,
-        2.1815,
-        4.479
+        2.181,
+        4.4818
       ],
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
       "textures": [
         {
-          "name": "BridgeModuleKit_albedo",
+          "name": "dark_wooden_planks_alb",
           "size": [
-            1024,
-            1024
+            512,
+            512
           ]
         },
         {
-          "name": "BridgeModuleKit_normal",
+          "name": "bark_brown_02_alb",
           "size": [
-            1024,
-            1024
+            512,
+            512
           ]
         },
         {
-          "name": "BridgeModuleKit_rough",
+          "name": "gray_rocks_alb",
           "size": [
-            1024,
-            1024
+            512,
+            512
+          ]
+        },
+        {
+          "name": "rusty_metal_02_alb",
+          "size": [
+            512,
+            512
           ]
         }
       ],
-      "seconds": 1.35
+      "seconds": 13.45,
+      "lod0File": "bridge_module_kit_lod0.glb",
+      "lod0TexMaxRes": 1024,
+      "lod0Triangles": 5456,
+      "partTriangles": {
+        "Bridge_KingPost_Iron": 616,
+        "Bridge_Lantern_Gooseneck": 530,
+        "Bridge_Pier_Icebreaker": 1206,
+        "Bridge_Truss_Panel": 896
+      },
+      "lod0PartTriangles": {
+        "Bridge_KingPost_Iron": 996,
+        "Bridge_Lantern_Gooseneck": 856,
+        "Bridge_Pier_Icebreaker": 2156,
+        "Bridge_Truss_Panel": 1448
+      },
+      "lod0Bytes": 2785288,
+      "lod0SizeKB": 2720
     },
     "snowball_station": {
       "slot": "snowball_station",
@@ -1113,74 +1137,66 @@
       "file": "platform_railing_kit.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_v3",
-      "compression": "meshopt+webp",
-      "texMaxRes": 1024,
+      "source": "aaa_polyhaven_scan_foliage_cards",
+      "compression": "webp",
+      "texMaxRes": 512,
       "keepParts": true,
       "partNames": [
         "Platform_Corner_Post",
         "Platform_Railing_Panel"
       ],
-      "rawTris": 8672,
-      "triangles": 8672,
-      "rawBytes": 3147088,
-      "bytes": 791196,
-      "sizeKB": 772.7,
-      "compressionRatio": 0.7486,
-      "targetHeight": 1.271,
+      "rawTris": 4604,
+      "triangles": 2853,
+      "rawBytes": 1332632,
+      "bytes": 423944,
+      "sizeKB": 414,
+      "compressionRatio": 0.6819,
+      "targetHeight": 1.27,
       "dimensionsXYZ": [
-        3.26,
-        1.271,
-        0.362
+        3.256,
+        1.27,
+        0.3486
       ],
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
       "textures": [
         {
-          "name": "Platform_Corner_Post_albedo",
+          "name": "dark_wooden_planks_alb",
           "size": [
             512,
             512
           ]
         },
         {
-          "name": "Platform_Corner_Post_normal",
+          "name": "rusty_metal_02_alb",
           "size": [
             512,
             512
           ]
         },
         {
-          "name": "Platform_Corner_Post_rough",
+          "name": "xmas_bough_festive_albedo",
           "size": [
             512,
             512
-          ]
-        },
-        {
-          "name": "Platform_Railing_Panel_albedo",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "Platform_Railing_Panel_normal",
-          "size": [
-            1024,
-            1024
-          ]
-        },
-        {
-          "name": "Platform_Railing_Panel_rough",
-          "size": [
-            1024,
-            1024
           ]
         }
       ],
-      "seconds": 1.8
+      "seconds": 8.68,
+      "lod0File": "platform_railing_kit_lod0.glb",
+      "lod0TexMaxRes": 1024,
+      "lod0Triangles": 4604,
+      "partTriangles": {
+        "Platform_Corner_Post": 434,
+        "Platform_Railing_Panel": 2419
+      },
+      "lod0PartTriangles": {
+        "Platform_Corner_Post": 700,
+        "Platform_Railing_Panel": 3904
+      },
+      "lod0Bytes": 1332632,
+      "lod0SizeKB": 1301.4
     },
     "gift_boxes_nordic_set": {
       "slot": "gift_boxes_nordic_set",
@@ -1903,6 +1919,6 @@
       "buildSec": 5.4
     }
   },
-  "generatedAt": "2026-12-15 01:31:17",
-  "dualLodSlotCount": 20
+  "generatedAt": "2026-12-17 09:35:00",
+  "dualLodSlotCount": 22
 }
