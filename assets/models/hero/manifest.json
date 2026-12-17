@@ -5,9 +5,9 @@
   "compression": "EXT_meshopt_compression+WEBP",
   "slotCount": 44,
   "totalRawMB": 83.24,
-  "totalBytes": 16069664,
-  "totalKB": 15693,
-  "totalMB": 15.33,
+  "totalBytes": 15498024,
+  "totalKB": 15134.8,
+  "totalMB": 14.78,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -650,55 +650,55 @@
       "file": "snowball_station.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "source": "aaa_polyhaven_scan_snowball_crate",
       "compression": "webp",
-      "texMaxRes": 1024,
+      "texMaxRes": 512,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 500000,
-      "triangles": 4800,
-      "rawBytes": 3437048,
-      "bytes": 706700,
-      "sizeKB": 690.1,
-      "compressionRatio": 0.7819,
-      "targetHeight": 1.08,
+      "rawTris": 9382,
+      "triangles": 3044,
+      "rawBytes": 1208796,
+      "bytes": 369944,
+      "sizeKB": 361.3,
+      "compressionRatio": 0.694,
+      "targetHeight": 1.12,
       "dimensionsXYZ": [
-        1.1123,
+        1.1207,
         1.12,
-        1.1918
+        0.7022
       ],
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
       "textures": [
         {
-          "name": "SnowballStation_albedo",
+          "name": "dark_wooden_planks_alb",
           "size": [
-            1024,
-            1024
+            512,
+            512
           ]
         },
         {
-          "name": "SnowballStation_normal",
+          "name": "rusty_metal_02_alb",
           "size": [
-            1024,
-            1024
+            512,
+            512
           ]
         },
         {
-          "name": "SnowballStation_rough",
+          "name": "snow_packed_r9_alb",
           "size": [
-            1024,
-            1024
+            512,
+            512
           ]
         }
       ],
-      "seconds": 2.76,
+      "seconds": 12.32,
       "lod0File": "snowball_station_lod0.glb",
-      "lod0TexMaxRes": 2048,
-      "lod0Triangles": 14000,
-      "lod0Bytes": 1858748,
-      "lod0SizeKB": 1815.2
+      "lod0TexMaxRes": 1024,
+      "lod0Triangles": 7400,
+      "lod0Bytes": 1208796,
+      "lod0SizeKB": 1180.5
     },
     "wishing_lantern": {
       "slot": "wishing_lantern",
@@ -1006,17 +1006,17 @@
       "file": "firework_launcher.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "hyper3d_rodin_max_cycles_dual_lod",
+      "source": "no_voxel_sharp_uv_preserving",
       "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
       "rawTris": 500000,
-      "triangles": 5000,
-      "rawBytes": 2733096,
-      "bytes": 837584,
-      "sizeKB": 818,
-      "compressionRatio": 0.7057,
+      "triangles": 5199,
+      "rawBytes": 55109892,
+      "bytes": 602700,
+      "sizeKB": 588.6,
+      "compressionRatio": 0.9891,
       "targetHeight": 1.36,
       "dimensionsXYZ": [
         1.379,
@@ -1047,14 +1047,21 @@
             1024,
             1024
           ]
+        },
+        {
+          "name": "firework_launcher_sharp_emit",
+          "size": [
+            1024,
+            1024
+          ]
         }
       ],
-      "seconds": 1.72,
+      "seconds": 57.72,
       "lod0File": "firework_launcher_lod0.glb",
       "lod0TexMaxRes": 2048,
-      "lod0Triangles": 14500,
-      "lod0Bytes": 2206204,
-      "lod0SizeKB": 2154.5
+      "lod0Triangles": 15498,
+      "lod0Bytes": 2948452,
+      "lod0SizeKB": 2879.3
     },
     "snow_campfire": {
       "slot": "snow_campfire",

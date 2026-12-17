@@ -24,7 +24,7 @@ import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217i';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217j';
 import {
   createQualityManager,
   QUALITY_PRESETS,
