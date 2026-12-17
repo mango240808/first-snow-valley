@@ -1052,26 +1052,26 @@
       "file": "firework_launcher.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "no_voxel_sharp_uv_preserving",
-      "compression": "webp",
+      "source": "blender_sculpt_christmas_v2",
+      "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 500000,
-      "triangles": 5199,
-      "rawBytes": 55109892,
-      "bytes": 602700,
-      "sizeKB": 588.6,
-      "compressionRatio": 0.9891,
+      "rawTris": 14744,
+      "triangles": 14744,
+      "rawBytes": 2733096,
+      "bytes": 804312,
+      "sizeKB": 785.5,
+      "compressionRatio": 0.7057,
       "targetHeight": 1.36,
       "dimensionsXYZ": [
-        1.379,
+        1.9495,
         1.36,
-        0.7391
+        0.7392
       ],
-      "minY": 0,
-      "yawOffset": 0,
-      "groundOffsetY": 0,
+      "minY": 0.0,
+      "yawOffset": 0.0,
+      "groundOffsetY": 0.0,
       "textures": [
         {
           "name": "FireworkLauncher_albedo",
@@ -1093,21 +1093,9 @@
             1024,
             1024
           ]
-        },
-        {
-          "name": "firework_launcher_sharp_emit",
-          "size": [
-            1024,
-            1024
-          ]
         }
       ],
-      "seconds": 57.72,
-      "lod0File": "firework_launcher_lod0.glb",
-      "lod0TexMaxRes": 2048,
-      "lod0Triangles": 15498,
-      "lod0Bytes": 2948452,
-      "lod0SizeKB": 2879.3
+      "seconds": 1.72
     },
     "snow_campfire": {
       "slot": "snow_campfire",
@@ -1942,5 +1930,6 @@
     }
   },
   "generatedAt": "2026-12-17 09:54:00",
-  "dualLodSlotCount": 23
+  "dualLodSlotCount": 22,
+  "updatedAt": "2026-12-17T10:14:00+08:00"
 }

@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
-import { setupSnowValley } from './snowvalley.js?v=20261217m';
+import { setupSnowValley } from './snowvalley.js?v=20261217n';
 import { buildCabin } from './cabin.js?v=20261217f';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261217a';
-import { createInteractiveSnowman } from './snowman-physics.js?v=20261217m';
+import { createInteractiveSnowman } from './snowman-physics.js?v=20261217n';
 import { buildBridgeToCabinPath } from './cabin-path.js?v=20261217h';
 import { createSnowballGame } from './snowball-game.js?v=20261217h';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261217h';
@@ -19,12 +19,12 @@ import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217d';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
 import { createStoryEngine } from './story-engine.js?v=20261217l';
-import { createStoryUI } from './story-ui.js?v=20261217m';
+import { createStoryUI } from './story-ui.js?v=20261217n';
 import { createStory3DWorld } from './story-3d-world.js?v=20261217d';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217d';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217m';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217n';
 import {
   createQualityManager,
   QUALITY_PRESETS,
