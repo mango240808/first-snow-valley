@@ -1384,6 +1384,27 @@ export function createTable(materials, textures, opts = {}) {
   bookObj.group.rotation.y = 0.04;
   tableGrp.add(bookObj.group);
 
+  // 紧邻深蓝立体书左侧：灰布面旧账本《边角账》（斜缝线 + 右下深蓝布补丁，点击打开独立 papercraft 立体书）
+  const ledgerBook = group("ledger-cloth-book");
+  const ledgerClothMat = new THREE.MeshStandardMaterial({ color: 0x6b7078, roughness: 0.96, metalness: 0 });
+  const ledgerPagesMat = new THREE.MeshStandardMaterial({ color: 0xdfd3bc, roughness: 0.95, metalness: 0 });
+  const ledgerPatchMat = new THREE.MeshStandardMaterial({ color: 0x263b57, roughness: 0.94, metalness: 0 });
+  const ledgerThreadMat = new THREE.MeshStandardMaterial({ color: 0x8f2d36, roughness: 0.92, metalness: 0 });
+  ledgerBook.add(bevelBox(0.185, 0.024, 0.225, 0.002, ledgerPagesMat, 0.002, 0.012, 0));
+  ledgerBook.add(bevelBox(0.192, 0.005, 0.232, 0.001, ledgerClothMat, 0, 0.026, 0));
+  ledgerBook.add(bevelBox(0.192, 0.005, 0.232, 0.001, ledgerClothMat, 0, 0.0025, 0));
+  ledgerBook.add(box(0.010, 0.028, 0.232, ledgerClothMat, -0.094, 0.014, 0));
+  // 斜向手工缝线与右下深蓝布补丁
+  const seamDiag = box(0.004, 0.0025, 0.225, ledgerThreadMat, -0.024, 0.0295, 0);
+  seamDiag.rotation.y = 0.36;
+  ledgerBook.add(seamDiag);
+  ledgerBook.add(box(0.058, 0.0025, 0.052, ledgerPatchMat, 0.055, 0.0295, 0.068));
+  ledgerBook.position.set(-0.24, TABLE_TOP_Y, 0.23);
+  ledgerBook.rotation.y = 0.22;
+  setInteractive(ledgerBook, "open-ledger-book");
+  tableGrp.add(ledgerBook);
+  snapToLocalY(ledgerBook, TABLE_TOP_Y, tableGrp);
+
   // 复古黄铜圆框眼镜 + 2 颗松果点缀（精准错开碎纸照片树底座范围）
   const glasses = createBrassGlasses(materials);
   glasses.position.set(0.32, TABLE_TOP_Y, 0.07);

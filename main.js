@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
 import { setupSnowValley } from './snowvalley.js?v=20261217n';
-import { buildCabin } from './cabin.js?v=20261217f';
+import { buildCabin } from './cabin.js?v=20261217o';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';

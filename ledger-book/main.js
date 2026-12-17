@@ -1,0 +1,1450 @@
+/**
+ * 《边角账》独立 Papercraft 立体书总控舞台
+ * - 基于 papercraft skill v0.7.0 (paperkit-3d.js / paperkit-2d.js / paper-motion.js / paper-sound.js)
+ * - 固定书前 35mm 30° 俯拍，零漫游，左 2700K 暖台灯 + 右冷蓝雪夜窗光，零 CDN 外部依赖
+ * - 独立运行支持 ?demo=all 预览全 8 页，主游戏内由木屋茶几灰布账本嵌入打开，Esc/关闭返回木屋
+ */
+
+import * as THREE from '../vendor/three.module.min.js';
+import { paperTextures, PAPER_LIGHT, paperMaterial, enableSoftShadows } from './lib/paperkit-3d.js';
+import { LEDGER_PAGES } from './ledger-spec-data.js';
+import { createLedgerState } from './ledger-state.js';
+import { createLedgerAudio } from './ledger-audio.js';
+import { createSpreadTypographyPair } from './ledger-typography.js';
+import { loadLedgerCutouts, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
+import {
+  BOOK_HALF_W, BOOK_H, samplePageArchY,
+  buildCoverScene, buildPrologueSpread, buildSpread1Sample,
+  buildSpread2Curtain, buildSpread3Lantern,
+} from './ledger-pages-a.js';
+import {
+  buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
+} from './ledger-pages-b.js';
+
+const canvas = document.getElementById('ledger-canvas');
+const pageTagEl = document.getElementById('ledger-page-tag');
+const soundBtn = document.getElementById('ledger-sound-btn');
+const closeBtn = document.getElementById('ledger-close-btn');
+const prevBtn = document.getElementById('btn-prev-page');
+const nextBtn = document.getElementById('btn-next-page');
+const mechDock = document.getElementById('ledger-mech-dock');
+const subtitleEl = document.getElementById('ledger-subtitle');
+const accompanyBanner = document.getElementById('accompany-banner');
+const accompanyText = document.getElementById('accompany-text');
+const accompanySkipBtn = document.getElementById('btn-accompany-skip');
+const sigOverlay = document.getElementById('sig-overlay');
+const sigCanvas = document.getElementById('sig-draw-canvas');
+const sigAutoBtn = document.getElementById('btn-sig-auto');
+const sigConfirmBtn = document.getElementById('btn-sig-confirm');
+
+const store = createLedgerState();
+const audio = createLedgerAudio();
+
+// ── 字幕系统（页底无气泡小字，呈现近/远/隔纸方向感）──────────────────────────
+let subTimer = null;
+function showLine(lineObj, durationMs = 5200) {
+  if (!lineObj || !lineObj.text) return;
+  subtitleEl.textContent = lineObj.text;
+  subtitleEl.classList.remove('is-far', 'is-through');
+  if (lineObj.spatial === 'far' || lineObj.spatial === 'outside') subtitleEl.classList.add('is-far');
+  if (lineObj.spatial === 'through_paper') subtitleEl.classList.add('is-through');
+  subtitleEl.classList.add('is-visible');
+  if (subTimer) clearTimeout(subTimer);
+  subTimer = setTimeout(() => subtitleEl.classList.remove('is-visible'), durationMs);
+}
+function clearLine() {
+  if (subTimer) clearTimeout(subTimer);
+  subtitleEl.classList.remove('is-visible');
+}
+
+// ── Three.js 哑光纸艺渲染器与双色光源 ──────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#19130e');
+
+// 35mm 等效、略俯视 30° 固定面对木屋茶几上的立体书（书占画面 ~85%）
+const camera = new THREE.PerspectiveCamera(31, window.innerWidth / window.innerHeight, 0.2, 60);
+camera.position.set(0, 7.6, 10.7);
+camera.lookAt(0, 0.42, 0.15);
+
+// 配置 papercraft 纸艺 BRDF 暖褐阴影透光色（对齐 Phase A measure.py #2E2219）
+PAPER_LIGHT.wrap.value = 0.42;
+PAPER_LIGHT.leak.value.set('#593d28');
+PAPER_LIGHT.trans.value = 0.34;
+PAPER_LIGHT.transTint.value.set('#ffcb88');
+
+// 左侧 2700K 暖黄台灯主光（投射柔和纸层阴影）
+const keyLight = new THREE.DirectionalLight('#ffd199', 2.85);
+keyLight.position.set(-9.0, 11.0, 7.5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 2;
+keyLight.shadow.camera.far = 32;
+keyLight.shadow.camera.left = -9;
+keyLight.shadow.camera.right = 9;
+keyLight.shadow.camera.top = 8;
+keyLight.shadow.camera.bottom = -8;
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.02;
+enableSoftShadows(keyLight, { softness: 0.24, maxPenumbra: 0.9 });
+scene.add(keyLight);
+
+// papercraft 法则 3：正面柔和补光（占主光 1/3），防止面向相机的卡纸立片发灰发黑
+const frontalFill = new THREE.DirectionalLight('#f4e4cd', 1.25);
+frontalFill.position.set(1.2, 6.4, 11.5);
+scene.add(frontalFill);
+
+// 右侧冷蓝雪夜窗光辅光
+const coldFill = new THREE.DirectionalLight('#9cc2eb', 1.15);
+coldFill.position.set(10.5, 6.5, 4.2);
+scene.add(coldFill);
+
+// 柔和环境半球光（防止背光面死黑）
+const hemi = new THREE.HemisphereLight('#e5d7c6', '#4c3a2b', 0.68);
+scene.add(hemi);
+
+// ── 加载 Phase A 生成的 570.9 KB 本地 WebP 哑光纸纹库 ──────────────────────────
+const texLoader = new THREE.TextureLoader();
+function loadTex(name, { srgb = false, repeat = null } = {}) {
+  const t = texLoader.load(`./textures/${name}`);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  if (repeat) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat[0], repeat[1]);
+  }
+  return t;
+}
+
+const textures = {
+  grey_cloth_cover_albedo: loadTex('grey_cloth_cover_albedo.webp', { srgb: true, repeat: [2, 2] }),
+  grey_cloth_cover_normal: loadTex('grey_cloth_cover_normal.webp', { repeat: [2, 2] }),
+  blue_cloth_patch: loadTex('blue_cloth_patch.webp', { srgb: true }),
+  ledger_page_cream_albedo: loadTex('ledger_page_cream_albedo.webp', { srgb: true }),
+  ledger_page_cream_normal: loadTex('ledger_page_cream_normal.webp', { repeat: [2, 2] }),
+  ledger_page_aged_normal: loadTex('ledger_page_aged_normal.webp', { repeat: [2, 2] }),
+  cardstock_cutout_normal: loadTex('cardstock_cutout_normal.webp', { repeat: [2, 2] }),
+  translucent_tissue_albedo: loadTex('translucent_tissue_albedo.webp', { srgb: true }),
+  translucent_tissue_normal: loadTex('translucent_tissue_normal.webp', { repeat: [2, 2] }),
+  lace_curtain_alpha: loadTex('lace_curtain_alpha.webp', { srgb: true }),
+};
+
+// papercraft 程序化卡纸共享纹理上下文
+const paper = paperTextures(renderer, { color: '#efe7d6', seed: 17, size: 512, unitsPerTile: 5, normalStrength: 2.2 });
+
+// ── 深色木桌背景（哑光木纹 + 边缘柔和虚化暗角）──────────────────────────────────
+const deskCanvas = document.createElement('canvas');
+deskCanvas.width = 512; deskCanvas.height = 512;
+const dg = deskCanvas.getContext('2d');
+dg.fillStyle = '#312116';
+dg.fillRect(0, 0, 512, 512);
+for (let y = 0; y < 512; y += 3) {
+  const shade = Math.sin(y * 0.08) * 9 + (Math.random() - 0.5) * 8;
+  dg.fillStyle = `rgb(${Math.round(52 + shade)},${Math.round(35 + shade * 0.7)},${Math.round(23 + shade * 0.5)})`;
+  dg.fillRect(0, y, 512, 3);
+}
+const deskTex = new THREE.CanvasTexture(deskCanvas);
+deskTex.colorSpace = THREE.SRGBColorSpace;
+deskTex.wrapS = deskTex.wrapT = THREE.RepeatWrapping;
+deskTex.repeat.set(3, 2);
+const deskMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(36, 26),
+  new THREE.MeshStandardMaterial({ map: deskTex, roughness: 0.92, metalness: 0 })
+);
+deskMesh.rotation.x = -Math.PI / 2;
+deskMesh.position.y = -0.02;
+deskMesh.receiveShadow = true;
+scene.add(deskMesh);
+
+// ── 打开状态的灰布旧账本共享书壳、外缘堆叠起毛纸边与微拱双页底座 ────────────────
+const openBookShell = new THREE.Group();
+const coverClothMat = paperMaterial({
+  color: '#dad6ce',
+  map: textures.grey_cloth_cover_albedo,
+  normalMap: textures.grey_cloth_cover_normal,
+  normalScale: 0.48,
+});
+const pageStackMat = paperMaterial({
+  color: '#f2eadc',
+  map: textures.ledger_page_cream_albedo,
+  normalMap: textures.ledger_page_cream_normal,
+  normalScale: 0.32,
+});
+
+// 外封硬灰布衬底与厚页芯
+const backBoard = new THREE.Mesh(new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.54, 0.14, BOOK_H + 0.46), coverClothMat);
+backBoard.position.y = 0.07;
+backBoard.castShadow = true;
+backBoard.receiveShadow = true;
+openBookShell.add(backBoard);
+
+const pageBlock = new THREE.Mesh(new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.08, 0.30, BOOK_H + 0.06), pageStackMat);
+pageBlock.position.y = 0.28;
+pageBlock.castShadow = true;
+pageBlock.receiveShadow = true;
+openBookShell.add(pageBlock);
+
+// 外缘 5 层错位起毛堆叠纸边（哑光米白/暖灰交替，微偏角 ±0.008 rad）
+const deckleColors = ['#efe6d2', '#dfd5c0', '#ece2ce', '#d8ceba', '#f2ead8'];
+for (let i = 0; i < 5; i++) {
+  const mat = paperMaterial({
+    color: deckleColors[i],
+    normalMap: textures.ledger_page_cream_normal,
+    normalScale: 0.28,
+  });
+  const shrink = i * 0.055;
+  const sheet = new THREE.Mesh(
+    new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.30 - shrink, 0.036, BOOK_H + 0.24 - shrink * 0.85),
+    mat
+  );
+  sheet.position.set(
+    ((i % 2) ? 1 : -1) * 0.018,
+    0.165 + i * 0.056,
+    0.02 + (i % 3 - 1) * 0.015
+  );
+  sheet.rotation.y = (i % 2 === 0 ? 1 : -1) * (0.004 + (i % 3) * 0.002);
+  sheet.castShadow = true;
+  sheet.receiveShadow = true;
+  openBookShell.add(sheet);
+}
+
+// 微拱曲面书页几何生成器（保留完美 0..1 UV，按 samplePageArchY(worldX) 柔和拱起）
+function buildArchedPageGeo(offsetX) {
+  const geo = new THREE.PlaneGeometry(BOOK_HALF_W, BOOK_H, 24, 4);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    const worldX = offsetX + lx;
+    pos.setZ(i, samplePageArchY(worldX));
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// 左页与右页动态叠字承载微拱曲面
+const leftPageMat = new THREE.MeshStandardMaterial({
+  roughness: 0.95, metalness: 0, normalMap: textures.ledger_page_cream_normal, normalScale: new THREE.Vector2(0.25, 0.25),
+});
+const rightPageMat = new THREE.MeshStandardMaterial({
+  roughness: 0.95, metalness: 0, normalMap: textures.ledger_page_cream_normal, normalScale: new THREE.Vector2(0.25, 0.25),
+});
+const leftPageMesh = new THREE.Mesh(buildArchedPageGeo(-BOOK_HALF_W / 2), leftPageMat);
+leftPageMesh.rotation.x = -Math.PI / 2;
+leftPageMesh.position.set(-BOOK_HALF_W / 2, 0.448, 0);
+leftPageMesh.receiveShadow = true;
+openBookShell.add(leftPageMesh);
+
+const rightPageMesh = new THREE.Mesh(buildArchedPageGeo(BOOK_HALF_W / 2), rightPageMat);
+rightPageMesh.rotation.x = -Math.PI / 2;
+rightPageMesh.position.set(BOOK_HALF_W / 2, 0.448, 0);
+rightPageMesh.receiveShadow = true;
+openBookShell.add(rightPageMesh);
+
+// 中缝红线装订针脚
+const spineThreadMat = paperMaterial({ color: '#8f2d36' });
+for (let i = -2; i <= 2; i++) {
+  const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.48), spineThreadMat);
+  st.position.set(0, 0.456, i * 1.12);
+  openBookShell.add(st);
+}
+
+// 实体翻页活页（同源微拱曲面，用于正常翻页与未解锁页被线扯回动画）
+const turnLeafPivot = new THREE.Group();
+turnLeafPivot.position.set(0, 0.462, 0);
+const turnLeafMat = new THREE.MeshStandardMaterial({
+  color: '#e5dac4', roughness: 0.94, metalness: 0, side: THREE.DoubleSide,
+  normalMap: textures.ledger_page_cream_normal, normalScale: new THREE.Vector2(0.25, 0.25),
+});
+const turnLeafMesh = new THREE.Mesh(buildArchedPageGeo(BOOK_HALF_W / 2), turnLeafMat);
+turnLeafMesh.rotation.x = -Math.PI / 2;
+turnLeafMesh.position.x = BOOK_HALF_W / 2;
+turnLeafMesh.castShadow = true;
+turnLeafPivot.add(turnLeafMesh);
+turnLeafPivot.visible = false;
+openBookShell.add(turnLeafPivot);
+
+// 未解锁页红线扯回示意线
+const pullBackThread = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.03, 0.045), spineThreadMat);
+pullBackThread.position.set(0.35, 0.58, 0.85);
+pullBackThread.visible = false;
+openBookShell.add(pullBackThread);
+
+// 各开页 3D 纸艺立片挂载容器（精确落在纸面基线 y = 0.45）
+const spreadMount = new THREE.Group();
+spreadMount.position.y = 0.45;
+openBookShell.add(spreadMount);
+scene.add(openBookShell);
+
+// ── 懒加载手绘透明切图库（ready=false 时静默回退程序化卡纸，0 报错）──────────────
+const cutouts = await loadLedgerCutouts();
+
+// ── 书桌四角微虚化氛围造景（复古铜灯 / 挂霜松枝剪刀与酒红线轴 / 右上深蓝原书一角）───
+const deskPropsGroup = new THREE.Group();
+// 左上角 (-6.8, 0, -3.5)：复古铜座玻璃暖灯 + 柔和暖晕投在木桌与书页左上角
+const lampGroup = new THREE.Group();
+lampGroup.position.set(-6.8, 0.0, -3.5);
+const brassMat = new THREE.MeshStandardMaterial({ color: '#6b4f30', roughness: 0.62, metalness: 0.35 });
+const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.72, 0.34, 16), brassMat);
+lampBase.position.y = 0.17;
+lampBase.castShadow = true;
+lampBase.receiveShadow = true;
+const lampNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.42, 14), brassMat);
+lampNeck.position.y = 0.52;
+const lampGlass = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.36, 0.44, 0.88, 16),
+  new THREE.MeshBasicMaterial({ color: '#ffd996', transparent: true, opacity: 0.86 })
+);
+lampGlass.position.y = 1.12;
+const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.32, 16), brassMat);
+lampCap.position.y = 1.66;
+const deskLampHalo = makeSoftGlowHalo(3.4, 0xffd082, 0.46);
+deskLampHalo.position.set(0.15, 1.18, 0.20);
+const deskLampDecal = makeGroundWarmDecal(6.4, 0xffc46a, 0.22);
+deskLampDecal.position.set(1.45, 0.03, 1.35);
+const deskLampLight = new THREE.PointLight('#ffc370', 1.35, 10.0, 1.7);
+deskLampLight.position.set(0.3, 1.65, 0.4);
+lampGroup.add(lampBase, lampNeck, lampGlass, lampCap, deskLampHalo, deskLampDecal, deskLampLight);
+deskPropsGroup.add(lampGroup);
+
+// 桌面贴片工具（使用 env_desk_props_sprig 挂霜松枝松果 + 旧黄铜剪刀）
+const deskSprigImg = cutouts.get('env_desk_props_sprig');
+function makeDeskSprigPlane({ width = 2.35, flipX = false } = {}) {
+  if (!deskSprigImg) return null;
+  const aspect = cutouts.getAspect('env_desk_props_sprig') || 1.03;
+  const geo = new THREE.PlaneGeometry(width, width / aspect);
+  if (flipX) {
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    uv.needsUpdate = true;
+  }
+  const tex = new THREE.Texture(deskSprigImg);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      map: tex, transparent: true, alphaTest: 0.18, roughness: 0.92, metalness: 0, side: THREE.DoubleSide,
+    })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.receiveShadow = true;
+  return m;
+}
+
+// 左下角 (-6.9, 0.05, 2.3)：松枝剪刀 + 一卷酒红缝线轴
+const sprigBL = makeDeskSprigPlane({ width: 2.35, flipX: false });
+if (sprigBL) {
+  sprigBL.position.set(-6.9, 0.04, 2.3);
+  sprigBL.rotation.z = 0.22;
+  deskPropsGroup.add(sprigBL);
+}
+const spoolGroup = new THREE.Group();
+spoolGroup.position.set(-5.85, 0.0, 3.05);
+const spoolWoodMat = paperMaterial({ color: '#846141' });
+const spoolThread = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.36, 14), spineThreadMat);
+spoolThread.position.y = 0.22;
+spoolThread.castShadow = true;
+const spoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 14), spoolWoodMat);
+spoolTop.position.y = 0.42;
+const spoolBot = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 14), spoolWoodMat);
+spoolBot.position.y = 0.03;
+spoolGroup.add(spoolThread, spoolTop, spoolBot);
+deskPropsGroup.add(spoolGroup);
+
+// 右上角 (6.8, 0.05, -2.9)：虚化深蓝立体书一角 + 镜像松枝剪刀（呼应同在木屋茶几上的原书）
+const blueCornerBook = new THREE.Group();
+blueCornerBook.position.set(7.45, 0.0, -3.25);
+blueCornerBook.rotation.y = -0.32;
+const blueCoverMat = paperMaterial({ color: '#223654', normalMap: textures.grey_cloth_cover_normal, normalScale: 0.4 });
+const bCover = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.44, 3.8), blueCoverMat);
+bCover.position.y = 0.22;
+bCover.castShadow = true;
+bCover.receiveShadow = true;
+const bPages = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.34, 3.62), pageStackMat);
+bPages.position.set(-0.08, 0.21, 0);
+blueCornerBook.add(bCover, bPages);
+deskPropsGroup.add(blueCornerBook);
+
+const sprigTR = makeDeskSprigPlane({ width: 2.05, flipX: true });
+if (sprigTR) {
+  sprigTR.position.set(6.8, 0.04, -1.25);
+  sprigTR.rotation.z = -0.38;
+  deskPropsGroup.add(sprigTR);
+}
+openBookShell.add(deskPropsGroup);
+
+// ── 纸艺空气生命系统（外景雪页 24 片白纸屑雪花 + 暖室/封底 22 粒暖金微尘）──────────
+const snowFlakeGroup = new THREE.Group();
+const snowFlakeMat = paperMaterial({ color: '#f4efe6', side: THREE.DoubleSide });
+const snowFlakes = [];
+for (let i = 0; i < 24; i++) {
+  const s = 0.075 + (i % 4) * 0.022;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.82), snowFlakeMat);
+  const fx = -4.8 + (i / 23) * 9.6 + (Math.sin(i * 7.3) * 0.35);
+  const fy = 0.55 + ((i * 0.37) % 3.2);
+  const fz = -2.15 + ((i * 0.61) % 3.15); // 避开最前底边写字区
+  m.position.set(fx, fy, fz);
+  m.rotation.set(i * 0.6, i * 1.1, i * 0.4);
+  snowFlakeGroup.add(m);
+  snowFlakes.push({
+    m,
+    baseX: fx,
+    speedY: 0.22 + (i % 5) * 0.045,
+    swayAmp: 0.14 + (i % 3) * 0.05,
+    swayFreq: 0.65 + (i % 4) * 0.18,
+    phase: i * 1.37,
+  });
+}
+snowFlakeGroup.visible = false;
+spreadMount.add(snowFlakeGroup);
+
+const dustCount = 22;
+const warmDustGeo = new THREE.BufferGeometry();
+const warmDustPos = new Float32Array(dustCount * 3);
+const warmDustSeeds = [];
+for (let i = 0; i < dustCount; i++) {
+  const dx = -4.4 + ((i * 1.93) % 8.8);
+  const dy = 0.85 + ((i * 0.71) % 2.4);
+  const dz = -1.9 + ((i * 1.17) % 3.3);
+  warmDustPos[i * 3] = dx;
+  warmDustPos[i * 3 + 1] = dy;
+  warmDustPos[i * 3 + 2] = dz;
+  warmDustSeeds.push({ baseY: dy, phase: i * 1.13, vx: 0.03 + (i % 3) * 0.015 });
+}
+warmDustGeo.setAttribute('position', new THREE.BufferAttribute(warmDustPos, 3));
+const warmDustPoints = new THREE.Points(
+  warmDustGeo,
+  new THREE.PointsMaterial({
+    map: getGlowTexture(),
+    color: '#ffe09c',
+    size: 0.19,
+    transparent: true,
+    opacity: 0.38,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+);
+warmDustPoints.visible = false;
+scene.add(warmDustPoints);
+
+// ── 构建全部 8 个面（封面 + 序页 + 第 1–5 开页 + 封底）与动态叠字对 ────────────
+const pageDefsByIndex = new Map(LEDGER_PAGES.map((p) => [p.index, p]));
+const typographies = new Map();
+for (const p of LEDGER_PAGES) {
+  if (p.index >= 0 && p.index <= 5) {
+    typographies.set(p.index, createSpreadTypographyPair(p, { cutouts }));
+  }
+}
+
+let currentIndex = -1; // -1=封面, 0=序页, 1..5=第一..五开页, 6=封底
+let currentWasSeen = false;
+let coverEnterTime = 0;
+let coverIdleSpoken = false;
+let clickAssistCount = 0;
+let accompanyTimer = null;
+let accompanyRemain = 20;
+
+const pageScenes = new Map();
+
+pageScenes.set(-1, buildCoverScene({ textures }));
+
+pageScenes.set(0, buildPrologueSpread({
+  paper, textures, cutouts,
+  callbacks: {
+    onComplete() {
+      store.markMechanismDone(0);
+      if (!currentWasSeen) showLine(pageDefsByIndex.get(0).lines.afterHardStop);
+      refreshTurnButtons();
+    },
+    onHardPull(count) {
+      audio.playThreadTaut(1.2);
+      if (!currentWasSeen && count === 1) {
+        showLine(pageDefsByIndex.get(0).lines.pullAgain);
+      }
+    },
+  },
+}));
+
+pageScenes.set(1, buildSpread1Sample({
+  paper, textures, cutouts,
+  callbacks: {
+    onComplete() {
+      store.markMechanismDone(1);
+      audio.playSlotClick();
+      typographies.get(1).render({ inkDeepened: true, mechanismDone: true });
+      if (!currentWasSeen) showLine(pageDefsByIndex.get(1).lines.figureSlidIn);
+      refreshTurnButtons();
+      renderMechDock();
+    },
+    onTryPullOut() {
+      audio.playThreadTaut(1.35);
+      if (!currentWasSeen) {
+        const l = pageDefsByIndex.get(1).lines.tryPullOut;
+        setTimeout(() => showLine(l), (l.delaySec || 2.0) * 1000);
+      }
+    },
+  },
+}));
+
+pageScenes.set(2, buildSpread2Curtain({
+  paper, textures, cutouts,
+  callbacks: {
+    onWeddingOverlap() {
+      if (!currentWasSeen) showLine(pageDefsByIndex.get(2).lines.weddingOverlap);
+    },
+    onFullyOpen() {
+      store.markMechanismDone(2);
+      audio.playSlotClick();
+      if (!currentWasSeen) showLine(pageDefsByIndex.get(2).lines.fullyOpen);
+      refreshTurnButtons();
+    },
+  },
+}));
+
+pageScenes.set(3, buildSpread3Lantern({
+  paper, textures, cutouts,
+  callbacks: {
+    onDropStart() { audio.playPaperFlutter(3); },
+    onDropped(failCount) {
+      store.incLanternFail();
+      audio.playPaperFlutter(failCount === 1 ? 6 : 2);
+      if (!currentWasSeen && failCount === 2) {
+        showLine(pageDefsByIndex.get(3).lines.secondDrop);
+      }
+      renderMechDock();
+    },
+    onThirdStop() {
+      store.markMechanismDone(3);
+      audio.playThreadTaut(0.8);
+      if (!currentWasSeen) showLine(pageDefsByIndex.get(3).lines.thirdDragOrTimeout);
+      refreshTurnButtons();
+      renderMechDock();
+    },
+    onTimeoutStop() {
+      store.markMechanismDone(3);
+      if (!currentWasSeen) showLine(pageDefsByIndex.get(3).lines.thirdDragOrTimeout);
+      refreshTurnButtons();
+      renderMechDock();
+    },
+  },
+}));
+
+pageScenes.set(4, buildSpread4Unopened({
+  paper, textures, cutouts,
+  callbacks: {
+    onTypographySync(opts) {
+      typographies.get(4).render(opts);
+    },
+    onLineRevealed(lineIdx, allDone) {
+      store.setPage4LineRevealed(lineIdx);
+      audio.playSlotClick();
+      if (!currentWasSeen && lineIdx === 1) {
+        showLine(pageDefsByIndex.get(4).lines.secondHiddenLine);
+      }
+      if (allDone) {
+        store.markMechanismDone(4);
+        targetExposure = 1.04; // 三行全显现后恢复正常曝光
+        if (!currentWasSeen) showLine(pageDefsByIndex.get(4).lines.thirdHiddenLine);
+        refreshTurnButtons();
+        renderMechDock();
+      }
+    },
+    onTeddyLit() {
+      store.setPage4TeddyLit();
+      audio.playPaperFlutter(2);
+    },
+  },
+}));
+
+pageScenes.set(5, buildSpread5LastLine({ paper, textures, cutouts }));
+
+pageScenes.set(6, buildBackCoverScene({
+  textures,
+  noteLines: pageDefsByIndex.get(6).closeEndingNoteLines,
+}));
+
+// 把封面/封底挂在 scene（合书/半合独立展示），开页 0..5 挂在 spreadMount
+for (const [idx, obj] of pageScenes.entries()) {
+  obj.root.visible = false;
+  if (idx === -1 || idx === 6) scene.add(obj.root);
+  else spreadMount.add(obj.root);
+}
+
+// ── 光影曝光切换（每页按场景提示词与 measure.py 定标切换氛围）────────────────────
+let targetExposure = 1.06;
+function applyPageLighting(idx) {
+  const st = store.get();
+  if (idx === 4 && !st.book_mechanism_done[4]) {
+    // 第四开页未揭晓前曝光低一档
+    targetExposure = 0.62;
+    keyLight.intensity = 1.45;
+    frontalFill.intensity = 0.48;
+    keyLight.position.set(-9.0, 11.0, 7.5);
+    coldFill.intensity = 0.65;
+    coldFill.color.set('#6d8cb5');
+  } else if (idx === 5) {
+    // 第五开页暖灯占主导，冷蓝只剩极光
+    targetExposure = 1.12;
+    keyLight.intensity = 3.25;
+    frontalFill.intensity = 1.35;
+    keyLight.position.set(-8.2, 10.6, 7.2);
+    coldFill.intensity = 0.62;
+    coldFill.color.set('#7d94b8');
+  } else if (idx === 6) {
+    // 封底：右侧窗台暖晨光斜进
+    targetExposure = 1.12;
+    keyLight.intensity = 3.25;
+    frontalFill.intensity = 1.25;
+    keyLight.color.set('#ffd89e');
+    keyLight.position.set(10.8, 7.6, 5.2);
+    coldFill.intensity = 0.85;
+    coldFill.color.set('#e5d5be');
+  } else {
+    targetExposure = 1.08;
+    keyLight.intensity = 2.85;
+    frontalFill.intensity = 1.25;
+    keyLight.color.set('#ffd199');
+    keyLight.position.set(-9.0, 11.0, 7.5);
+    coldFill.intensity = 1.15;
+    coldFill.color.set('#9cc2eb');
+  }
+}
+
+// ── 翻页动画（正常翻页 / 第 4 页 ×1.6 阻力 / 未解锁线缝扯回）─────────────────────
+let turnAnim = null;
+
+function playStitchedPullbackAnim() {
+  audio.playStitchedPullback();
+  turnLeafPivot.visible = true;
+  pullBackThread.visible = true;
+  turnAnim = {
+    type: 'pullback',
+    t: 0,
+    dur: 0.58,
+  };
+}
+
+function goToPage(nextIdx, { skipAnim = false } = {}) {
+  const target = Math.max(-1, Math.min(6, nextIdx));
+  if (target === currentIndex && !skipAnim) return;
+
+  // 未解锁页：线缝状态，翻到一半被线扯回，配纸声，不弹提示框
+  if (target > currentIndex && !store.isPageUnlocked(target)) {
+    playStitchedPullbackAnim();
+    return;
+  }
+
+  const heavyTurn = target === 4;
+  if (!skipAnim && currentIndex >= 0 && target >= 0 && target <= 5) {
+    audio.playTurn({ heavy: heavyTurn, seed: 20 + target * 7 });
+    turnLeafPivot.visible = true;
+    pullBackThread.visible = false;
+    turnAnim = {
+      type: target > currentIndex ? 'forward' : 'backward',
+      t: 0,
+      dur: heavyTurn ? 0.77 : 0.48,
+      switched: false,
+      target,
+    };
+    return;
+  }
+  commitPageSwitch(target);
+}
+
+function commitPageSwitch(idx) {
+  stopAccompany(false);
+  clearLine();
+  clickAssistCount = 0;
+
+  for (const [k, s] of pageScenes.entries()) s.root.visible = (k === idx);
+
+  const isClosed = idx === -1 || idx === 6;
+  openBookShell.visible = !isClosed;
+  currentIndex = idx;
+
+  const def = pageDefsByIndex.get(idx);
+  pageTagEl.textContent = def ? def.title : '边角账';
+
+  const st = store.get();
+  if (idx >= 0 && idx <= 5) {
+    currentWasSeen = store.markSeen(idx);
+    const typo = typographies.get(idx);
+    const aged = idx === 4 || idx === 5;
+    leftPageMat.normalMap = aged ? textures.ledger_page_aged_normal : textures.ledger_page_cream_normal;
+    rightPageMat.normalMap = leftPageMat.normalMap;
+    leftPageMat.map = typo.leftTex;
+    rightPageMat.map = typo.rightTex;
+    leftPageMat.needsUpdate = true;
+    rightPageMat.needsUpdate = true;
+  } else {
+    currentWasSeen = !!st.cover_opened_once;
+  }
+
+  applyPageLighting(idx);
+  audio.setPageAmbient(def?.id || '');
+
+  // 切换对应页面的纸艺空气生命粒子（外景雪页 0/3/5 慢落纸雪花；暖室与封底 1/2/6 浮游暖金微尘）
+  snowFlakeGroup.visible = (idx === 0 || idx === 3 || idx === 5);
+  warmDustPoints.visible = (idx === 1 || idx === 2 || idx === 6);
+
+  // 调用各页入场状态机与首翻/重翻台词
+  if (idx === -1) {
+    coverEnterTime = performance.now();
+    coverIdleSpoken = false;
+    pageScenes.get(-1).onEnter();
+    if (!st.cover_opened_once) {
+      showLine(def.lines.firstOpenBefore);
+    }
+  } else if (idx === 0) {
+    audio.playPopStagger(4, 0.25);
+    pageScenes.get(0).onEnter(currentWasSeen);
+    typographies.get(0).render();
+  } else if (idx === 1) {
+    audio.playPopStagger(2, 0.2);
+    const done = st.book_mechanism_done[1];
+    pageScenes.get(1).onEnter(currentWasSeen, done);
+    typographies.get(1).render({ inkDeepened: done, mechanismDone: done });
+    if (!currentWasSeen) showLine(def.lines.enter);
+  } else if (idx === 2) {
+    audio.playPopStagger(2, 0.2);
+    pageScenes.get(2).onEnter(currentWasSeen, st.book_mechanism_done[2]);
+    typographies.get(2).render();
+    if (!currentWasSeen) showLine(def.lines.enter);
+  } else if (idx === 3) {
+    audio.playPopStagger(2, 0.22);
+    pageScenes.get(3).onEnter(currentWasSeen, st.book_mechanism_done[3], st.lantern_fail);
+    typographies.get(3).render();
+  } else if (idx === 4) {
+    pageScenes.get(4).onEnter(currentWasSeen, st.page4_revealed_lines, st.page4_teddy_lit);
+  } else if (idx === 5) {
+    audio.playPopStagger(4, 0.14);
+    pageScenes.get(5).onEnter(st.placed_items, st.signature_done);
+    typographies.get(5).render({ showConditionalFinalLine: st.lina_asked && st.lina_accompanied });
+    if (!currentWasSeen) showLine(def.lines.enter);
+  } else if (idx === 6) {
+    const showNote = st.ending_choice === 'close' || (store.isDemoAll() && st.ending_choice !== 'turn_page');
+    pageScenes.get(6).onEnter(showNote);
+  }
+
+  refreshTurnButtons();
+  renderMechDock();
+}
+
+function refreshTurnButtons() {
+  const st = store.get();
+  if (currentIndex === -1) {
+    prevBtn.hidden = true;
+    nextBtn.hidden = false;
+    nextBtn.textContent = '翻开账本 →';
+    nextBtn.className = 'ledger-turn-corner is-next is-glow';
+    return;
+  }
+  if (currentIndex === 6) {
+    prevBtn.hidden = false;
+    prevBtn.textContent = '← 回到第五页';
+    nextBtn.hidden = false;
+    nextBtn.textContent = '合上离开';
+    nextBtn.className = 'ledger-turn-corner is-next is-glow';
+    return;
+  }
+  prevBtn.hidden = false;
+  prevBtn.textContent = currentIndex === 0 ? '← 封面' : '← 上一页';
+
+  if (currentIndex === 5) {
+    // 第五页通过结局选择去封底或回主山谷（演示模式下也可直翻封底）
+    nextBtn.hidden = !(store.isDemoAll() || st.ending_choice);
+    nextBtn.textContent = '封底 →';
+    nextBtn.className = 'ledger-turn-corner is-next is-glow';
+    return;
+  }
+
+  const nextIdx = currentIndex + 1;
+  const unlocked = store.isPageUnlocked(nextIdx);
+  const done = st.book_mechanism_done[currentIndex];
+  nextBtn.hidden = false;
+  nextBtn.textContent = unlocked ? '下一页 →' : '线缝未解 →';
+  nextBtn.className = 'ledger-turn-corner is-next' + (unlocked ? (done ? ' is-glow' : '') : ' is-stitched');
+}
+
+// ── 通用机关交互条（拖动 + 点击 3 次兜底 + 手机横屏 >= 44px）──────────────────────
+function renderMechDock() {
+  mechDock.innerHTML = '';
+  const st = store.get();
+
+  if (currentIndex === -1 || currentIndex === 6) {
+    mechDock.hidden = true;
+    return;
+  }
+  mechDock.hidden = false;
+
+  if (currentIndex === 0) {
+    const pg = pageScenes.get(0);
+    mechDock.innerHTML = `<span class="mech-label">页边拉条 · 描红线</span>`;
+    const slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '0'; slider.max = '100';
+    slider.value = String(Math.round(pg.getProgress() * 100));
+    slider.className = 'mech-slider';
+    slider.addEventListener('input', () => {
+      const v = Number(slider.value) / 100;
+      pg.setProgress(v, { isHardPull: v >= 0.99 });
+    });
+    slider.addEventListener('change', () => {
+      const v = Number(slider.value) / 100;
+      if (v > 0.12 && v < 0.88 && !st.book_mechanism_done[0]) {
+        // 拖动距离不足：松手回弹并轻提示
+        slider.value = '12';
+        pg.setProgress(0.12);
+        audio.playThreadTaut(0.7);
+      } else if (v >= 0.88) {
+        slider.value = '100';
+        pg.setProgress(1.0, { isHardPull: true });
+      }
+    });
+    const clickBtn = document.createElement('button');
+    clickBtn.type = 'button'; clickBtn.className = 'mech-chip is-breath';
+    clickBtn.textContent = st.book_mechanism_done[0] ? '再拉一下红线' : '拉动拉条';
+    clickBtn.addEventListener('click', () => {
+      if (pg.getProgress() >= 0.98) {
+        pg.setProgress(1.0, { isHardPull: true });
+        return;
+      }
+      clickAssistCount++;
+      const nextP = clickAssistCount === 1 ? 0.52 : 1.0;
+      slider.value = String(Math.round(nextP * 100));
+      pg.setProgress(nextP, { isHardPull: nextP >= 1 });
+      audio.playThreadTaut(0.8);
+    });
+    mechDock.append(slider, clickBtn);
+  } else if (currentIndex === 1) {
+    const pg = pageScenes.get(1);
+    const done = st.book_mechanism_done[1];
+    mechDock.innerHTML = `<span class="mech-label">拉条 · 纸偶入书</span>`;
+    const slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '0'; slider.max = '100';
+    slider.value = String(Math.round(pg.getProgress() * 100));
+    slider.className = 'mech-slider';
+    slider.addEventListener('input', () => {
+      const v = Number(slider.value) / 100;
+      if (done && v < 0.85) {
+        slider.value = '100';
+        pg.setProgress(v, { tryingPullOut: true });
+      } else {
+        pg.setProgress(v);
+      }
+    });
+    slider.addEventListener('change', () => {
+      const v = Number(slider.value) / 100;
+      if (!done && v > 0.1 && v < 0.88) {
+        slider.value = '10';
+        pg.setProgress(0.1);
+        audio.playThreadTaut(0.7);
+      } else if (!done && v >= 0.88) {
+        slider.value = '100';
+        pg.setProgress(1.0);
+      }
+    });
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mech-chip' + (done ? '' : ' is-breath');
+    btn.textContent = done ? '试着拉出纸偶' : '拉动滑入样品书';
+    btn.addEventListener('click', () => {
+      if (done) {
+        pg.setProgress(0.2, { tryingPullOut: true });
+        return;
+      }
+      clickAssistCount++;
+      const nextP = clickAssistCount === 1 ? 0.5 : 1.0;
+      slider.value = String(Math.round(nextP * 100));
+      pg.setProgress(nextP);
+      audio.playSlotClick();
+    });
+    mechDock.append(slider, btn);
+  } else if (currentIndex === 2) {
+    const pg = pageScenes.get(2);
+    mechDock.innerHTML = `<span class="mech-label">页边纸转盘 · 拉开窗帘</span>`;
+    const slider = document.createElement('input');
+    slider.type = 'range'; slider.min = '0'; slider.max = '100';
+    slider.value = String(Math.round(pg.getProgress() * 100));
+    slider.className = 'mech-slider';
+    slider.addEventListener('input', () => pg.setProgress(Number(slider.value) / 100));
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mech-chip is-breath';
+    btn.textContent = '转动转盘';
+    btn.addEventListener('click', () => {
+      clickAssistCount++;
+      const cur = pg.getProgress();
+      const nextP = cur < 0.45 ? 0.50 : (cur < 0.92 ? 1.0 : 0.0);
+      slider.value = String(Math.round(nextP * 100));
+      pg.setProgress(nextP);
+      audio.playSlotClick();
+    });
+    mechDock.append(slider, btn);
+  } else if (currentIndex === 3) {
+    const pg = pageScenes.get(3);
+    const done = st.book_mechanism_done[3];
+    mechDock.innerHTML = `<span class="mech-label">V 折断桥 · 空钩挂灯</span>`;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mech-chip' + (done ? '' : ' is-breath');
+    btn.textContent = done ? '轻碰小纸灯' : `把小纸灯挂上右钩（已落 ${st.lantern_fail} 次）`;
+    btn.addEventListener('click', () => pg.attemptHang());
+    mechDock.append(btn);
+  } else if (currentIndex === 4) {
+    const pg = pageScenes.get(4);
+    const revCount = st.page4_revealed_lines.filter(Boolean).length;
+    mechDock.innerHTML = `<span class="mech-label">在纸面上移动提灯照透墨块（${revCount}/3）</span>`;
+    const sweepBtn = document.createElement('button');
+    sweepBtn.type = 'button'; sweepBtn.className = 'mech-chip is-breath';
+    sweepBtn.textContent = '🏮 提灯慢扫纸背';
+    sweepBtn.addEventListener('click', () => pg.startAutoSweep());
+    mechDock.append(sweepBtn);
+  } else if (currentIndex === 5) {
+    const def = pageDefsByIndex.get(5);
+    const pg = pageScenes.get(5);
+    // 5 件记忆袋摆件（摆几件留几件，可取出重摆）
+    def.slotItems.forEach((item) => {
+      const active = st.placed_items.includes(item.id);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mech-chip' + (active ? ' is-active' : '');
+      b.textContent = `${active ? '✓ ' : '+ '}${item.label}`;
+      b.addEventListener('click', () => {
+        const added = store.togglePlacedItem(item.id);
+        pg.syncPlaced(store.get().placed_items);
+        audio.playSlotClick();
+        if (added) showLine({ spatial: 'near', text: item.line });
+        renderMechDock();
+      });
+      mechDock.append(b);
+    });
+
+    // 描名字按钮
+    const sigBtn = document.createElement('button');
+    sigBtn.type = 'button';
+    sigBtn.className = 'mech-chip' + (st.signature_done ? ' is-active' : ' is-breath');
+    sigBtn.textContent = st.signature_done ? '✓ 已描名字' : '描下名字';
+    sigBtn.addEventListener('click', () => openSignaturePad());
+    mechDock.append(sigBtn);
+
+    // 描完名字后出现：先问她（未问时）/ 合上书 / 再翻一页
+    if (st.signature_done) {
+      if (!st.lina_asked) {
+        const askBtn = document.createElement('button');
+        askBtn.type = 'button';
+        askBtn.className = 'mech-chip is-breath';
+        askBtn.textContent = '先问她想不想合上';
+        askBtn.addEventListener('click', () => startAskAndAccompany());
+        mechDock.append(askBtn);
+      }
+      const closeBookBtn = document.createElement('button');
+      closeBookBtn.type = 'button';
+      closeBookBtn.className = 'mech-chip is-primary';
+      closeBookBtn.textContent = '合上书';
+      closeBookBtn.addEventListener('click', () => triggerEnding('close'));
+
+      const turnPageBtn = document.createElement('button');
+      turnPageBtn.type = 'button';
+      turnPageBtn.className = 'mech-chip';
+      turnPageBtn.textContent = '再翻一页';
+      turnPageBtn.addEventListener('click', () => triggerEnding('turn_page'));
+
+      mechDock.append(closeBookBtn, turnPageBtn);
+    }
+  }
+}
+
+// ── 第五页：描名字画板、先问她与 20 秒静默陪伴、双结局分支 ──────────────────────
+let sigDrawing = false;
+let sigStrokes = 0;
+
+function openSignaturePad() {
+  sigOverlay.hidden = false;
+  sigStrokes = 0;
+  const g = sigCanvas.getContext('2d');
+  g.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+  g.strokeStyle = 'rgba(130, 108, 86, 0.28)';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(190, 56, 28, 0, Math.PI * 2);
+  g.moveTo(126, 168); g.quadraticCurveTo(138, 96, 190, 92); g.quadraticCurveTo(242, 96, 254, 168);
+  g.stroke();
+}
+
+function getCanvasPt(ev) {
+  const r = sigCanvas.getBoundingClientRect();
+  return {
+    x: (ev.clientX - r.left) * (sigCanvas.width / r.width),
+    y: (ev.clientY - r.top) * (sigCanvas.height / r.height),
+  };
+}
+sigCanvas.addEventListener('pointerdown', (e) => {
+  sigDrawing = true;
+  const g = sigCanvas.getContext('2d');
+  const p = getCanvasPt(e);
+  g.strokeStyle = '#261e19'; g.lineWidth = 3; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(p.x, p.y);
+});
+sigCanvas.addEventListener('pointermove', (e) => {
+  if (!sigDrawing) return;
+  const g = sigCanvas.getContext('2d');
+  const p = getCanvasPt(e);
+  g.lineTo(p.x, p.y); g.stroke();
+  sigStrokes++;
+});
+window.addEventListener('pointerup', () => { sigDrawing = false; });
+
+function completeSignature() {
+  sigOverlay.hidden = true;
+  store.setSignatureDone(true);
+  pageScenes.get(5).setSigned(true);
+  audio.playSlotClick();
+  showLine(pageDefsByIndex.get(5).lines.afterSignature);
+  renderMechDock();
+}
+sigAutoBtn.addEventListener('click', completeSignature);
+sigConfirmBtn.addEventListener('click', completeSignature);
+
+function startAskAndAccompany() {
+  store.setAsked(true);
+  showLine(pageDefsByIndex.get(5).lines.enter, 6500);
+  accompanyRemain = 20;
+  accompanyBanner.hidden = false;
+  accompanyText.textContent = `陪她安静待一会儿……（${accompanyRemain} 秒）`;
+  if (accompanyTimer) clearInterval(accompanyTimer);
+  accompanyTimer = setInterval(() => {
+    accompanyRemain--;
+    if (accompanyRemain <= 0) {
+      stopAccompany(true);
+    } else {
+      accompanyText.textContent = `陪她安静待一会儿……（${accompanyRemain} 秒）`;
+    }
+  }, 1000);
+  renderMechDock();
+}
+
+function stopAccompany(completed) {
+  if (accompanyTimer) { clearInterval(accompanyTimer); accompanyTimer = null; }
+  accompanyBanner.hidden = true;
+  if (completed) {
+    store.setAccompanied(true);
+    // 条件满足：左页末行墨迹未干浮现「今年，他问我了。」
+    typographies.get(5).render({ showConditionalFinalLine: true });
+    audio.playSlotClick();
+    renderMechDock();
+  }
+}
+accompanySkipBtn.addEventListener('click', () => stopAccompany(false));
+
+function triggerEnding(choice) {
+  stopAccompany(false);
+  store.setEndingChoice(choice);
+  store.markMechanismDone(5);
+  const st = store.get();
+  const lines = pageDefsByIndex.get(5).lines;
+  const askedAndAccompanied = st.lina_asked && st.lina_accompanied;
+
+  pageScenes.get(5).playEndingAnimation(choice);
+  audio.playTurn({ heavy: choice === 'close', seed: 901 });
+
+  if (askedAndAccompanied) {
+    showLine(choice === 'close' ? lines.closeAskedAndAccompanied : lines.turnPageAskedAndAccompanied, 6500);
+  } else {
+    // 未问直接选择：两种结局她都不说话，只有纸声
+    clearLine();
+  }
+
+  if (choice === 'close') {
+    setTimeout(() => {
+      if (currentIndex === 5) commitPageSwitch(6);
+    }, 1800);
+  } else {
+    refreshTurnButtons();
+  }
+}
+
+// ── 画布指针交互（±1.6° 阻尼视差 / 3D 机关直触 / 封面打开 / 第 4 页提灯扫纸背）──
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const pagePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.45);
+const hitPoint = new THREE.Vector3();
+
+const BASE_CAM_X = 0;
+const BASE_CAM_Y = 7.6;
+const BASE_CAM_Z = 10.7;
+const CAM_LOOK = new THREE.Vector3(0, 0.42, 0.15);
+let parallaxTargetX = 0;
+let parallaxTargetY = 0;
+let parallaxCurX = 0;
+let parallaxCurY = 0;
+
+let pointerDownAt = null;
+let active3DDrag = null; // { type, pageIndex, startX, startY, startProgress, moved }
+
+function setNDCFromEvent(e) {
+  const r = canvas.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  pointerNDC.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+}
+
+function hitInteractive3D(e) {
+  const pg = pageScenes.get(currentIndex);
+  if (!pg || !pg.root || !pg.root.visible) return null;
+  setNDCFromEvent(e);
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(pg.root.children, true);
+  for (const h of hits) {
+    if (h.object?.userData?.ledgerInteractive) {
+      return h.object.userData.ledgerInteractive;
+    }
+  }
+  return null;
+}
+
+function syncDockSlider(val01) {
+  const slider = mechDock.querySelector('.mech-slider');
+  if (slider) slider.value = String(Math.round(Math.max(0, Math.min(1, val01)) * 100));
+}
+
+window.addEventListener('pointermove', (e) => {
+  if (window.innerWidth > 0 && window.innerHeight > 0) {
+    const nx = (e.clientX / window.innerWidth) * 2 - 1;
+    const ny = (e.clientY / window.innerHeight) * 2 - 1;
+    parallaxTargetX = THREE.MathUtils.clamp(nx, -1, 1) * 0.45;
+    parallaxTargetY = THREE.MathUtils.clamp(-ny, -1, 1) * 0.22;
+  }
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  audio.unlock();
+  pointerDownAt = { x: e.clientX, y: e.clientY };
+
+  if (currentIndex === 4) {
+    updatePage4Lantern(e);
+    return;
+  }
+
+  const hit = hitInteractive3D(e);
+  if (hit) {
+    const pg = pageScenes.get(currentIndex);
+    if (hit.type === 'tab' || hit.type === 'wheel') {
+      active3DDrag = {
+        type: hit.type,
+        pageIndex: currentIndex,
+        startX: e.clientX,
+        startY: e.clientY,
+        startProgress: pg?.getProgress?.() || 0,
+        moved: false,
+      };
+      canvas.style.cursor = 'grabbing';
+    } else if (hit.type === 'lantern' && currentIndex === 3) {
+      pg?.attemptHang?.();
+    }
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (active3DDrag) {
+    const dx = e.clientX - active3DDrag.startX;
+    const dy = e.clientY - active3DDrag.startY;
+    if (Math.hypot(dx, dy) > 7) active3DDrag.moved = true;
+    const pg = pageScenes.get(active3DDrag.pageIndex);
+    if (!pg) return;
+    const st = store.get();
+
+    if (active3DDrag.type === 'tab') {
+      const nextP = THREE.MathUtils.clamp(active3DDrag.startProgress + dx / 155, 0, 1);
+      if (active3DDrag.pageIndex === 0) {
+        pg.setProgress(nextP, { isHardPull: nextP >= 0.99 });
+      } else if (active3DDrag.pageIndex === 1) {
+        if (st.book_mechanism_done[1] && nextP < 0.85) {
+          pg.setProgress(nextP, { tryingPullOut: true });
+          syncDockSlider(1);
+          return;
+        }
+        pg.setProgress(nextP);
+      }
+      syncDockSlider(pg.getProgress());
+    } else if (active3DDrag.type === 'wheel') {
+      const delta = (dy * 0.65 - dx * 0.65) / 145;
+      const nextP = THREE.MathUtils.clamp(active3DDrag.startProgress + delta, 0, 1);
+      pg.setProgress(nextP);
+      syncDockSlider(pg.getProgress());
+    }
+    return;
+  }
+
+  if (currentIndex === 4) {
+    updatePage4Lantern(e);
+    canvas.style.cursor = 'crosshair';
+    return;
+  }
+
+  if (currentIndex >= 0 && currentIndex <= 3) {
+    const hover = hitInteractive3D(e);
+    canvas.style.cursor = hover ? (hover.type === 'lantern' ? 'pointer' : 'grab') : 'default';
+  } else {
+    canvas.style.cursor = currentIndex === -1 ? 'pointer' : 'default';
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (active3DDrag) {
+    const drag = active3DDrag;
+    active3DDrag = null;
+    canvas.style.cursor = 'default';
+    const pg = pageScenes.get(drag.pageIndex);
+    const st = store.get();
+    if (pg && !drag.moved) {
+      // 点击 3D 机关时的兜底步进，与纸签按钮体验完全一致
+      if (drag.type === 'tab' && drag.pageIndex === 0) {
+        if (pg.getProgress() >= 0.98) {
+          pg.setProgress(1.0, { isHardPull: true });
+        } else {
+          clickAssistCount++;
+          const nextP = clickAssistCount === 1 ? 0.52 : 1.0;
+          pg.setProgress(nextP, { isHardPull: nextP >= 1 });
+          syncDockSlider(nextP);
+          audio.playThreadTaut(0.8);
+        }
+      } else if (drag.type === 'tab' && drag.pageIndex === 1) {
+        if (st.book_mechanism_done[1]) {
+          pg.setProgress(0.2, { tryingPullOut: true });
+        } else {
+          clickAssistCount++;
+          const nextP = clickAssistCount === 1 ? 0.50 : 1.0;
+          pg.setProgress(nextP);
+          syncDockSlider(nextP);
+          audio.playSlotClick();
+        }
+      } else if (drag.type === 'wheel' && drag.pageIndex === 2) {
+        const cur = pg.getProgress();
+        const nextP = cur < 0.45 ? 0.50 : (cur < 0.92 ? 1.0 : 0.0);
+        pg.setProgress(nextP);
+        syncDockSlider(nextP);
+        audio.playSlotClick();
+      }
+    }
+    pointerDownAt = null;
+    return;
+  }
+
+  if (currentIndex === -1 && pointerDownAt) {
+    const dy = pointerDownAt.y - e.clientY;
+    const elapsed = performance.now() - coverEnterTime;
+    // 封面特写 0.8 秒后允许点击或上滑翻开
+    if (elapsed >= 750 || dy > 24) {
+      store.get().cover_opened_once = true;
+      audio.playTurn({ seed: 1 });
+      commitPageSwitch(0);
+    }
+  }
+  pointerDownAt = null;
+});
+
+function updatePage4Lantern(e) {
+  setNDCFromEvent(e);
+  raycaster.setFromCamera(pointerNDC, camera);
+  // 优先对微拱曲面双页做精确射线拾取（UV 与动态叠字 100% 精准对齐）
+  const pageHits = raycaster.intersectObjects([leftPageMesh, rightPageMesh], false);
+  if (pageHits.length > 0 && pageHits[0].uv) {
+    const isRight = pageHits[0].object === rightPageMesh;
+    const u = isRight ? 0.5 + pageHits[0].uv.x * 0.5 : pageHits[0].uv.x * 0.5;
+    const v = 1 - pageHits[0].uv.y;
+    pageScenes.get(4).setLanternUV({ x: THREE.MathUtils.clamp(u, 0, 1), y: THREE.MathUtils.clamp(v, 0, 1) });
+    return;
+  }
+  if (raycaster.ray.intersectPlane(pagePlane, hitPoint)) {
+    const u = (hitPoint.x + BOOK_HALF_W) / (BOOK_HALF_W * 2);
+    const v = (hitPoint.z + BOOK_H / 2) / BOOK_H;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+      pageScenes.get(4).setLanternUV({ x: u, y: v });
+    }
+  }
+}
+
+// ── 顶部与翻页按钮事件 / Esc 返回木屋 ───────────────────────────────────────────
+function closeLedgerAndReturn() {
+  audio.stopAmbient();
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'fsv:close-ledger-book' }, '*');
+    }
+  } catch (_) {}
+}
+
+closeBtn.addEventListener('click', closeLedgerAndReturn);
+soundBtn.addEventListener('click', () => {
+  audio.unlock();
+  const nextMuted = !audio.isMuted();
+  audio.setMuted(nextMuted);
+  soundBtn.textContent = nextMuted ? '纸声：关' : '纸声：开';
+});
+prevBtn.addEventListener('click', () => {
+  audio.unlock();
+  goToPage(currentIndex - 1);
+});
+nextBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (currentIndex === -1) {
+    store.get().cover_opened_once = true;
+    audio.playTurn({ seed: 1 });
+    commitPageSwitch(0);
+  } else if (currentIndex === 6) {
+    closeLedgerAndReturn();
+  } else {
+    goToPage(currentIndex + 1);
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') {
+    if (!sigOverlay.hidden) { sigOverlay.hidden = true; return; }
+    closeLedgerAndReturn();
+  }
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ── 主循环（严格遵循 papercraft 铁律：dt 钳制在 [0, 0.05]）──────────────────────
+let lastTime = performance.now();
+let elapsed = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+  lastTime = now;
+  elapsed += dt;
+
+  // 曝光平滑过渡
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, targetExposure, Math.min(1, dt * 3.5));
+
+  // ±1.6° 鼠标阻尼 3D 视差（围绕基础俯拍位平滑偏移，不破坏射线拾取与自动化验收）
+  const pEase = Math.min(1, dt * 3.2);
+  parallaxCurX = THREE.MathUtils.lerp(parallaxCurX, parallaxTargetX, pEase);
+  parallaxCurY = THREE.MathUtils.lerp(parallaxCurY, parallaxTargetY, pEase);
+  camera.position.set(BASE_CAM_X + parallaxCurX, BASE_CAM_Y + parallaxCurY, BASE_CAM_Z);
+  camera.lookAt(CAM_LOOK);
+
+  // 桌角复古台灯呼吸微光
+  if (openBookShell.visible) {
+    deskLampHalo.material.opacity = 0.42 + Math.sin(elapsed * 1.55) * 0.04;
+  }
+
+  // 外景雪页慢落纸屑雪花（序页 / 断桥 / 第五页）
+  if (snowFlakeGroup.visible) {
+    for (const f of snowFlakes) {
+      f.m.position.y -= f.speedY * dt;
+      f.m.position.x = f.baseX + Math.sin(elapsed * f.swayFreq + f.phase) * f.swayAmp;
+      f.m.rotation.x += dt * 0.55;
+      f.m.rotation.z += dt * 0.42;
+      if (f.m.position.y < 0.24) {
+        f.m.position.y = 3.75 + (f.phase % 0.65);
+      }
+    }
+  }
+
+  // 暖室与封底缓飘暖金微尘（样品 / 窗帘 / 封底）
+  if (warmDustPoints.visible) {
+    const dp = warmDustGeo.attributes.position;
+    for (let i = 0; i < dustCount; i++) {
+      const sd = warmDustSeeds[i];
+      let nx = dp.getX(i) + sd.vx * dt;
+      if (nx > 4.6) nx = -4.6;
+      dp.setX(i, nx);
+      dp.setY(i, sd.baseY + Math.sin(elapsed * 0.65 + sd.phase) * 0.14);
+    }
+    dp.needsUpdate = true;
+  }
+
+  // 封面停顿 5 秒未打开触发莉娜轻催
+  if (currentIndex === -1 && !coverIdleSpoken && !store.get().cover_opened_once && (now - coverEnterTime) >= 5000) {
+    coverIdleSpoken = true;
+    showLine(pageDefsByIndex.get(-1).lines.idle5s);
+  }
+
+  // 实体翻页与未解锁页红线扯回动画
+  if (turnAnim) {
+    turnAnim.t += dt;
+    const u = Math.min(1, turnAnim.t / turnAnim.dur);
+    if (turnAnim.type === 'pullback') {
+      // 翻到一半（~38%）被红线猛地扯回
+      const arc = u < 0.45 ? (u / 0.45) * 0.38 : 0.38 * (1 - ((u - 0.45) / 0.55));
+      turnLeafPivot.rotation.z = arc * Math.PI;
+      if (u >= 1) {
+        turnLeafPivot.visible = false;
+        pullBackThread.visible = false;
+        turnAnim = null;
+      }
+    } else {
+      const angle = turnAnim.type === 'forward' ? u * Math.PI : (1 - u) * Math.PI;
+      turnLeafPivot.rotation.z = angle;
+      if (!turnAnim.switched && u >= 0.5) {
+        turnAnim.switched = true;
+        commitPageSwitch(turnAnim.target);
+      }
+      if (u >= 1) {
+        turnLeafPivot.visible = false;
+        turnAnim = null;
+      }
+    }
+  }
+
+  const active = pageScenes.get(currentIndex);
+  if (active) active.update(dt, elapsed);
+
+  renderer.render(scene, camera);
+}
+
+// ── 启动默认落在第 0 页封面（或 ?page=N 调试直达）──────────────────────────────
+const initPageParam = new URLSearchParams(window.location.search).get('page');
+const startIdx = initPageParam !== null ? Number(initPageParam) : -1;
+commitPageSwitch(Number.isFinite(startIdx) ? startIdx : -1);
+requestAnimationFrame(animate);
+
+// 暴露自动化验收接口
+window.__ledgerDebug = {
+  getCurrentIndex: () => currentIndex,
+  getState: () => JSON.parse(JSON.stringify(store.get())),
+  goToPage: (idx, opts) => goToPage(idx, opts),
+  commitPageSwitch: (idx) => commitPageSwitch(idx),
+  unlockAll: () => { for (let i = 0; i <= 5; i++) store.unlockPage(i); refreshTurnButtons(); },
+  setPageProgress: (p, opts) => pageScenes.get(currentIndex)?.setProgress?.(p, opts),
+  attemptHangLantern: () => pageScenes.get(3)?.attemptHang?.(),
+  sweepPage4: () => pageScenes.get(4)?.startAutoSweep?.(),
+  forceRevealPage4: () => {
+    for (let i = 0; i < 3; i++) store.setPage4LineRevealed(i);
+    store.setPage4TeddyLit();
+    store.markMechanismDone(4);
+    typographies.get(4).render({ revealedLines: [true, true, true], lineProgress: [1, 1, 1], teddyLit: true, allRevealed: true });
+    targetExposure = 1.04;
+    refreshTurnButtons();
+    renderMechDock();
+  },
+  placeItem: (id) => {
+    store.togglePlacedItem(id);
+    pageScenes.get(5).syncPlaced(store.get().placed_items);
+    renderMechDock();
+  },
+  completeSignature,
+  setAskedAccompanied: (asked, accompanied) => {
+    store.setAsked(asked);
+    store.setAccompanied(accompanied);
+    typographies.get(5).render({ showConditionalFinalLine: asked && accompanied });
+    renderMechDock();
+  },
+  triggerEnding,
+  getSubtitle: () => subtitleEl.textContent,
+  isPullbackActive: () => turnAnim?.type === 'pullback',
+  getCutoutStatus: () => ({ ready: cutouts.ready, count: cutouts.count, manifest: cutouts.manifest }),
+};

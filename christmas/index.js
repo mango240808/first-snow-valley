@@ -6,7 +6,7 @@ import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
 import { createRoom } from "./scene/room.js";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
-import { createTable } from "./scene/table.js";
+import { createTable } from "./scene/table.js?v=20261217o";
 import { createOutside } from "./outside.js";
 import { createLighting } from "./lighting.js";
 import { AudioEngine } from "./audio.js";
@@ -49,6 +49,7 @@ const INTERACTION_PROMPTS = {
   "drink-cocoa": "左键 / E · 品尝一杯热可可",
   "cookies": "左键 / E · 品尝姜饼曲奇与温牛奶",
   "open-diary": "左键 / E · 翻阅《初雪山谷的守灯人手记》（纸艺漫游世界）",
+  "open-ledger-book": "左键 / E · 翻看灰布旧账本《边角账》（手工立体书）",
   "clock-chime": "左键 / E · 聆听机械摆钟报时",
   "table-gift": "左键 / E · 打开圣诞惊喜礼盒",
   "candle": "左键 / E · 轻拨烛火",
@@ -418,6 +419,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   const scopeTipEl = getEl("telescope-tip");
   const diaryModalEl = getEl("diary-modal");
   const papercraftIframeEl = getEl("papercraft-iframe");
+  const ledgerModalEl = getEl("ledger-modal");
+  const ledgerIframeEl = getEl("ledger-iframe");
+  const ledgerCloseBtn = getEl("ledger-modal-close");
+  let ledgerBookOpen = false;
   const papercraftHintEl = getEl("papercraft-hint");
   const papercraftCloseBtn = getEl("papercraft-modal-close");
   const snowglobeModalEl = getEl("snowglobe-modal");
@@ -652,7 +657,43 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
 
   let papercraftHintTimer = null;
 
+  function setLedgerOpen(open) {
+    const next = !!open;
+    if (next === ledgerBookOpen && !next) return;
+    ledgerBookOpen = next;
+    sharedState.diaryOpen = next;
+    if (typeof window !== "undefined") {
+      window.__papercraftBookOpen = next;
+      window.__ledgerBookOpen = next;
+    }
+    if (ledgerModalEl) {
+      ledgerModalEl.classList.toggle("is-visible", next);
+      ledgerModalEl.setAttribute("aria-hidden", next ? "false" : "true");
+    }
+    if (next) {
+      if (sharedState.snowglobeOpen) setSnowglobeOpen(false);
+      if (sharedState.shredTreeActive) setShredTreeInspect(false);
+      if (telescopeState.active) setTelescopeActive(false);
+      if (typeof document !== "undefined" && document.pointerLockElement) {
+        try { document.exitPointerLock?.(); } catch (_) {}
+      }
+      if (ledgerIframeEl) {
+        const curSrc = ledgerIframeEl.getAttribute("src");
+        if (!curSrc || curSrc === "about:blank") {
+          const targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261217o";
+          ledgerIframeEl.setAttribute("src", targetSrc);
+        }
+      }
+      setTimeout(() => {
+        try { ledgerIframeEl?.contentWindow?.focus?.(); } catch (_) {}
+      }, 80);
+      clearHoverHighlight();
+      if (promptEl) promptEl.classList.remove("is-visible");
+    }
+  }
+
   function setDiaryOpen(open) {
+    if (open && ledgerBookOpen) setLedgerOpen(false);
     const next = !!open;
     if (next === sharedState.diaryOpen && !next) return;
     sharedState.diaryOpen = next;
@@ -781,10 +822,24 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (e.target === diaryModalEl) setDiaryOpen(false);
     });
   }
+  if (ledgerCloseBtn) {
+    ledgerCloseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setLedgerOpen(false);
+    });
+  }
+  if (ledgerModalEl) {
+    ledgerModalEl.addEventListener("click", (e) => {
+      if (e.target === ledgerModalEl) setLedgerOpen(false);
+    });
+  }
   if (typeof window !== "undefined") {
     window.addEventListener("message", (event) => {
       if (event.data && (event.data.type === "close-papercraft" || event.data.type === "close-papercraft-book")) {
         setDiaryOpen(false);
+      }
+      if (event.data && event.data.type === "fsv:close-ledger-book") {
+        setLedgerOpen(false);
       }
     });
   }
@@ -1238,6 +1293,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         setDiaryOpen(!sharedState.diaryOpen);
         audio.unlock().then((r) => r && audio.playWipe());
         break;
+      case "open-ledger-book":
+        setLedgerOpen(!ledgerBookOpen);
+        audio.unlock().then((r) => r && audio.playWipe());
+        break;
       case "clock-chime": {
         invoke(fireplace, "chimeClock");
         audio.unlock().then((r) => r && audio.playClockChime());
@@ -1635,6 +1694,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         setSnowglobeOpen(false);
         return;
       }
+      if (ledgerBookOpen) {
+        event.preventDefault();
+        setLedgerOpen(false);
+        return;
+      }
       if (sharedState.diaryOpen) {
         event.preventDefault();
         // 分层 Esc 关闭：若纸艺立体书当前已掀开木屋内景，优先合上木屋而非直接关闭整本立体书
@@ -1827,6 +1891,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     setCurtainsOpen,
     setLightZone,
     setDiaryOpen,
+    setLedgerOpen,
     handleAction,
     interactWithScene,
     interactCenter,

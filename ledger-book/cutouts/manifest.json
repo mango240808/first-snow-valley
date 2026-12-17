@@ -1,0 +1,351 @@
+{
+  "ready": true,
+  "sheetCount": 9,
+  "pieceCount": 48,
+  "webpQuality": 80,
+  "scaleMul": 1.0,
+  "texturesBytes": 584570,
+  "cutoutsBytes": 1435186,
+  "totalBytes": 2019756,
+  "totalKB": 1815.6,
+  "totalMB": 1.773,
+  "budgetBytes": 2097152,
+  "items": {
+    "s1_mountains_aurora": {
+      "file": "s1_mountains_aurora.webp",
+      "width": 550,
+      "height": 322,
+      "aspect": 1.7081,
+      "bytes": 25918
+    },
+    "s1_bridge_left_broken": {
+      "file": "s1_bridge_left_broken.webp",
+      "width": 506,
+      "height": 308,
+      "aspect": 1.6429,
+      "bytes": 33950
+    },
+    "s1_pine_trio": {
+      "file": "s1_pine_trio.webp",
+      "width": 344,
+      "height": 322,
+      "aspect": 1.0683,
+      "bytes": 24750
+    },
+    "s1_cabin_unfinished": {
+      "file": "s1_cabin_unfinished.webp",
+      "width": 350,
+      "height": 277,
+      "aspect": 1.2635,
+      "bytes": 16220
+    },
+    "s2_workshop_table": {
+      "file": "s2_workshop_table.webp",
+      "width": 540,
+      "height": 336,
+      "aspect": 1.6071,
+      "bytes": 38644
+    },
+    "s2_workshop_shelf": {
+      "file": "s2_workshop_shelf.webp",
+      "width": 520,
+      "height": 349,
+      "aspect": 1.49,
+      "bytes": 50306
+    },
+    "s2_lina_young": {
+      "file": "s2_lina_young.webp",
+      "width": 194,
+      "height": 384,
+      "aspect": 0.5052,
+      "bytes": 18258
+    },
+    "s2_elias_tiny": {
+      "file": "s2_elias_tiny.webp",
+      "width": 137,
+      "height": 288,
+      "aspect": 0.4757,
+      "bytes": 11262
+    },
+    "s2_price_tag": {
+      "file": "s2_price_tag.webp",
+      "width": 223,
+      "height": 288,
+      "aspect": 0.7743,
+      "bytes": 11156
+    },
+    "s3_lace_curtain": {
+      "file": "s3_lace_curtain.webp",
+      "width": 153,
+      "height": 306,
+      "aspect": 0.5,
+      "bytes": 9854
+    },
+    "s3_wedding_dress": {
+      "file": "s3_wedding_dress.webp",
+      "width": 237,
+      "height": 282,
+      "aspect": 0.8404,
+      "bytes": 9682
+    },
+    "s3_carpenter_amber": {
+      "file": "s3_carpenter_amber.webp",
+      "width": 210,
+      "height": 247,
+      "aspect": 0.8502,
+      "bytes": 12006
+    },
+    "s3_mother_baby_amber": {
+      "file": "s3_mother_baby_amber.webp",
+      "width": 168,
+      "height": 244,
+      "aspect": 0.6885,
+      "bytes": 7286
+    },
+    "s3_table_socks": {
+      "file": "s3_table_socks.webp",
+      "width": 183,
+      "height": 232,
+      "aspect": 0.7888,
+      "bytes": 8484
+    },
+    "s4_bridge_left": {
+      "file": "s4_bridge_left.webp",
+      "width": 540,
+      "height": 293,
+      "aspect": 1.843,
+      "bytes": 44136
+    },
+    "s4_bridge_right": {
+      "file": "s4_bridge_right.webp",
+      "width": 540,
+      "height": 290,
+      "aspect": 1.8621,
+      "bytes": 42436
+    },
+    "s4_post_family_lit": {
+      "file": "s4_post_family_lit.webp",
+      "width": 433,
+      "height": 480,
+      "aspect": 0.9021,
+      "bytes": 33264
+    },
+    "s4_lantern_unlit": {
+      "file": "s4_lantern_unlit.webp",
+      "width": 254,
+      "height": 320,
+      "aspect": 0.7937,
+      "bytes": 16376
+    },
+    "s5_tunnel_frame": {
+      "file": "s5_tunnel_frame.webp",
+      "width": 620,
+      "height": 604,
+      "aspect": 1.0265,
+      "bytes": 58620
+    },
+    "s5_closed_door": {
+      "file": "s5_closed_door.webp",
+      "width": 450,
+      "height": 460,
+      "aspect": 0.9783,
+      "bytes": 31672
+    },
+    "s5_teddy_unfinished": {
+      "file": "s5_teddy_unfinished.webp",
+      "width": 480,
+      "height": 257,
+      "aspect": 1.8677,
+      "bytes": 27370
+    },
+    "s5_hand_lantern": {
+      "file": "s5_hand_lantern.webp",
+      "width": 256,
+      "height": 360,
+      "aspect": 0.7111,
+      "bytes": 24762
+    },
+    "s6_aurora_sky_mtns": {
+      "file": "s6_aurora_sky_mtns.webp",
+      "width": 680,
+      "height": 305,
+      "aspect": 2.2295,
+      "bytes": 36396
+    },
+    "s6_xmas_tree": {
+      "file": "s6_xmas_tree.webp",
+      "width": 327,
+      "height": 480,
+      "aspect": 0.6813,
+      "bytes": 34750
+    },
+    "s6_human_outline": {
+      "file": "s6_human_outline.webp",
+      "width": 191,
+      "height": 420,
+      "aspect": 0.4548,
+      "bytes": 17242
+    },
+    "s6_river_lantern": {
+      "file": "s6_river_lantern.webp",
+      "width": 263,
+      "height": 288,
+      "aspect": 0.9132,
+      "bytes": 14120
+    },
+    "s6_polaroid": {
+      "file": "s6_polaroid.webp",
+      "width": 239,
+      "height": 288,
+      "aspect": 0.8299,
+      "bytes": 7220
+    },
+    "s6_postcard": {
+      "file": "s6_postcard.webp",
+      "width": 300,
+      "height": 209,
+      "aspect": 1.4354,
+      "bytes": 7390
+    },
+    "s6_pinecone": {
+      "file": "s6_pinecone.webp",
+      "width": 215,
+      "height": 260,
+      "aspect": 0.8269,
+      "bytes": 17194
+    },
+    "s6_snowball": {
+      "file": "s6_snowball.webp",
+      "width": 259,
+      "height": 260,
+      "aspect": 0.9962,
+      "bytes": 12560
+    },
+    "s3_rotary_wheel": {
+      "file": "s3_rotary_wheel.webp",
+      "width": 208,
+      "height": 231,
+      "aspect": 0.9004,
+      "bytes": 11884
+    },
+    "s3_cabin_shell": {
+      "file": "s3_cabin_shell.webp",
+      "width": 840,
+      "height": 571,
+      "aspect": 1.4711,
+      "bytes": 109976
+    },
+    "env_snow_hill_wide": {
+      "file": "env_snow_hill_wide.webp",
+      "width": 680,
+      "height": 250,
+      "aspect": 2.72,
+      "bytes": 20630
+    },
+    "env_fg_pine_corner": {
+      "file": "env_fg_pine_corner.webp",
+      "width": 500,
+      "height": 315,
+      "aspect": 1.5873,
+      "bytes": 35190
+    },
+    "env_river_ice_bank": {
+      "file": "env_river_ice_bank.webp",
+      "width": 680,
+      "height": 296,
+      "aspect": 2.2973,
+      "bytes": 33272
+    },
+    "env_snow_mound_slots": {
+      "file": "env_snow_mound_slots.webp",
+      "width": 640,
+      "height": 333,
+      "aspect": 1.9219,
+      "bytes": 23882
+    },
+    "env_snow_shrubs_rocks": {
+      "file": "env_snow_shrubs_rocks.webp",
+      "width": 500,
+      "height": 258,
+      "aspect": 1.938,
+      "bytes": 28744
+    },
+    "env_aurora_ribbon_extra": {
+      "file": "env_aurora_ribbon_extra.webp",
+      "width": 520,
+      "height": 242,
+      "aspect": 2.1488,
+      "bytes": 19914
+    },
+    "env_workshop_left_wall": {
+      "file": "env_workshop_left_wall.webp",
+      "width": 640,
+      "height": 377,
+      "aspect": 1.6976,
+      "bytes": 48282
+    },
+    "env_workshop_floor": {
+      "file": "env_workshop_floor.webp",
+      "width": 680,
+      "height": 433,
+      "aspect": 1.5704,
+      "bytes": 50586
+    },
+    "env_cabin_rug_floor": {
+      "file": "env_cabin_rug_floor.webp",
+      "width": 680,
+      "height": 304,
+      "aspect": 2.2368,
+      "bytes": 45776
+    },
+    "env_cabin_left_sidewall": {
+      "file": "env_cabin_left_sidewall.webp",
+      "width": 640,
+      "height": 363,
+      "aspect": 1.7631,
+      "bytes": 43672
+    },
+    "env_ink_scribble_cluster": {
+      "file": "env_ink_scribble_cluster.webp",
+      "width": 520,
+      "height": 386,
+      "aspect": 1.3472,
+      "bytes": 53160
+    },
+    "env_desk_props_sprig": {
+      "file": "env_desk_props_sprig.webp",
+      "width": 440,
+      "height": 426,
+      "aspect": 1.0329,
+      "bytes": 46326
+    },
+    "env_p5_heavy_ink_torn": {
+      "file": "env_p5_heavy_ink_torn.webp",
+      "width": 537,
+      "height": 540,
+      "bytes": 82476,
+      "sheet": "env_sheet_c_p5_p6"
+    },
+    "env_p5_sewing_cotton_mess": {
+      "file": "env_p5_sewing_cotton_mess.webp",
+      "width": 520,
+      "height": 497,
+      "bytes": 67326,
+      "sheet": "env_sheet_c_p5_p6"
+    },
+    "env_p6_torn_ledger_edge": {
+      "file": "env_p6_torn_ledger_edge.webp",
+      "width": 288,
+      "height": 560,
+      "bytes": 33184,
+      "sheet": "env_sheet_c_p5_p6"
+    },
+    "env_p6_quill_inkwell_snow": {
+      "file": "env_p6_quill_inkwell_snow.webp",
+      "width": 494,
+      "height": 520,
+      "bytes": 31188,
+      "sheet": "env_sheet_c_p5_p6"
+    }
+  }
+}

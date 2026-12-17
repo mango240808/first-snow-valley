@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>边角账 · 立体书</title>
+  <link rel="stylesheet" href="./style.css?v=20261217o" />
+</head>
+<body>
+  <canvas id="ledger-canvas" aria-label="边角账手工立体书舞台"></canvas>
+
+  <header class="ledger-top">
+    <div class="ledger-page-tag" id="ledger-page-tag">封面</div>
+    <div class="ledger-top-btns">
+      <button type="button" class="ledger-btn" id="ledger-sound-btn" aria-label="切换纸声">纸声：开</button>
+      <button type="button" class="ledger-btn" id="ledger-close-btn" aria-label="返回木屋">合起返回</button>
+    </div>
+  </header>
+
+  <button type="button" class="ledger-turn-corner is-prev" id="btn-prev-page" hidden>← 上一页</button>
+  <button type="button" class="ledger-turn-corner is-next" id="btn-next-page" hidden>下一页 →</button>
+
+  <div class="ledger-mech-dock" id="ledger-mech-dock" hidden></div>
+
+  <div class="accompany-banner" id="accompany-banner" hidden>
+    <span id="accompany-text">陪她安静待一会儿……（20 秒）</span>
+    <button type="button" class="ledger-btn" id="btn-accompany-skip">不等了，直接决定</button>
+  </div>
+
+  <div class="sig-overlay" id="sig-overlay" hidden>
+    <div class="sig-card">
+      <h4>最后一页 · 人形轮廓</h4>
+      <p>在轮廓内任意描下名字，或轻点自动描完</p>
+      <canvas id="sig-draw-canvas" width="380" height="170"></canvas>
+      <div class="sig-actions">
+        <button type="button" class="ledger-btn" id="btn-sig-auto">自动描完</button>
+        <button type="button" class="ledger-btn is-primary" id="btn-sig-confirm">落笔完成</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ledger-subtitle" id="ledger-subtitle" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./main.js?v=20261217o"></script>
+</body>
+</html>

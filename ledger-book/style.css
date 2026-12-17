@@ -1,0 +1,342 @@
+:root {
+  --ink: #2a2018;
+  --ink-soft: #5b4634;
+  --paper: #ebe0ca;
+  --paper-bright: #f4ecdb;
+  --paper-edge: rgba(92, 68, 46, 0.48);
+  --amber: #c98642;
+  --wine: #8f2d36;
+  --cloth: #686d75;
+  --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --font-ui: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #17120e;
+  color: var(--paper);
+  font-family: var(--font-serif);
+  user-select: none;
+  touch-action: none;
+}
+
+#ledger-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 顶部极简旧纸书签栏（仅返回木屋与页码，去网页科技感） */
+.ledger-top {
+  position: fixed;
+  top: 14px;
+  left: 18px;
+  right: 18px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.ledger-page-tag {
+  pointer-events: none;
+  padding: 6px 14px;
+  border-radius: 3px;
+  background: rgba(235, 224, 202, 0.88);
+  border: 1px solid var(--paper-edge);
+  box-shadow: 0 4px 14px rgba(12, 8, 5, 0.36);
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  color: var(--ink);
+}
+
+.ledger-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.ledger-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 4px;
+  border: 1px solid var(--paper-edge);
+  background: linear-gradient(180deg, rgba(242, 233, 214, 0.94), rgba(227, 214, 189, 0.91));
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(12, 8, 5, 0.38), inset 0 1px 0 rgba(255, 250, 240, 0.65);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.ledger-btn:hover {
+  background: linear-gradient(180deg, rgba(248, 241, 226, 0.98), rgba(235, 223, 199, 0.96));
+  border-color: rgba(143, 45, 54, 0.65);
+}
+
+.ledger-btn:active { transform: scale(0.97); }
+.ledger-btn.is-primary {
+  border-color: #6d1f27;
+  background: linear-gradient(180deg, #9d343e, #82252e);
+  color: #fcf4e4;
+  box-shadow: 0 5px 16px rgba(18, 9, 6, 0.42), inset 0 1px 0 rgba(255, 225, 210, 0.25);
+}
+
+/* 页角折纸签翻页热区（左右 >= 44px 触控） */
+.ledger-turn-corner {
+  position: fixed;
+  bottom: 84px;
+  z-index: 25;
+  min-width: 56px;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 4px;
+  border: 1px solid var(--paper-edge);
+  background: linear-gradient(180deg, rgba(241, 232, 213, 0.93), rgba(225, 212, 186, 0.90));
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(12, 8, 5, 0.42), inset 0 1px 0 rgba(255, 250, 238, 0.7);
+  transition: opacity 0.25s ease, transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.ledger-turn-corner:hover {
+  border-color: rgba(143, 45, 54, 0.68);
+  transform: translateY(-1px);
+}
+.ledger-turn-corner.is-prev { left: 18px; }
+.ledger-turn-corner.is-next { right: 18px; }
+.ledger-turn-corner.is-glow {
+  border-color: rgba(186, 122, 48, 0.86);
+  box-shadow: 0 6px 20px rgba(12, 8, 5, 0.44), 0 0 16px rgba(229, 167, 82, 0.34);
+}
+.ledger-turn-corner.is-stitched {
+  opacity: 0.72;
+  border-style: dashed;
+  border-width: 1.5px;
+  border-color: rgba(143, 45, 54, 0.78);
+  color: #6b222a;
+}
+.ledger-turn-corner[hidden] { display: none; }
+
+/* 机关交互旧纸签底座（拉条 / 转盘 / 挂纸灯 / 提灯扫纸背 / 第五页摆件与结局） */
+.ledger-mech-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 7px;
+  max-width: min(940px, calc(100vw - 170px));
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(240, 231, 211, 0.94), rgba(228, 215, 189, 0.92));
+  border: 1px solid var(--paper-edge);
+  outline: 1px dashed rgba(112, 84, 56, 0.26);
+  outline-offset: -4px;
+  box-shadow: 0 6px 20px rgba(12, 8, 5, 0.45), inset 0 1px 0 rgba(255, 250, 240, 0.65);
+}
+.ledger-mech-dock[hidden] { display: none; }
+
+.mech-label {
+  font-size: 12.5px;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+/* 暗褐纸缝轨道滑块 */
+.mech-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 200px;
+  height: 44px;
+  background: transparent;
+  cursor: grab;
+}
+.mech-slider:active { cursor: grabbing; }
+.mech-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(92, 68, 46, 0.28);
+  border: 1px dashed rgba(92, 68, 46, 0.45);
+}
+.mech-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: #8f2d36;
+  border: 2px solid #f6eedc;
+  box-shadow: 0 2px 6px rgba(24, 15, 10, 0.42);
+}
+.mech-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(92, 68, 46, 0.28);
+  border: 1px dashed rgba(92, 68, 46, 0.45);
+}
+.mech-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #8f2d36;
+  border: 2px solid #f6eedc;
+  box-shadow: 0 2px 6px rgba(24, 15, 10, 0.42);
+}
+
+.mech-chip {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(92, 68, 46, 0.48);
+  background: rgba(247, 240, 226, 0.90);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(42, 30, 20, 0.14), inset 0 1px 0 rgba(255, 252, 244, 0.8);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.mech-chip:hover {
+  background: #faf3e4;
+  border-color: rgba(143, 45, 54, 0.72);
+}
+.mech-chip:active { transform: scale(0.97); }
+.mech-chip.is-active {
+  background: rgba(143, 45, 54, 0.13);
+  border-color: #8f2d36;
+  color: #6c1c24;
+  font-weight: 600;
+}
+.mech-chip.is-primary {
+  background: linear-gradient(180deg, #9d343e, #82252e);
+  border-color: #6d1f27;
+  color: #fcf4e4;
+}
+.mech-chip.is-breath {
+  border-color: rgba(184, 118, 44, 0.85);
+  animation: breathGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes breathGlow {
+  0%, 100% { box-shadow: 0 2px 6px rgba(42, 30, 20, 0.16), 0 0 0 rgba(196, 132, 56, 0.12); }
+  50% { box-shadow: 0 2px 8px rgba(42, 30, 20, 0.22), 0 0 14px rgba(196, 132, 56, 0.46); }
+}
+
+/* 第五页描名画板浮层（仅在点击描名时弹出，任意轨迹或一键自动描完） */
+.sig-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 9, 7, 0.68);
+  backdrop-filter: blur(5px);
+}
+.sig-overlay[hidden] { display: none; }
+.sig-card {
+  width: min(420px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border-radius: 6px;
+  background: #ece1cb;
+  color: #261e19;
+  border: 1px solid rgba(92, 68, 46, 0.52);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  text-align: center;
+}
+.sig-card h4 { margin: 0 0 6px; font-size: 15px; letter-spacing: 0.14em; }
+.sig-card p { margin: 0 0 12px; font-size: 12px; color: #5b4c3d; }
+#sig-draw-canvas {
+  width: 100%;
+  height: 170px;
+  border: 1px dashed rgba(96, 76, 56, 0.48);
+  border-radius: 4px;
+  background: #f5eddc;
+  cursor: crosshair;
+  touch-action: none;
+}
+.sig-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+/* 第五页静默陪伴 20s 纸签提示条 */
+.accompany-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 4px;
+  background: rgba(235, 224, 202, 0.94);
+  color: var(--ink);
+  border: 1px solid var(--paper-edge);
+  box-shadow: 0 6px 20px rgba(12, 8, 5, 0.42);
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+}
+.accompany-banner[hidden] { display: none; }
+
+/* 页底莉娜无气泡小字字幕（区分近 / 远 / 隔纸声音方向感） */
+.ledger-subtitle {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 28;
+  max-width: min(640px, calc(100vw - 36px));
+  padding: 6px 14px;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  letter-spacing: 0.1em;
+  color: rgba(248, 240, 224, 0.95);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95), 0 0 20px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+.ledger-subtitle.is-visible { opacity: 1; }
+.ledger-subtitle.is-far { color: rgba(226, 218, 204, 0.74); font-size: 13.5px; letter-spacing: 0.14em; }
+.ledger-subtitle.is-through { color: rgba(234, 214, 186, 0.82); font-style: italic; }
+
+/* 手机横屏紧凑适配（全部热区保持 >= 44px） */
+@media (max-height: 460px) {
+  .ledger-top { top: 8px; left: 12px; right: 12px; }
+  .ledger-page-tag { padding: 4px 10px; font-size: 12px; }
+  .ledger-mech-dock { bottom: 52px; padding: 4px 10px; gap: 6px; }
+  .ledger-turn-corner { bottom: 54px; min-width: 48px; min-height: 44px; padding: 0 10px; }
+  .mech-slider { width: 140px; }
+  .ledger-subtitle { bottom: 10px; font-size: 13px; }
+}
