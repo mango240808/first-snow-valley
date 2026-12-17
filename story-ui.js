@@ -140,8 +140,12 @@ body.is-mobile-touch .fsv-subtitle,
 body.fsv-mode-mobile .fsv-subtitle {
   bottom: auto;
   top: 0;
-  padding: 42px 64px 22px;
-  background: linear-gradient(180deg, rgba(4, 9, 18, 0.76) 0%, rgba(4, 9, 18, 0.44) 68%, rgba(4, 9, 18, 0) 100%);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: min(480px, calc(100vw - 220px));
+  padding: 16px 20px 18px;
+  background: linear-gradient(180deg, rgba(4, 9, 18, 0.72) 0%, rgba(4, 9, 18, 0.36) 72%, rgba(4, 9, 18, 0) 100%);
   font-size: 13.5px;
   line-height: 1.62;
 }
@@ -1019,6 +1023,10 @@ export function createStoryUI(engine) {
     topActions.insertBefore(topJournalBtn, topActions.firstChild);
   }
 
+  // 阻断顶栏区域的 pointerdown/mousedown 冒泡，杜绝点偏 2px 误触画布锁鼠导致「景致」点不到
+  topActions?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  topActions?.addEventListener('mousedown', (e) => e.stopPropagation());
+
   // 右上角「景致」抽屉开关（控制画质浮层与底部降雪/时段条，平时收起保持极简游戏画面）
   const hudToolsToggle = document.getElementById('hud-tools-toggle');
   const hudToolsPopover = document.getElementById('hud-tools-popover');
@@ -1028,7 +1036,9 @@ export function createStoryUI(engine) {
     hudToolsToggle?.setAttribute('aria-expanded', next ? 'true' : 'false');
     hudToolsPopover?.setAttribute('aria-hidden', next ? 'false' : 'true');
   };
+  hudToolsToggle?.addEventListener('pointerdown', (e) => e.stopPropagation());
   hudToolsToggle?.addEventListener('click', (e) => {
+    e.preventDefault();
     e.stopPropagation();
     setHudToolsOpen(!document.body.classList.contains('fsv-hud-tools-open'));
   });

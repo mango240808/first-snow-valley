@@ -496,6 +496,8 @@ export function createInteractiveSnowman({
     wrapperGlb.quaternion.copy(restWorldQuat);
     if (glbNode) {
       const cloned = glbNode.clone(true);
+      cloned.userData = cloned.userData || {};
+      cloned.userData._snowmanLodMesh = true;
       cloned.position.set(0, 0, 0);
       cloned.quaternion.identity();
       cloned.scale.set(1, 1, 1);
@@ -570,10 +572,11 @@ export function createInteractiveSnowman({
       attachRoot: false,
       onLoaded: (glbRoot) => {
         if (!glbRoot) return;
+        const oid = OUTFITS[outfitIndex]?.id || 'classic';
         for (const pObj of parts) {
           const glbNode = glbRoot.getObjectByName(pObj.spec.name);
           if (!glbNode) continue;
-          // 支持双档 LOD 热切换：清除旧 LOD 节点后挂载新 LOD（保留 wrapperGlb 上其它非 GLB 子节点）
+          // 支持双档 LOD 热切换：清除旧 LOD 节点后挂载新 LOD（保留 wrapperGlb 上 DIY 换装子节点）
           for (let i = pObj.wrapperGlb.children.length - 1; i >= 0; i--) {
             if (pObj.wrapperGlb.children[i].userData?._snowmanLodMesh || pObj.wrapperGlb.children[i].name === pObj.spec.name) {
               pObj.wrapperGlb.remove(pObj.wrapperGlb.children[i]);
@@ -585,7 +588,11 @@ export function createInteractiveSnowman({
           cloned.position.set(0, 0, 0);
           cloned.quaternion.identity();
           cloned.scale.set(1, 1, 1);
+          if (pObj.spec.name === 'Snowman_Hat' || pObj.spec.name === 'Snowman_Scarf') {
+            cloned.visible = (oid === 'classic');
+          }
           pObj.wrapperGlb.add(cloned);
+          pObj.origGlbChildren = [cloned];
           if (!hitTargets.includes(pObj.wrapperGlb)) hitTargets.push(pObj.wrapperGlb);
         }
       },

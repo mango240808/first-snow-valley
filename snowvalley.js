@@ -1112,27 +1112,34 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
   const glbMaterials = [];
   let glbWaveArm = null;
   const glbReindeerPairs = [];
+  let mountedSleighSrcRoot = null;
   if (heroAssets && typeof heroAssets.bindSlot === "function") {
     heroAssets.bindSlot("santa_sleigh", {
       proceduralGroup: procGroup,
       glbGroup,
       attachRoot: false,
       onLoaded: (glbRoot, meta) => {
-        if (glbGroup.children.length > 0) return;
+        if (!glbRoot || mountedSleighSrcRoot === glbRoot) return;
+        mountedSleighSrcRoot = glbRoot;
+        glbGroup.clear();
+        glbMaterials.length = 0;
+        glbReindeerPairs.length = 0;
+        glbWaveArm = null;
         const wrap = new THREE.Group();
         wrap.name = "santa-sleigh-v3-rig";
         wrap.position.x = 1.4;
         glbGroup.add(wrap);
 
-        const hullPart = glbRoot.getObjectByName("Sleigh_Hull_And_Santa");
-        const armPart = glbRoot.getObjectByName("Santa_Wave_Arm");
-        const lanGlow = glbRoot.getObjectByName("Sleigh_Lanterns_Glow");
-        const rudNose = glbRoot.getObjectByName("Rudolph_Nose_Glow");
+        const hullSrc = glbRoot.getObjectByName("Sleigh_Hull_And_Santa");
+        const armSrc = glbRoot.getObjectByName("Santa_Wave_Arm");
+        const lanSrc = glbRoot.getObjectByName("Sleigh_Lanterns_Glow");
+        const rudSrc = glbRoot.getObjectByName("Rudolph_Nose_Glow");
 
-        if (hullPart) {
-          wrap.add(hullPart);
-          if (lanGlow) wrap.add(lanGlow);
-          if (armPart) {
+        if (hullSrc) {
+          wrap.add(hullSrc.clone(true));
+          if (lanSrc) wrap.add(lanSrc.clone(true));
+          if (armSrc) {
+            const armPart = armSrc.clone(true);
             const ap = Array.isArray(meta?.armPivot) ? meta.armPivot : [-0.76, 1.88, 0.38];
             const armPivotGrp = new THREE.Group();
             armPivotGrp.name = "santa-glb-wave-arm";
@@ -1146,15 +1153,17 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
             ? meta.pairPivots
             : [[3.55, 1.18, 0], [6.85, 1.38, 0], [10.15, 1.56, 0]];
           for (let pi = 0; pi < 3; pi++) {
-            const pPart = glbRoot.getObjectByName(`Reindeer_Pair_${pi}`);
-            if (!pPart) continue;
+            const pSrc = glbRoot.getObjectByName(`Reindeer_Pair_${pi}`);
+            if (!pSrc) continue;
+            const pPart = pSrc.clone(true);
             const pp = pairPivots[pi] || [3.55 + pi * 3.3, 1.18 + pi * 0.19, 0];
             const pairPivot = new THREE.Group();
             pairPivot.name = `reindeer-glb-pair-${pi}`;
             pairPivot.position.set(pp[0], pp[1], pp[2]);
             pPart.position.set(0, 0, 0);
             pairPivot.add(pPart);
-            if (pi === 2 && rudNose) {
+            if (pi === 2 && rudSrc) {
+              const rudNose = rudSrc.clone(true);
               rudNose.position.set(0, 0, 0);
               pairPivot.add(rudNose);
               // 同步叠加鲁道夫柔和红鼻星芒光晕
@@ -1176,8 +1185,9 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
           }
         } else {
           // 兼容旧单网格雪橇回退
-          glbRoot.position.x += 2.6;
-          wrap.add(glbRoot);
+          const fallback = glbRoot.clone(true);
+          fallback.position.x += 2.6;
+          wrap.add(fallback);
         }
 
         wrap.traverse((o) => {

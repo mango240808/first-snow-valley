@@ -4,10 +4,10 @@
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
   "slotCount": 44,
-  "totalRawMB": 326.23,
-  "totalBytes": 20825565,
-  "totalKB": 20337.5,
-  "totalMB": 19.86,
+  "totalRawMB": 327.47,
+  "totalBytes": 21458387,
+  "totalKB": 20955.5,
+  "totalMB": 20.46,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -228,8 +228,8 @@
       "file": "santa_sleigh.glb",
       "enabled": true,
       "preset": "sleigh_hero",
-      "source": "blender_sculpt_v3_baroque",
-      "compression": "meshopt+webp",
+      "source": "aaa_baroque_lacquer_2k_dual_lod",
+      "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
@@ -281,10 +281,29 @@
         0.88
       ],
       "groundOffsetY": 0,
-      "rawKB": 3391.6,
-      "sizeKB": 883.1,
-      "triangles": 22830,
+      "rawKB": 2142.8,
+      "sizeKB": 1016.3,
+      "triangles": 13929,
       "parts": {
+        "Sleigh_Hull_And_Santa": 4821,
+        "Santa_Wave_Arm": 360,
+        "Reindeer_Pair_0": 2862,
+        "Reindeer_Pair_1": 2862,
+        "Reindeer_Pair_2": 2816,
+        "Sleigh_Lanterns_Glow": 40,
+        "Rudolph_Nose_Glow": 168
+      },
+      "buildSec": 43.12,
+      "lod0File": "santa_sleigh_lod0.glb",
+      "lod0TexMaxRes": 2048,
+      "rawTris": 22830,
+      "lod0Triangles": 22830,
+      "rawBytes": 2194192,
+      "bytes": 1040688,
+      "lod0Bytes": 2194192,
+      "lod0SizeKB": 2142.8,
+      "compressionRatio": 0.5257,
+      "lod0Parts": {
         "Sleigh_Hull_And_Santa": 7534,
         "Santa_Wave_Arm": 360,
         "Reindeer_Pair_0": 4936,
@@ -293,7 +312,7 @@
         "Sleigh_Lanterns_Glow": 40,
         "Rudolph_Nose_Glow": 168
       },
-      "buildSec": 43.12
+      "seconds": 23.54
     },
     "nordic_sofa": {
       "slot": "nordic_sofa",
@@ -538,10 +557,10 @@
       "lod0File": "island_snowman_lod0.glb",
       "enabled": true,
       "preset": "snow_hero",
-      "source": "blender_sculpt_v3_dual_lod",
-      "compression": "meshopt+webp",
-      "texMaxRes": 1024,
-      "lod0TexMaxRes": 2048,
+      "source": "aaa_scanned_snow_bark_alphapine_dual_lod",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "lod0TexMaxRes": 1024,
       "keepParts": true,
       "partNames": [
         "Snowman_ArmL",
@@ -553,42 +572,45 @@
         "Snowman_Scarf",
         "Snowman_Torso"
       ],
-      "rawTris": 20032,
-      "triangles": 5403,
-      "lod0Triangles": 10608,
-      "bytes": 384224,
-      "sizeKB": 375.2,
-      "lod0Bytes": 838892,
-      "lod0SizeKB": 819.2,
-      "targetHeight": 1.995,
+      "rawTris": 12546,
+      "triangles": 5190,
+      "lod0Triangles": 12546,
+      "bytes": 880652,
+      "sizeKB": 860,
+      "lod0Bytes": 2577396,
+      "lod0SizeKB": 2517,
+      "targetHeight": 2.0246,
       "dimensionsXYZ": [
-        1.8573,
-        1.995,
-        0.9091
+        1.8706,
+        2.0246,
+        0.9564
       ],
-      "minY": 0,
+      "minY": 0.0043,
       "yawOffset": 0,
       "groundOffsetY": 0,
       "parts": {
-        "Snowman_Base": 960,
-        "Snowman_Torso": 960,
-        "Snowman_Head": 1056,
-        "Snowman_Nose": 220,
-        "Snowman_Hat": 816,
-        "Snowman_Scarf": 863,
-        "Snowman_ArmL": 264,
-        "Snowman_ArmR": 264
+        "Snowman_Base": 988,
+        "Snowman_Torso": 888,
+        "Snowman_Head": 1092,
+        "Snowman_Nose": 272,
+        "Snowman_Hat": 714,
+        "Snowman_Scarf": 988,
+        "Snowman_ArmL": 124,
+        "Snowman_ArmR": 124
       },
       "lod0Parts": {
-        "Snowman_Base": 2000,
-        "Snowman_Torso": 2000,
-        "Snowman_Head": 2200,
-        "Snowman_Nose": 380,
-        "Snowman_Hat": 1700,
-        "Snowman_Scarf": 1800,
-        "Snowman_ArmL": 264,
-        "Snowman_ArmR": 264
-      }
+        "Snowman_Base": 2748,
+        "Snowman_Torso": 2340,
+        "Snowman_Head": 2600,
+        "Snowman_Nose": 608,
+        "Snowman_Hat": 1556,
+        "Snowman_Scarf": 2246,
+        "Snowman_ArmL": 224,
+        "Snowman_ArmR": 224
+      },
+      "rawBytes": 2577396,
+      "compressionRatio": 0.6583,
+      "seconds": 13.37
     },
     "bridge_module_kit": {
       "slot": "bridge_module_kit",
@@ -1919,6 +1941,6 @@
       "buildSec": 5.4
     }
   },
-  "generatedAt": "2026-12-17 09:35:00",
-  "dualLodSlotCount": 22
+  "generatedAt": "2026-12-17 09:54:00",
+  "dualLodSlotCount": 23
 }

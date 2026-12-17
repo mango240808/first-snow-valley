@@ -185,7 +185,7 @@ body > canvas {
 }
 
 .ui-layer {
-  z-index: 4;
+  z-index: 70;
   pointer-events: none;
 }
 
@@ -312,25 +312,29 @@ body > canvas {
 }
 
 .top-actions {
+  position: relative;
+  z-index: 40;
   display: flex;
   justify-self: end;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 18px;
-  padding-top: 4px;
+  gap: 8px;
+  padding: 2px 4px;
+  pointer-events: auto;
 }
 
 .hud-tools-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
+  pointer-events: auto;
 }
 
 .hud-tools-popover {
   position: absolute;
-  top: calc(100% + 12px);
+  top: calc(100% + 10px);
   right: 0;
-  z-index: 42;
+  z-index: 60;
   width: 274px;
   padding: 13px 14px;
   border-radius: 6px;
@@ -489,36 +493,39 @@ body.fsv-hud-tools-open .fsv-subtitle {
   background: rgba(230, 189, 118, 0.26);
 }
 
-/* 顶栏主入口彻底去框化：像独立游戏/电影 HUD 一样只留纯粹线稿与衬线文字，悬停轻现细金底线 */
+/* 顶栏主入口去框极简同时保证充足可点热区（40px 高 + 左右留白缓冲，防止偏 2px 误触画布锁鼠） */
 .glass-button {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 3px 2px;
+  min-height: 40px;
+  min-width: 68px;
+  padding: 8px 14px;
   font-family: var(--font-serif);
   font-size: 13px;
   letter-spacing: 0.12em;
   white-space: nowrap;
   flex-shrink: 0;
-  color: rgba(248, 242, 230, 0.88);
-  border: none;
-  border-radius: 0;
+  color: rgba(248, 242, 230, 0.90);
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
   backdrop-filter: none;
   cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
   text-shadow: 0 2px 12px rgba(2, 7, 18, 0.88);
-  transition: color 0.2s ease, opacity 0.2s ease;
+  transition: color 0.2s ease, opacity 0.2s ease, background 0.18s ease, border-color 0.18s ease;
 }
 
 .glass-button::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -2px;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(230, 189, 118, 0.85), transparent);
   opacity: 0;
@@ -529,6 +536,9 @@ body.fsv-hud-tools-open .fsv-subtitle {
 .glass-button:hover,
 .glass-button[aria-expanded="true"] {
   color: #fff8e8;
+  background: rgba(12, 22, 38, 0.56);
+  border-color: rgba(230, 189, 118, 0.34);
+  backdrop-filter: blur(8px);
 }
 
 .glass-button:hover::after,

@@ -56,6 +56,11 @@ function upgradeToPhysicalWithSheen(src, {
     sheenRoughness,
     sheenColor: new THREE.Color(sheenColor),
     side: src.side ?? THREE.FrontSide,
+    alphaTest: src.alphaTest || 0,
+    alphaMap: src.alphaMap || null,
+    transparent: !!src.transparent,
+    opacity: src.opacity ?? 1.0,
+    depthWrite: src.depthWrite ?? true,
     envMap: envMap || src.envMap || null,
     envMapIntensity,
   });
@@ -218,15 +223,41 @@ export function calibrateHeroGLB(sceneRoot, {
         outMat.side = THREE.DoubleSide;
         src.dispose?.();
       } else if (preset === 'snow_hero') {
-        outMat = upgradeToPhysicalWithSheen(src, {
-          sheen: 0.38,
-          sheenRoughness: 0.78,
-          sheenColor: 0xdcecff,
-          minRoughness: 0.72,
-          maxMetalness: 0.04,
-          envMap: null,
-          envMapIntensity: 0.46,
-        });
+        const isSnowAccent = /(coal|eye|button|berry|buckle|brass)/i.test(src.name || '');
+        const isAlphaSprig = (src.alphaTest || 0) > 0 || /(pine|bough|foliage|sprig|holly)/i.test(src.name || '');
+        if (isSnowAccent) {
+          outMat = new THREE.MeshStandardMaterial({
+            name: src.name || 'snow-hero-accent',
+            color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
+            map: src.map || null,
+            normalMap: src.normalMap || null,
+            normalScale: src.normalScale ? src.normalScale.clone() : new THREE.Vector2(1, 1),
+            roughnessMap: src.roughnessMap || null,
+            metalnessMap: src.metalnessMap || null,
+            aoMap: src.aoMap || null,
+            aoMapIntensity: src.aoMapIntensity ?? 0.78,
+            roughness: src.roughnessMap ? 1.0 : Math.max(0.24, Math.min(0.68, src.roughness ?? 0.38)),
+            metalness: src.metalnessMap ? 1.0 : Math.min(0.88, src.metalness ?? 0.08),
+            side: src.side ?? THREE.FrontSide,
+            envMapIntensity: 0.72,
+          });
+        } else {
+          outMat = upgradeToPhysicalWithSheen(src, {
+            sheen: isAlphaSprig ? 0.24 : 0.38,
+            sheenRoughness: 0.78,
+            sheenColor: isAlphaSprig ? 0xcde4d2 : 0xdcecff,
+            minRoughness: isAlphaSprig ? 0.58 : 0.72,
+            maxMetalness: 0.04,
+            envMap: null,
+            envMapIntensity: 0.46,
+          });
+          if (isAlphaSprig) {
+            outMat.side = THREE.DoubleSide;
+            if (!outMat.alphaTest) outMat.alphaTest = 0.42;
+            outMat.transparent = false;
+            outMat.depthWrite = true;
+          }
+        }
         src.dispose?.();
       } else if (preset === 'timber_stone_iron') {
         if (outMat.roughnessMap) {
@@ -328,7 +359,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261217k`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261217m`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -417,7 +448,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261217k`;
+          const url = `${basePath}/${targetFile}?v=20261217m`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {
