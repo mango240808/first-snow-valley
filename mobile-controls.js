@@ -130,6 +130,14 @@ export function createMobileControls({
       <button type="button" class="mc-top-pill mc-menu-toggle" id="mc-menu-toggle" aria-expanded="false" aria-label="全部功能">☰</button>
       <div class="mc-drawer" id="mc-drawer" aria-hidden="true">
         <div class="mc-drawer-sec">
+          <div class="mc-drawer-hd">✨ 画面画质（高清自适应）</div>
+          <div class="mc-seg-row" id="mc-quality-row">
+            <button type="button" class="mc-seg-btn" data-act="quality:performance" data-quality-tier="performance">流畅高清</button>
+            <button type="button" class="mc-seg-btn" data-act="quality:high" data-quality-tier="high">高画质</button>
+            <button type="button" class="mc-seg-btn" data-act="quality:cinematic" data-quality-tier="cinematic">电影级</button>
+          </div>
+        </div>
+        <div class="mc-drawer-sec">
           <div class="mc-drawer-hd">🎚️ 视角灵敏度</div>
           <div class="mc-seg-row" id="mc-sens-row">
             <button type="button" class="mc-seg-btn" data-sens="low">低</button>
@@ -209,6 +217,15 @@ export function createMobileControls({
   const menuToggle = root.querySelector('#mc-menu-toggle');
   const drawer = root.querySelector('#mc-drawer');
   const sensBtns = [...root.querySelectorAll('.mc-seg-btn[data-sens]')];
+  const qualityTierBtns = [...root.querySelectorAll('.mc-seg-btn[data-quality-tier]')];
+
+  function setQualityUI(tier) {
+    for (const b of qualityTierBtns) {
+      const on = b.dataset.qualityTier === tier;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+  }
 
   function syncSensUI() {
     for (const b of sensBtns) {
@@ -646,7 +663,7 @@ export function createMobileControls({
         toggleDrawer(false);
       } else {
         onAction?.(act);
-        if (act !== 'tree-morph' && act !== 'tree-theme' && act !== 'quality') {
+        if (act !== 'tree-morph' && act !== 'tree-theme' && act !== 'quality' && !act.startsWith('quality:')) {
           toggleDrawer(false);
         }
       }
@@ -706,6 +723,7 @@ export function createMobileControls({
       return state.sensMul;
     },
     toggleDrawer,
+    setQualityUI,
     requestLandscapeFullscreen,
     setVirtualLandscape: (on) => applyVirtualLandscape(!!on),
     getState: () => ({

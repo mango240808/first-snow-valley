@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261217i';
+import * as SH from './shaders.js?v=20261218r18';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
 import { setupSnowValley } from './snowvalley.js?v=20261218r17';
@@ -17,10 +17,10 @@ import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
 import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217p';
 import { createPolaroidCamera } from './polaroid-camera.js';
-import { createMobileControls } from './mobile-controls.js';
+import { createMobileControls } from './mobile-controls.js?v=20261218r18';
 import { createStoryEngine } from './story-engine.js?v=20261218r17';
 import { createStoryUI } from './story-ui.js?v=20261218r16';
-import { createStory3DWorld } from './story-3d-world.js?v=20261218r17';
+import { createStory3DWorld } from './story-3d-world.js?v=20261218r18';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261218r17';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -31,7 +31,7 @@ import {
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js';
+} from './quality.js?v=20261218r18';
 import { SSRPass } from './ssr-pass.js';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js';
@@ -392,7 +392,7 @@ async function init(){
   // T=0 启动内联 Web Worker 并行合成河心岛实木甲板 & 泥土程序化 PBR 贴图（像素公式与主线程按位一致，零拷贝回传）
   const _islandPbrWorkerJobs = new Map();
   const _islandPbrPrefetchSize = isMobileMode
-    ? (initialResolvedTier === 'performance' ? 256 : 512)
+    ? (initialResolvedTier === 'performance' ? 512 : 1024)
     : (initialResolvedTier === 'performance' ? 512 : 1024);
   if (typeof Worker === 'function' && typeof Blob === 'function' && typeof URL?.createObjectURL === 'function') {
     try {
@@ -527,11 +527,14 @@ async function init(){
       }
     } catch (_) {}
   }
+  const getMobileTierDprCap = (tier) => (tier === 'performance' ? 1.5 : (tier === 'high' ? 1.85 : 2.25));
+  const getMobileTierMaxPixels = (tier) => (tier === 'performance' ? 760000 : (tier === 'high' ? 1150000 : 1700000));
+  const getMobileSafariCap = (tier) => (tier === 'performance' ? 720000 : (tier === 'high' ? 1050000 : 1500000));
   let baseDpr = Math.min(
     devicePixelRatio,
-    initialResolvedTier === 'performance'
-      ? (isMobileResolutionBoost ? 1.15 : 1.0)
-      : (isMobileResolutionBoost ? 1.5 : 1.25),
+    isMobileResolutionBoost
+      ? getMobileTierDprCap(initialResolvedTier)
+      : (initialResolvedTier === 'performance' ? 1.0 : (initialResolvedTier === 'high' ? 1.25 : 2.0)),
   );
   let resScale = 1.0;
   renderer.setPixelRatio(baseDpr);
@@ -3159,6 +3162,7 @@ float deckNoise(vec2 p){
         uniform float uContrast;
         uniform float uSat;
         uniform float uCA;
+        uniform float uSharpen;
         float phash(vec2 p){
           vec3 p3 = fract(vec3(p.xyx) * 0.1031);
           p3 += dot(p3, p3.yzx + 33.33);
@@ -3232,6 +3236,23 @@ float deckNoise(vec2 p){
           raw.r = (raw.r >= 0.0 && raw.r <= 1e4) ? raw.r : 0.0;
           raw.g = (raw.g >= 0.0 && raw.g <= 1e4) ? raw.g : 0.0;
           raw.b = (raw.b >= 0.0 && raw.b <= 1e4) ? raw.b : 0.0;
+          // 零额外 Pass 轻量 4-tap 对比度自适应微锐化（CAS，移动端高 PPI 小屏显著提锐、高光区防白边）
+          if (uSharpen > 0.001) {
+            vec2 px = max(texelSize, vec2(1.0 / 4096.0));
+            vec3 nN = clamp(texture2D(inputBuffer, clamp(uv + vec2(0.0, px.y), 0.001, 0.999)).rgb, vec3(0.0), vec3(16.0));
+            vec3 nS = clamp(texture2D(inputBuffer, clamp(uv - vec2(0.0, px.y), 0.001, 0.999)).rgb, vec3(0.0), vec3(16.0));
+            vec3 nE = clamp(texture2D(inputBuffer, clamp(uv + vec2(px.x, 0.0), 0.001, 0.999)).rgb, vec3(0.0), vec3(16.0));
+            vec3 nW = clamp(texture2D(inputBuffer, clamp(uv - vec2(px.x, 0.0), 0.001, 0.999)).rgb, vec3(0.0), vec3(16.0));
+            vec3 cClamped = clamp(raw, vec3(0.0), vec3(16.0));
+            vec3 avgNbr = (nN + nS + nE + nW) * 0.25;
+            vec3 mn = min(cClamped, min(min(nN, nS), min(nE, nW)));
+            vec3 mx = max(cClamped, max(max(nN, nS), max(nE, nW)));
+            // 在暗部与中高对比细节上适度锐化，对极亮高光（如太阳/光晕）自动减弱防黑环
+            float hiAtten = 1.0 / (1.0 + max(cClamped.r, max(cClamped.g, cClamped.b)) * 0.65);
+            vec3 detail = clamp(cClamped - avgNbr, vec3(-0.22), vec3(0.22));
+            vec3 sharpened = raw + detail * (uSharpen * hiAtten);
+            raw = clamp(sharpened, mn * 0.85, max(raw, mx * 1.15));
+          }
           vec3 c = agxToneMapping(raw * uExposure);
           // 自然镜头渐晕 + 暗部加权 35mm 细腻胶片颗粒（高光雪面零噪点）
           c *= 1.0 - uVignette * r2;
@@ -3250,12 +3271,13 @@ float deckNoise(vec2 p){
         ['uContrast', new THREE.Uniform(1.06)],
         ['uSat', new THREE.Uniform(1.03)],
         ['uCA', new THREE.Uniform(0.0)],
+        ['uSharpen', new THREE.Uniform(isMobileMode ? 0.24 : 0.0)],
       ]) });
     }
   }
   const initMsaa = hwDetect.isSafari
     ? 0
-    : (initialResolvedTier === 'cinematic' ? 4 : (initialResolvedTier === 'high' ? 2 : 0));
+    : (initialResolvedTier === 'cinematic' ? 4 : (initialResolvedTier === 'high' ? (isMobileMode ? 2 : 4) : 0));
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: initMsaa });
   const mainRenderPass = new RenderPass(scene, camera);
   composer.addPass(mainRenderPass);
@@ -5824,11 +5846,12 @@ float deckNoise(vec2 p){
   const drsState = { samples: 0, dtSum: 0, cooldown: 0, severeLowSec: 0, lastFps: null, lastAction: null };
   let activeRefrScale = initPresetCfg.refrScale ?? 0.65;
   let activeUseRefraction = initPresetCfg.useRefraction !== false;
-  let activeMaxPixels = initPresetCfg.maxPixels || 2100000;
+  let activeMaxPixels = isMobileResolutionBoost ? getMobileTierMaxPixels(initialResolvedTier) : (initPresetCfg.maxPixels || 2100000);
   let activeCsmSkip = initPresetCfg.csm?.updateSkip || 1;
+  let activeTierId = initialResolvedTier;
   function syncRenderTargets() {
     const { w, h } = getViewportWH();
-    const safariCap = isMobileResolutionBoost ? 900000 : 960000;
+    const safariCap = isMobileResolutionBoost ? getMobileSafariCap(activeTierId) : 960000;
     const maxPx = hwDetect.isSafari ? Math.min(activeMaxPixels, safariCap) : activeMaxPixels;
     const cssPixels = Math.max(1, w * h);
     const pixelCapPr = Math.sqrt(maxPx / cssPixels);
@@ -5893,13 +5916,14 @@ float deckNoise(vec2 p){
     controlsRoot: document.getElementById('quality-controls'),
     onToast: (msg) => window.__merged?.toast?.(msg),
     onApply: (preset) => {
-      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（移动端流畅档严控 DPR<=1.15、总像素<=90万防发热掉帧）
+      // 1. 动态调整 DPR 上限、总像素上限、折射开关与渲染尺寸（移动端全档位 Retina 高清阶梯 + DRS 掉帧托底）
+      activeTierId = preset.id;
       const effDprCap = isMobileResolutionBoost
-        ? (preset.id === 'performance' ? 1.15 : (preset.id === 'high' ? 1.5 : 1.75))
+        ? getMobileTierDprCap(preset.id)
         : preset.dprCap;
       baseDpr = Math.min(window.devicePixelRatio || 1, effDprCap);
       activeMaxPixels = isMobileResolutionBoost
-        ? (preset.id === 'performance' ? 900000 : (preset.id === 'high' ? 1500000 : 2100000))
+        ? getMobileTierMaxPixels(preset.id)
         : (preset.maxPixels || 2100000);
       activeUseRefraction = preset.useRefraction !== false;
       activeRefrScale = preset.refrScale || 0.75;
@@ -5947,6 +5971,12 @@ float deckNoise(vec2 p){
         gradeEffect.uniforms.get('uSat').value = preset.grade.sat;
         const caUni = gradeEffect.uniforms.get('uCA');
         if (caUni) caUni.value = preset.grade.ca || 0.0;
+        const shUni = gradeEffect.uniforms.get('uSharpen');
+        if (shUni) {
+          shUni.value = isMobileResolutionBoost
+            ? (preset.id === 'performance' ? 0.24 : (preset.id === 'high' ? 0.18 : 0.12))
+            : 0.0;
+        }
       }
       if (U.uCinematicOptics) {
         U.uCinematicOptics.value = typeof preset.optics === 'number' ? preset.optics : 0.0;
@@ -5963,9 +5993,12 @@ float deckNoise(vec2 p){
       story3D.setQualityTier?.(preset.id);
       heroAssets.setQualityTier?.(preset.id);
 
-      // 同步加载页画质预选胶囊状态
+      // 同步加载页画质预选胶囊状态与手机抽屉三档高亮
       if (window.FirstSnowLoader?.setRecommendedQuality) {
         window.FirstSnowLoader.setRecommendedQuality(preset.id, userManuallyPickedQuality ? 'saved' : hwDetect.reason);
+      }
+      if (window.__mobileControls?.setQualityUI) {
+        window.__mobileControls.setQualityUI(preset.id);
       }
     },
   });
@@ -6138,10 +6171,13 @@ float deckNoise(vec2 p){
         persistedTier: persisted,
         switchCount: qualityManager.getSwitchCount(),
         dpr: +renderer.getPixelRatio().toFixed(2),
-        dprCap: preset.dprCap,
+        dprCap: isMobileResolutionBoost ? getMobileTierDprCap(preset.id) : preset.dprCap,
         resScale: +resScale.toFixed(2),
+        drawingBuffer: { w: _dbSize.x, h: _dbSize.y },
+        msaa: initMsaa,
+        sharpen: +(gradeEffect.uniforms.get('uSharpen')?.value || 0).toFixed(2),
         renderPixels: _dbSize.x * _dbSize.y,
-        maxPixels: hwDetect.isSafari ? Math.min(activeMaxPixels, 920000) : activeMaxPixels,
+        maxPixels: hwDetect.isSafari ? Math.min(activeMaxPixels, isMobileResolutionBoost ? getMobileSafariCap(preset.id) : 960000) : activeMaxPixels,
         useRefraction: activeUseRefraction,
         refrScale: activeRefrScale,
         volumetricEnabled: volumetricPass.enabled,
@@ -6562,7 +6598,18 @@ float deckNoise(vec2 p){
         case 'snowman-outfit': islandSnowman?.cycleOutfit?.(); break;
         case 'ridge': document.getElementById('ridge-free-button')?.click(); break;
         case 'exit-cabin': if (snowValley.indoor) snowValley.toggleDoor?.(); break;
-        case 'quality': qualityManager.cycleQuality({ persist: true, silent: false }); break;
+        case 'quality':
+          userManuallyPickedQuality = true;
+          qualityManager.cycleQuality({ persist: true, silent: false });
+          break;
+        case 'quality:performance':
+        case 'quality:high':
+        case 'quality:cinematic': {
+          const nextTier = act.slice(8);
+          userManuallyPickedQuality = true;
+          qualityManager.setQuality(nextTier, { persist: true, silent: false });
+          break;
+        }
         default: break;
       }
     },
@@ -6601,6 +6648,9 @@ float deckNoise(vec2 p){
     },
   }) : null;
   window.__mobileControls = mobileControls;
+  if (mobileControls?.setQualityUI) {
+    mobileControls.setQualityUI(qualityManager.getTier());
+  }
 
   // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测 ───────────
   const FRAME_RING_LEN = 120;
@@ -7029,8 +7079,8 @@ float deckNoise(vec2 p){
               drsState.lastFps = +avgFps.toFixed(1);
               drsState.samples = 0;
               drsState.dtSum = 0;
-              const steps = [0.70, 0.85, 1.0];
-              const curIdx = resScale < 0.77 ? 0 : (resScale < 0.92 ? 1 : 2);
+              const steps = [0.72, 0.86, 1.0];
+              const curIdx = resScale < 0.79 ? 0 : (resScale < 0.93 ? 1 : 2);
               const curTier = qualityManager.getTier();
               const lockManualHigh = userManuallyPickedQuality && (curTier === 'cinematic' || curTier === 'high');
               if (avgFps < 22 && curIdx > 0) {
@@ -7050,7 +7100,7 @@ float deckNoise(vec2 p){
                   qualityManager.setQuality(nextTier, { persist: false, silent: true });
                   window.__merged?.toast?.(`检测到持续低帧（${avgFps.toFixed(0)} FPS），已自动降为${QUALITY_PRESETS[nextTier].label}以保流畅`);
                 }
-              } else if (avgFps > 48 && curIdx < 2) {
+              } else if (avgFps > 40 && curIdx < 2) {
                 const prevScale = resScale;
                 resScale = steps[curIdx + 1];
                 syncRenderTargets();

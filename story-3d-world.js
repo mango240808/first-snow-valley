@@ -1894,8 +1894,8 @@ export function createStory3DWorld({
     let rafId = 0;
 
     if (gltf && canvas) {
-      subRenderer = new THREE.WebGLRenderer({ canvas, antialias: !lowSpec, powerPreference: 'high-performance' });
-      subRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowSpec ? 1.25 : 1.75));
+      subRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      subRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowSpec ? 2.0 : 2.25));
       subRenderer.setSize(window.innerWidth, window.innerHeight, false);
       subRenderer.toneMapping = THREE.ACESFilmicToneMapping;
       subRenderer.toneMappingExposure = 1.08;

@@ -714,11 +714,11 @@ function drawPaper(ctx, w, h, seed) {
 }
 
 export function createProceduralTextures({ lowSpec = false } = {}) {
-  const hi = lowSpec ? 512 : 1024;
-  const mid = lowSpec ? 256 : 512;
-  const pbrHi = lowSpec ? 256 : 512;
-  const pbrMid = lowSpec ? 128 : 256;
-  const aniso = lowSpec ? 4 : 8;
+  const hi = 1024;
+  const mid = 512;
+  const pbrHi = 512;
+  const pbrMid = 256;
+  const aniso = 8;
 
   const oak = buildPBRSet(hi, hi, (c, w, h) => drawOakFloor(c, w, h, 17), {
     repeatX: 2.2, repeatY: 2.2, normalStrength: 2.5, roughMin: 0.44, roughMax: 0.88, pbrDim: pbrHi, anisotropy: aniso,

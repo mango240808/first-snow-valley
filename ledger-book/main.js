@@ -59,7 +59,12 @@ function clearLine() {
 
 // ── Three.js 哑光纸艺渲染器与双色光源 ──────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const computeLedgerDpr = (w, h) => {
+  const cssPx = Math.max(1, w * h);
+  const pixelCapPr = Math.sqrt(1600000 / cssPx);
+  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, 2.25, pixelCapPr));
+};
+renderer.setPixelRatio(computeLedgerDpr(window.innerWidth, window.innerHeight));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -131,7 +136,7 @@ const texLoader = new THREE.TextureLoader();
 function loadTex(name, { srgb = false, repeat = null } = {}) {
   const t = texLoader.load(`./textures/${name}`);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat[0], repeat[1]);
@@ -1405,6 +1410,7 @@ try {
 
 window.addEventListener('resize', () => {
   applyResponsiveCameraProjection();
+  renderer.setPixelRatio(computeLedgerDpr(window.innerWidth, window.innerHeight));
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 

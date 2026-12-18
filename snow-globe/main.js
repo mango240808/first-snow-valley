@@ -36,8 +36,15 @@ const getViewportWH = () => {
   }
   return { w: rawW, h: rawH };
 };
+const isSgSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent || '');
+const computeSgDpr = (w, h) => {
+  const maxPx = isSgSafari ? 1150000 : 1450000;
+  const cssPx = Math.max(1, w * h);
+  const pixelCapPr = Math.sqrt(maxPx / cssPx);
+  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, 2.0, pixelCapPr));
+};
 const vpInit = getViewportWH();
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(computeSgDpr(vpInit.w, vpInit.h));
 renderer.setSize(vpInit.w, vpInit.h, false);
 canvas.style.touchAction = 'none';
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2943,6 +2950,7 @@ function handleGlobeResize() {
   if (w < 16 || h < 16) return;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(computeSgDpr(w, h));
   renderer.setSize(w, h, false);
   composer.setSize(w, h, false);
 }
@@ -2998,6 +3006,12 @@ window.__snowGlobe = {
         swirlOmega: +fluidSwirlOmega.toFixed(3),
       },
       exitButtonPresent: !!document.getElementById('btn-exit-globe'),
+      pixelRatio: +renderer.getPixelRatio().toFixed(2),
+      drawingBuffer: (() => {
+        const s = new THREE.Vector2();
+        renderer.getDrawingBufferSize(s);
+        return { w: s.x, h: s.y };
+      })(),
       renderCalls: lastSceneRender.calls || renderer.info.render.calls,
       triangles: lastSceneRender.triangles || renderer.info.render.triangles,
     };
