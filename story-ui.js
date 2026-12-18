@@ -875,15 +875,24 @@ export function createStoryUI(engine) {
 
   let subTimer = null;
   let subLockUntil = 0;
+  let subDucking = false;
 
   function hideSubtitle() {
     if (subTimer) { clearTimeout(subTimer); subTimer = null; }
     subEl.classList.remove('is-visible');
     document.body.classList.remove('fsv-has-subtitle');
+    if (subDucking) {
+      subDucking = false;
+      window.__fsvAudio?.setDialogueDuck?.(false);
+    }
   }
 
   function showSubtitle(text, { durationMs = null, kicker = null } = {}) {
     if (!text) return;
+    if (!subDucking) {
+      subDucking = true;
+      window.__fsvAudio?.setDialogueDuck?.(true);
+    }
     subEl.innerHTML = '';
     if (kicker) {
       const k = document.createElement('span');
@@ -973,9 +982,15 @@ export function createStoryUI(engine) {
     }
   }
 
+  let cardDucking = false;
+
   function closeCard() {
     if (!cardOpen) return;
     cardOpen = false;
+    if (cardDucking) {
+      cardDucking = false;
+      window.__fsvAudio?.setDialogueDuck?.(false);
+    }
     syncGlobalModalFlag();
     cardModal.classList.remove('is-visible');
     cardModal.setAttribute('aria-hidden', 'true');
@@ -1008,6 +1023,10 @@ export function createStoryUI(engine) {
     cardSig = signature;
     cardOnDone = onComplete;
     cardOpen = true;
+    if (!cardDucking) {
+      cardDucking = true;
+      window.__fsvAudio?.setDialogueDuck?.(true);
+    }
     syncGlobalModalFlag();
     cardModal.dataset.variant = variant;
     cardKickerEl.textContent = kicker;

@@ -3,13 +3,13 @@ import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
-import { createRoom } from "./scene/room.js";
+import { createRoom } from "./scene/room.js?v=20261218r16";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
 import { createTable } from "./scene/table.js?v=20261217o";
 import { createOutside } from "./outside.js";
 import { createLighting } from "./lighting.js";
-import { AudioEngine } from "./audio.js";
+import { AudioEngine } from "./audio.js?v=20261218r16";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
 import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
 
@@ -26,11 +26,11 @@ const INTERACTION_PROMPTS = {
   "add-firewood": "左键 / E · 往壁炉添柴拨火",
   "window-frost": "按住左键 / 拖动 · 擦拭窗上的冰霜",
   "toggle-curtains": "左键 / E · 拉合深红丝绒窗帘",
-  "gramophone": "左键 / E · 留声机切换/暂停圣诞黑胶唱片",
-  "vinyl-record-0": "左键 / E · 放入红盘《圣诞夜暖炉颂歌 · Julaftonsvisor》🔴",
-  "vinyl-record-1": "左键 / E · 放入绿盘《冬夜冷杉合唱 · Vinternatt》🟢",
-  "vinyl-record-2": "左键 / E · 放入蓝盘《极光星夜变奏 · Nordic Yule》🔵",
-  "vinyl-record-3": "左键 / E · 放入金盘《金色圣诞钟声 · Golden Bells》🟡",
+  "gramophone": "左键 / E · 留声机切换/暂停黑胶唱片（按需播放）",
+  "vinyl-record-0": "左键 / E · 播放红盘 · 松下優也《冬空》🔴",
+  "vinyl-record-1": "左键 / E · 播放绿盘 · 松下優也《Bird》🟢",
+  "vinyl-record-2": "左键 / E · 播放蓝盘 · supercell《星が瞬くこんな夜に》🔵",
+  "vinyl-record-3": "左键 / E · 播放金盘 · 小林未郁《EGO》🟡",
   "carousel": "左键 / E · 启停迷你旋转木马音乐盒",
   "jack-in-box": "左键 / E · 摇动发条惊喜弹跳盒",
   "pet-cat": "左键 / E · 轻抚壁炉前酣睡的小橘猫",
@@ -434,6 +434,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (next === sharedState.snowglobeOpen && !next) return;
     sharedState.snowglobeOpen = next;
     if (typeof window !== "undefined") window.__snowglobeModalOpen = next;
+    window.__fsvAudio?.setExternalOverlay?.("snowglobe", next);
     if (snowglobeModalEl) {
       snowglobeModalEl.classList.toggle("is-visible", next);
       snowglobeModalEl.setAttribute("aria-hidden", next ? "false" : "true");
@@ -695,6 +696,16 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
   if (typeof window !== "undefined") {
     window.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "fsv:ledger-audio-cue") {
+        const cue = ev.data.cue;
+        if (cue === "ending_close") {
+          window.__fsvAudio?.playEndingCue?.("close_book");
+        } else if (cue === "ending_turn") {
+          window.__fsvAudio?.playEndingCue?.("turn_page");
+        } else if (cue) {
+          window.__fsvAudio?.playLedgerCue?.(cue);
+        }
+      }
       if (ev?.data?.type === "fsv:ledger-ready") {
         ledgerIframeReady = true;
         if (ledgerBookOpen && ledgerPendingOpenPage !== null) {
@@ -744,7 +755,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261217q";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261218r16";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }
@@ -780,6 +791,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (typeof window !== "undefined") {
       window.__papercraftBookOpen = next;
     }
+    window.__fsvAudio?.setExternalOverlay?.("papercraft", next);
     if (diaryModalEl) {
       diaryModalEl.classList.toggle("is-visible", next);
       diaryModalEl.setAttribute("aria-hidden", next ? "false" : "true");
@@ -1326,14 +1338,15 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       case "carousel": {
         const on = invoke(table, "toggleCarousel");
-        state.musicBox = !!on;
         if (on) {
-          audio.unlock().then((r) => r && audio.startTrack(0, false));
-          const fb = "🎠 迷你圣诞旋转木马欢快旋转，响起清脆八音盒旋律";
+          const curYear = window.__story?.getState?.()?.year || 1;
+          window.__fsvAudio?.playMusicBoxYouAndMe?.(curYear);
+          const fb = curYear >= 4
+            ? "🎠 旋转木马音乐盒响起完整的《You and Me》旋律，缺掉的音终于补齐了"
+            : "🎠 迷你圣诞旋转木马轻声转动，《You and Me》的八音盒里似乎还少着几个音";
           if (window.__story?.isEnabled?.()) window.__story.trigger("music_box", { fallback: fb });
           else showToast(fb);
         } else {
-          audio.stopMusicBox();
           showToast("🎠 旋转木马音乐盒已轻轻停下");
         }
         break;

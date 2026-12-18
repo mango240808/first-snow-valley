@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
 import { setupSnowValley } from './snowvalley.js?v=20261217n';
-import { buildCabin } from './cabin.js?v=20261217q';
+import { buildCabin } from './cabin.js?v=20261218r16';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -18,10 +18,10 @@ import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217p';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
-import { createStoryEngine } from './story-engine.js?v=20261217q';
-import { createStoryUI } from './story-ui.js?v=20261217q';
-import { createStory3DWorld } from './story-3d-world.js?v=20261217p';
-import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217p';
+import { createStoryEngine } from './story-engine.js?v=20261218r16';
+import { createStoryUI } from './story-ui.js?v=20261218r16';
+import { createStory3DWorld } from './story-3d-world.js?v=20261218r16';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261218r16';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
 import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217q';
@@ -3868,7 +3868,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261217q';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261218r16';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -4537,10 +4537,54 @@ float deckNoise(vec2 p){
     bindAudioSlider('fsv-vol-master', 'fsv-vol-master-val', 'master');
     bindAudioSlider('fsv-vol-music', 'fsv-vol-music-val', 'music');
     bindAudioSlider('fsv-vol-sfx', 'fsv-vol-sfx-val', 'sfx');
+
+    // 常驻静音开关（顶栏 >=44px 热区 + 记住用户选择）
+    const muteBtn = document.getElementById('hud-mute-toggle');
+    const syncMuteBtnUI = (isMuted) => {
+      if (!muteBtn) return;
+      muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+      muteBtn.classList.toggle('is-muted', !!isMuted);
+      muteBtn.title = isMuted ? '取消静音（恢复音乐与环境声）' : '静音（记住选择）';
+      const lbl = muteBtn.querySelector('.mute-label');
+      if (lbl) lbl.textContent = isMuted ? '已静音' : '声音';
+    };
+    syncMuteBtnUI(ambientAudio.isMuted());
+    muteBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nextMuted = ambientAudio.toggleMute();
+      syncMuteBtnUI(nextMuted);
+      if (!nextMuted && !window.FirstSnowLoader?.isVisible?.()) {
+        ambientAudio.onEnterValley();
+      }
+    });
+    window.addEventListener('fsv:audio-mute-change', (ev) => syncMuteBtnUI(!!ev?.detail?.muted));
+
+    // 合书结局配乐切换试听（You and Me 完整版 vs 坂本龙一 Lawrence 完整版）
+    const endingBgmBtn = document.getElementById('hud-ending-bgm-btn');
+    const syncEndingBgmUI = () => {
+      if (!endingBgmBtn) return;
+      const pref = ambientAudio.getEndingBgmPreference?.() || 'you_and_me';
+      endingBgmBtn.textContent = pref === 'lawrence'
+        ? '合书曲：劳伦斯完整版 → 切 You and Me'
+        : '合书曲：You and Me 完整版 → 切劳伦斯';
+    };
+    syncEndingBgmUI();
+    endingBgmBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cur = ambientAudio.getEndingBgmPreference?.() || 'you_and_me';
+      const next = ambientAudio.setEndingBgmPreference(cur === 'lawrence' ? 'you_and_me' : 'lawrence');
+      syncEndingBgmUI();
+      window.__merged?.toast?.(
+        next === 'lawrence'
+          ? '合书结局配乐已切换为：坂本龙一《Merry Christmas Mr. Lawrence》完整版'
+          : '合书结局配乐已切换为：小濑村晶《You and Me》完整版'
+      );
+    });
   }
   storyEngine.setHooks({
     onYearChanged: (year) => {
       story3D.applyYearAging(year);
+      ambientAudio.onYearAdvanced?.(year);
       if (year === 2 || year === 3) {
         story3D.triggerPageTurnStorm({ playHand: true });
       } else if (year === 4) {
@@ -4552,6 +4596,8 @@ float deckNoise(vec2 p){
       }
     },
     onTruthVisuals: () => story3D.triggerTruthVisuals(),
+    onTruthSilence: () => ambientAudio.playLedgerCue?.('page4_truth_silence'),
+    onEndingAudio: (kind, opts) => ambientAudio.playEndingCue?.(kind, opts),
     onBridgeFailVisual: (kind) => story3D.triggerBridgeEdgeFeedback(kind),
     onRidgeCrease: (sec) => story3D.revealRidgeCrease(sec),
     onEliasHandFlash: (sec) => story3D.flashEliasHand(sec),
@@ -6305,6 +6351,8 @@ float deckNoise(vec2 p){
     watchdog.enteredAt = lastT;
     watchdog.samples = 0;
     watchdog.dtSum = 0;
+    // 任务书：点击「翻开圣诞书 / 进入」后才解锁音频，进谷约 4 秒淡入主线探索 BGM
+    ambientAudio.onEnterValley?.();
     if (!FAST_INIT_YIELD && !qs.has('shot')) {
       window.setTimeout(() => {
         window.__story?.triggerOpening?.();

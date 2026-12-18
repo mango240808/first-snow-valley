@@ -1,66 +1,76 @@
+const VINYL_AUDIO_VERSION = "v20261218r16";
+
 const TRACKS = [
   {
-    name: "圣诞夜暖炉颂歌",
-    subtitle: "Julaftonsvisor · 绯红经典盘",
+    id: "vinyl_01_fuyuzora",
+    name: "冬空",
+    subtitle: "松下優也 · 绯红冬夜盘",
+    hasFile: true,
     labelColor: 0xb82428,
     noteColor: 0xffc688,
-    step: 0.30,
+    step: 0.32,
     wave: "sine",
     overtone: "triangle",
-    // We Wish You a Merry Christmas / 暖炉圣诞颂歌经典主旋律（循环丰满和声）
     notes: [
       67, 72, 72, 74, 72, 71, 69, 69, 69, 74, 74, 76,
       74, 72, 71, 67, 67, 76, 76, 77, 76, 74, 72, 69,
-      67, 67, 69, 74, 71, 72, 76, 79, 76, 74, 72, 72,
     ],
   },
   {
-    name: "冬夜冷杉合唱",
-    subtitle: "Vinternatt · 松绿圆舞曲",
+    id: "vinyl_02_bird",
+    name: "Bird",
+    subtitle: "松下優也 · 松绿盘",
+    hasFile: true,
     labelColor: 0x1d7a4a,
     noteColor: 0xa8f2cc,
     step: 0.36,
     wave: "triangle",
     overtone: "sine",
-    // Silent Night 风格舒缓 3/4 拍北欧冬夜圆舞曲
     notes: [
       67, 69, 67, 64, 67, 69, 67, 64, 74, 74, 71, 72,
       72, 67, 69, 69, 72, 71, 69, 67, 69, 67, 64, 69,
-      69, 72, 71, 69, 67, 69, 67, 64, 74, 77, 74, 72,
     ],
   },
   {
-    name: "极光星夜变奏",
-    subtitle: "Nordic Yule · 午夜星蓝盘",
+    id: "vinyl_03_hoshi",
+    name: "星が瞬くこんな夜に",
+    subtitle: "supercell · 午夜星蓝盘",
+    hasFile: true,
     labelColor: 0x25589c,
     noteColor: 0x9cd8ff,
-    step: 0.27,
+    step: 0.28,
     wave: "sine",
     overtone: "sine",
-    // 晶莹极光八音盒琶音变奏
     notes: [
       72, 76, 79, 84, 83, 79, 76, 72, 74, 77, 81, 86,
       84, 81, 77, 74, 76, 79, 83, 88, 86, 83, 79, 76,
-      77, 81, 84, 88, 86, 84, 79, 76, 74, 77, 79, 72,
     ],
   },
   {
-    name: "金色圣诞钟声",
-    subtitle: "Golden Bells · 暖金欢快盘",
+    id: "vinyl_04_ego",
+    name: "EGO",
+    subtitle: "小林未郁 · 暖金盘",
+    hasFile: true,
     labelColor: 0xd89d28,
     noteColor: 0xffe47a,
-    step: 0.245,
+    step: 0.34,
     wave: "triangle",
-    overtone: "triangle",
-    // Jingle Bells 欢快圣诞雪橇铃旋律
+    overtone: "sine",
     notes: [
-      76, 76, 76, 76, 76, 76, 76, 79, 72, 74, 76, 76,
-      77, 77, 77, 77, 77, 76, 76, 76, 76, 74, 74, 76,
-      74, 79, 76, 76, 76, 76, 76, 76, 76, 79, 72, 74,
-      76, 77, 77, 77, 77, 76, 76, 79, 79, 77, 74, 72,
+      69, 72, 76, 74, 72, 69, 67, 69, 72, 74, 76, 79,
+      76, 74, 72, 71, 69, 67, 69, 72, 74, 72, 69, 67,
     ],
   },
 ];
+
+function detectVinylExt() {
+  try {
+    const a = document.createElement("audio");
+    const r = a?.canPlayType?.('audio/ogg; codecs="opus"');
+    if (r === "probably" || r === "maybe") return "ogg";
+  } catch {}
+  return "mp3";
+}
 
 const midiToFrequency = (midi) => 440 * (2 ** ((midi - 69) / 12));
 
@@ -98,6 +108,15 @@ export class AudioEngine {
     this.clockTickAcc = 0;
     this.clockTickSide = false;
     this.lastCreakAt = 0;
+    // Round 16：留声机按需点播真实黑胶音轨池（进木屋 0 预加载，点哪张才下载哪张）
+    this.preferredExt = detectVinylExt();
+    this.vinylAudioPool = new Map();
+    this.activeVinylEl = null;
+    this.muted = false;
+    this.bgPaused = false;
+    this.bgResumeTime = 0;
+    this.bgHadPlaying = false;
+    this.requestedVinylIds = new Set();
   }
 
   async unlock() {
@@ -275,9 +294,62 @@ export class AudioEngine {
 
   setVolume(value) {
     this.volume = Math.max(0, Math.min(1, value));
+    const eff = this.muted ? 0 : this.volume;
     if (this.master && this.context) {
-      this.master.gain.setTargetAtTime(this.volume, this.context.currentTime, 0.035);
+      this.master.gain.setTargetAtTime(eff, this.context.currentTime, 0.035);
     }
+    if (this.activeVinylEl) {
+      this.activeVinylEl.volume = Math.max(0, Math.min(1, eff * 0.78));
+    }
+  }
+
+  setMuted(nextMuted) {
+    this.muted = !!nextMuted;
+    const eff = this.muted ? 0 : this.volume;
+    if (this.master && this.context) {
+      this.master.gain.setTargetAtTime(eff, this.context.currentTime, 0.04);
+    }
+    if (this.activeVinylEl) {
+      this.activeVinylEl.volume = Math.max(0, Math.min(1, eff * 0.78));
+    }
+  }
+
+  pauseForBackground() {
+    if (this.bgPaused) return;
+    this.bgPaused = true;
+    this.bgHadPlaying = !!(this.activeVinylEl && !this.activeVinylEl.paused);
+    this.bgResumeTime = this.activeVinylEl ? this.activeVinylEl.currentTime : 0;
+    if (this.activeVinylEl && !this.activeVinylEl.paused) {
+      try { this.activeVinylEl.pause(); } catch {}
+    }
+    if (this.context && this.context.state === "running") {
+      this.context.suspend().catch(() => {});
+    }
+  }
+
+  resumeFromBackground() {
+    if (!this.bgPaused) return;
+    this.bgPaused = false;
+    if (this.context && this.context.state === "suspended") {
+      this.context.resume().catch(() => {});
+    }
+    if (this.activeVinylEl && this.bgHadPlaying && this.musicOn) {
+      try {
+        if (Math.abs(this.activeVinylEl.currentTime - this.bgResumeTime) > 0.5) {
+          this.activeVinylEl.currentTime = this.bgResumeTime;
+        }
+        this.activeVinylEl.play().catch(() => {});
+      } catch {}
+    }
+  }
+
+  getVinylDownloadState() {
+    return {
+      requestedIds: Array.from(this.requestedVinylIds),
+      activeTrackId: this.currentTrack >= 0 ? TRACKS[this.currentTrack]?.id : null,
+      activeVinylCurrentTime: this.activeVinylEl ? Number(this.activeVinylEl.currentTime.toFixed(2)) : 0,
+      activeVinylPaused: this.activeVinylEl ? !!this.activeVinylEl.paused : true,
+    };
   }
 
   async setFire(active) {
@@ -517,8 +589,10 @@ export class AudioEngine {
   getTrackMetadata() {
     return TRACKS.map((t, index) => ({
       index,
+      id: t.id,
       name: t.name,
       subtitle: t.subtitle,
+      hasFile: !!t.hasFile,
       labelColor: t.labelColor,
       noteColor: t.noteColor,
     }));
@@ -584,7 +658,7 @@ export class AudioEngine {
       vf.frequency.value = 1850;
       vf.Q.value = 0.7;
       const vg = this.context.createGain();
-      vg.gain.value = 0.0095;
+      vg.gain.value = 0.0065;
       vs.connect(vf);
       vf.connect(vg);
       vg.connect(this.musicGain);
@@ -594,41 +668,100 @@ export class AudioEngine {
       this.musicSources.push(vs);
     }
 
-    const schedulePhrase = (startOffsetSec = 0.06) => {
-      if (!this.musicOn || this.currentTrack !== idx || !this.context || !this.musicGain) return;
-      const start = this.context.currentTime + startOffsetSec;
-      const noteStep = track.step;
-      track.notes.forEach((midi, index) => {
-        const noteStart = start + index * noteStep;
-        const duration = index % 6 === 5 ? 0.82 : 0.54;
-        this.createMusicBoxNote(midiToFrequency(midi), noteStart, duration, 0.145, false, track.wave, track.overtone);
-        if (index % 3 === 1 || index % 7 === 4) {
-          this.createMusicBoxNote(midiToFrequency(midi - 12), noteStart + 0.02, 0.44, 0.11, true, "sine", "sine");
-        }
-      });
-      const phraseLen = track.notes.length * noteStep;
-      if (loop) {
-        this.musicTimer = window.setTimeout(() => {
-          if (this.musicOn && this.currentTrack === idx) {
-            // 清理已完成节点避免数组无限增长
-            if (this.musicSources.length > 260) {
-              this.musicSources = this.vinylSource ? [this.vinylSource] : [];
-            }
-            schedulePhrase(0.05);
+    const startSynthFallback = () => {
+      if (!this.musicOn || this.currentTrack !== idx) return;
+      const schedulePhrase = (startOffsetSec = 0.06) => {
+        if (!this.musicOn || this.currentTrack !== idx || !this.context || !this.musicGain) return;
+        const start = this.context.currentTime + startOffsetSec;
+        const noteStep = track.step;
+        track.notes.forEach((midi, index) => {
+          const noteStart = start + index * noteStep;
+          const duration = index % 6 === 5 ? 0.82 : 0.54;
+          this.createMusicBoxNote(midiToFrequency(midi), noteStart, duration, 0.145, false, track.wave, track.overtone);
+          if (index % 3 === 1 || index % 7 === 4) {
+            this.createMusicBoxNote(midiToFrequency(midi - 12), noteStart + 0.02, 0.44, 0.11, true, "sine", "sine");
           }
-        }, Math.max(400, (phraseLen - 0.06) * 1000));
-      } else {
-        const tail = start + phraseLen + 0.9;
-        this.musicGain.gain.setValueAtTime(0.22, tail - 0.9);
-        this.musicGain.gain.exponentialRampToValueAtTime(0.0001, tail);
-        this.musicTimer = window.setTimeout(() => {
+        });
+        const phraseLen = track.notes.length * noteStep;
+        if (loop) {
+          this.musicTimer = window.setTimeout(() => {
+            if (this.musicOn && this.currentTrack === idx) {
+              if (this.musicSources.length > 260) {
+                this.musicSources = this.vinylSource ? [this.vinylSource] : [];
+              }
+              schedulePhrase(0.05);
+            }
+          }, Math.max(400, (phraseLen - 0.06) * 1000));
+        } else {
+          const tail = start + phraseLen + 0.9;
+          this.musicGain.gain.setValueAtTime(0.22, tail - 0.9);
+          this.musicGain.gain.exponentialRampToValueAtTime(0.0001, tail);
+          this.musicTimer = window.setTimeout(() => {
+            this.musicOn = false;
+            this.currentTrack = -1;
+            this.onMusicEnded?.();
+          }, (tail - this.context.currentTime + 0.1) * 1000);
+        }
+      };
+      schedulePhrase(withVinyl ? 0.16 : 0.06);
+    };
+
+    // 留声机黑胶按需下载真实音频（进木屋 0 预加载；点击哪张才请求哪张）
+    const isOfflineFile = typeof window !== "undefined" && window.location.protocol === "file:";
+    if (withVinyl && track.id && !isOfflineFile) {
+      this.requestedVinylIds.add(track.id);
+      let el = this.vinylAudioPool.get(track.id);
+      if (!el) {
+        el = new Audio();
+        el.preload = "auto";
+        el.loop = !!loop;
+        el.crossOrigin = "anonymous";
+        el.dataset.fallbackTried = "0";
+        el.src = `./assets/audio/${track.id}.${this.preferredExt}?v=${VINYL_AUDIO_VERSION}`;
+        this.vinylAudioPool.set(track.id, el);
+      }
+      el.loop = !!loop;
+      try { el.currentTime = 0; } catch {}
+      const effVol = this.muted ? 0 : Math.max(0, Math.min(1, this.volume * 0.78));
+      el.volume = effVol;
+      el.onended = () => {
+        if (!loop && this.activeVinylEl === el) {
           this.musicOn = false;
           this.currentTrack = -1;
+          this.activeVinylEl = null;
           this.onMusicEnded?.();
-        }, (tail - this.context.currentTime + 0.1) * 1000);
+        }
+      };
+      el.onerror = () => {
+        if (el.dataset.fallbackTried === "0" && this.preferredExt === "ogg") {
+          el.dataset.fallbackTried = "1";
+          el.src = `./assets/audio/${track.id}.mp3?v=${VINYL_AUDIO_VERSION}`;
+          el.load();
+          if (this.activeVinylEl === el && this.musicOn) {
+            el.play().catch(() => startSynthFallback());
+          }
+          return;
+        }
+        // 如第 4 张尚未放入源文件：静默无缝切换至黑胶合成兜底，不卡死不报错
+        if (this.activeVinylEl === el && this.musicOn) {
+          this.activeVinylEl = null;
+          startSynthFallback();
+        }
+      };
+      this.activeVinylEl = el;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          if (this.activeVinylEl === el && this.musicOn && !track.hasFile) {
+            this.activeVinylEl = null;
+            startSynthFallback();
+          }
+        });
       }
-    };
-    schedulePhrase(withVinyl ? 0.16 : 0.06);
+      return true;
+    }
+
+    startSynthFallback();
     return true;
   }
 
@@ -639,6 +772,13 @@ export class AudioEngine {
   stopMusicBox(immediate = false) {
     this.musicOn = false;
     this.currentTrack = -1;
+    if (this.activeVinylEl) {
+      try {
+        this.activeVinylEl.pause();
+        this.activeVinylEl.volume = 0;
+      } catch {}
+      this.activeVinylEl = null;
+    }
     if (this.musicTimer) {
       window.clearTimeout(this.musicTimer);
       this.musicTimer = null;

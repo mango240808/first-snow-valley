@@ -530,10 +530,10 @@ function createVinylRecordCrate(materials, heroAssets = null) {
   root.add(glbWrap, procWrap);
 
   const albumDefs = [
-    { idx: 0, title: "JULAFTONSVISOR", sub: "圣诞夜暖炉颂歌", bg: "#7d181e", acc: "#4d0e12", label: 0xb82428 },
-    { idx: 1, title: "VINTERNATT",     sub: "冬夜冷杉合唱",   bg: "#175436", acc: "#0e3823", label: 0x1d7a4a },
-    { idx: 2, title: "NORDIC YULE",    sub: "极光星夜变奏",   bg: "#16355e", acc: "#0d213d", label: 0x25589c },
-    { idx: 3, title: "GOLDEN BELLS",   sub: "金色圣诞钟声",   bg: "#9c7022", acc: "#6b4b12", label: 0xd89d28 },
+    { idx: 0, title: "FUYUZORA",  sub: "松下優也 · 冬空",             bg: "#7d181e", acc: "#4d0e12", label: 0xb82428 },
+    { idx: 1, title: "BIRD",      sub: "松下優也 · Bird",             bg: "#175436", acc: "#0e3823", label: 0x1d7a4a },
+    { idx: 2, title: "HOSHI",     sub: "supercell · 星が瞬く夜に",    bg: "#16355e", acc: "#0d213d", label: 0x25589c },
+    { idx: 3, title: "EGO",       sub: "小林未郁 · EGO",              bg: "#9c7022", acc: "#6b4b12", label: 0xd89d28 },
   ];
 
   // 1) GLB 5 部件装配（Crate_Body + Record_Sleeve_0..3，支持后台异步热挂载，每张封套可独立悬停抽拉 + 点击切歌）

@@ -1,23 +1,42 @@
 /**
- * 《初雪山谷 · 致一夜后的你》五阶段渐进 BGM + 拟真环境音效 + 三轨音量总控引擎
- * - 零外部资源依赖（offline single-file 100% 可用），同时支持可选懒加载 ./assets/audio/*.mp3 覆盖
- * - 五阶段编曲随剧情演进：
- *   1) Year 1: 清澈八音盒高音碎片与留白
- *   2) Year 2-3: 暖音毡槌钢琴加入，乐句尾刻意缺拍/缺主音
- *   3) Year 4-5: 补齐缺音 + 温暖低通弦乐 Pad 铺底
- *   4) close_book: 完整温暖大调钢琴和弦与余韵渐弱
- *   5) turn_page: 旋律爬升处柔顺截断，退回雪夜风声与偶发单音
- * - 与室内黑胶留声机自动闪避（ducking），绝不串音打架
- * - 拟真脚步声（雪地咯吱 vs 木桥/木屋地板踏木）、寒夜微风、天际巨手翻页纸响
+ * 《圣诞书 / 初雪山谷》Round 16 主线 BGM、关键场景 Cue 与拟真环境声引擎
+ * 严格遵循《初雪山谷 · BGM 配乐任务书（2026-12-18 版）》：
+ * - 加载页零 BGM、首屏包 +0 KB；仅点「进入 / 翻开圣诞书」后解锁音频，进谷 4 秒淡入
+ * - Opus/OGG (96 kbps) 优先、MP3 (96-112 kbps) 兜底，按年份后台分批懒加载
+ * - 自由探索 4 首逐年变薄轮换（You and Me 最高频 + energy flow + Aqua + Lawrence 前段），曲间 20-40s 纯风雪/纸声空档，第 5 年基本静默
+ * - 对白自动压低 ~6 dB（说完 1s 内恢复）、翻页瞬间抽音 0.8s 只留纸声、室内黑胶/弹窗自动避让
+ * - 《You and Me》主旋律贯穿：音乐盒缺音逐年补全、蜡印翻年碎片、第 4 页静置偶发、翻页结局乐句未完处戛然而止
+ * - 《边角账》第 3 页桥头灯《Lost my pieces》截段、第 4 页纸背真相强保 >=3s 纯静默
+ * - 合书结局支持《You and Me》完整版 / 坂本龙一《Merry Christmas Mr. Lawrence》完整版切换（?endingBgm=lawrence），合书尾声接《Aqua》融雪淡出
+ * - 常驻静音状态 localStorage 记忆；切后台/锁屏暂停，切回从原 currentTime 断点续播不重头
  */
 
 const STORAGE_KEY = 'fsv_audio_mix_v1';
+const MUTE_STORAGE_KEY = 'fsv_audio_muted_v1';
+const ENDING_PREF_KEY = 'fsv_ending_bgm_pref_v1';
+const AUDIO_VERSION = 'v20261218r16';
 
 const DEFAULT_MIX = {
   master: 0.78,
   music: 0.68,
   sfx: 0.76,
 };
+
+const TRACK_IDS = {
+  youAndMe: 'bgm_you_and_me',
+  energyFlow: 'bgm_energy_flow',
+  aqua: 'bgm_aqua',
+  lawrenceIntro: 'bgm_lawrence_intro',
+  lawrenceFull: 'bgm_lawrence_full',
+  youAndMeFrag: 'cue_you_and_me_frag',
+  youAndMeCut: 'cue_you_and_me_cut',
+  lostMyPieces: 'cue_lost_my_pieces',
+  aquaMelt: 'cue_aqua_melt',
+};
+
+// 《You and Me》风格清澈八音盒核心乐句（D 大调，8 拍循环动机，缺音位随年份逐年补全）
+// 缺失索引：Year 1 缺 [3, 6, 7]；Year 2 缺 [6, 7]；Year 3 缺 [7]；Year 4-5 全补齐
+const YOU_AND_ME_BOX_MOTIF = [74, 78, 81, 86, 85, 81, 78, 74, 76, 79, 83, 81, 78, 76, 74, 81];
 
 function clamp01(v, fallback = 0.75) {
   const n = Number(v);
@@ -29,48 +48,33 @@ function midiToHz(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-// D 大调 / B 小调温暖冬夜母题（Celtic / Nordic Felt Piano & Celesta 风格）
-// null 表示休止留白，负数仅用于标记“缺音休止位”
-const PHRASE_STEPS = {
-  // Stage 1 (Year 1): 极简八音盒碎片，留白较多
-  1: {
-    stepSec: 0.62,
-    melody: [74, null, 78, null, 81, null, null, null, 76, null, 74, null, 71, null, null, null],
-    bass:   [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
-    pad: null,
-  },
-  // Stage 2 (Year 2-3): 毡槌钢琴浮现，但第 7/15 拍主音刻意“缺失”留悬念
-  2: {
-    stepSec: 0.54,
-    melody: [74, 78, 81, null, 79, 78, null, null, 76, 74, 71, null, 73, null, null, null],
-    bass:   [50, null, null, null, 57, null, null, null, 47, null, null, null, 55, null, null, null],
-    pad: null,
-  },
-  // Stage 3 (Year 4-5): 缺失音补齐 + 柔和弦乐 Pad 托底
-  3: {
-    stepSec: 0.50,
-    melody: [74, 78, 81, 86, 85, 81, 78, null, 76, 79, 83, 81, 78, 76, 74, null],
-    bass:   [50, null, 57, null, 54, null, 57, null, 47, null, 54, null, 55, null, 57, null],
-    pad:    [50, 57, 62, 66], // Dmaj7 warm strings
-  },
-  // Stage 4 (close_book 合书结局): 温暖明亮大调完整句与渐弱余韵
-  4: {
-    stepSec: 0.58,
-    melody: [74, 78, 81, 86, 85, 81, 86, null, 83, 81, 78, 76, 74, 78, 86, null],
-    bass:   [50, null, 57, 62, 54, null, 57, null, 55, null, 59, 62, 50, null, 57, null],
-    pad:    [50, 57, 62, 66, 69],
-  },
-  // Stage 5 (turn_page 再翻一页): 爬升至半途轻柔截断，留给雪夜微风
-  5: {
-    stepSec: 0.66,
-    melody: [74, null, 78, null, 81, null, null, null, null, null, 76, null, null, null, null, null],
-    bass:   [50, null, null, null, null, null, null, null, 47, null, null, null, null, null, null, null],
-    pad:    [47, 54, 59], // Bm hollow wind pad
-  },
-};
+function detectPreferredExt() {
+  try {
+    const a = document.createElement('audio');
+    if (a && typeof a.canPlayType === 'function') {
+      const opus = a.canPlayType('audio/ogg; codecs="opus"');
+      if (opus === 'probably' || opus === 'maybe') return 'ogg';
+    }
+  } catch (_) {}
+  return 'mp3';
+}
+
+function resolveEndingPrefFromEnv() {
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const q = (qs.get('endingBgm') || '').toLowerCase();
+    if (q === 'lawrence' || q === 'sakamoto') return 'lawrence';
+    if (q === 'you_and_me' || q === 'kosemura') return 'you_and_me';
+    const saved = window.localStorage?.getItem(ENDING_PREF_KEY);
+    if (saved === 'lawrence' || saved === 'you_and_me') return saved;
+  } catch (_) {}
+  return 'you_and_me';
+}
 
 export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   const mix = { ...DEFAULT_MIX };
+  let muted = false;
+  let endingBgmPref = resolveEndingPrefFromEnv();
   try {
     const raw = window.localStorage?.getItem(STORAGE_KEY);
     if (raw) {
@@ -79,67 +83,109 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       mix.music = clamp01(parsed.music, DEFAULT_MIX.music);
       mix.sfx = clamp01(parsed.sfx, DEFAULT_MIX.sfx);
     }
+    muted = window.localStorage?.getItem(MUTE_STORAGE_KEY) === '1';
   } catch (_) {}
+
+  const preferredExt = detectPreferredExt();
+  const isOfflineFile = typeof window !== 'undefined' && window.location.protocol === 'file:';
 
   let ctx = null;
   let masterGain = null;
-  let musicBus = null;
-  let musicDuckGain = null;
   let sfxBus = null;
+  let boxBus = null;
   let windGain = null;
   let windFilter = null;
   let noiseBuffer = null;
+
   let unlocked = false;
+  let valleyEntered = false;
   let disposed = false;
 
-  let currentStage = 1;
-  let stepIndex = 0;
-  let nextNoteAt = 0;
-  let stepAccum = 0;
+  // 状态机
+  let mode = 'idle'; // 'idle' | 'exploration' | 'gap' | 'cue' | 'ending' | 'silence'
+  let activeEl = null;
+  let activeTrackId = null;
+  let activeBaseGain = 0.56;
+  let activeFadeGain = 0.0;
+  let activeFadeTarget = 0.0;
+  let activeFadeRate = 1.0; // gain units per sec
+  let activeOnEnd = null;
+  let gapRemainSec = 0;
+  let gapMinSec = 20;
+  let gapMaxSec = 40;
+  let lastExploredTrackId = null;
+  let firstValleyFadeDone = false;
+
+  // 动态压低 / 抽音 / 真相静默
+  let dialogueDuckCount = 0;
+  let dialogueDuckCur = 1.0;
+  let pageTurnCutUntil = 0;
+  let truthSilenceUntil = 0;
+  let refusalMuted = false;
+  let ledgerOpen = false;
+  let externalOverlayOpen = false; // 原立体书 / 水晶球弹窗打开时暂停探索 BGM
+  let pausedByVisibility = false;
+  let visibilityResumeTime = 0;
+  let visibilityHadPlaying = false;
+
+  // 脚步与环境计时
   let lastFootstepAt = 0;
   let footstepDistAccum = 0;
-  let padVoices = [];
-  let activePadStage = 0;
-  let refusalMuted = false;
-  let year5PaperTimer = 7.5;
+  let year5PaperTimer = 8.0;
   let lastOuterCueAt = -99;
+  let activeBoxTimers = [];
+  let loadedTrackHistory = new Set();
 
-  // 可选外部 MP3 懒加载覆盖（不阻塞、无文件时静默使用内置编曲引擎）
-  let extBgmEl = null;
-  let extBgmActive = false;
-  let extBgmChecked = false;
+  // 按需缓存的 HTMLAudioElement 池（只在实际被调度播放或当年分批预取时创建）
+  const audioPool = new Map();
+  const prefetchedYears = new Set();
+
+  function trackUrl(trackId, ext = preferredExt) {
+    if (typeof window !== 'undefined' && window.__AUDIO_ASSETS && window.__AUDIO_ASSETS[trackId]) {
+      return window.__AUDIO_ASSETS[trackId];
+    }
+    return `./assets/audio/${trackId}.${ext}?v=${AUDIO_VERSION}`;
+  }
+
+  function effectiveMaster() {
+    return muted ? 0 : mix.master;
+  }
 
   function persistMix() {
-    try {
-      window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(mix));
-    } catch (_) {}
+    try { window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(mix)); } catch (_) {}
+  }
+
+  function persistMute() {
+    try { window.localStorage?.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0'); } catch (_) {}
   }
 
   function syncChristmasAudioVolume() {
     const chAudio = window.__christmas?.audio;
     if (chAudio && typeof chAudio.setVolume === 'function') {
-      const combined = clamp01(mix.master * Math.max(mix.sfx, mix.music * 0.85), 0.7);
+      const m = effectiveMaster();
+      const combined = clamp01(m * Math.max(mix.sfx, mix.music * 0.9), 0);
       try { chAudio.setVolume(combined); } catch (_) {}
+    }
+    if (chAudio && typeof chAudio.setMuted === 'function') {
+      try { chAudio.setMuted(muted); } catch (_) {}
     }
   }
 
   function applyBusGains(smoothSec = 0.08) {
-    if (ctx && masterGain && musicBus && sfxBus) {
+    const m = effectiveMaster();
+    if (ctx && masterGain && sfxBus && boxBus) {
       const now = ctx.currentTime;
       masterGain.gain.cancelScheduledValues(now);
-      masterGain.gain.setTargetAtTime(mix.master, now, smoothSec);
-      musicBus.gain.cancelScheduledValues(now);
-      musicBus.gain.setTargetAtTime(mix.music * 0.42, now, smoothSec);
+      masterGain.gain.setTargetAtTime(m, now, smoothSec);
       sfxBus.gain.cancelScheduledValues(now);
       sfxBus.gain.setTargetAtTime(mix.sfx * 0.65, now, smoothSec);
-    }
-    if (extBgmEl) {
-      extBgmEl.volume = clamp01(mix.master * mix.music * 0.55, 0.35);
+      boxBus.gain.cancelScheduledValues(now);
+      boxBus.gain.setTargetAtTime(mix.music * 0.55, now, smoothSec);
     }
     syncChristmasAudioVolume();
   }
 
-  function createNoiseBuffer(audioCtx, seconds = 2.5) {
+  function createNoiseBuffer(audioCtx, seconds = 2.6) {
     const len = Math.max(1, Math.floor(audioCtx.sampleRate * seconds));
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     const data = buf.getChannelData(0);
@@ -168,25 +214,22 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       comp.release.value = 0.25;
 
       masterGain = ctx.createGain();
-      masterGain.gain.value = mix.master;
-
-      musicBus = ctx.createGain();
-      musicBus.gain.value = mix.music * 0.42;
-      musicDuckGain = ctx.createGain();
-      musicDuckGain.gain.value = 1.0;
+      masterGain.gain.value = effectiveMaster();
 
       sfxBus = ctx.createGain();
       sfxBus.gain.value = mix.sfx * 0.65;
 
-      musicBus.connect(musicDuckGain);
-      musicDuckGain.connect(masterGain);
+      boxBus = ctx.createGain();
+      boxBus.gain.value = mix.music * 0.55;
+
       sfxBus.connect(masterGain);
+      boxBus.connect(masterGain);
       masterGain.connect(comp);
       comp.connect(ctx.destination);
 
       noiseBuffer = createNoiseBuffer(ctx, 2.6);
 
-      // 寒夜微风柔和底层（极低存在感，避免干扰沉浸）
+      // 寒夜柔风底层
       const windSrc = ctx.createBufferSource();
       windSrc.buffer = noiseBuffer;
       windSrc.loop = true;
@@ -201,7 +244,6 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       windGain.connect(sfxBus);
       windSrc.start();
 
-      nextNoteAt = ctx.currentTime + 0.5;
       applyBusGains(0.05);
       return true;
     } catch (_) {
@@ -210,136 +252,492 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     }
   }
 
-  function tryProbeExternalBgm() {
-    if (extBgmChecked || typeof window === 'undefined' || window.location.protocol === 'file:') return;
-    extBgmChecked = true;
-    // 若站内存在用户手工放入的定制曲目，优先懒加载播放；否则静默沿用内置 WebAudio 编曲
-    fetch('./assets/audio/bgm_you_and_me.mp3', { method: 'HEAD' }).then((resp) => {
-      if (!resp.ok || disposed) return;
-      const a = new Audio('./assets/audio/bgm_you_and_me.mp3');
-      a.loop = true;
-      a.preload = 'auto';
-      a.volume = clamp01(mix.master * mix.music * 0.55, 0.35);
-      extBgmEl = a;
-      if (unlocked) {
-        a.play().then(() => { extBgmActive = true; }).catch(() => {});
+  function ensureAudioElement(trackId) {
+    if (audioPool.has(trackId)) return audioPool.get(trackId);
+    const a = new Audio();
+    a.preload = 'auto';
+    a.loop = false;
+    a.crossOrigin = 'anonymous';
+    a.volume = 0;
+    const primaryUrl = trackUrl(trackId, preferredExt);
+    a.src = primaryUrl;
+    a.dataset.trackId = trackId;
+    a.dataset.fallbackTried = '0';
+    a.addEventListener('error', () => {
+      if (a.dataset.fallbackTried === '0' && preferredExt === 'ogg' && !isOfflineFile) {
+        a.dataset.fallbackTried = '1';
+        a.src = trackUrl(trackId, 'mp3');
+        a.load();
       }
-    }).catch(() => {});
+    });
+    audioPool.set(trackId, a);
+    loadedTrackHistory.add(trackId);
+    return a;
   }
 
-  function unlock() {
-    if (disposed) return false;
-    if (!ctx && !initGraph()) return false;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+  function getCurrentStoryYear() {
+    const st = storyEngine?.getState?.();
+    if (!st) return 1;
+    // 自由模式下按第 1 年丰沛 4 首探索歌单轮换（符合任务书：自由探索也用它们）
+    if (!st.enabled) return 1;
+    return Math.max(1, Math.min(5, Number(st.year) || 1));
+  }
+
+  function getPoolForYear(year) {
+    if (year >= 5) return []; // 第 5 年探索基本静默
+    if (year === 4) {
+      // 第 4 年只剩 You and Me 碎片（高频）与 energy flow
+      return [
+        { id: TRACK_IDS.youAndMeFrag, weight: 0.58 },
+        { id: TRACK_IDS.energyFlow, weight: 0.42 },
+      ];
     }
-    unlocked = true;
-    tryProbeExternalBgm();
-    if (extBgmEl && extBgmEl.paused && extBgmActive) {
-      extBgmEl.play().catch(() => {});
+    if (year === 2 || year === 3) {
+      // 第 2、3 年 Lawrence 前段退出，You and Me 出现最频繁
+      return [
+        { id: TRACK_IDS.youAndMe, weight: 0.46 },
+        { id: TRACK_IDS.energyFlow, weight: 0.28 },
+        { id: TRACK_IDS.aqua, weight: 0.26 },
+      ];
     }
-    syncChristmasAudioVolume();
+    // 第 1 年（含自由模式）：4 首都在，You and Me 出现最频繁
+    return [
+      { id: TRACK_IDS.youAndMe, weight: 0.40 },
+      { id: TRACK_IDS.energyFlow, weight: 0.22 },
+      { id: TRACK_IDS.aqua, weight: 0.20 },
+      { id: TRACK_IDS.lawrenceIntro, weight: 0.18 },
+    ];
+  }
+
+  function pickNextExplorationTrack(year) {
+    const pool = getPoolForYear(year);
+    if (!pool.length) return null;
+    if (pool.length === 1) return pool[0].id;
+    // 首进山谷优先播《You and Me》奠定主旋律记忆；后续避免同一首连播两次
+    if (!lastExploredTrackId) {
+      const ynm = pool.find((p) => p.id === TRACK_IDS.youAndMe || p.id === TRACK_IDS.youAndMeFrag);
+      if (ynm) return ynm.id;
+    }
+    const candidates = pool.filter((p) => p.id !== lastExploredTrackId);
+    const list = candidates.length ? candidates : pool;
+    const sum = list.reduce((acc, it) => acc + it.weight, 0);
+    let r = Math.random() * sum;
+    for (const it of list) {
+      r -= it.weight;
+      if (r <= 0) return it.id;
+    }
+    return list[0].id;
+  }
+
+  function prefetchForYearIfNeeded(year) {
+    if (!valleyEntered || isOfflineFile || prefetchedYears.has(year)) return;
+    prefetchedYears.add(year);
+    // 第 5 年不需要探索曲，绝不下多余音频
+    if (year >= 5) return;
+    const pool = getPoolForYear(year);
+    // 后台柔和预热：首曲立刻，其余错峰 12s 懒加载，绝不阻塞主线程或首屏
+    pool.forEach((item, idx) => {
+      if (idx === 0) return;
+      window.setTimeout(() => {
+        if (disposed || !valleyEntered) return;
+        const curY = getCurrentStoryYear();
+        if (curY >= 5) return;
+        const el = ensureAudioElement(item.id);
+        try { if (el.readyState === 0) el.load(); } catch (_) {}
+      }, 6000 + idx * 9000);
+    });
+  }
+
+  function stopActiveTrack({ immediate = false } = {}) {
+    if (!activeEl) {
+      activeTrackId = null;
+      activeOnEnd = null;
+      return;
+    }
+    const el = activeEl;
+    activeEl.onended = null;
+    if (immediate) {
+      try { el.pause(); } catch (_) {}
+      el.volume = 0;
+      activeEl = null;
+      activeTrackId = null;
+      activeFadeGain = 0;
+      activeFadeTarget = 0;
+      activeOnEnd = null;
+    } else {
+      // 平滑淡出并暂停旧轨
+      const startVol = el.volume;
+      activeEl = null;
+      activeTrackId = null;
+      activeFadeGain = 0;
+      activeFadeTarget = 0;
+      activeOnEnd = null;
+      if (startVol > 0.005) {
+        let step = 0;
+        const steps = 10;
+        const iv = window.setInterval(() => {
+          step++;
+          const k = Math.max(0, 1 - step / steps);
+          try { el.volume = startVol * k; } catch (_) {}
+          if (step >= steps) {
+            window.clearInterval(iv);
+            try { el.pause(); } catch (_) {}
+          }
+        }, 45);
+      } else {
+        try { el.pause(); } catch (_) {}
+      }
+    }
+  }
+
+  function startTrack(trackId, {
+    nextMode = 'exploration',
+    fadeInSec = 1.8,
+    baseGain = 0.56,
+    resetTime = true,
+    onEnded = null,
+  } = {}) {
+    if (disposed || !unlocked) return false;
+    if (Date.now() < truthSilenceUntil && nextMode !== 'ending') {
+      return false;
+    }
+    stopActiveTrack({ immediate: false });
+
+    const el = ensureAudioElement(trackId);
+    if (resetTime) {
+      try { el.currentTime = 0; } catch (_) {}
+    }
+    el.volume = 0;
+    activeEl = el;
+    activeTrackId = trackId;
+    activeBaseGain = baseGain;
+    activeFadeGain = 0.001;
+    activeFadeTarget = 1.0;
+    activeFadeRate = 1.0 / Math.max(0.08, fadeInSec);
+    activeOnEnd = onEnded;
+    mode = nextMode;
+
+    el.onended = () => {
+      if (activeEl !== el) return;
+      const cb = activeOnEnd;
+      activeEl = null;
+      activeTrackId = null;
+      activeOnEnd = null;
+      activeFadeGain = 0;
+      activeFadeTarget = 0;
+      if (typeof cb === 'function') {
+        cb();
+      } else if (mode === 'exploration') {
+        enterExplorationGap();
+      } else if (mode === 'cue') {
+        enterExplorationGap(14, 24);
+      }
+    };
+
+    const p = el.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        // 网络慢或解码尚未就绪时不阻塞，先留环境声；若因自动播放限制则待下次交互续播
+      });
+    }
     return true;
   }
 
-  // ── 柔和毡槌钢琴 / 八音盒单音合成 ──────────────────────────────────────────
-  function playFeltNote(midi, { when, duration = 2.0, velocity = 0.22, celesta = false } = {}) {
-    if (!ctx || !musicBus || !unlocked || ctx.state !== 'running') return;
+  function enterExplorationGap(minS = gapMinSec, maxS = gapMaxSec) {
+    mode = 'gap';
+    gapRemainSec = minS + Math.random() * Math.max(0, maxS - minS);
+  }
+
+  function startExplorationCycle({ initialValleyFade = false } = {}) {
+    if (disposed || !unlocked || !valleyEntered) return false;
+    const st = storyEngine?.getState?.();
+    if (st && st.enabled && st.endingChoice) return false;
+    const year = getCurrentStoryYear();
+    if (year >= 5) {
+      stopActiveTrack({ immediate: false });
+      mode = 'silence';
+      return false;
+    }
+    const nextId = pickNextExplorationTrack(year);
+    if (!nextId) {
+      mode = 'silence';
+      return false;
+    }
+    lastExploredTrackId = nextId;
+    prefetchForYearIfNeeded(year);
+    const fadeSec = initialValleyFade ? 4.0 : 2.2;
+    if (initialValleyFade) firstValleyFadeDone = true;
+    return startTrack(nextId, {
+      nextMode: 'exploration',
+      fadeInSec: fadeSec,
+      baseGain: year === 4 ? 0.44 : 0.54,
+      resetTime: true,
+    });
+  }
+
+  // ── 音乐盒《You and Me》缺音逐年补全（纯 WebAudio 八音盒音色，不额外下载文件）────
+  function clearBoxTimers() {
+    for (const t of activeBoxTimers) window.clearTimeout(t);
+    activeBoxTimers = [];
+  }
+
+  function playMusicBoxNote(midi, when, duration = 1.65, vel = 0.24) {
+    if (!ctx || !boxBus || !unlocked || ctx.state !== 'running') return;
     const freq = midiToHz(midi);
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
     const g = ctx.createGain();
-
-    osc1.type = celesta ? 'sine' : 'triangle';
-    osc2.type = 'sine';
+    osc1.type = 'sine';
+    osc2.type = 'triangle';
     osc1.frequency.setValueAtTime(freq, when);
-    osc2.frequency.setValueAtTime(celesta ? freq * 2.0 : freq * 1.0025, when);
-
+    osc2.frequency.setValueAtTime(freq * 2.002, when);
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(celesta ? 3600 : 1450, when);
-    lp.frequency.exponentialRampToValueAtTime(celesta ? 1100 : 420, when + duration);
-
-    const attack = celesta ? 0.008 : 0.022;
+    lp.frequency.setValueAtTime(4200, when);
+    lp.frequency.exponentialRampToValueAtTime(1400, when + duration);
     g.gain.setValueAtTime(0.0001, when);
-    g.gain.linearRampToValueAtTime(velocity, when + attack);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, velocity * 0.26), when + duration * 0.42);
+    g.gain.linearRampToValueAtTime(vel, when + 0.008);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vel * 0.28), when + duration * 0.38);
     g.gain.exponentialRampToValueAtTime(0.0001, when + duration);
-
     const g2 = ctx.createGain();
-    g2.gain.value = celesta ? 0.28 : 0.34;
-
+    g2.gain.value = 0.24;
     osc1.connect(lp);
     osc2.connect(g2);
     g2.connect(lp);
     lp.connect(g);
-    g.connect(musicBus);
-
+    g.connect(boxBus);
     osc1.start(when);
     osc2.start(when);
-    osc1.stop(when + duration + 0.06);
-    osc2.stop(when + duration + 0.06);
+    osc1.stop(when + duration + 0.05);
+    osc2.stop(when + duration + 0.05);
   }
 
-  function updatePadStage(stage) {
-    if (!ctx || !musicBus || !unlocked || ctx.state !== 'running') return;
-    if (activePadStage === stage) return;
-    activePadStage = stage;
-    const now = ctx.currentTime;
-    // 淡出旧弦乐铺底
-    for (const v of padVoices) {
-      try {
-        v.gain.gain.cancelScheduledValues(now);
-        v.gain.gain.setTargetAtTime(0.0001, now, 0.45);
-        v.osc.stop(now + 1.8);
-      } catch (_) {}
+  function getMissingIndicesForYear(year) {
+    const y = Math.max(1, Math.min(5, Number(year) || 1));
+    if (y <= 1) return new Set([3, 7, 11, 15]); // Year 1 缺 4 处核心落音
+    if (y === 2) return new Set([7, 11, 15]);   // Year 2 补上第 1 处
+    if (y === 3) return new Set([15]);          // Year 3 仅缺尾音
+    return new Set();                           // Year 4-5 全音补齐
+  }
+
+  function playMusicBoxYouAndMe(yearOverride = null) {
+    if (!unlocked) unlock({ fromLoaderDismiss: false });
+    if (!ctx || !boxBus) return { played: false, missingCount: 0 };
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    clearBoxTimers();
+    const y = yearOverride != null ? Number(yearOverride) : getCurrentStoryYear();
+    const missing = getMissingIndicesForYear(y);
+    const stepSec = 0.44;
+    const baseTime = ctx.currentTime + 0.08;
+    // 短暂轻压主线探索，让清澈八音盒透出来
+    setDialogueDuck(true);
+    YOU_AND_ME_BOX_MOTIF.forEach((midi, idx) => {
+      if (missing.has(idx)) return; // 刻意留白缺音
+      playMusicBoxNote(midi, baseTime + idx * stepSec, idx % 4 === 3 ? 2.1 : 1.5, 0.24);
+    });
+    const totalMs = Math.round((YOU_AND_ME_BOX_MOTIF.length * stepSec + 1.2) * 1000);
+    const tid = window.setTimeout(() => setDialogueDuck(false), totalMs);
+    activeBoxTimers.push(tid);
+    return { played: true, year: y, missingCount: missing.size, totalNotes: YOU_AND_ME_BOX_MOTIF.length - missing.size };
+  }
+
+  // ── 翻页 0.8s 瞬间抽音 + 蜡印翻年碎片 ───────────────────────────────────────
+  function triggerPageTurnDuck(durationSec = 0.82) {
+    const nowMs = Date.now();
+    pageTurnCutUntil = Math.max(pageTurnCutUntil, nowMs + Math.round(durationSec * 1000));
+    playPaperRustle(1.0);
+    return true;
+  }
+
+  function onYearAdvanced(newYear) {
+    const y = Math.max(1, Math.min(5, Number(newYear) || 1));
+    triggerPageTurnDuck(0.85);
+    if (y >= 5) {
+      // 进入第 5 年：探索进入静默，仅留纸声
+      stopActiveTrack({ immediate: false });
+      mode = 'silence';
+      return;
     }
-    padVoices = [];
+    // 蜡印翻年后 0.9s，轻响一下《You and Me》碎片或八音盒补音动机
+    window.setTimeout(() => {
+      if (disposed || !unlocked || !valleyEntered) return;
+      if (Date.now() < truthSilenceUntil) return;
+      playMusicBoxYouAndMe(y);
+      prefetchForYearIfNeeded(y);
+    }, 900);
+  }
 
-    const cfg = PHRASE_STEPS[stage];
-    if (!cfg?.pad || extBgmActive) return;
+  // ── 关键场景 Cue：边角账第 3 页桥头灯 / 第 4 页静置 / 真相段 >=3s 静默 ────────
+  function playLedgerCue(kind) {
+    if (disposed || !unlocked) return false;
+    if (kind === 'page4_truth_silence') {
+      // 强保至少 3.5 秒纯静默（绝不被任何钢琴顶掉，只留纸声与提灯声）
+      truthSilenceUntil = Math.max(truthSilenceUntil, Date.now() + 3800);
+      clearBoxTimers();
+      stopActiveTrack({ immediate: false });
+      mode = 'silence';
+      playPaperRustle(0.55);
+      return true;
+    }
+    if (Date.now() < truthSilenceUntil) return false;
+    if (kind === 'page3_lantern') {
+      return startTrack(TRACK_IDS.lostMyPieces, {
+        nextMode: 'cue',
+        fadeInSec: 1.5,
+        baseGain: 0.38,
+        resetTime: true,
+      });
+    }
+    if (kind === 'page4_idle') {
+      if (activeTrackId === TRACK_IDS.youAndMeFrag && activeEl && !activeEl.paused) return true;
+      return startTrack(TRACK_IDS.youAndMeFrag, {
+        nextMode: 'cue',
+        fadeInSec: 1.8,
+        baseGain: 0.34,
+        resetTime: true,
+      });
+    }
+    if (kind === 'page_turn') {
+      triggerPageTurnDuck(0.8);
+      return true;
+    }
+    if (kind === 'leave_special') {
+      if (mode === 'cue') {
+        stopActiveTrack({ immediate: false });
+        enterExplorationGap(12, 22);
+      }
+      return true;
+    }
+    return false;
+  }
 
-    for (const m of cfg.pad) {
-      const osc = ctx.createOscillator();
-      const lp = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.value = midiToHz(m);
-      lp.type = 'lowpass';
-      lp.frequency.value = stage === 4 ? 620 : 460;
-      lp.Q.value = 0.6;
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.setTargetAtTime(0.022, now + 0.15, 0.85);
-      osc.connect(lp);
-      lp.connect(g);
-      g.connect(musicBus);
-      osc.start(now);
-      padVoices.push({ osc, gain: g });
+  // ── 结局 Cue：合书完整版（可切 You and Me / Lawrence）/ 清晨融雪 Aqua / 翻页戛然而止 ──
+  function setEndingBgmPreference(pref) {
+    const next = pref === 'lawrence' ? 'lawrence' : 'you_and_me';
+    endingBgmPref = next;
+    try { window.localStorage?.setItem(ENDING_PREF_KEY, next); } catch (_) {}
+    return endingBgmPref;
+  }
+
+  function playEndingCue(kind, opts = {}) {
+    if (disposed) return false;
+    if (!unlocked) unlock({ fromLoaderDismiss: true });
+    clearBoxTimers();
+    if (kind === 'close_book') {
+      const pref = opts.variant || endingBgmPref;
+      const trackId = pref === 'lawrence' ? TRACK_IDS.lawrenceFull : TRACK_IDS.youAndMe;
+      return startTrack(trackId, {
+        nextMode: 'ending',
+        fadeInSec: 3.2,
+        baseGain: 0.62,
+        resetTime: true,
+        onEnded: () => {
+          // 曲终停、不循环
+          mode = 'silence';
+        },
+      });
+    }
+    if (kind === 'close_book_melt') {
+      // 合书后清晨融雪：《Aqua》开头截段，尾声淡出后只剩清晨环境声
+      return startTrack(TRACK_IDS.aquaMelt, {
+        nextMode: 'ending',
+        fadeInSec: 2.2,
+        baseGain: 0.52,
+        resetTime: true,
+        onEnded: () => {
+          mode = 'silence';
+        },
+      });
+    }
+    if (kind === 'turn_page') {
+      // 翻页结局：《You and Me》乐句未完处停住，不拖尾，只剩纸声
+      return startTrack(TRACK_IDS.youAndMeCut, {
+        nextMode: 'ending',
+        fadeInSec: 0.6,
+        baseGain: 0.56,
+        resetTime: true,
+        onEnded: () => {
+          playPaperRustle(0.95);
+          mode = 'silence';
+        },
+      });
+    }
+    return false;
+  }
+
+  // ── 解锁与加载页闸门 ───────────────────────────────────────────────────────
+  function unlock({ fromLoaderDismiss = false } = {}) {
+    if (disposed) return false;
+    const loaderVisible = !!(typeof window !== 'undefined' && window.FirstSnowLoader?.isVisible?.());
+    if (loaderVisible && !fromLoaderDismiss) {
+      // 任务书硬规矩：加载页绝无 BGM，不绕过浏览器限制，必须等玩家点「进入」后解锁
+      return false;
+    }
+    if (!ctx && !initGraph()) return false;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    unlocked = true;
+    syncChristmasAudioVolume();
+    return true;
+  }
+
+  function onEnterValley() {
+    valleyEntered = true;
+    if (!unlock({ fromLoaderDismiss: true })) return false;
+    if (!firstValleyFadeDone && mode === 'idle') {
+      startExplorationCycle({ initialValleyFade: true });
+    }
+    return true;
+  }
+
+  // ── 静音总开关（常驻按钮 + 记住选择）────────────────────────────────────────
+  function setMuted(nextMuted) {
+    muted = !!nextMuted;
+    persistMute();
+    applyBusGains(0.05);
+    if (activeEl && muted) {
+      activeEl.volume = 0;
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('fsv:audio-mute-change', { detail: { muted } }));
+    } catch (_) {}
+    return muted;
+  }
+
+  function toggleMute() {
+    return setMuted(!muted);
+  }
+
+  // ── 对白闪避（压低约 6 dB，说完 1 秒内恢复）──────────────────────────────────
+  function setDialogueDuck(active) {
+    if (active) {
+      dialogueDuckCount++;
+    } else {
+      dialogueDuckCount = Math.max(0, dialogueDuckCount - 1);
     }
   }
 
-  function resolveStageFromStory() {
-    const st = storyEngine?.getState?.();
-    if (!st) return 1;
-    if (st.endingChoice === 'close_book') return 4;
-    if (st.endingChoice === 'turn_page') return 5;
-    if (st.phase === 'truth') return 3;
-    const y = Number(st.year) || 1;
-    if (y >= 4) return 3;
-    if (y >= 2) return 2;
-    return 1;
+  function setExternalOverlay(kind, open) {
+    if (kind === 'ledger') {
+      ledgerOpen = !!open;
+      if (!ledgerOpen && mode === 'cue') {
+        playLedgerCue('leave_special');
+      }
+    } else {
+      externalOverlayOpen = !!open;
+    }
   }
 
-  // ── 拟真环境音效：脚步声（雪地咯吱 / 木桥踏木）与纸页翻动 ───────────────────
+  // ── 拟真环境音效：脚步声、纸页翻动与书外生活隔墙声 ───────────────────────────
   function playFootstep(surface = 'snow', sprint = false) {
     if (!ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return;
-    if (mix.master <= 0.005 || mix.sfx <= 0.005) return;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return;
     const now = ctx.currentTime;
     if (now - lastFootstepAt < (sprint ? 0.26 : 0.38)) return;
     lastFootstepAt = now;
 
     if (surface === 'wood') {
-      // 木桥/木屋低沉踏木共振
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
@@ -354,7 +752,6 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       osc.start(now);
       osc.stop(now + 0.13);
     } else {
-      // 粉雪压缩咯吱：高通+带通短包络噪声
       const src = ctx.createBufferSource();
       src.buffer = noiseBuffer;
       const bp = ctx.createBiquadFilter();
@@ -374,7 +771,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
 
   function playPaperRustle(strength = 1.0) {
     if (!ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return;
-    if (mix.master <= 0.005 || mix.sfx <= 0.005) return;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return;
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
@@ -395,19 +792,14 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     src.start(now, Math.random() * 1.0, 0.72);
   }
 
-  /**
-   * 书外真实生活隔墙环境声（纯 WebAudio 零外链，隔墙低通滤波、绝不上字幕）
-   * kind: 'baby_cry_brief' | 'wood_plane' | 'family_chatter' | 'paper_only_year5'
-   */
   function playOuterLifeCue(kind) {
     if (disposed || !ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return false;
-    if (mix.master <= 0.005 || mix.sfx <= 0.005) return false;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return false;
     const now = ctx.currentTime;
     if (kind !== 'paper_only_year5' && now - lastOuterCueAt < 1.2) return false;
     lastOuterCueAt = now;
 
     if (kind === 'baby_cry_brief') {
-      // 隔墙模糊的 1.1s 极轻婴儿短啼（共振峰 + 540Hz 低通模拟隔墙）
       const osc = ctx.createOscillator();
       const vib = ctx.createOscillator();
       const vibGain = ctx.createGain();
@@ -443,7 +835,6 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     }
 
     if (kind === 'wood_plane') {
-      // 隔墙木匠刨木花的柔和沙沙声（3 下短促带通滤波噪声）
       for (let i = 0; i < 3; i++) {
         const t = now + i * 0.62;
         const src = ctx.createBufferSource();
@@ -470,7 +861,6 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     }
 
     if (kind === 'family_chatter') {
-      // 隔墙温暖低语共振包络（无清晰字词，3 个低频柔音重叠）
       const freqs = [178, 224, 286];
       freqs.forEach((baseHz, i) => {
         const t = now + i * 0.34;
@@ -512,56 +902,123 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
 
   function setRefusalMute(active) {
     refusalMuted = !!active;
-    if (ctx && musicDuckGain && unlocked) {
-      const target = refusalMuted ? 0.22 : 1.0;
-      musicDuckGain.gain.setTargetAtTime(target, ctx.currentTime, 0.28);
-    }
   }
 
+  // ── 切后台 / 锁屏暂停，回来从断点续播不重头 ────────────────────────────────
+  function handleVisibilityChange() {
+    if (disposed) return;
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden) {
+      if (pausedByVisibility) return;
+      pausedByVisibility = true;
+      visibilityHadPlaying = !!(activeEl && !activeEl.paused);
+      visibilityResumeTime = activeEl ? activeEl.currentTime : 0;
+      if (activeEl && !activeEl.paused) {
+        try { activeEl.pause(); } catch (_) {}
+      }
+      if (ctx && ctx.state === 'running') {
+        ctx.suspend().catch(() => {});
+      }
+      // 同步暂停室内留声机（保持原 currentTime 不断点重头）
+      window.__christmas?.audio?.pauseForBackground?.();
+    } else if (pausedByVisibility) {
+      pausedByVisibility = false;
+      if (unlocked && ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (activeEl && visibilityHadPlaying && !muted) {
+        try {
+          if (Math.abs(activeEl.currentTime - visibilityResumeTime) > 0.5) {
+            activeEl.currentTime = visibilityResumeTime;
+          }
+          activeEl.play().catch(() => {});
+        } catch (_) {}
+      }
+      window.__christmas?.audio?.resumeFromBackground?.();
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  // ── 主帧更新：探索状态机、空档倒计时、对白/翻页/留声机闪避、风雪与脚步 ─────────
   function update(dt, { indoor = false, onBridge = false, moveSpeed = 0, grounded = true, windStrength = 0.45 } = {}) {
-    if (disposed || !ctx || !unlocked || ctx.state !== 'running') return;
-
-    // 1. 剧情阶段同步 & 室内黑胶机/第 5 年极静/第 2 年拒绝自动闪避
+    if (disposed || !unlocked || pausedByVisibility) return;
+    const safeDt = Math.min(0.2, Math.max(0, dt || 0.016));
+    const nowMs = Date.now();
     const stNow = storyEngine?.getState?.();
-    const isYear5Quiet = !!(stNow && stNow.year >= 5 && !stNow.endingChoice);
-    const desiredStage = resolveStageFromStory();
-    if (desiredStage !== currentStage) {
-      currentStage = desiredStage;
-      stepIndex = 0;
-    }
+    const isStoryYear5Quiet = !!(stNow && stNow.enabled && stNow.year >= 5 && !stNow.endingChoice);
     const vinylPlaying = !!(indoor && window.__christmas?.audio?.musicOn);
-    if (musicDuckGain) {
-      let targetDuck = vinylPlaying ? 0.12 : (indoor ? 0.72 : 1.0);
-      if (refusalMuted) targetDuck = Math.min(targetDuck, 0.22);
-      if (isYear5Quiet) targetDuck = Math.min(targetDuck, 0.12);
-      musicDuckGain.gain.setTargetAtTime(targetDuck, ctx.currentTime, 0.35);
-    }
-    if (extBgmEl && extBgmActive) {
-      const duckMul = isYear5Quiet ? 0.12 : (refusalMuted ? 0.22 : (vinylPlaying ? 0.12 : 1.0));
-      const targetVol = clamp01(mix.master * mix.music * 0.55 * duckMul, 0);
-      extBgmEl.volume = targetVol;
+    const inTruthSilence = nowMs < truthSilenceUntil;
+    const inPageTurnCut = nowMs < pageTurnCutUntil;
+    const overlayMuted = !!(
+      externalOverlayOpen ||
+      window.__snowglobeModalOpen ||
+      (window.__papercraftBookOpen && !window.__ledgerBookOpen)
+    );
+
+    // 1. 第 5 年静默保护（非结局时自动停掉任何探索轨）
+    if (isStoryYear5Quiet && mode === 'exploration') {
+      stopActiveTrack({ immediate: false });
+      mode = 'silence';
     }
 
-    // 2. 寒夜柔风（室外随风速呼吸；室内轻退到远景沉闷；第 5 年衰至 0.12 并偶发轻翻纸声）
-    if (windGain && windFilter) {
+    // 2. 探索空档 20-40 秒倒计时（留声机播歌、真相静默、原立体书/水晶球弹窗打开期间不倒计时）
+    if (mode === 'gap' && valleyEntered && !isStoryYear5Quiet && !vinylPlaying && !inTruthSilence && !overlayMuted) {
+      gapRemainSec -= safeDt;
+      if (gapRemainSec <= 0) {
+        startExplorationCycle({ initialValleyFade: false });
+      }
+    }
+
+    // 3. 活跃音轨平滑包络与多维闪避
+    // 对白压低约 6 dB (0.50)，说完 1 秒内恢复（~0.6s 平滑上升）
+    const targetDialogueDuck = dialogueDuckCount > 0 ? 0.50 : 1.0;
+    const duckSpeed = targetDialogueDuck < dialogueDuckCur ? 5.5 : 1.75; // 压低快、恢复约 0.6-0.9s
+    dialogueDuckCur += (targetDialogueDuck - dialogueDuckCur) * Math.min(1, safeDt * duckSpeed);
+
+    if (activeEl) {
+      if (activeFadeGain < activeFadeTarget) {
+        activeFadeGain = Math.min(activeFadeTarget, activeFadeGain + activeFadeRate * safeDt);
+      } else if (activeFadeGain > activeFadeTarget) {
+        activeFadeGain = Math.max(activeFadeTarget, activeFadeGain - activeFadeRate * safeDt);
+      }
+
+      let envDuck = 1.0;
+      if (vinylPlaying && mode !== 'ending') envDuck = 0.0;
+      else if (overlayMuted && mode === 'exploration') envDuck = 0.0;
+      else if (inTruthSilence && mode !== 'ending') envDuck = 0.0;
+      else if (inPageTurnCut) envDuck = 0.02;
+      else if (refusalMuted && mode !== 'ending') envDuck = 0.22;
+      else if (indoor && mode === 'exploration') envDuck = 0.68;
+
+      const finalVol = clamp01(
+        effectiveMaster() * mix.music * activeBaseGain * activeFadeGain * dialogueDuckCur * envDuck,
+        0
+      );
+      activeEl.volume = finalVol;
+    }
+
+    // 4. 寒夜柔风（室外随风速呼吸；室内轻退；第 5 年衰减并偶发轻翻纸声）
+    if (ctx && ctx.state === 'running' && windGain && windFilter) {
       const chWindActive = !!(window.__christmas?.audio?.windSource);
       const baseWind = chWindActive ? 0.014 : 0.052;
       let targetGain = indoor ? baseWind * 0.22 : baseWind * (0.55 + clamp01(windStrength, 0.4) * 0.85);
-      if (isYear5Quiet) targetGain *= 0.12;
+      if (isStoryYear5Quiet) targetGain *= 0.25;
       windGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.45);
       windFilter.frequency.setTargetAtTime(indoor ? 180 : (290 + clamp01(windStrength, 0.4) * 260), ctx.currentTime, 0.45);
     }
-    if (isYear5Quiet) {
-      year5PaperTimer -= dt;
+    if (isStoryYear5Quiet) {
+      year5PaperTimer -= safeDt;
       if (year5PaperTimer <= 0) {
         year5PaperTimer = 9.5 + Math.random() * 6.5;
         playPaperRustle(0.32);
       }
     }
 
-    // 3. 脚步声节拍
+    // 5. 脚步声节拍
     if (grounded && moveSpeed > 0.35) {
-      footstepDistAccum += moveSpeed * dt;
+      footstepDistAccum += moveSpeed * safeDt;
       const stride = moveSpeed > 4.2 ? 1.55 : 1.38;
       if (footstepDistAccum >= stride) {
         footstepDistAccum = 0;
@@ -570,37 +1027,6 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       }
     } else {
       footstepDistAccum = Math.min(footstepDistAccum, 0.85);
-    }
-
-    // 4. 内置五阶段渐进 BGM 步进器（外部 MP3 激活时自动静默）
-    if (!extBgmActive && mix.master > 0.005 && mix.music > 0.005) {
-      updatePadStage(currentStage);
-      const cfg = PHRASE_STEPS[currentStage] || PHRASE_STEPS[1];
-      stepAccum += dt;
-      if (ctx.currentTime >= nextNoteAt - 0.05) {
-        const idx = stepIndex % cfg.melody.length;
-        const mel = cfg.melody[idx];
-        const bas = cfg.bass[idx];
-        const when = Math.max(ctx.currentTime + 0.02, nextNoteAt);
-        if (mel !== null && mel !== undefined) {
-          playFeltNote(mel, {
-            when,
-            duration: currentStage === 1 ? 2.4 : 1.9,
-            velocity: currentStage === 1 ? 0.17 : 0.20,
-            celesta: currentStage === 1 || (currentStage === 4 && idx % 4 === 0),
-          });
-        }
-        if (bas !== null && bas !== undefined) {
-          playFeltNote(bas, {
-            when,
-            duration: 2.6,
-            velocity: 0.16,
-            celesta: false,
-          });
-        }
-        stepIndex++;
-        nextNoteAt = when + cfg.stepSec;
-      }
     }
   }
 
@@ -615,26 +1041,44 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   function getState() {
     return {
       unlocked,
-      stage: currentStage,
-      externalBgmActive: extBgmActive,
+      valleyEntered,
+      muted,
+      mode,
+      activeTrackId,
+      activeCurrentTime: activeEl ? Number(activeEl.currentTime.toFixed(2)) : 0,
+      activePaused: activeEl ? !!activeEl.paused : true,
+      activeVolume: activeEl ? Number(activeEl.volume.toFixed(3)) : 0,
+      gapRemainSec: Number(gapRemainSec.toFixed(1)),
+      dialogueDuckActive: dialogueDuckCount > 0,
+      dialogueDuckCur: Number(dialogueDuckCur.toFixed(3)),
+      inTruthSilence: Date.now() < truthSilenceUntil,
+      inPageTurnCut: Date.now() < pageTurnCutUntil,
+      endingBgmPref,
+      preferredExt,
+      year: getCurrentStoryYear(),
+      loadedTracks: Array.from(loadedTrackHistory),
       mix: { ...mix },
       contextState: ctx?.state || 'uninitialized',
     };
   }
 
-  // 首次用户交互安全解锁（绝不触发 Autoplay NotAllowedError）
-  const onFirstGesture = () => {
-    unlock();
-  };
-  if (typeof window !== 'undefined') {
-    window.addEventListener('pointerdown', onFirstGesture, { passive: true, once: true });
-    window.addEventListener('keydown', onFirstGesture, { passive: true, once: true });
-    window.addEventListener('touchstart', onFirstGesture, { passive: true, once: true });
-  }
-
   const api = {
     unlock,
+    onEnterValley,
     update,
+    setMuted,
+    toggleMute,
+    isMuted: () => muted,
+    setDialogueDuck,
+    setExternalOverlay,
+    triggerPageTurnDuck,
+    onYearAdvanced,
+    playMusicBoxYouAndMe,
+    playLedgerCue,
+    playEndingCue,
+    setEndingBgmPreference,
+    getEndingBgmPreference: () => endingBgmPref,
+    startExplorationCycle,
     playFootstep,
     playPaperRustle,
     playOuterLifeCue,
@@ -645,9 +1089,24 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     setChannel,
     getMix: () => ({ ...mix }),
     getState,
+    // 验收辅助接口（不改变正式运行默认 20-40s 参数）
+    _testSimulateTrackEnd: () => {
+      if (activeEl && typeof activeEl.onended === 'function') activeEl.onended();
+    },
+    _testSkipGap: () => {
+      if (mode === 'gap') gapRemainSec = 0.05;
+    },
     dispose() {
       disposed = true;
-      try { extBgmEl?.pause?.(); } catch (_) {}
+      clearBoxTimers();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+      stopActiveTrack({ immediate: true });
+      for (const el of audioPool.values()) {
+        try { el.pause(); el.src = ''; } catch (_) {}
+      }
+      audioPool.clear();
       try { ctx?.close?.(); } catch (_) {}
     },
   };

@@ -755,6 +755,7 @@ export function createStoryEngine(hooks = {}) {
       }
     } else if (id === 'music_box') {
       addDoubt('musicbox_missing_note', { silent: true });
+      window.__fsvAudio?.playMusicBoxYouAndMe?.(state.year);
       if (state.year >= 4 && (state.interactCounts.fireworks || year4MiscountShown)) {
         unlockLedgerPage(4, { hint: '泰迪低声说：“茶几上那本灰布旧账，第四页松开了。”' });
       }
@@ -881,7 +882,8 @@ export function createStoryEngine(hooks = {}) {
     });
     emitChange('truth');
 
-    // 零资源 + 延迟 3D 视听演出：雪花逆升 + 天空撕纸裂缝 + 莉娜之手缓入 + 摆钟余响
+    // 零资源 + 延迟 3D 视听演出：真相段强保 >=3s 纯静默（绝不被钢琴顶掉）+ 雪花逆升 + 天空撕纸裂缝 + 莉娜之手缓入
+    envHooks.onTruthSilence?.();
     envHooks.onSnowReverse?.(3.2);
     envHooks.onAuroraBoost?.(4.5);
     envHooks.onClockChime?.();
@@ -979,6 +981,7 @@ export function createStoryEngine(hooks = {}) {
       envHooks.onSetSnowMode?.('stopped', { silent: true });
       envHooks.onClockChime?.();
       envHooks.onSetPhase?.(1, { silent: true }); // 晨曦
+      envHooks.onEndingAudio?.('close_book');
       handCue = 'lina_hand_close_book';
       envHooks.onLinaHandCue?.(handCue, 5.0);
       if (askedAndAccompanied) {
@@ -997,6 +1000,7 @@ export function createStoryEngine(hooks = {}) {
       }
     } else {
       envHooks.onSetSnowMode?.(lastSavedSnowMode || 'fine', { silent: true });
+      envHooks.onEndingAudio?.('turn_page');
       if (askedAndAccompanied) {
         farewellSpoken = true;
         // 问过并陪完 + 再翻一页：保留「那就……明年见。」并触发她亲自伸手扶正圣诞树！
@@ -1067,6 +1071,7 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function onLedgerOpened() {
+    window.__fsvAudio?.setExternalOverlay?.('ledger', true);
     if (!state.enabled) {
       postToLedgerFrames({
         type: 'fsv:ledger-free-mode',
@@ -1095,6 +1100,7 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function onLedgerClosed() {
+    window.__fsvAudio?.setExternalOverlay?.('ledger', false);
     if (!state.enabled) return;
     const pending = pendingLedgerReaction;
     pendingLedgerReaction = null;

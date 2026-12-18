@@ -571,6 +571,8 @@ pageScenes.set(4, buildSpread4Unopened({
       if (allDone) {
         store.markMechanismDone(4);
         store.sendReaction('page4_truth_revealed', 4);
+        if (page4IdleTimer) { clearTimeout(page4IdleTimer); page4IdleTimer = null; }
+        postAudioCue('page4_truth_silence');
         targetExposure = 1.04; // 三行全显现后恢复正常曝光
         if (!currentWasSeen) showLine(pageDefsByIndex.get(4).lines.thirdHiddenLine);
         refreshTurnButtons();
@@ -690,10 +692,21 @@ function goToPage(nextIdx, { skipAnim = false } = {}) {
   commitPageSwitch(target);
 }
 
+let page4IdleTimer = null;
+function postAudioCue(cue, extra = {}) {
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'fsv:ledger-audio-cue', cue, ...extra }, '*');
+    }
+  } catch (_) {}
+}
+
 function commitPageSwitch(idx) {
   stopAccompany(false);
   clearLine();
   clickAssistCount = 0;
+  if (page4IdleTimer) { clearTimeout(page4IdleTimer); page4IdleTimer = null; }
+  postAudioCue('page_turn', { pageIdx: idx });
 
   for (const [k, s] of pageScenes.entries()) s.root.visible = (k === idx);
 
@@ -753,9 +766,23 @@ function commitPageSwitch(idx) {
     audio.playPopStagger(2, 0.22);
     pageScenes.get(3).onEnter(currentWasSeen, st.book_mechanism_done[3], st.lantern_fail);
     typographies.get(3).render();
+    // 《边角账》第 3 页桥头灯：橋本由香利《Lost my pieces (Piano Ver.)》低音量截段
+    setTimeout(() => { if (currentIndex === 3) postAudioCue('page3_lantern'); }, 820);
   } else if (idx === 4) {
     pageScenes.get(4).onEnter(currentWasSeen, st.page4_revealed_lines, st.page4_teddy_lit);
+    // 第 4 页离开第 3 页配乐；若尚未揭示真相，静置 5.5 秒偶发《You and Me》低音量碎片；揭示真相则强保 >=3s 静默
+    postAudioCue('leave_special');
+    if (!st.book_mechanism_done[4]) {
+      page4IdleTimer = setTimeout(() => {
+        if (currentIndex === 4 && !store.get().book_mechanism_done[4]) {
+          postAudioCue('page4_idle');
+        }
+      }, 5500);
+    } else {
+      postAudioCue('page4_truth_silence');
+    }
   } else if (idx === 5) {
+    postAudioCue('leave_special');
     audio.playPopStagger(4, 0.14);
     pageScenes.get(5).onEnter(st.placed_items, st.signature_done);
     typographies.get(5).render({ showConditionalFinalLine: st.lina_asked && st.lina_accompanied });
@@ -763,6 +790,8 @@ function commitPageSwitch(idx) {
   } else if (idx === 6) {
     const showNote = st.ending_choice === 'close' || (store.isDemoAll() && st.ending_choice !== 'turn_page');
     pageScenes.get(6).onEnter(showNote);
+  } else {
+    postAudioCue('leave_special');
   }
 
   refreshTurnButtons();
@@ -1082,6 +1111,7 @@ function triggerEnding(choice) {
 
   pageScenes.get(5).playEndingAnimation(choice);
   audio.playTurn({ heavy: choice === 'close', seed: 901 });
+  postAudioCue(choice === 'close' ? 'ending_close' : 'ending_turn');
 
   if (askedAndAccompanied) {
     showLine(choice === 'close' ? lines.closeAskedAndAccompanied : lines.turnPageAskedAndAccompanied, 6500);
@@ -1488,6 +1518,8 @@ window.__ledgerDebug = {
     for (let i = 0; i < 3; i++) store.setPage4LineRevealed(i);
     store.setPage4TeddyLit();
     store.markMechanismDone(4);
+    if (page4IdleTimer) { clearTimeout(page4IdleTimer); page4IdleTimer = null; }
+    postAudioCue('page4_truth_silence');
     typographies.get(4).render({ revealedLines: [true, true, true], lineProgress: [1, 1, 1], teddyLit: true, allRevealed: true });
     targetExposure = 1.04;
     refreshTurnButtons();

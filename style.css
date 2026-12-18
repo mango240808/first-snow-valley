@@ -455,6 +455,41 @@ body.fsv-hud-tools-open .fsv-subtitle {
   gap: 6px;
 }
 
+/* Round 16：顶栏常驻静音开关（桌面简洁、手机横屏严格 >=44px 热区） */
+.hud-mute-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 11px;
+  flex-shrink: 0;
+  pointer-events: auto;
+  z-index: 32;
+}
+.hud-mute-btn .mute-ico-off {
+  display: none;
+}
+.hud-mute-btn.is-muted {
+  color: rgba(232, 184, 152, 0.92);
+  border-color: rgba(232, 148, 128, 0.36);
+}
+.hud-mute-btn.is-muted .mute-ico-on {
+  display: none;
+}
+.hud-mute-btn.is-muted .mute-ico-off {
+  display: inline-block;
+}
+@media (max-width: 960px), (max-height: 460px), (pointer: coarse) {
+  .hud-mute-btn {
+    min-width: 48px !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    padding: 0 12px !important;
+  }
+}
+
 .quality-segmented {
   display: inline-flex;
   align-items: center;

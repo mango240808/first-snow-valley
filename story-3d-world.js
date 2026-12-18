@@ -1313,6 +1313,10 @@ export function createStory3DWorld({
     const overlay = document.createElement('div');
     overlay.id = 'fsv-outer-room-modal';
     const isClose = choice === 'close_book';
+    if (isClose) {
+      // 合书后清晨融雪尾声：《Aqua》截开头淡出，最后只剩清晨环境声
+      window.__fsvAudio?.playEndingCue?.('close_book_melt');
+    }
     overlay.innerHTML = `
       <canvas id="fsv-outer-room-canvas"></canvas>
       <div class="fsv-ep-vignette"></div>
