@@ -359,29 +359,54 @@ export function createStoryEngine(hooks = {}) {
     emitChange('player_memory');
   }
 
+  let r17LastTapAt = 0;
+  let r17RepeatId = null;
+  let r17RepeatCount = 0;
+  let r17RepeatStartAt = 0;
+
   function triggerLinaRefusal(year = state.year || 2) {
     if (!state.enabled) return null;
-    state.linaRefusal = { active: true, year: Number(year) || 2, calmedBy: null };
+    const nowMs = Date.now();
+    // Round 17 动作 3：30 秒关天冷却锁，冷却期间不再重复追问发怒，只留轻声提醒做点小事哄她
+    if (state.linaRefusal?.active && (state.linaRefusal.angryUntil || 0) > nowMs) {
+      presentLine('天幕裂缝还紧闭着，风雪声也薄了。先去生火、烤棉花糖或放一盏河灯吧。', { surface: 'toast' });
+      return { ...state.linaRefusal };
+    }
+    state.linaRefusal = { active: true, year: Number(year) || 2, calmedBy: null, angryUntil: nowMs + 30000 };
     saveState();
     emitChange('lina_refusal');
-    envHooks.onLinaHandCue?.('lina_hand_withdraw', 2.4);
+    if (envHooks.onR17RefuseCloseSky) {
+      envHooks.onR17RefuseCloseSky({ angrySec: 30 });
+    } else {
+      envHooks.onLinaHandCue?.('lina_hand_withdraw', 2.4);
+    }
     envHooks.onAudioRefusal?.(true);
     if (state.enabled) {
-      presentLine('“家里人的。”她的语气第一次带了脾气，随后声音退远，屋里静了下来。', { surface: 'subtitle' });
+      presentLine('“家里人的。”她的语气第一次带了脾气，天幕暖光忽地合拢，风雪声也变薄了。', { surface: 'subtitle' });
     }
     return { ...state.linaRefusal };
   }
 
   function calmLinaRefusal(action = 'stockings') {
     if (!state.linaRefusal?.active) return false;
-    state.linaRefusal = { active: false, year: state.linaRefusal.year || 2, calmedBy: action };
+    state.linaRefusal = { active: false, year: state.linaRefusal.year || 2, calmedBy: action, angryUntil: 0 };
     saveState();
     envHooks.onAudioRefusal?.(false);
+    envHooks.onR17ReconcilePeek?.();
     if (state.enabled) {
-      presentLine('过了好一会儿，她的声音才回到近处，轻得像没生过气：“……吃饭了没。”', { surface: 'subtitle' });
+      presentLine('过了好一会儿，一根食指先从天幕裂缝试探着探了出来，她的声音轻得像没生过气：“……吃饭了没。”', { surface: 'subtitle' });
     }
     unlockLedgerPage(2, { hint: '茶几上那本灰布旧账，第二页的红线松开了。' });
     emitChange('lina_calmed');
+    return true;
+  }
+
+  function triggerR17TapIfReady(reason = 'idle') {
+    if (!state.enabled || state.linaRefusal?.active || state.endingChoice) return false;
+    const nowMs = Date.now();
+    if (nowMs - r17LastTapAt < 25000) return false;
+    r17LastTapAt = nowMs;
+    envHooks.onR17TapPaper?.({ reason });
     return true;
   }
 
@@ -528,7 +553,7 @@ export function createStoryEngine(hooks = {}) {
       unlockedArray: state.bookPageUnlocked.slice(),
     });
     vibrateSoft(22);
-    envHooks.onYearChanged?.(state.year, getYearConfig(state.year));
+    envHooks.onYearChanged?.(state.year, getYearConfig(state.year), { prevYear });
     emitChange('year');
 
     // 书外家人环境声（纯滤波环境声，不上字幕）
@@ -544,8 +569,8 @@ export function createStoryEngine(hooks = {}) {
     if (!silent) {
       presentLine(`${yCfg.title}\n${yCfg.pageTurnNote}`, { surface: 'toast' });
     }
-    // 第 4 年自动提示莉娜之手扶正圣诞树（随后交叉淡入年迈微颤）；第 5 年由 onYearChanged 触发缓入微颤
-    if (state.year === 4) {
+    // 第 4 年翻年演出结束后再提示扶正圣诞树，避免抢占动作 1 完整天空翻页；第 5 年由 onYearChanged 触发动作 4 悬停
+    if (state.year === 4 && !envHooks.onR17TurnYear) {
       envHooks.onLinaHandCue?.('lina_hand_straighten_tree', 5.8, { followWithIdle: true });
     }
     return state.year;
@@ -730,11 +755,15 @@ export function createStoryEngine(hooks = {}) {
         recordPlayerMemory('wishQuote', opts.customWish.trim().slice(0, 64));
       }
       if (state.year === 1) unlockLedgerPage(1, { hint: '泰迪轻声说：“茶几上那本账，今年多了一页。”' });
+      if (state.linaRefusal?.active) calmLinaRefusal('wish_lantern');
     } else if (id === 'polaroid' || id === 'star_tree_upload') {
       collectMemory('polaroid');
       if (state.year === 1) unlockLedgerPage(1, { hint: '泰迪轻声说：“茶几上那本账，今年多了一页。”' });
     } else if (id === 'campfire_roast' || id === 'campfire_burnt') {
       if (state.year === 1) unlockLedgerPage(1, { hint: '泰迪轻声说：“茶几上那本账，今年多了一页。”' });
+      if (state.linaRefusal?.active) calmLinaRefusal(id);
+    } else if (id === 'star_tree' || id === 'star_tree_knock') {
+      envHooks.onR17StraightenTree?.({ year: state.year, knockFirst: true });
     } else if (id === 'mailbox_open' || id === 'mailbox_send') {
       collectMemory('postcard', opts.customMessage || null);
       if (state.year >= 3) {
@@ -777,6 +806,7 @@ export function createStoryEngine(hooks = {}) {
       }
     } else if (id === 'cocoa') {
       envHooks.onEliasHandFlash?.(1.8);
+      if (state.linaRefusal?.active) calmLinaRefusal('cocoa');
     } else if (id === 'cat_pet') {
       vibrateSoft(12);
     }
@@ -795,6 +825,20 @@ export function createStoryEngine(hooks = {}) {
     const autoKey = keyPoint || inferKeyPoint(id);
     if (autoKey) markKeyPoint(autoKey);
     sideEffectsForTrigger(id, opts);
+
+    // Round 17 动作 5：10 秒内连续重复同一互动 3 次 -> 指尖轻轻三连敲纸提醒
+    const nowRep = Date.now();
+    if (id && id === r17RepeatId && (nowRep - r17RepeatStartAt) < 10000) {
+      r17RepeatCount += 1;
+      if (r17RepeatCount >= 3) {
+        r17RepeatCount = 0;
+        triggerR17TapIfReady('repeat_action');
+      }
+    } else {
+      r17RepeatId = id;
+      r17RepeatCount = 1;
+      r17RepeatStartAt = nowRep;
+    }
 
     const res = resolveText(id, { countIncrement: true });
     const text = res?.text || fallback;
@@ -982,8 +1026,12 @@ export function createStoryEngine(hooks = {}) {
       envHooks.onClockChime?.();
       envHooks.onSetPhase?.(1, { silent: true }); // 晨曦
       envHooks.onEndingAudio?.('close_book');
-      handCue = 'lina_hand_close_book';
-      envHooks.onLinaHandCue?.(handCue, 5.0);
+      handCue = 'r17_finale_close_book';
+      if (envHooks.onR17Finale) {
+        envHooks.onR17Finale({ phase: 'close_book' });
+      } else {
+        envHooks.onLinaHandCue?.('lina_hand_close_book', 5.0);
+      }
       if (askedAndAccompanied) {
         farewellSpoken = true;
         mergedPages = [
@@ -1003,18 +1051,26 @@ export function createStoryEngine(hooks = {}) {
       envHooks.onEndingAudio?.('turn_page');
       if (askedAndAccompanied) {
         farewellSpoken = true;
-        // 问过并陪完 + 再翻一页：保留「那就……明年见。」并触发她亲自伸手扶正圣诞树！
-        handCue = 'lina_hand_straighten_tree';
-        envHooks.onLinaHandCue?.(handCue, 6.0, { followWithIdle: true });
+        // 问过并陪完 + 再翻一页：触发第 5 年半幅翻页停留 2s（或接扶正圣诞树）
+        handCue = 'r17_finale_turn_page';
+        if (envHooks.onR17Finale) {
+          envHooks.onR17Finale({ phase: 'turn_page' });
+        } else {
+          envHooks.onLinaHandCue?.('lina_hand_straighten_tree', 6.0, { followWithIdle: true });
+        }
         mergedPages = [
           '她隔着纸页轻声应了一句：“那就……明年见。”\n一只布满皱纹的手缓缓伸回裂缝，把歪掉的圣诞树轻轻扶正。',
           ...cfg.pages,
           ...(vCfg ? [vCfg.extraPage] : []),
         ];
       } else {
-        // 未问或跳过陪伴：声音缺席，只有纸屑风暴、时钟 23:47 与桥头新灯
-        handCue = 'lina_hand_turn_page';
-        envHooks.onLinaHandCue?.(handCue, 4.2);
+        // 未问或跳过陪伴：声音缺席，只有半幅翻页、时钟 23:47 与桥头新灯
+        handCue = 'r17_finale_turn_page';
+        if (envHooks.onR17Finale) {
+          envHooks.onR17Finale({ phase: 'turn_page' });
+        } else {
+          envHooks.onLinaHandCue?.('lina_hand_turn_page', 4.2);
+        }
         mergedPages = [
           '他没有问她，掀开了下一页。纸屑风暴呼啸掠过山谷，她始终没有开口。',
           '时钟仍停在 23:47，桥头空钩旁多了一盏新灯，书页边缘比去年更脆了。',
@@ -1333,6 +1389,7 @@ export function createStoryEngine(hooks = {}) {
     recordPlayerMemory,
     triggerLinaRefusal,
     calmLinaRefusal,
+    triggerR17TapIfReady,
     echoMarshmallowMemoryIfNeeded,
     triggerYear3Hesitate,
     triggerYear4FireworkMiscount,

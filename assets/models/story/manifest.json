@@ -1,5 +1,5 @@
 {
-  "version": "20261216f",
+  "version": "20261218r17",
   "quality": "neon_voxel_sculpt_pil_2k_pbr_dual_lod_hand",
   "totalKB": 5816.0,
   "totalMB": 5.68,
@@ -31,8 +31,8 @@
     "story_hand": {
       "file": "story_hand.glb",
       "lod0File": "story_hand_lod0.glb",
-      "kb": 1181.6,
-      "lod0Kb": 3440.9,
+      "kb": 1493.3,
+      "lod0Kb": 3752.6,
       "totalTris": 9426,
       "lod0TotalTris": 19417,
       "parts": {
@@ -57,7 +57,16 @@
         "lina_hand_straighten_tree",
         "lina_hand_turn_page",
         "lina_hand_close_book",
-        "lina_hand_tremble_idle"
+        "lina_hand_tremble_idle",
+        "r17_turn_year_full",
+        "r17_tree_straighten_y1",
+        "r17_tree_straighten_y2",
+        "r17_refuse_close_sky",
+        "r17_reconcile_peek_finger",
+        "r17_finale_hover_idle",
+        "r17_finale_close_book",
+        "r17_finale_turn_page",
+        "r17_tap_impatient"
       ],
       "shot": "C:\\Users\\Administrator\\Documents\\Codex\\2026-12-05\\gei\\work\\lina_hand_v4\\shots\\after_before_compare.png"
     },
@@ -123,8 +132,16 @@
         "lanternHeightM": 0.34,
         "lanternBottomY": 0.0,
         "lanternBailInnerApexY": 0.3319,
-        "hookBackplateOrigin": [0.0, 0.0, 0.0],
-        "hookCradleLocalThreeJS": [0.0, 0.012, 0.155],
+        "hookBackplateOrigin": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "hookCradleLocalThreeJS": [
+          0.0,
+          0.012,
+          0.155
+        ],
         "ropeRailAxisThreeJS": "X",
         "ropeInnerCoilRadiusM": 0.0585
       },

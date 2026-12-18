@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
 import { STORY_YEARS } from './story-immersion-data.js?v=20261217p';
+import { createSkyPageCurlSystem, easePageTurn } from './sky-page-curl.js?v=20261218r17';
+import { createCloudDentVeil } from './cloud-dent-veil.js?v=20261218r17';
 
 /**
  * 《圣诞书 · 致一夜后的你》3D 延迟加载运行时模块（零首屏加载开销）
@@ -138,12 +140,19 @@ export function createStory3DWorld({
   cabinDoorWorld = null,
   teddyNpc = null,
   islandSnowman = null,
+  islandTree = null,
+  onSkyAssistPitch = null,
+  onSnowScale = null,
   lowSpec = false,
   storyEngine = null,
 } = {}) {
   const root = new THREE.Group();
   root.name = 'Story3DWorldRoot';
   scene.add(root);
+
+  // Round 17: 32x18 可弯曲天空翻卷引擎 + 动作 2 专属云层凹痕软幕
+  const skyPageCurl = createSkyPageCurlSystem({ scene, camera });
+  const cloudDentVeil = createCloudDentVeil({ scene });
 
   const bundleCache = new Map();
   const bundlePromises = new Map();
@@ -166,7 +175,7 @@ export function createStory3DWorld({
             : (name === 'story_bridge_lantern_lod0' ? 'story_bridge_lantern' : name);
           gltf = await loader.loadAsync(inlineMap[name] || inlineMap[fallbackName]);
         } else {
-          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261216f`);
+          gltf = await loader.loadAsync(`${BUNDLE_BASE}/${name}.glb?v=20261218r17`);
         }
         // 默认不投射动态阴影，仅接收，守住移动端性能红线
         gltf.scene.traverse((o) => {
@@ -472,6 +481,12 @@ export function createStory3DWorld({
   let handAgeUniforms = null;
   let handDualAgingReady = false;
   const YEAR_AGE_WEIGHTS = [0.0, 0.22, 0.48, 0.76, 1.0];
+  // Round 17: 逐年手速曲线（1→5 年依次放慢；第 5 年 0.55x 并叠加 8Hz 2-3px 轻颤）
+  const YEAR_SPEED_SCALES = [1.00, 0.88, 0.76, 0.65, 0.55];
+  function getYearSpeedScale(year = lastAppliedHandYear) {
+    const idx = Math.max(1, Math.min(5, Math.round(Number(year) || 1))) - 1;
+    return YEAR_SPEED_SCALES[idx] ?? 1.0;
+  }
   let handVisibleTimer = 0;
   let eliasHandTimer = 0;
   let handLoaded = false;
@@ -502,10 +517,10 @@ export function createStory3DWorld({
       1.0,
       Math.min(2.2, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
     );
-    // 天际巨手入画锚点：大幅放大并抬升至雪谷上方苍穹，五指与手背3/4俯临天幕、下方留足雪山与木桥视野，袖管后端稳藏视口右上缘外（0截断面）
-    const baseX = THREE.MathUtils.clamp(1.22 + (aspect - 1.33) * 0.92, 0.98, 1.92);
-    const baseY = 0.72;
-    const baseZ = -2.28;
+    // Round 17 构图规范：仅露指尖到半掌从右上天幕纸边裂缝入画，灰蓝针织袖筒严格留在视口右上缘外（0截断面）
+    const baseX = THREE.MathUtils.clamp(1.36 + (aspect - 1.33) * 0.94, 1.12, 2.08);
+    const baseY = 0.79;
+    const baseZ = -2.24;
     return out.set(baseX, baseY, baseZ);
   }
 
@@ -1047,15 +1062,530 @@ export function createStory3DWorld({
     if (ringGoldMesh) ringGoldMesh.visible = !!cfg.showGoldRing;
     if (ringSilverMesh) ringSilverMesh.visible = !!cfg.showSilverRing;
     if (cuffMesh?.material?.color) {
-      cuffMesh.material.color.setHex(cfg.handCuffHex);
+      // Round 17: 灰蓝针织袖口主调（随年份微微泛灰，仅在极限动作边缘隐约可见，不露胶囊截断面）
+      const knitHexByYear = [0x6a7d94, 0x62748a, 0x5a6b80, 0x526174, 0x4b5868];
+      const cuffHex = knitHexByYear[yIdx - 1] ?? cfg.handCuffHex;
+      cuffMesh.material.color.setHex(cuffHex);
       if (cuffMesh.material.emissive) {
-        cuffMesh.material.emissive.setHex(cfg.handCuffHex);
-        cuffMesh.material.emissiveIntensity = 0.22;
+        cuffMesh.material.emissive.setHex(cuffHex);
+        cuffMesh.material.emissiveIntensity = 0.16;
       }
     }
   }
 
+  // ── 3C. Round 17 五大「天空翻纸与神之手」统一电影演出调度器 ────────────────────
+  const r17Seq = {
+    active: false,
+    kind: null, // 'turn_year' | 'straighten_tree' | 'refuse_close' | 'reconcile_peek' | 'finale_hover' | 'finale_close' | 'finale_turn' | 'tap_paper'
+    elapsed: 0,
+    duration: 0,
+    speedScale: 1.0,
+    fromYear: 1,
+    toYear: 2,
+    year: 1,
+    yearApplied: false,
+    onYearApplied: null,
+    cuesFired: new Set(),
+    lastActionSummary: null,
+  };
+  const _fingerWorldTmp = new THREE.Vector3();
+  const _cloudCenterTmp = new THREE.Vector3();
+
+  function finishR17Sequence({ restoreSnow = true } = {}) {
+    if (!r17Seq.active) return;
+    r17Seq.active = false;
+    r17Seq.kind = null;
+    skyPageCurl.setState({ visible: false, opacity: 0, curlProgress: 0, pinchWeight: 0, riftOpen: 0, riftWarmth: 0, closeDarken: 0 });
+    cloudDentVeil.setCloudState({ visible: false, dentActive: 0, opacity: 0 });
+    window.__fsvAudio?.setSkyTurnAudioState?.({ active: false });
+    if (restoreSnow) onSnowScale?.(1.0);
+    onSkyAssistPitch?.({ active: false });
+  }
+
+  async function startR17Clip(clipName, { loop = false, speedScale = 1.0 } = {}) {
+    const ok = await ensureHandMounted();
+    if (!ok || !handRoot) return false;
+    applyHandAgingTier(r17Seq.year || storyEngine?.getState?.()?.year || 1);
+    handRoot.visible = true;
+    handPhase = 'holding';
+    handPhaseT = 1;
+    handVisibleTimer = 999; // 由 r17Seq 精确控制退场时机
+    activeProceduralGesture = null;
+    handActiveAction = clipName;
+    const act = handActions[clipName] || handActions.lina_hand_enter_hover || Object.values(handActions)[0];
+    if (act && handMixer) {
+      handMixer.stopAllAction();
+      handMixer.timeScale = speedScale;
+      act.reset();
+      act.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+      act.clampWhenFinished = !loop;
+      act.fadeIn(0.18).play();
+    }
+    return true;
+  }
+
+  // 动作 1：蜡印翻年（四拍 6.5s / yearSpeedScale）
+  async function playR17TurnYear({ fromYear = 1, toYear = 2, onYearApplied = null } = {}) {
+    const tok = ++handCueToken;
+    finishR17Sequence();
+    const yFrom = Math.max(1, Math.min(5, Number(fromYear) || 1));
+    const yTo = Math.max(1, Math.min(5, Number(toYear) || Math.min(5, yFrom + 1)));
+    const spd = getYearSpeedScale(yFrom);
+    r17Seq.year = yFrom;
+    const ok = await startR17Clip('r17_turn_year_full', { loop: false, speedScale: spd });
+    if (!ok || tok !== handCueToken) return false;
+    r17Seq.active = true;
+    r17Seq.kind = 'turn_year';
+    r17Seq.elapsed = 0;
+    r17Seq.duration = 6.5 / spd;
+    r17Seq.speedScale = spd;
+    r17Seq.fromYear = yFrom;
+    r17Seq.toYear = yTo;
+    r17Seq.year = yFrom;
+    r17Seq.yearApplied = false;
+    r17Seq.onYearApplied = onYearApplied;
+    r17Seq.cuesFired.clear();
+    r17Seq.lastActionSummary = `turn_year:${yFrom}->${yTo}`;
+    skyPageCurl.clearTaps();
+    skyPageCurl.setState({
+      visible: true,
+      opacity: 0.78,
+      yearFrom: yFrom,
+      yearTo: yTo,
+      curlProgress: 0,
+      pinchWeight: 0,
+      riftOpen: 0.25,
+      riftWarmth: 0.55,
+      reanchor: true,
+    });
+    // 视角柔和上抬 +8°（玩家一动视角即刻打断，绝不强锁）
+    onSkyAssistPitch?.({ active: true, deltaDeg: 8 });
+    return true;
+  }
+
+  // 动作 2：摸圣诞树 / 扶正歪掉的树顶星（2.8s / yearSpeedScale，含云层凹痕与星铃细响）
+  async function playR17StraightenTree({ year = null, knockFirst = true } = {}) {
+    const tok = ++handCueToken;
+    finishR17Sequence();
+    const y = Math.max(1, Math.min(5, Number(year || storyEngine?.getState?.()?.year || 1)));
+    const spd = getYearSpeedScale(y);
+    const clip = y <= 1 ? 'r17_tree_straighten_y1' : 'r17_tree_straighten_y2';
+    r17Seq.year = y;
+    const ok = await startR17Clip(clip, { loop: false, speedScale: spd });
+    if (!ok || tok !== handCueToken) return false;
+    r17Seq.active = true;
+    r17Seq.kind = 'straighten_tree';
+    r17Seq.elapsed = 0;
+    r17Seq.duration = 2.8 / spd;
+    r17Seq.speedScale = spd;
+    r17Seq.year = y;
+    r17Seq.cuesFired.clear();
+    r17Seq.lastActionSummary = `straighten_tree:y${y}:${clip}`;
+    if (knockFirst && islandTree?.knockTreeTilt) {
+      islandTree.knockTreeTilt(0.24);
+    }
+    return true;
+  }
+
+  // 动作 3A：生气关天（1.6s，拨开 0.5s -> 顿住 0.4s -> 1.8x 急收 + 暖光熄灭 + 30s 风雪变薄）
+  async function playR17RefuseCloseSky({ angrySec = 30 } = {}) {
+    const tok = ++handCueToken;
+    finishR17Sequence();
+    const y = Math.max(1, Math.min(5, Number(storyEngine?.getState?.()?.year || 2)));
+    r17Seq.year = y;
+    const ok = await startR17Clip('r17_refuse_close_sky', { loop: false, speedScale: 1.0 });
+    if (!ok || tok !== handCueToken) return false;
+    r17Seq.active = true;
+    r17Seq.kind = 'refuse_close';
+    r17Seq.elapsed = 0;
+    r17Seq.duration = 1.6;
+    r17Seq.speedScale = 1.0;
+    r17Seq.year = y;
+    r17Seq.angrySec = angrySec;
+    r17Seq.cuesFired.clear();
+    r17Seq.lastActionSummary = 'refuse_close_sky';
+    skyPageCurl.setState({
+      visible: true,
+      opacity: 0.42,
+      yearFrom: y,
+      yearTo: y,
+      curlProgress: 0,
+      riftOpen: 0.72,
+      riftWarmth: 0.85,
+      reanchor: true,
+    });
+    return true;
+  }
+
+  // 动作 3B：做小事哄回（2.0s，先从裂缝探出一根食指试探，再慢慢回暖）
+  async function playR17ReconcilePeek() {
+    const tok = ++handCueToken;
+    finishR17Sequence();
+    const y = Math.max(1, Math.min(5, Number(storyEngine?.getState?.()?.year || 2)));
+    r17Seq.year = y;
+    const ok = await startR17Clip('r17_reconcile_peek_finger', { loop: false, speedScale: 1.0 });
+    if (!ok || tok !== handCueToken) return false;
+    r17Seq.active = true;
+    r17Seq.kind = 'reconcile_peek';
+    r17Seq.elapsed = 0;
+    r17Seq.duration = 2.0;
+    r17Seq.speedScale = 1.0;
+    r17Seq.year = y;
+    r17Seq.cuesFired.clear();
+    r17Seq.lastActionSummary = 'reconcile_peek_finger';
+    window.__fsvAudio?.setSkyTurnAudioState?.({ angryQuietSec: 0 });
+    skyPageCurl.setState({
+      visible: true,
+      opacity: 0.30,
+      yearFrom: y,
+      yearTo: y,
+      riftOpen: 0.38,
+      riftWarmth: 0.62,
+      reanchor: true,
+    });
+    return true;
+  }
+
+  // 动作 4：第 5 年最后一页（悬停等待 / 8s 最慢合书与停雪同步 / 6s 半幅翻页停留 2s）
+  async function playR17Finale({ phase = 'hover' } = {}) {
+    const tok = ++handCueToken;
+    finishR17Sequence({ restoreSnow: phase !== 'close_book' });
+    r17Seq.year = 5;
+    if (phase === 'close_book') {
+      const ok = await startR17Clip('r17_finale_close_book', { loop: false, speedScale: 1.0 });
+      if (!ok || tok !== handCueToken) return false;
+      r17Seq.active = true;
+      r17Seq.kind = 'finale_close';
+      r17Seq.elapsed = 0;
+      r17Seq.duration = 8.0; // 全游最慢 8.0s
+      r17Seq.speedScale = 1.0;
+      r17Seq.cuesFired.clear();
+      r17Seq.lastActionSummary = 'finale_close_book_8s';
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.90,
+        yearFrom: 5,
+        yearTo: 5,
+        curlProgress: 0,
+        curlAmplitude: 1.12,
+        riftOpen: 0.65,
+        riftWarmth: 0.85,
+        closeDarken: 0.0,
+        reanchor: true,
+      });
+      window.__fsvAudio?.setSkyTurnAudioState?.({ active: true });
+      window.__fsvAudio?.playPaperTurnYear?.(4.2);
+      return true;
+    }
+    if (phase === 'turn_page') {
+      const ok = await startR17Clip('r17_finale_turn_page', { loop: false, speedScale: 1.0 });
+      if (!ok || tok !== handCueToken) return false;
+      r17Seq.active = true;
+      r17Seq.kind = 'finale_turn';
+      r17Seq.elapsed = 0;
+      r17Seq.duration = 6.0;
+      r17Seq.speedScale = 1.0;
+      r17Seq.cuesFired.clear();
+      r17Seq.lastActionSummary = 'finale_turn_page_half_amp';
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.85,
+        yearFrom: 5,
+        yearTo: 5,
+        curlProgress: 0,
+        curlAmplitude: 0.50, // 幅度减半
+        riftOpen: 0.42,
+        riftWarmth: 0.65,
+        reanchor: true,
+      });
+      window.__fsvAudio?.setSkyTurnAudioState?.({ active: true });
+      window.__fsvAudio?.playPaperTurnYear?.(2.8);
+      return true;
+    }
+    // phase === 'hover'
+    const ok = await startR17Clip('r17_finale_hover_idle', { loop: true, speedScale: 0.72 });
+    if (!ok || tok !== handCueToken) return false;
+    r17Seq.active = true;
+    r17Seq.kind = 'finale_hover';
+    r17Seq.elapsed = 0;
+    r17Seq.duration = 9999; // 持续悬停循环直至玩家选择结局
+    r17Seq.speedScale = 0.72;
+    r17Seq.cuesFired.clear();
+    r17Seq.lastActionSummary = 'finale_hover_idle';
+    skyPageCurl.setState({
+      visible: true,
+      opacity: 0.36,
+      yearFrom: 5,
+      yearTo: 5,
+      riftOpen: 0.45,
+      riftWarmth: 0.68,
+      reanchor: true,
+    });
+    return true;
+  }
+
+  // 动作 5：指尖不耐烦三连敲纸（1.2s，精确 0.25s / 0.50s / 1.00s 三次纸面波纹 + 星点震颤后复原）
+  async function playR17TapPaper() {
+    const tok = ++handCueToken;
+    finishR17Sequence();
+    const y = Math.max(1, Math.min(5, Number(storyEngine?.getState?.()?.year || 1)));
+    r17Seq.year = y;
+    const ok = await startR17Clip('r17_tap_impatient', { loop: false, speedScale: 1.0 });
+    if (!ok || tok !== handCueToken) return false;
+    r17Seq.active = true;
+    r17Seq.kind = 'tap_paper';
+    r17Seq.elapsed = 0;
+    r17Seq.duration = 2.2; // 1.2s 敲纸 + 1.0s 让波纹与星点自然衰减 100% 复原
+    r17Seq.speedScale = 1.0;
+    r17Seq.year = y;
+    r17Seq.cuesFired.clear();
+    r17Seq.lastActionSummary = 'tap_impatient_3x';
+    skyPageCurl.clearTaps();
+    skyPageCurl.setState({
+      visible: true,
+      opacity: 0.58,
+      yearFrom: y,
+      yearTo: y,
+      curlProgress: 0,
+      riftOpen: 0.22,
+      riftWarmth: 0.44,
+      reanchor: true,
+    });
+    return true;
+  }
+
+  function updateR17Director(dt, elapsed) {
+    skyPageCurl.update(dt, elapsed);
+    cloudDentVeil.update(elapsed);
+    if (!r17Seq.active) return null;
+
+    r17Seq.elapsed += dt;
+    const tReal = r17Seq.elapsed;
+    const tNorm = tReal * r17Seq.speedScale; // 映射回标准 1.0x 节拍秒数
+    let dPos = { x: 0, y: 0, z: 0 };
+    let dRot = { x: 0, y: 0, z: 0 };
+
+    if (r17Seq.kind === 'turn_year') {
+      // 4 拍：0-1.2 轻点两下 | 1.2-2.0 捏角折痕+压音+雪减半 | 2.0-5.0 翻卷扫影 | 5.0-6.5 落页抚平收手
+      if (tNorm >= 0.45 && !r17Seq.cuesFired.has('tap1')) {
+        r17Seq.cuesFired.add('tap1');
+        skyPageCurl.triggerTapRipple(0.84, 0.84, 0.55);
+        window.__fsvAudio?.playPaperTap?.(0);
+      }
+      if (tNorm >= 0.85 && !r17Seq.cuesFired.has('tap2')) {
+        r17Seq.cuesFired.add('tap2');
+        skyPageCurl.triggerTapRipple(0.85, 0.85, 0.65);
+        window.__fsvAudio?.playPaperTap?.(1);
+      }
+      if (tNorm >= 1.20 && !r17Seq.cuesFired.has('pinch_audio')) {
+        r17Seq.cuesFired.add('pinch_audio');
+        window.__fsvAudio?.setSkyTurnAudioState?.({ active: true });
+        onSnowScale?.(0.50); // 翻天期间雪粒子减半保帧率
+      }
+      if (tNorm >= 2.00 && !r17Seq.cuesFired.has('turn_audio')) {
+        r17Seq.cuesFired.add('turn_audio');
+        window.__fsvAudio?.playPaperTurnYear?.(3.0 / r17Seq.speedScale);
+      }
+      if (tNorm >= 3.60 && !r17Seq.yearApplied) {
+        r17Seq.yearApplied = true;
+        applyHandAgingTier(r17Seq.toYear);
+        r17Seq.onYearApplied?.(r17Seq.toYear);
+      }
+      if (tNorm >= 5.05 && !r17Seq.cuesFired.has('settle_restore')) {
+        r17Seq.cuesFired.add('settle_restore');
+        window.__fsvAudio?.setSkyTurnAudioState?.({ active: false });
+        onSnowScale?.(1.0);
+        onSkyAssistPitch?.({ active: false });
+      }
+
+      const pinchW = tNorm < 1.2
+        ? 0
+        : (tNorm < 2.0
+            ? THREE.MathUtils.smoothstep(tNorm, 1.2, 1.85)
+            : (1.0 - THREE.MathUtils.smoothstep(tNorm, 2.0, 2.45)));
+      const rawCurl = THREE.MathUtils.clamp((tNorm - 2.0) / 3.0, 0, 1);
+      const curlProg = easePageTurn(rawCurl);
+      const fadeIn = THREE.MathUtils.smoothstep(tNorm, 0.0, 0.45);
+      const fadeOut = 1.0 - THREE.MathUtils.smoothstep(tNorm, 5.75, 6.5);
+      const riftOpen = tNorm < 5.0 ? (0.32 + 0.42 * Math.sin(Math.min(1, rawCurl) * Math.PI)) : (0.32 * fadeOut);
+
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.90 * fadeIn * fadeOut,
+        yearFrom: r17Seq.fromYear,
+        yearTo: r17Seq.toYear,
+        curlProgress: curlProg,
+        curlRadius: 0.21,
+        curlAmplitude: 1.0,
+        pinchWeight: pinchW,
+        riftOpen,
+        riftWarmth: 0.75 * fadeIn * fadeOut,
+      });
+
+      // 手部跟随翻卷弧线掠过天幕右上 -> 中上 -> 退回右上裂缝外
+      const sweep = Math.sin(curlProg * Math.PI);
+      dPos.x = -curlProg * 0.68 + (1 - fadeIn) * 0.85 + (1 - fadeOut) * 0.95;
+      dPos.y = sweep * 0.14 + (1 - fadeIn) * 0.45 + (1 - fadeOut) * 0.55;
+      dPos.z = -sweep * 0.12;
+      dRot.y = curlProg * 0.28;
+      dRot.z = -sweep * 0.18;
+    } else if (r17Seq.kind === 'straighten_tree') {
+      // 动作 2：食指拇指压凹云层 -> 扶正树顶星 + 金属星铃细响
+      const starW = islandTree?.getTopStarWorldPosition?.(_cloudCenterTmp);
+      if (starW) {
+        _cloudCenterTmp.set(starW.x, starW.y + 1.15, starW.z);
+        const reachK = Math.sin(THREE.MathUtils.clamp(tNorm / 2.2, 0, 1) * Math.PI);
+        _fingerWorldTmp.set(starW.x, starW.y + 2.4 - reachK * 2.25, starW.z);
+        const cloudOp = THREE.MathUtils.smoothstep(tNorm, 0.0, 0.35) * (1.0 - THREE.MathUtils.smoothstep(tNorm, 2.25, 2.8));
+        cloudDentVeil.setCloudState({
+          visible: true,
+          center: _cloudCenterTmp,
+          fingerWorld: _fingerWorldTmp,
+          dentActive: reachK,
+          opacity: 0.78 * cloudOp,
+          warmLamp: 0.55,
+        });
+      }
+      if (tNorm >= 0.95 && !r17Seq.cuesFired.has('tree_straighten')) {
+        r17Seq.cuesFired.add('tree_straighten');
+        islandTree?.setTreeTilt?.(0);
+        window.__fsvAudio?.playStarChime?.();
+      }
+      const enter = THREE.MathUtils.smoothstep(tNorm, 0.0, 0.45);
+      const exit = 1.0 - THREE.MathUtils.smoothstep(tNorm, 2.30, 2.80);
+      dPos.x = -0.32 * enter * exit + (1 - enter) * 0.85 + (1 - exit) * 0.85;
+      dPos.y = -0.22 * Math.sin(THREE.MathUtils.clamp(tNorm / 2.3, 0, 1) * Math.PI) + (1 - enter) * 0.5 + (1 - exit) * 0.5;
+    } else if (r17Seq.kind === 'refuse_close') {
+      // 动作 3A：0.5s 拨开 -> 0.4s 顿住 -> 1.8x 迅速缩回并合拢云口、熄灭暖光
+      if (tReal >= 0.92 && !r17Seq.cuesFired.has('close_sky_sfx')) {
+        r17Seq.cuesFired.add('close_sky_sfx');
+        window.__fsvAudio?.playPaperCloseSky?.();
+        window.__fsvAudio?.setSkyTurnAudioState?.({ angryQuietSec: r17Seq.angrySec || 30 });
+      }
+      const openK = tReal < 0.5
+        ? THREE.MathUtils.smoothstep(tReal, 0.0, 0.45)
+        : (tReal < 0.9 ? 1.0 : Math.max(0, 1.0 - (tReal - 0.9) / 0.36)); // 1.8x 快速合拢
+      skyPageCurl.setState({
+        visible: openK > 0.01,
+        opacity: 0.42 * openK,
+        yearFrom: r17Seq.year,
+        yearTo: r17Seq.year,
+        riftOpen: 0.78 * openK,
+        riftWarmth: 0.92 * openK,
+      });
+      const pullBack = tReal >= 0.9 ? THREE.MathUtils.clamp((tReal - 0.9) / 0.45, 0, 1) : 0;
+      const easePull = pullBack * pullBack * (3 - 2 * pullBack);
+      dPos.x = easePull * 1.15;
+      dPos.y = easePull * 0.75;
+      dRot.z = easePull * 0.25;
+    } else if (r17Seq.kind === 'reconcile_peek') {
+      const k = THREE.MathUtils.smoothstep(tReal, 0.0, 0.65) * (1.0 - THREE.MathUtils.smoothstep(tReal, 1.55, 2.0));
+      skyPageCurl.setState({
+        visible: k > 0.01,
+        opacity: 0.34 * k,
+        yearFrom: r17Seq.year,
+        yearTo: r17Seq.year,
+        riftOpen: 0.42 * k,
+        riftWarmth: 0.66 * k,
+      });
+      dPos.x = (1 - k) * 0.72;
+      dPos.y = (1 - k) * 0.42;
+    } else if (r17Seq.kind === 'finale_hover') {
+      const breath = Math.sin(tReal * 1.57) * 0.04;
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.34 + 0.08 * Math.sin(tReal * 1.2),
+        yearFrom: 5,
+        yearTo: 5,
+        riftOpen: 0.44 + 0.06 * Math.sin(tReal * 1.1),
+        riftWarmth: 0.66 + 0.10 * Math.sin(tReal * 1.3),
+      });
+      dPos.y = breath;
+    } else if (r17Seq.kind === 'finale_close') {
+      // 8.0s 全游最慢合书：天空纸面缓缓合拢压暗 + 假雪 8s 同步停雪（1.0 -> 0.0）
+      const p = THREE.MathUtils.clamp(tReal / 8.0, 0, 1);
+      const easeP = easePageTurn(p);
+      onSnowScale?.(Math.max(0, 1.0 - p * 1.05));
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.92,
+        yearFrom: 5,
+        yearTo: 5,
+        curlProgress: easeP * 0.92,
+        curlRadius: 0.24,
+        curlAmplitude: 1.12,
+        riftOpen: Math.max(0, 0.65 * (1.0 - p * 1.15)),
+        riftWarmth: Math.max(0, 0.85 * (1.0 - p * 1.12)),
+        closeDarken: Math.pow(p, 1.25) * 0.92,
+      });
+      dPos.x = -easeP * 0.55;
+      dPos.y = -easeP * 0.25;
+      if (tReal >= 7.6 && !r17Seq.cuesFired.has('close_done_audio')) {
+        r17Seq.cuesFired.add('close_done_audio');
+        window.__fsvAudio?.setSkyTurnAudioState?.({ active: false });
+      }
+    } else if (r17Seq.kind === 'finale_turn') {
+      // 6.0s 第 5 年翻页结局：幅度减半 (0.50) + 页边停留 2s
+      const p = THREE.MathUtils.clamp(tReal / 3.6, 0, 1);
+      const curlProg = easePageTurn(p);
+      const fadeOut = 1.0 - THREE.MathUtils.smoothstep(tReal, 5.4, 6.0);
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.86 * fadeOut,
+        yearFrom: 5,
+        yearTo: 5,
+        curlProgress: curlProg,
+        curlRadius: 0.22,
+        curlAmplitude: 0.50, // 半幅翻卷
+        riftOpen: 0.42 * fadeOut,
+        riftWarmth: 0.64 * fadeOut,
+      });
+      dPos.x = -curlProg * 0.34 + (1 - fadeOut) * 0.85;
+      dPos.y = (1 - fadeOut) * 0.45;
+      if (tReal >= 5.3 && !r17Seq.cuesFired.has('fturn_restore')) {
+        r17Seq.cuesFired.add('fturn_restore');
+        window.__fsvAudio?.setSkyTurnAudioState?.({ active: false });
+      }
+    } else if (r17Seq.kind === 'tap_paper') {
+      // 动作 5：精确 0.25s / 0.50s / 1.00s 三次敲击涟漪 + 星点微震复原
+      const tapTimes = [0.25, 0.50, 1.00];
+      const tapStrengths = [1.0, 0.92, 0.78];
+      for (let i = 0; i < 3; i++) {
+        const key = `tap_hit_${i}`;
+        if (tReal >= tapTimes[i] && !r17Seq.cuesFired.has(key)) {
+          r17Seq.cuesFired.add(key);
+          skyPageCurl.triggerTapRipple(0.80 - i * 0.012, 0.80, tapStrengths[i]);
+          window.__fsvAudio?.playPaperTap?.(i);
+        }
+      }
+      const enter = THREE.MathUtils.smoothstep(tReal, 0.0, 0.16);
+      const fadeOut = 1.0 - THREE.MathUtils.smoothstep(tReal, 1.75, 2.20);
+      skyPageCurl.setState({
+        visible: true,
+        opacity: 0.62 * enter * fadeOut,
+        yearFrom: r17Seq.year,
+        yearTo: r17Seq.year,
+        riftOpen: 0.24 * enter * fadeOut,
+        riftWarmth: 0.44 * enter * fadeOut,
+      });
+      dPos.x = (1 - enter) * 0.65 + (1 - fadeOut) * 0.85;
+      dPos.y = (1 - enter) * 0.35 + (1 - fadeOut) * 0.45;
+    }
+
+    if (r17Seq.elapsed >= r17Seq.duration) {
+      const keepStoppedSnow = r17Seq.kind === 'finale_close';
+      finishR17Sequence({ restoreSnow: !keepStoppedSnow });
+      if (handRoot) {
+        handRoot.visible = false;
+        handPhase = 'hidden';
+      }
+      return null;
+    }
+    return { dPos, dRot };
+  }
+
   async function playLinaHandCue(actionName = 'lina_hand_enter_hover', durationSec = 5.5, { followWithIdle = false } = {}) {
+    if (r17Seq.active) finishR17Sequence();
     const tok = ++handCueToken;
     const ok = await ensureHandMounted();
     if (!ok || !handRoot || tok !== handCueToken) return false;
@@ -1083,6 +1613,7 @@ export function createStory3DWorld({
     const act = handActions[baseClipName] || handActions.lina_hand_enter_hover || Object.values(handActions)[0];
     if (act && handMixer) {
       handMixer.stopAllAction();
+      handMixer.timeScale = getYearSpeedScale(storyEngine?.getState?.()?.year || lastAppliedHandYear || 1);
       act.reset();
       const isLoop = baseClipName === 'lina_hand_tremble_idle' || isProcedural;
       act.setLoop(isLoop ? THREE.LoopRepeat : THREE.LoopOnce, isLoop ? Infinity : 1);
@@ -1611,11 +2142,40 @@ export function createStory3DWorld({
       pageStormObj.visible = pageStormTimer > 0.02;
     }
 
-    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 + Round 14B 三种程序化手势叠加 -> 平滑收回画外
+    // Round 17 演出导演每帧驱动（天空 32x18 翻卷 / 云层凹痕 / 5 大动作时间轴）
+    const r17Override = updateR17Director(dt, elapsed);
+
+    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 + Round 14B 程序化手势 + Round 17 5大演出 + 第5年 8Hz 2-3px 轻颤
     if (handMixer && handRoot?.visible) {
       handMixer.update(dt);
       computeHandAnchor(_handAnchor);
       proceduralElapsed += dt;
+
+      // 第 5 年老年手 8Hz 2-3px 屏幕像素级微颤（动态按 FOV 与视口高换算为世界位移）
+      let yr5TremX = 0;
+      let yr5TremY = 0;
+      const curStoryYear = r17Seq.active ? r17Seq.year : (storyEngine?.getState?.()?.year || lastAppliedHandYear || 1);
+      if (curStoryYear >= 5) {
+        const fovRad = THREE.MathUtils.degToRad(camera?.fov || 55);
+        const vpH = Math.max(320, typeof window !== 'undefined' ? window.innerHeight : 720);
+        const worldPerPx = (2 * Math.tan(fovRad * 0.5) * Math.abs(_handAnchor.z || 2.24)) / vpH;
+        const amp = 2.5 * worldPerPx; // 2–3 px 真实像素幅度
+        yr5TremX = Math.sin(elapsed * Math.PI * 2 * 8.0) * amp;
+        yr5TremY = Math.cos(elapsed * Math.PI * 2 * 8.0 * 1.07 + 0.85) * amp * 0.85;
+      }
+
+      if (r17Override) {
+        handRoot.position.set(
+          _handAnchor.x + r17Override.dPos.x + yr5TremX,
+          _handAnchor.y + r17Override.dPos.y + yr5TremY,
+          _handAnchor.z + r17Override.dPos.z,
+        );
+        handRoot.rotation.set(
+          HAND_BASE_ROT.x + r17Override.dRot.x,
+          HAND_BASE_ROT.y + r17Override.dRot.y,
+          HAND_BASE_ROT.z + r17Override.dRot.z,
+        );
+      } else {
 
       // 玩家步速感知（供 lina_hand_hesitate 响应：玩家靠近/移动时手略微退缩，停步时轻探半寸）
       let playerStepSpeed = 0;
@@ -1666,8 +2226,8 @@ export function createStory3DWorld({
         const easeOut = 1 - Math.pow(1 - handPhaseT, 3);
         const offMul = 1 - easeOut;
         handRoot.position.set(
-          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * offMul + procDx * easeOut,
-          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * offMul + procDy * easeOut,
+          _handAnchor.x + HAND_OFFSCREEN_DELTA.x * offMul + procDx * easeOut + yr5TremX,
+          _handAnchor.y + HAND_OFFSCREEN_DELTA.y * offMul + procDy * easeOut + yr5TremY,
           _handAnchor.z + HAND_OFFSCREEN_DELTA.z * offMul + procDz * easeOut,
         );
         handRoot.rotation.set(
@@ -1682,7 +2242,7 @@ export function createStory3DWorld({
       } else if (handPhase === 'holding') {
         const swayY = Math.sin(elapsed * 1.45) * 0.012;
         const swayX = Math.cos(elapsed * 1.1) * 0.008;
-        handRoot.position.set(_handAnchor.x + swayX + procDx, _handAnchor.y + swayY + procDy, _handAnchor.z + procDz);
+        handRoot.position.set(_handAnchor.x + swayX + procDx + yr5TremX, _handAnchor.y + swayY + procDy + yr5TremY, _handAnchor.z + procDz);
         handRoot.rotation.set(HAND_BASE_ROT.x + procRx, HAND_BASE_ROT.y + procRy, HAND_BASE_ROT.z + procRz);
         if (handVisibleTimer > 0) {
           handVisibleTimer -= dt;
@@ -1721,6 +2281,7 @@ export function createStory3DWorld({
           handPhaseT = 0;
           activeProceduralGesture = null;
         }
+      }
       }
     }
 
@@ -1844,7 +2405,26 @@ export function createStory3DWorld({
     }));
   }
 
-  return {
+  function getR17DebugState() {
+    return {
+      seq: {
+        active: r17Seq.active,
+        kind: r17Seq.kind,
+        elapsed: +r17Seq.elapsed.toFixed(3),
+        duration: +r17Seq.duration.toFixed(3),
+        speedScale: r17Seq.speedScale,
+        year: r17Seq.year,
+        lastActionSummary: r17Seq.lastActionSummary,
+      },
+      yearSpeedScales: YEAR_SPEED_SCALES,
+      hand: getHandDebugState(),
+      skyPageCurl: skyPageCurl.getDebugState(),
+      cloudDent: cloudDentVeil.getDebugState(),
+      treeTilt: islandTree?.getTreeTiltState?.() || null,
+    };
+  }
+
+  const worldApi = {
     root,
     loadBundle,
     ensureCoreMounted,
@@ -1853,6 +2433,16 @@ export function createStory3DWorld({
     setQualityTier,
     applyYearAging,
     playLinaHandCue,
+    // Round 17 五大电影演出统一 API
+    playR17TurnYear,
+    playR17StraightenTree,
+    playR17RefuseCloseSky,
+    playR17ReconcilePeek,
+    playR17Finale,
+    playR17TapPaper,
+    finishR17Sequence,
+    isR17Active: () => !!r17Seq.active,
+    getSkyShadowDarkness: () => skyPageCurl.getShadowSweep().darkness,
     flashEliasHand,
     spawnPaperConfetti,
     revealRidgeCrease,
@@ -1865,5 +2455,29 @@ export function createStory3DWorld({
     getHandDebugState,
     getBridgeLanternDebugState,
     getStarBeaconDebugState,
+    getR17DebugState,
   };
+
+  if (typeof window !== 'undefined') {
+    window.__r17Debug = {
+      getState: getR17DebugState,
+      setLod: (lod) => {
+        const nextLod = lod === 'lod1' ? 'lod1' : 'lod0';
+        handTargetLod = nextLod;
+        return ensureHandMounted(nextLod);
+      },
+      setYear: (y) => applyHandAgingTier(y),
+      triggerAction1: (fromYear = 1, toYear = 2) => playR17TurnYear({ fromYear, toYear }),
+      triggerAction2: (year = 1, knockFirst = true) => playR17StraightenTree({ year, knockFirst }),
+      triggerAction3Refuse: (angrySec = 30) => playR17RefuseCloseSky({ angrySec }),
+      triggerAction3Reconcile: () => playR17ReconcilePeek(),
+      triggerAction4Hover: () => playR17Finale({ phase: 'hover' }),
+      triggerAction4Close: () => playR17Finale({ phase: 'close_book' }),
+      triggerAction4Turn: () => playR17Finale({ phase: 'turn_page' }),
+      triggerAction5Tap: () => playR17TapPaper(),
+      stop: () => finishR17Sequence(),
+    };
+  }
+
+  return worldApi;
 }

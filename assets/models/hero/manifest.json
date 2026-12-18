@@ -1938,22 +1938,22 @@
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
-      "rawTris": 17330,
-      "triangles": 17330,
-      "rawBytes": 909324,
-      "bytes": 909324,
-      "sizeKB": 888.0,
+      "rawTris": 17994,
+      "triangles": 17994,
+      "rawBytes": 873912,
+      "bytes": 873912,
+      "sizeKB": 853.4,
       "compressionRatio": 0,
       "targetHeight": 1.92,
       "dimensionsXYZ": [
-        1.2764,
+        1.2628,
         1.92,
-        1.3245
+        1.3084
       ],
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0,
-      "alphaCards": 233
+      "alphaCards": 286
     },
     "porch_nordic_sleigh": {
       "slot": "porch_nordic_sleigh",

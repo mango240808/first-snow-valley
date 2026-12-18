@@ -1388,7 +1388,7 @@ void main(){
 
   float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
   vec3 mistCol = mix(
-    uSkyHorizon * 0.92 + uSunColor * 0.14,
+    mix(uHorizonCold, uHorizonWarm, 0.45) * 0.92 + uSunColor * 0.14,
     vec3(0.32, 0.46, 0.66) * (0.65 + uSkyZenith * 1.15),
     nightS
   );
@@ -2175,10 +2175,12 @@ varying float vSeed;
 varying float vLocalY;
 void main(){
   vec4 texSample = texture2D(uMap, vUv);
-  if (uIsFoliageCard > 0.5 && texSample.a < 0.42) discard;
-
   vec3 toP = vWp - cameraPosition;
   float dist = length(toP);
+  // 远景距离自适应保叶阈值：避免 WebGL Mipmap 下采样吃掉细松针边缘导致森林显秃
+  float alphaCut = mix(0.30, 0.16, smoothstep(16.0, 95.0, dist));
+  if (uIsFoliageCard > 0.5 && texSample.a < alphaCut) discard;
+
   vec3 vd = toP / max(dist, 0.001);
 
   // sRGB -> Linear 解码

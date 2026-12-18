@@ -1889,7 +1889,12 @@ export function setupSnowValley(ctx) {
   };
   let snowMode = "fine";
   let perfSnowScale = 1.0;
+  let externalSnowScale = 1.0; // Round 17: 翻天减半 (0.50) 与合书 8s 渐停 (1->0)
   let snowStreaksEnabled = true;
+  function setExternalSnowScale(s = 1.0) {
+    externalSnowScale = clamp(Number(s), 0.0, 1.0);
+    return externalSnowScale;
+  }
   function setPerfScale(s, opts = null) {
     perfSnowScale = clamp(s, 0.30, 1.35);
     if (opts && typeof opts === "object") {
@@ -2000,12 +2005,18 @@ export function setupSnowValley(ctx) {
   }
 
   function setManualPhase(idx, opts = {}) {
-    manualPhase = idx;
+    let resolved = idx;
+    if (typeof idx === "string") {
+      resolved = PHASES.findIndex((p) => p.key === idx || p.name === idx);
+    }
+    resolved = Number(resolved);
+    if (!Number.isInteger(resolved) || resolved < 0 || resolved >= PHASES.length) return;
+    manualPhase = resolved;
     autoCycle = false;
-    lastPhaseIndex = idx;
-    phaseOffset = idx * SEG_SECONDS - (currentElapsed % CYCLE_SECONDS);
-    syncPhaseButtons(idx);
-    if (!opts.silent) toast(`时段：${PHASES[idx].name}`);
+    lastPhaseIndex = resolved;
+    phaseOffset = resolved * SEG_SECONDS - (currentElapsed % CYCLE_SECONDS);
+    syncPhaseButtons(resolved);
+    if (!opts.silent) toast(`时段：${PHASES[resolved].name}`);
   }
   syncPhaseButtons(lastPhaseIndex);
 
@@ -2523,7 +2534,10 @@ export function setupSnowValley(ctx) {
       snow.driftUniforms.uGroundY.value = Math.max(0.05, groundH);
       snow.spindrift.visible = snowMode !== "stopped";
     }
-    snow.geometry.setDrawRange(0, Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * perfSnowScale))));
+    const effSnowScale = perfSnowScale * externalSnowScale;
+    const drawCount = effSnowScale <= 0.005 ? 0 : Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * effSnowScale)));
+    snow.geometry.setDrawRange(0, drawCount);
+    if (snow.spindrift) snow.spindrift.visible = snowMode !== "stopped" && externalSnowScale > 0.05;
 
     if (snowStreaksEnabled && (!cabin.isInside() || scopeActive)) {
       const linePos = snow.lineGeo.attributes.position.array;
@@ -2733,6 +2747,8 @@ export function setupSnowValley(ctx) {
     bookmarks,
     applyView,
     setSnowMode,
+    setExternalSnowScale,
+    getExternalSnowScale: () => externalSnowScale,
     setManualPhase,
     triggerSnowReverse: (sec = 3.2) => { snowReverseTimer = Math.max(snowReverseTimer, sec); },
     triggerAuroraBoost: (sec = 4.5) => { auroraBoostTimer = Math.max(auroraBoostTimer, sec); },
@@ -2774,6 +2790,8 @@ export function setupSnowValley(ctx) {
   return {
     update,
     setPerfScale,
+    setExternalSnowScale,
+    getExternalSnowScale: () => externalSnowScale,
     snowScene,
     setSnowDepthInfo,
     toggleDoor,

@@ -11,7 +11,7 @@ import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261217i';
+const ENV_VER = '20261218r17';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);
@@ -190,7 +190,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
             t.needsUpdate = true;
           }
           if (isFoliage) {
-            m.alphaTest = 0.40;
+            m.alphaTest = 0.26;
             m.transparent = false;
             m.side = THREE.DoubleSide;
             m.roughness = 0.72;

@@ -2216,6 +2216,15 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
       spin.angle += spin.vel * dt;
     }
     group.rotation.y = spin.angle;
+    // Round 17 动作 2：支持圣诞树受撞微倾与莉娜扶正（柔性弹簧阻尼归位）
+    if (Math.abs(treeTiltTarget - treeTiltRad) > 1e-4 || Math.abs(treeTiltVel) > 1e-4) {
+      const stiffness = 22.0;
+      const damping = 7.4;
+      const acc = (treeTiltTarget - treeTiltRad) * stiffness - treeTiltVel * damping;
+      treeTiltVel += acc * Math.min(0.05, dt);
+      treeTiltRad += treeTiltVel * Math.min(0.05, dt);
+    }
+    group.rotation.z = treeTiltRad;
 
     // 星云完全展开时：全程保留所有彩球/拐杖糖/小星星挂件、12 个蝴蝶结礼盒与树顶大金星，编入三层倾斜星环优雅环绕星云主体
     const pureNebulaStage = form < 0.38 && focusDimBlend < 0.05;
@@ -2498,6 +2507,11 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     innerGlow.color.copy(glowColor);
   }
 
+  const _topStarWorldVec = new THREE.Vector3();
+  let treeTiltRad = 0;
+  let treeTiltTarget = 0;
+  let treeTiltVel = 0;
+
   setTheme(ISLAND_THEMES[0], true);
   // 首帧立刻同步初始矩阵
   update(0.016, 0, null, 0);
@@ -2507,6 +2521,29 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     group,
     hitMesh,
     starGroup: topStar.group,
+    getTopStarWorldPosition(out = _topStarWorldVec) {
+      root.updateMatrixWorld(true);
+      topStar.group.getWorldPosition(out);
+      return out;
+    },
+    knockTreeTilt(angleRad = 0.22) {
+      treeTiltTarget = THREE.MathUtils.clamp(Number(angleRad) || 0.22, -0.38, 0.38);
+      treeTiltVel = Math.sign(treeTiltTarget || 1) * 0.65;
+      return treeTiltTarget;
+    },
+    setTreeTilt(angleRad = 0, { immediate = false } = {}) {
+      const clamped = THREE.MathUtils.clamp(Number(angleRad) || 0, -0.38, 0.38);
+      treeTiltTarget = clamped;
+      if (immediate) {
+        treeTiltRad = clamped;
+        treeTiltVel = 0;
+        group.rotation.z = clamped;
+      }
+      return treeTiltTarget;
+    },
+    getTreeTiltState() {
+      return { tiltRad: +treeTiltRad.toFixed(4), targetRad: +treeTiltTarget.toFixed(4) };
+    },
     get form() { return form; },
     get formTarget() { return formTarget; },
     get themeIndex() { return themeIndex; },

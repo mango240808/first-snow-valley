@@ -1034,7 +1034,7 @@ let glbGlowMat = null;
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   gltfLoader.load(
-    './winter_snowglobe.glb?v=20261217q',
+    './winter_snowglobe.glb?v=20261218r17',
     (gltf) => {
       const model = gltf.scene;
       glbGlowMat = new THREE.MeshStandardMaterial({
@@ -1067,7 +1067,7 @@ let glbGlowMat = null;
           const isFoliage = /foliage|sprig/i.test(n) || /foliage|sprig/i.test(mn) || (m.alphaTest || 0) > 0;
           if (isFoliage) {
             m.side = THREE.DoubleSide;
-            m.alphaTest = Math.max(0.42, m.alphaTest || 0);
+            m.alphaTest = Math.min(0.24, Math.max(0.18, m.alphaTest || 0.24));
             m.transparent = false;
             m.depthWrite = true;
             m.envMapIntensity = 0.85;

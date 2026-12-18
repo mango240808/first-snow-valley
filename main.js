@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
-import { setupSnowValley } from './snowvalley.js?v=20261217n';
+import { setupSnowValley } from './snowvalley.js?v=20261218r17';
 import { buildCabin } from './cabin.js?v=20261218r16';
-import { createIslandTree } from './island-tree.js';
+import { createIslandTree } from './island-tree.js?v=20261218r17';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
@@ -18,10 +18,10 @@ import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217p';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
-import { createStoryEngine } from './story-engine.js?v=20261218r16';
+import { createStoryEngine } from './story-engine.js?v=20261218r17';
 import { createStoryUI } from './story-ui.js?v=20261218r16';
-import { createStory3DWorld } from './story-3d-world.js?v=20261218r16';
-import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261218r16';
+import { createStory3DWorld } from './story-3d-world.js?v=20261218r17';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261218r17';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
 import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217q';
@@ -3435,11 +3435,16 @@ float deckNoise(vec2 p){
     dragLook.moved = 0;
   });
 
+  // Round 17 翻天视角轻辅助（柔和上抬 +8°，玩家一旦动鼠标/触控立即打断，绝不强锁）
+  const r17SkyPitchAssist = { active: false, goalPitch: 0 };
+  const cancelSkyPitchAssist = () => { r17SkyPitchAssist.active = false; };
+
   addEventListener('mousemove', (e) => {
     if (ridgeOrbit.active) return;
     const sh = window.__christmas?.getSharedState?.();
     if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
     if (pointerLocked) {
+      if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 1.5) cancelSkyPitchAssist();
       rigLock = false;
       const dx = clamp(e.movementX || 0, -120, 120);
       const dy = clamp(e.movementY || 0, -120, 120);
@@ -3449,6 +3454,7 @@ float deckNoise(vec2 p){
       return;
     }
     if (!dragLook.active) return;
+    cancelSkyPitchAssist();
     rigLock = false;
     const dx = e.clientX - dragLook.lastX;
     const dy = e.clientY - dragLook.lastY;
@@ -4511,6 +4517,17 @@ float deckNoise(vec2 p){
     cabinDoorWorld: cabin.doorWorld(),
     teddyNpc,
     islandSnowman,
+    islandTree,
+    onSkyAssistPitch: ({ active = false, deltaDeg = 8 } = {}) => {
+      if (!active) {
+        r17SkyPitchAssist.active = false;
+        return;
+      }
+      const addRad = THREE.MathUtils.degToRad(Number(deltaDeg) || 8);
+      r17SkyPitchAssist.goalPitch = clamp(Math.max(targetPitch, Math.min(0.42, targetPitch + addRad)), -1.2, 0.52);
+      r17SkyPitchAssist.active = true;
+    },
+    onSnowScale: (s) => snowValley.setExternalSnowScale?.(s),
     lowSpec: initialResolvedTier === 'performance',
     storyEngine,
   });
@@ -4582,19 +4599,33 @@ float deckNoise(vec2 p){
     });
   }
   storyEngine.setHooks({
-    onYearChanged: (year) => {
+    onYearChanged: (year, _cfg, meta = {}) => {
+      const prevYear = Number(meta?.prevYear) || Math.max(1, year - 1);
       story3D.applyYearAging(year);
       ambientAudio.onYearAdvanced?.(year);
-      if (year === 2 || year === 3) {
-        story3D.triggerPageTurnStorm({ playHand: true });
-      } else if (year === 4) {
-        // 第 4 年由 story-engine 触发 lina_hand_straighten_tree，翻页风暴不抢占手部动作，彻底消除竞态
-        story3D.triggerPageTurnStorm({ playHand: false });
-      } else if (year >= 5) {
-        story3D.triggerPageTurnStorm({ playHand: false });
-        story3D.playLinaHandCue('lina_hand_enter_hover', 6.5, { followWithIdle: true });
+      if (year >= 2 && year <= 5) {
+        // Round 17 动作 1：32x18 天空纸艺真翻卷 + 四拍神之手演出（第 5 年翻完后自动切入动作 4 悬停）
+        story3D.playR17TurnYear({
+          fromYear: prevYear,
+          toYear: year,
+          onYearApplied: (yNow) => {
+            if (yNow >= 5) {
+              setTimeout(() => {
+                if (storyEngine.getState?.()?.year >= 5 && !storyEngine.getState?.()?.endingChoice) {
+                  story3D.playR17Finale({ phase: 'hover' });
+                }
+              }, 1600);
+            }
+          },
+        });
       }
     },
+    onR17TurnYear: (opts) => story3D.playR17TurnYear(opts),
+    onR17StraightenTree: (opts) => story3D.playR17StraightenTree(opts),
+    onR17RefuseCloseSky: (opts) => story3D.playR17RefuseCloseSky(opts),
+    onR17ReconcilePeek: () => story3D.playR17ReconcilePeek(),
+    onR17Finale: (opts) => story3D.playR17Finale(opts),
+    onR17TapPaper: () => story3D.playR17TapPaper(),
     onTruthVisuals: () => story3D.triggerTruthVisuals(),
     onTruthSilence: () => ambientAudio.playLedgerCue?.('page4_truth_silence'),
     onEndingAudio: (kind, opts) => ambientAudio.playEndingCue?.(kind, opts),
@@ -6692,7 +6723,8 @@ float deckNoise(vec2 p){
     // 静止节能降频：流畅档且超过 3 秒无交互/移动/过场动画时跳过偶数帧，降至 ~30fps 控温防发热降频
     const nowPre = performance.now();
     const mJoyIdle = mobileControls?.getMove?.();
-    const canIdlePace = !shotOnce && !fpsProbe && !watchdog.active
+    const r17Active = !!story3D.isR17Active?.();
+    const canIdlePace = !shotOnce && !fpsProbe && !watchdog.active && !r17Active
       && qualityManager.getTier() === 'performance'
       && (nowPre - lastUserInputAt) > 3000
       && (!mJoyIdle || (Math.abs(mJoyIdle.x) < 0.04 && Math.abs(mJoyIdle.y) < 0.04))
@@ -6751,9 +6783,22 @@ float deckNoise(vec2 p){
 
     // 平滑跟踪目标朝向（电脑端恢复原版 28/12 曲线；手机触控态极速跟手）
     const touchLooking = !!(isMobileMode && mobileControls?.isLooking?.());
+    if (touchLooking) cancelSkyPitchAssist();
+    if (r17SkyPitchAssist.active && !modalActive && !ridgeOrbit.active) {
+      targetPitch += (r17SkyPitchAssist.goalPitch - targetPitch) * Math.min(1, dt * 1.9);
+      if (Math.abs(r17SkyPitchAssist.goalPitch - targetPitch) < 0.004) r17SkyPitchAssist.active = false;
+    }
     const lookSmooth = (pointerLocked || touchLooking) ? Math.min(dt * 28, 1) : Math.min(dt * 12, 1);
     yaw   += (targetYaw - yaw) * lookSmooth;
     pitch += (targetPitch - pitch) * lookSmooth;
+
+    // Round 17 动作 5：剧情模式室外发呆 >22 秒轻敲天空纸面提醒（R17 演出进行中绝不打断）
+    if (!modalActive && !snowValley.indoor && !r17Active && (now - lastUserInputAt) > 22000) {
+      const stIdle = storyEngine.getState?.();
+      if (stIdle?.enabled && !stIdle.endingChoice) {
+        storyEngine.triggerR17TapIfReady?.('idle_22s');
+      }
+    }
 
     // walk: WASD / arrows, shift to sprint, slower wading in the river
     const { ml, speed } = stepPlayerPhysics(dt);
@@ -6861,9 +6906,10 @@ float deckNoise(vec2 p){
     const skyPitchComp = (!useIndoorRender && (U.uCinematicOptics?.value ?? 0) > 0.5)
       ? (1.0 - clamp(fwd.y, -0.35, 0.75) * 0.14 * clamp(U.uSunDir.value.y * 2.5 + 0.2, 0.15, 1.0))
       : 1.0;
+    const r17ShadowDark = useIndoorRender ? 0 : (story3D.getSkyShadowDarkness?.() || 0);
     const target = useIndoorRender
       ? 0.74
-      : (exposureBase * skyPitchComp / (1 + 1.45*Math.pow(facing, 3))) * snowValley.exposureFactor;
+      : (exposureBase * skyPitchComp / (1 + 1.45*Math.pow(facing, 3))) * snowValley.exposureFactor * (1.0 - r17ShadowDark * 0.42);
     const adaptRate = useIndoorRender ? Math.min(1, dt * 3.8) : Math.min(1, dt * 2.4);
     exposure += (target - exposure) * adaptRate;
     gradeEffect.uniforms.get('uExposure').value = exposure;
@@ -6891,9 +6937,10 @@ float deckNoise(vec2 p){
       // pass 2: composer (RenderPass + CSM -> N8AO -> SSR -> Volumetric -> Bloom -> AgX) to screen
       syncPhase5Passes(useIndoorRender, t);
       let restoreShadowAuto = null;
-      if (!useIndoorRender && activeCsmSkip > 1 && shotFrames > 4) {
+      const freezeR17Shadows = r17Active && qualityManager.getTier() === 'performance';
+      if (!useIndoorRender && (activeCsmSkip > 1 || freezeR17Shadows) && shotFrames > 4) {
         const camMoved = camera.position.distanceToSquared(_lastShadowCamPos) > 0.12 || Math.abs(yaw - _lastShadowYaw) > 0.04;
-        if (!camMoved && (shotFrames % activeCsmSkip !== 0)) {
+        if (!camMoved && (freezeR17Shadows || (shotFrames % activeCsmSkip !== 0))) {
           restoreShadowAuto = renderer.shadowMap.autoUpdate;
           renderer.shadowMap.autoUpdate = false;
         } else {

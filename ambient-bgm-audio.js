@@ -122,6 +122,11 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   let pageTurnCutUntil = 0;
   let truthSilenceUntil = 0;
   let refusalMuted = false;
+  let skyTurnDuckActive = false;    // Round 17: 翻天捏角瞬间 BGM -6 dB + 风雪压低 50%
+  let skyTurnDuckCur = 1.0;
+  let angryQuietUntil = 0;          // Round 17: 生气关天后 30s 风雪变薄仅余纸声
+  let paperSoundPriorityUntil = 0;  // Round 17: 指尖触纸期间纸声优先于风雪，动作结束纸声先停风雪再回
+  let r17PaperCueLog = [];
   let ledgerOpen = false;
   let externalOverlayOpen = false; // 原立体书 / 水晶球弹窗打开时暂停探索 BGM
   let pausedByVisibility = false;
@@ -792,6 +797,148 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     src.start(now, Math.random() * 1.0, 0.72);
   }
 
+  // Round 17 独立纸声音轨：翻年厚纸 / 生气关天急合 / 指尖三连敲纸 + 圣诞树星星金属细响
+  function markPaperPriority(durationSec = 0.85, cueName = 'paper') {
+    const nowMs = Date.now();
+    paperSoundPriorityUntil = Math.max(paperSoundPriorityUntil, nowMs + Math.round(durationSec * 1000));
+    r17PaperCueLog.push({ cue: cueName, at: nowMs });
+    if (r17PaperCueLog.length > 24) r17PaperCueLog.shift();
+  }
+
+  function playPaperTurnYear(durationSec = 2.6) {
+    markPaperPriority(durationSec, 'turn_year');
+    if (!ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return true;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return true;
+    const now = ctx.currentTime;
+    // 1) 厚卡纸卷曲摩擦主体（带频扫，音量明显高于风雪）
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(620, now);
+    bp.frequency.exponentialRampToValueAtTime(1950, now + durationSec * 0.42);
+    bp.frequency.exponentialRampToValueAtTime(520, now + durationSec * 0.92);
+    bp.Q.value = 1.15;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.16);
+    g.gain.linearRampToValueAtTime(0.36, now + durationSec * 0.68); // 70% 自重下坠摩擦加重
+    g.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    src.connect(bp); bp.connect(g); g.connect(sfxBus);
+    src.start(now, Math.random() * 0.6);
+    src.stop(now + durationSec + 0.05);
+    // 2) 落页轻拍（低频纸面落定感）
+    const settleT = now + durationSec * 0.82;
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(135, settleT);
+    osc.frequency.exponentialRampToValueAtTime(52, settleT + 0.18);
+    og.gain.setValueAtTime(0.0001, settleT);
+    og.gain.linearRampToValueAtTime(0.18, settleT + 0.015);
+    og.gain.exponentialRampToValueAtTime(0.0001, settleT + 0.22);
+    osc.connect(og); og.connect(sfxBus);
+    osc.start(settleT); osc.stop(settleT + 0.24);
+    return true;
+  }
+
+  function playPaperCloseSky() {
+    markPaperPriority(0.75, 'close_sky');
+    if (!ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return true;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return true;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1450, now);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 0.28);
+    bp.Q.value = 0.85;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.38, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    src.connect(bp); bp.connect(g); g.connect(sfxBus);
+    src.start(now, Math.random() * 0.8, 0.38);
+    // 干脆一合的纸脊闷响
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(170, now + 0.04);
+    osc.frequency.exponentialRampToValueAtTime(58, now + 0.18);
+    og.gain.setValueAtTime(0.0001, now + 0.04);
+    og.gain.linearRampToValueAtTime(0.22, now + 0.055);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
+    osc.connect(og); og.connect(sfxBus);
+    osc.start(now + 0.04); osc.stop(now + 0.22);
+    return true;
+  }
+
+  function playPaperTap(tapIndex = 0) {
+    markPaperPriority(0.32, `tap_${tapIndex}`);
+    if (!ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return true;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return true;
+    const now = ctx.currentTime;
+    const pitchShift = [1.0, 1.08, 0.94][tapIndex % 3] || 1.0;
+    // 清脆指尖轻叩硬卡纸（极短 0.09s，清透不闷）
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2150 * pitchShift, now);
+    bp.Q.value = 2.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.30, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+    src.connect(bp); bp.connect(g); g.connect(sfxBus);
+    src.start(now, Math.random() * 1.2, 0.12);
+
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(290 * pitchShift, now);
+    osc.frequency.exponentialRampToValueAtTime(135 * pitchShift, now + 0.075);
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.linearRampToValueAtTime(0.16, now + 0.005);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    osc.connect(og); og.connect(sfxBus);
+    osc.start(now); osc.stop(now + 0.09);
+    return true;
+  }
+
+  function playStarChime() {
+    markPaperPriority(0.45, 'star_chime');
+    if (!ctx || !sfxBus || !unlocked || ctx.state !== 'running') return true;
+    if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return true;
+    const now = ctx.currentTime;
+    // 圣诞树顶星被扶正时的轻微金属星铃细响（高次泛音 + 清脆衰减）
+    [1760, 2637, 3520].forEach((hz, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, now + idx * 0.018);
+      g.gain.setValueAtTime(0.0001, now + idx * 0.018);
+      g.gain.linearRampToValueAtTime(0.085 / (idx + 1), now + idx * 0.018 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.018 + 0.65 - idx * 0.12);
+      osc.connect(g); g.connect(sfxBus);
+      osc.start(now + idx * 0.018);
+      osc.stop(now + idx * 0.018 + 0.72);
+    });
+    return true;
+  }
+
+  function setSkyTurnAudioState({ active = null, angryQuietSec = null } = {}) {
+    if (typeof active === 'boolean') {
+      skyTurnDuckActive = active;
+    }
+    if (typeof angryQuietSec === 'number') {
+      angryQuietUntil = angryQuietSec > 0 ? Date.now() + Math.round(angryQuietSec * 1000) : 0;
+    }
+    return { skyTurnDuckActive, angryQuietRemainSec: Math.max(0, (angryQuietUntil - Date.now()) / 1000) };
+  }
+
   function playOuterLifeCue(kind) {
     if (disposed || !ctx || !sfxBus || !noiseBuffer || !unlocked || ctx.state !== 'running') return false;
     if (effectiveMaster() <= 0.005 || mix.sfx <= 0.005) return false;
@@ -977,6 +1124,11 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     const duckSpeed = targetDialogueDuck < dialogueDuckCur ? 5.5 : 1.75; // 压低快、恢复约 0.6-0.9s
     dialogueDuckCur += (targetDialogueDuck - dialogueDuckCur) * Math.min(1, safeDt * duckSpeed);
 
+    // Round 17 翻天捏角 BGM 压低 6 dB (0.50)，落页后平滑恢复
+    const targetSkyDuck = skyTurnDuckActive ? 0.50 : 1.0;
+    const skyDuckSpeed = targetSkyDuck < skyTurnDuckCur ? 7.0 : 2.1;
+    skyTurnDuckCur += (targetSkyDuck - skyTurnDuckCur) * Math.min(1, safeDt * skyDuckSpeed);
+
     if (activeEl) {
       if (activeFadeGain < activeFadeTarget) {
         activeFadeGain = Math.min(activeFadeTarget, activeFadeGain + activeFadeRate * safeDt);
@@ -993,19 +1145,26 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       else if (indoor && mode === 'exploration') envDuck = 0.68;
 
       const finalVol = clamp01(
-        effectiveMaster() * mix.music * activeBaseGain * activeFadeGain * dialogueDuckCur * envDuck,
+        effectiveMaster() * mix.music * activeBaseGain * activeFadeGain * dialogueDuckCur * skyTurnDuckCur * envDuck,
         0
       );
       activeEl.volume = finalVol;
     }
 
-    // 4. 寒夜柔风（室外随风速呼吸；室内轻退；第 5 年衰减并偶发轻翻纸声）
+    // 4. 寒夜柔风（室外随风速呼吸；室内轻退；翻天压低 50%；指尖触纸纸声优先；生气关天 30s 风雪变薄仅余纸声）
+    const inAngryQuiet = nowMs < angryQuietUntil || refusalMuted;
+    const inPaperPriority = nowMs < paperSoundPriorityUntil;
     if (ctx && ctx.state === 'running' && windGain && windFilter) {
       const chWindActive = !!(window.__christmas?.audio?.windSource);
       const baseWind = chWindActive ? 0.014 : 0.052;
       let targetGain = indoor ? baseWind * 0.22 : baseWind * (0.55 + clamp01(windStrength, 0.4) * 0.85);
       if (isStoryYear5Quiet) targetGain *= 0.25;
-      windGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.45);
+      if (skyTurnDuckActive) targetGain *= 0.50;
+      if (inPaperPriority) targetGain *= 0.42;
+      if (inAngryQuiet) targetGain *= 0.18;
+      // 纸声先停、风雪稍缓回升（上升时间常数 0.72s，压低 0.12s）
+      const tc = (skyTurnDuckActive || inPaperPriority || inAngryQuiet) ? 0.14 : 0.72;
+      windGain.gain.setTargetAtTime(targetGain, ctx.currentTime, tc);
       windFilter.frequency.setTargetAtTime(indoor ? 180 : (290 + clamp01(windStrength, 0.4) * 260), ctx.currentTime, 0.45);
     }
     if (isStoryYear5Quiet) {
@@ -1053,6 +1212,10 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       dialogueDuckCur: Number(dialogueDuckCur.toFixed(3)),
       inTruthSilence: Date.now() < truthSilenceUntil,
       inPageTurnCut: Date.now() < pageTurnCutUntil,
+      skyTurnDuckActive,
+      skyTurnDuckCur: Number(skyTurnDuckCur.toFixed(3)),
+      angryQuietRemainSec: Number(Math.max(0, (angryQuietUntil - Date.now()) / 1000).toFixed(1)),
+      r17PaperCueLog: r17PaperCueLog.slice(-8),
       endingBgmPref,
       preferredExt,
       year: getCurrentStoryYear(),
@@ -1081,6 +1244,11 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     startExplorationCycle,
     playFootstep,
     playPaperRustle,
+    playPaperTurnYear,
+    playPaperCloseSky,
+    playPaperTap,
+    playStarChime,
+    setSkyTurnAudioState,
     playOuterLifeCue,
     setRefusalMute,
     setMaster: (v) => setChannel('master', v),
