@@ -449,7 +449,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         window.__story?.registerIframe?.(snowglobeIframeEl);
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261215e";
+          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261217q";
           snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
@@ -660,6 +660,25 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   let ledgerPendingOpenPage = null;
   let ledgerIframeLoaded = false;
   let ledgerIframeReady = false;
+  function isStoryFreeMode() {
+    if (window.__story?.getPlayMode) return window.__story.getPlayMode() === "free";
+    if (window.__story?.isEnabled) return !window.__story.isEnabled();
+    return window.__FSV_PLAY_MODE === "free";
+  }
+
+  function syncLedgerFreeModeToFrame() {
+    if (!ledgerIframeEl?.contentWindow) return;
+    const free = isStoryFreeMode();
+    const unlockedArray = window.__story?.getState?.()?.bookPageUnlocked || null;
+    try {
+      ledgerIframeEl.contentWindow.postMessage({
+        type: "fsv:ledger-free-mode",
+        enabled: free,
+        unlockedArray,
+      }, "*");
+    } catch (_) {}
+  }
+
   if (ledgerIframeEl) {
     ledgerIframeEl.addEventListener("load", () => {
       ledgerIframeLoaded = true;
@@ -669,6 +688,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         try { ledgerIframeEl.contentWindow?.postMessage({ type: "fsv:ledger-open-page", pageIdx: idx }, "*"); } catch (_) {}
       }
       if (ledgerBookOpen) {
+        syncLedgerFreeModeToFrame();
         window.__story?.onLedgerOpened?.();
       }
     });
@@ -683,6 +703,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           try { ledgerIframeEl?.contentWindow?.postMessage({ type: "fsv:ledger-open-page", pageIdx: idx }, "*"); } catch (_) {}
         }
         if (ledgerBookOpen) {
+          syncLedgerFreeModeToFrame();
           window.__story?.onLedgerOpened?.();
         }
       }
@@ -716,12 +737,17 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       if (ledgerIframeEl) {
         window.__story?.registerIframe?.(ledgerIframeEl);
+        const freeNow = isStoryFreeMode();
         const curSrc = ledgerIframeEl.getAttribute("src");
-        if (!curSrc || curSrc === "about:blank") {
+        const curSrcdoc = ledgerIframeEl.getAttribute("srcdoc");
+        if (!curSrcdoc && (!curSrc || curSrc === "about:blank")) {
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          const targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261217p";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261217q";
+          if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
+            targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
+          }
           ledgerIframeEl.setAttribute("src", targetSrc);
         } else {
           if (targetPageIdx !== null) {
@@ -731,6 +757,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
               ledgerPendingOpenPage = targetPageIdx;
             }
           }
+          syncLedgerFreeModeToFrame();
           window.__story?.onLedgerOpened?.();
         }
       }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261217p";
+import { createChristmasInterior } from "./christmas/index.js?v=20261217q";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -2074,30 +2074,48 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         }
       }
 
-      // 7c) 门廊左侧 1.88m 高覆雪户外圣诞树 + 顶星 + 红金礼盒堆（顶星与屋檐花环留足 25cm 舒朗空间）
-      const tx = -2.22, tz = 4.05;
-      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.24, 10), oakExtMat), tx, DECK_Y + 0.12, tz);
-      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.068, 1.56, 8), barkExtMat), tx, DECK_Y + 0.94, tz);
+      // 7c) 门廊左侧 1.92m 高覆雪户外圣诞树 + 顶星 + 红金礼盒堆（Round 15 3A 真松针 Alpha-Card GLB 优先 + 程序化兜底）
+      const tx = -2.22, tz = 3.92;
+      const porchTreeRoot = new THREE.Group();
+      porchTreeRoot.name = "porch-christmas-tree-slot";
+      porchTreeRoot.position.set(tx, DECK_Y, tz);
+      porchTreeRoot.userData.noBatch = true;
+      modelExterior.add(porchTreeRoot);
+
+      const porchTreeProc = new THREE.Group();
+      porchTreeProc.name = "porch-christmas-tree-procedural";
+      porchTreeProc.userData.noBatch = true;
+      const addPorchTreeProc = (mesh, ox, oy, oz, rx = 0, ry = 0, rz = 0, cast = true, recv = true) => {
+        mesh.position.set(ox, oy, oz);
+        mesh.rotation.set(rx, ry, rz);
+        mesh.castShadow = cast;
+        mesh.receiveShadow = recv;
+        mesh.userData.noBatch = true;
+        porchTreeProc.add(mesh);
+      };
+      addPorchTreeProc(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.24, 10), oakExtMat), 0, 0.12, 0);
+      addPorchTreeProc(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.068, 1.56, 8), barkExtMat), 0, 0.94, 0);
       const tiers = 6;
       for (let ti = 0; ti < tiers; ti++) {
         const u = ti / (tiers - 1);
-        const ty = DECK_Y + 0.48 + u * 1.24;
+        const tyLocal = 0.48 + u * 1.24;
         const rad = 0.56 * (1.0 - u * 0.72);
         const branches = 7 - Math.floor(u * 2);
         for (let b = 0; b < branches; b++) {
           const ang = (b / branches) * Math.PI * 2 + ti * 0.7;
-          const bx = tx + Math.cos(ang) * rad * 0.52;
-          const bz = tz + Math.sin(ang) * rad * 0.52;
+          const bx = Math.cos(ang) * rad * 0.52;
+          const bz = Math.sin(ang) * rad * 0.52;
           const br = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.36, rad * 0.95, 6), garlandPineMat);
-          addExt(br, bx, ty, bz, Math.sin(ang) * 0.85, ang, -Math.cos(ang) * 0.85);
+          addPorchTreeProc(br, bx, tyLocal, bz, Math.sin(ang) * 0.85, ang, -Math.cos(ang) * 0.85);
           const bs = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.22, 6, 5), snowDriftExtMat);
           bs.scale.set(1.2, 0.42, 1.2);
-          addExt(bs, bx, ty + 0.07, bz, 0, 0, 0, false, true);
+          addPorchTreeProc(bs, bx, tyLocal + 0.07, bz, 0, 0, 0, false, true);
           if ((ti + b) % 2 === 0) {
-            addExt(new THREE.Mesh(new THREE.SphereGeometry(0.034, 7, 5), b % 2 ? goldOrnMat : ribbonRedMat),
-              tx + Math.cos(ang) * rad * 0.85, ty - 0.03, tz + Math.sin(ang) * rad * 0.85, 0, 0, 0, false, false);
+            addPorchTreeProc(new THREE.Mesh(new THREE.SphereGeometry(0.034, 7, 5), b % 2 ? goldOrnMat : ribbonRedMat),
+              Math.cos(ang) * rad * 0.85, tyLocal - 0.03, Math.sin(ang) * rad * 0.85, 0, 0, 0, false, false);
           }
-          bulbPositions.push(tx + Math.cos(ang + 0.28) * rad * 0.88, ty, tz + Math.sin(ang + 0.28) * rad * 0.88);
+          // 璀璨圣诞串灯灯珠环绕树冠保留，与 3A 树体完美融合
+          bulbPositions.push(tx + Math.cos(ang + 0.28) * rad * 0.92, DECK_Y + tyLocal, tz + Math.sin(ang + 0.28) * rad * 0.92);
           bulbColors.push(festivalPalette[(ti * 5 + b) % festivalPalette.length]);
         }
       }
@@ -2106,35 +2124,83 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       });
       const starMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.115, 0), extTreeStarMat);
       starMesh.scale.set(1.0, 1.32, 0.36);
-      starMesh.userData.noBatch = true;
-      addExt(starMesh, tx, DECK_Y + 1.90, tz, 0, 0, 0, false, false);
+      addPorchTreeProc(starMesh, 0, 1.90, 0, 0, 0, 0, false, false);
 
-      // 户外圣诞树与门廊长凳旁鲜艳红金礼盒堆（精确贴合 DECK_Y）
-      const extGifts = [
-        { x: tx + 0.42, z: tz + 0.24, w: 0.28, h: 0.22, d: 0.24, ry: 0.25, m: ribbonRedMat, r: goldOrnMat },
-        { x: tx - 0.36, z: tz + 0.32, w: 0.24, h: 0.26, d: 0.24, ry: -0.32, m: garlandPineMat, r: ribbonRedMat },
-        { x: tx + 0.08, z: tz + 0.44, w: 0.22, h: 0.16, d: 0.20, ry: 0.12, m: goldOrnMat, r: ribbonRedMat },
+      // 树脚 3 件兜底礼盒（GLB 已内置 3 件精雕蝴蝶结礼盒，切换时整体替换）
+      const treeFootGifts = [
+        { x: 0.42, z: 0.24, w: 0.28, h: 0.22, d: 0.24, ry: 0.25, m: ribbonRedMat, r: goldOrnMat },
+        { x: -0.36, z: 0.32, w: 0.24, h: 0.26, d: 0.24, ry: -0.32, m: garlandPineMat, r: ribbonRedMat },
+        { x: 0.08, z: 0.44, w: 0.22, h: 0.16, d: 0.20, ry: 0.12, m: goldOrnMat, r: ribbonRedMat },
+      ];
+      for (const g of treeFootGifts) {
+        addPorchTreeProc(new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), g.m), g.x, g.h * 0.5, g.z, 0, g.ry, 0);
+        addPorchTreeProc(new THREE.Mesh(new THREE.BoxGeometry(0.032, g.h + 0.01, g.d + 0.014), g.r), g.x, g.h * 0.5, g.z, 0, g.ry, 0, false, false);
+        addPorchTreeProc(new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.014, g.h + 0.01, 0.032), g.r), g.x, g.h * 0.5, g.z, 0, g.ry, 0, false, false);
+      }
+      porchTreeRoot.add(porchTreeProc);
+
+      const porchTreeGlb = new THREE.Group();
+      porchTreeGlb.name = "porch-christmas-tree-glb";
+      porchTreeGlb.userData.noBatch = true;
+      porchTreeGlb.visible = false;
+      porchTreeRoot.add(porchTreeGlb);
+      if (heroAssets && typeof heroAssets.bindSlot === "function") {
+        heroAssets.bindSlot("porch_christmas_tree", {
+          proceduralGroup: porchTreeProc,
+          glbGroup: porchTreeGlb,
+          onLoaded: (rootObj) => {
+            rootObj.traverse((c) => {
+              if (!c.isMesh) return;
+              const mats = Array.isArray(c.material) ? c.material : [c.material];
+              for (const m of mats) {
+                if (!m) continue;
+                if (/star[_]?glow|gold[_]?star/i.test(c.name || '') || /star[_]?glow|gold[_]?star/i.test(m.name || '')) {
+                  m.emissive = new THREE.Color(0xffc048);
+                  m.emissiveIntensity = 1.8;
+                  extTreeStarMat = m;
+                }
+              }
+            });
+          },
+        });
+      }
+
+      // 门廊右侧长凳旁礼盒（保留）
+      const benchGifts = [
         { x: 1.55, z: 3.36, w: 0.28, h: 0.22, d: 0.26, ry: -0.18, m: ribbonRedMat, r: goldOrnMat },
         { x: 1.88, z: 3.55, w: 0.20, h: 0.16, d: 0.20, ry: 0.42, m: garlandPineMat, r: goldOrnMat },
       ];
-      for (const g of extGifts) {
+      for (const g of benchGifts) {
         addExt(new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), g.m), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0);
         addExt(new THREE.Mesh(new THREE.BoxGeometry(0.032, g.h + 0.01, g.d + 0.014), g.r), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0, false, false);
         addExt(new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.014, g.h + 0.01, 0.032), g.r), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0, false, false);
       }
 
-      // 7d) 门前右侧雪地复古红木圣诞雪橇（紧邻路灯暖光池，清晰受光照亮）
-      const slX = 2.35, slZ = 5.15;
+      // 7d) 门前右侧雪地复古红木圣诞雪橇（Round 15 3A 巴洛克锻铁滑刃 + 酒红漆木弧厢 GLB 优先 + 程序化兜底）
+      // 避开右侧门前路灯 (1.85, 5.10)，以 3/4 侧面角度展露巴洛克金色卷草与 S 形锻铁滑刃
+      const slX = 3.25, slZ = 5.55;
       const slW = root.localToWorld(new THREE.Vector3(slX, 0, slZ));
       const slLocalY = new THREE.Vector3(slW.x, sample(slW.x, slW.z), slW.z).applyMatrix4(invRootForLamps).y;
-      const slYaw = -0.52;
-      const slCos = Math.cos(slYaw), slSin = Math.sin(slYaw);
-      const addSl = (mesh, ox, oy, oz, rx = 0, ry = 0, rz = 0) => {
-        const rxp = ox * slCos + oz * slSin;
-        const rzp = -ox * slSin + oz * slCos;
-        addExt(mesh, slX + rxp, slLocalY + oy, slZ + rzp, rx, slYaw + ry, rz);
+      const slYaw = -0.82;
+
+      const porchSleighRoot = new THREE.Group();
+      porchSleighRoot.name = "porch-nordic-sleigh-slot";
+      porchSleighRoot.position.set(slX, slLocalY, slZ);
+      porchSleighRoot.rotation.y = slYaw;
+      porchSleighRoot.userData.noBatch = true;
+      modelExterior.add(porchSleighRoot);
+
+      const porchSleighProc = new THREE.Group();
+      porchSleighProc.name = "porch-nordic-sleigh-procedural";
+      porchSleighProc.userData.noBatch = true;
+      const addSlProc = (mesh, ox, oy, oz, rx = 0, ry = 0, rz = 0) => {
+        mesh.position.set(ox, oy, oz);
+        mesh.rotation.set(rx, ry, rz);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.noBatch = true;
+        porchSleighProc.add(mesh);
       };
-      // 双弧形锻铁/黄铜雪橇滑板 + 支撑柱
       for (const sx of [-0.42, 0.42]) {
         const runnerPts = [
           new THREE.Vector3(0, 0.05, -0.78),
@@ -2142,19 +2208,44 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           new THREE.Vector3(0, 0.22, 0.86),
           new THREE.Vector3(0, 0.46, 0.72),
         ];
-        addSl(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(runnerPts), 16, 0.026, 6, false), brassExtMat), sx, 0, 0);
-        addSl(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), ironExtMat), sx, 0.19, -0.42);
-        addSl(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), ironExtMat), sx, 0.19, 0.28);
+        addSlProc(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(runnerPts), 16, 0.026, 6, false), brassExtMat), sx, 0, 0);
+        addSlProc(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), ironExtMat), sx, 0.19, -0.42);
+        addSlProc(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), ironExtMat), sx, 0.19, 0.28);
       }
-      // 红木雪橇车厢与围栏 + 金色镶边 + 车内满载 3 个节日礼盒
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 1.35), sleighWoodMat), 0, 0.34, -0.05);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.28), sleighWoodMat), -0.44, 0.54, -0.06);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.28), sleighWoodMat), 0.44, 0.54, -0.06);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.48, 0.08), sleighWoodMat), 0, 0.60, -0.68);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.24, 0.06), goldOrnMat), 0, 0.48, 0.58);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.34), ribbonRedMat), -0.14, 0.54, -0.22, 0, 0.2, 0);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.30), garlandPineMat), 0.18, 0.52, -0.12, 0, -0.28, 0);
-      addSl(new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.28), goldOrnMat), 0.0, 0.50, 0.22, 0, 0.15, 0);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 1.35), sleighWoodMat), 0, 0.34, -0.05);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.28), sleighWoodMat), -0.44, 0.54, -0.06);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 1.28), sleighWoodMat), 0.44, 0.54, -0.06);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.48, 0.08), sleighWoodMat), 0, 0.60, -0.68);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.24, 0.06), goldOrnMat), 0, 0.48, 0.58);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.34), ribbonRedMat), -0.14, 0.54, -0.22, 0, 0.2, 0);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.30), garlandPineMat), 0.18, 0.52, -0.12, 0, -0.28, 0);
+      addSlProc(new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.28), goldOrnMat), 0.0, 0.50, 0.22, 0, 0.15, 0);
+      porchSleighRoot.add(porchSleighProc);
+
+      const porchSleighGlb = new THREE.Group();
+      porchSleighGlb.name = "porch-nordic-sleigh-glb";
+      porchSleighGlb.userData.noBatch = true;
+      porchSleighGlb.visible = false;
+      porchSleighRoot.add(porchSleighGlb);
+      if (heroAssets && typeof heroAssets.bindSlot === "function") {
+        heroAssets.bindSlot("porch_nordic_sleigh", {
+          proceduralGroup: porchSleighProc,
+          glbGroup: porchSleighGlb,
+          onLoaded: (rootObj) => {
+            rootObj.traverse((c) => {
+              if (!c.isMesh) return;
+              const mats = Array.isArray(c.material) ? c.material : [c.material];
+              for (const m of mats) {
+                if (!m) continue;
+                if (/lantern[_]?glow/i.test(c.name || '') || /lantern[_]?glow/i.test(m.name || '')) {
+                  m.emissive = new THREE.Color(0xffb446);
+                  m.emissiveIntensity = 3.0;
+                }
+              }
+            });
+          },
+        });
+      }
 
       // 7e) InstancedMesh 璀璨圣诞串灯灯珠 + 柔和呼吸辉光 Points（仅 2 个 Draw Call！）
       const bCount = bulbPositions.length / 3;

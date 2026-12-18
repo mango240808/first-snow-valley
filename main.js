@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261217i';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
 import { setupSnowValley } from './snowvalley.js?v=20261217n';
-import { buildCabin } from './cabin.js?v=20261217p';
+import { buildCabin } from './cabin.js?v=20261217q';
 import { createIslandTree } from './island-tree.js';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -18,13 +18,13 @@ import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217p';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js';
-import { createStoryEngine } from './story-engine.js?v=20261217p';
-import { createStoryUI } from './story-ui.js?v=20261217p';
+import { createStoryEngine } from './story-engine.js?v=20261217q';
+import { createStoryUI } from './story-ui.js?v=20261217q';
 import { createStory3DWorld } from './story-3d-world.js?v=20261217p';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261217p';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217n';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217q';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -1288,7 +1288,7 @@ async function init(){
     scene.add(rMist);
   }
 
-  // driftwood（优先使用 Hyper3D 写实覆雪河岸浮木与冻石岸景套件 InstancedMesh，14 处自然点缀河岸）
+  // driftwood（Round 15 A2：精简写实覆雪河岸浮木至 4 处，远离出生点/木屋/河心岛主视线）
   {
     const dKit = envKit?.shoreDriftwood;
     const useRealDrift = !!(dKit && dKit.lods?.length);
@@ -1305,7 +1305,7 @@ async function init(){
       });
       const drng = mulberry32(99104);
       const spots = [];
-      for (let k = 0; k < 220 && spots.length < 14; k++) {
+      for (let k = 0; k < 220 && spots.length < 4; k++) {
         const dx = CAM.x - 85 + drng() * 195;
         const m = meanderC(dx);
         const side = drng() < 0.5 ? -1 : 1;
@@ -1313,9 +1313,9 @@ async function init(){
           const dz = m + side * d;
           const dy = fine.sample(dx, dz);
           if (dy >= WATER_Y + 0.14 && dy <= WATER_Y + 1.35) {
-            if (Math.hypot(dx - CAM.x, dz - CAM.z) > 10 && Math.hypot(dx - CABIN_SITE.x, dz - CABIN_SITE.z) > 13 && Math.hypot(dx - ISL.x, dz - ISL.z) > ISL.R + 6) {
-              if (spots.every((s) => Math.hypot(s.x - dx, s.z - dz) > 14)) {
-                spots.push({ x: dx, y: dy - 0.05, z: dz, s: 0.78 + drng() * 0.58, yaw: drng() * Math.PI * 2, seed: drng() * 100 });
+            if (Math.hypot(dx - CAM.x, dz - CAM.z) > 26 && Math.hypot(dx - CABIN_SITE.x, dz - CABIN_SITE.z) > 28 && Math.hypot(dx - ISL.x, dz - ISL.z) > ISL.R + 14) {
+              if (spots.every((s) => Math.hypot(s.x - dx, s.z - dz) > 32)) {
+                spots.push({ x: dx, y: dy - 0.05, z: dz, s: 0.62 + drng() * 0.30, yaw: drng() * Math.PI * 2, seed: drng() * 100 });
               }
             }
             break;
@@ -1334,9 +1334,8 @@ async function init(){
       const mat = new THREE.ShaderMaterial({
         uniforms: withU({}), vertexShader: SH.woodVert, fragmentShader: SH.woodFrag(COMMON) });
       const logs = [
-        { x: CAM.x+9, z: CAM.z-15, len: 3.4, r: 0.10, rotY: 0.5, rotZ: 0.06 },
-        { x: CAM.x-18, z: CAM.z-9, len: 2.2, r: 0.07, rotY: 2.2, rotZ: -0.04 },
-        { x: CAM.x+26, z: CAM.z-22, len: 4.5, r: 0.13, rotY: 1.1, rotZ: 0.05 },
+        { x: CAM.x - 34, z: CAM.z - 22, len: 2.6, r: 0.08, rotY: 2.1, rotZ: -0.04 },
+        { x: CAM.x + 36, z: CAM.z - 28, len: 3.2, r: 0.10, rotY: 1.1, rotZ: 0.05 },
       ];
       for (const L of logs){
         const y = fine.sample(L.x, L.z);
@@ -3782,11 +3781,16 @@ float deckNoise(vec2 p){
     islandDeckInfo.deckY,
     (bridgeStartWorld.z + bridgeEndWorld.z) * 0.5,
   );
-  // 《书里的人》纯文字剧情状态机 + 统一 UI（零重资源、支持自由漫游切换与静默降级）
+  // 《圣诞书》剧情/自由双模式状态机 + 统一 UI（零重资源、支持加载页与局内无损一键切换）
   const storyEngine = createStoryEngine();
   const storyUI = createStoryUI(storyEngine);
   window.__story = storyEngine;
   window.__storyUI = storyUI;
+  if (window.FirstSnowLoader?.onPlayModeSelect) {
+    window.FirstSnowLoader.onPlayModeSelect((mode) => {
+      storyEngine.setPlayMode?.(mode);
+    });
+  }
 
   snowValley = setupSnowValley({
     THREE, scene, camera, renderer, U, terrainMat,
@@ -3835,7 +3839,16 @@ float deckNoise(vec2 p){
               window.__fsvFallbackPendingPage = null;
               try { ifr.contentWindow?.postMessage({ type: 'fsv:ledger-open-page', pageIdx: idx }, '*'); } catch (_) {}
             }
-            if (window.__ledgerBookOpen) storyEngine.onLedgerOpened?.();
+            if (window.__ledgerBookOpen) {
+              try {
+                ifr.contentWindow?.postMessage({
+                  type: 'fsv:ledger-free-mode',
+                  enabled: !storyEngine.isEnabled(),
+                  unlockedArray: storyEngine.getState?.()?.bookPageUnlocked || null,
+                }, '*');
+              } catch (_) {}
+              storyEngine.onLedgerOpened?.();
+            }
           } else if (ev?.data?.type === 'fsv:close-ledger-book' && !window.__christmas?.setLedgerOpen) {
             window.__ledgerBookOpen = false;
             window.__papercraftBookOpen = false;
@@ -3855,12 +3868,20 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261217p';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261217q';
           const sep = base.includes('?') ? '&' : '?';
-          ifr.setAttribute('src', `${base}${sep}page=${pageIdx}`);
+          const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
+          ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
         }
       } else if (window.__fsvFallbackLedgerReady) {
-        try { ifr.contentWindow?.postMessage({ type: 'fsv:ledger-open-page', pageIdx }, '*'); } catch (_) {}
+        try {
+          ifr.contentWindow?.postMessage({
+            type: 'fsv:ledger-free-mode',
+            enabled: !storyEngine.isEnabled(),
+            unlockedArray: storyEngine.getState?.()?.bookPageUnlocked || null,
+          }, '*');
+          ifr.contentWindow?.postMessage({ type: 'fsv:ledger-open-page', pageIdx }, '*');
+        } catch (_) {}
         storyEngine.onLedgerOpened?.();
       } else {
         window.__fsvFallbackPendingPage = pageIdx;

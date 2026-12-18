@@ -259,6 +259,25 @@ export function calibrateHeroGLB(sceneRoot, {
           }
         }
         src.dispose?.();
+      } else if (preset === 'porch_festive_hero') {
+        const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine_card)/i.test(outMat.name || '');
+        if (outMat.roughnessMap) {
+          outMat.roughness = 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.95, outMat.metalness ?? 0.08);
+          outMat.aoMapIntensity = 0.78;
+        } else {
+          outMat.roughness = Math.max(0.10, Math.min(0.94, outMat.roughness ?? 0.42));
+          outMat.metalness = Math.min(0.95, outMat.metalness ?? 0.08);
+        }
+        if (isAlphaSprig) {
+          outMat.side = THREE.DoubleSide;
+          outMat.alphaTest = Math.max(0.42, outMat.alphaTest || 0);
+          outMat.transparent = false;
+          outMat.depthWrite = true;
+          outMat.envMapIntensity = 0.52;
+        } else {
+          outMat.envMapIntensity = 0.88;
+        }
       } else if (preset === 'timber_stone_iron') {
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
@@ -359,7 +378,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261217n`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261217q`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -448,7 +467,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261217n`;
+          const url = `${basePath}/${targetFile}?v=20261217q`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -569,6 +588,8 @@ export async function createHeroAssetSystem({
   ]);
   const HOTSWAP_OUTDOOR_FIRST = [
     'nordic_christmas_arch',
+    'porch_christmas_tree',
+    'porch_nordic_sleigh',
     'trail_signpost',
     'bridge_module_kit',
     'platform_railing_kit',

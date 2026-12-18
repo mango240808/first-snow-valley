@@ -85,10 +85,31 @@
   const qualityBarEl = document.getElementById('xl-quality-bar');
   const qualityHintEl = document.getElementById('xl-q-hint');
   const qualityBtns = qualityBarEl ? [...qualityBarEl.querySelectorAll('.xl-q-btn')] : [];
+  const modeBarEl = document.getElementById('xl-mode-bar');
+  const playModeBtns = modeBarEl ? [...modeBarEl.querySelectorAll('.xl-m-btn')] : [];
 
   const dismissListeners = [];
   const qualityListeners = [];
+  const playModeListeners = [];
   let selectedQualityTier = null;
+  const PLAY_MODE_KEY = 'fsv_play_mode';
+  function resolveInitialPlayMode() {
+    const rawParam = (qs.get('play') || '').trim().toLowerCase();
+    if (rawParam === 'free' || rawParam === 'story') {
+      try { localStorage.setItem(PLAY_MODE_KEY, rawParam); } catch (_) {}
+      return rawParam;
+    }
+    try {
+      const saved = (localStorage.getItem(PLAY_MODE_KEY) || '').trim().toLowerCase();
+      if (saved === 'free' || saved === 'story') return saved;
+    } catch (_) {}
+    return 'story';
+  }
+  let selectedPlayMode = resolveInitialPlayMode();
+  window.__FSV_PLAY_MODE = selectedPlayMode;
+  try {
+    if (document.body) document.body.dataset.playMode = selectedPlayMode;
+  } catch (_) {}
   let lastRenderedPct = -1;
   let lastRenderedStage = '';
 
@@ -1542,6 +1563,35 @@
     });
   }
 
+  function syncPlayModeButtons(nextMode, { persist = true, notify = false } = {}) {
+    selectedPlayMode = nextMode === 'free' ? 'free' : 'story';
+    window.__FSV_PLAY_MODE = selectedPlayMode;
+    try {
+      if (document.body) document.body.dataset.playMode = selectedPlayMode;
+      if (persist) localStorage.setItem(PLAY_MODE_KEY, selectedPlayMode);
+    } catch (_) {}
+    for (const btn of playModeBtns) {
+      const active = btn.dataset.play === selectedPlayMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (notify) {
+      for (const cb of playModeListeners) {
+        try { cb(selectedPlayMode); } catch (_) {}
+      }
+    }
+  }
+  syncPlayModeButtons(selectedPlayMode, { persist: false, notify: false });
+
+  for (const btn of playModeBtns) {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      ensureAudio();
+      markUserInteracted();
+      syncPlayModeButtons(btn.dataset.play, { persist: true, notify: true });
+    });
+  }
+
   function dismissLoader() {
     if (state.dismissed) return;
     state.dismissed = true;
@@ -1658,6 +1708,15 @@
     onQualitySelect(cb) {
       if (typeof cb === 'function') qualityListeners.push(cb);
     },
+    getPlayMode() {
+      return selectedPlayMode;
+    },
+    setPlayMode(mode) {
+      syncPlayModeButtons(mode, { persist: true, notify: true });
+    },
+    onPlayModeSelect(cb) {
+      if (typeof cb === 'function') playModeListeners.push(cb);
+    },
     onDismiss(cb) {
       if (typeof cb === 'function') {
         if (state.sceneWakeAllowed) {
@@ -1717,6 +1776,7 @@
         displayProgress: +state.displayProgress.toFixed(3),
         stageLabel: state.stageLabel,
         selectedQualityTier,
+        selectedPlayMode,
         sceneReady: state.sceneReady,
         finaleTriggered: state.finaleTriggered,
         openedGifts: state.gifts.filter((g) => g.opened).length,

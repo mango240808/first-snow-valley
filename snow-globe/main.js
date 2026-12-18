@@ -990,9 +990,18 @@ const glbCabinBackLight = new THREE.PointLight(0xff9c38, 2.2, 2.6, 1.65);
 glbCabinBackLight.position.set(0.54, -0.14, -0.46);
 globeFxGroup.add(glbCabinBackLight);
 
-const glbTreeLight = new THREE.PointLight(0xffc45c, 2.4, 3.4, 1.55);
+const glbTreeLight = new THREE.PointLight(0xffc45c, 2.45, 3.5, 1.55);
 glbTreeLight.position.set(-0.50, 0.42, 0.14);
 globeFxGroup.add(glbTreeLight);
+
+// 球内桥头微缩路灯暖光源 + 球顶极光冷蓝塑形光（冷暖撞色雕刻微缩雪坡立体感）
+const glbLampLight = new THREE.PointLight(0xffb448, 1.55, 2.35, 1.65);
+glbLampLight.position.set(0.04, -0.02, 0.40);
+globeFxGroup.add(glbLampLight);
+
+const glbAuroraCoolFill = new THREE.PointLight(0x6ecaff, 1.18, 4.0, 1.45);
+glbAuroraCoolFill.position.set(-0.68, 1.24, -0.58);
+globeFxGroup.add(glbAuroraCoolFill);
 
 const glbStarHalo = new THREE.Sprite(
   new THREE.SpriteMaterial({ map: warmGlowTex, color: 0xffe088, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95 })
@@ -1025,13 +1034,13 @@ let glbGlowMat = null;
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   gltfLoader.load(
-    './winter_snowglobe.glb?v=20261214c',
+    './winter_snowglobe.glb?v=20261217q',
     (gltf) => {
       const model = gltf.scene;
       glbGlowMat = new THREE.MeshStandardMaterial({
         color: 0xfff4c6,
         emissive: 0xffae34,
-        emissiveIntensity: 2.75,
+        emissiveIntensity: 2.85,
         roughness: 0.18,
         metalness: 0.12,
         toneMapped: false,
@@ -1051,9 +1060,24 @@ let glbGlowMat = null;
         }
         obj.castShadow = true;
         obj.receiveShadow = true;
-        if (obj.material) {
-          obj.material.envMapIntensity = n.includes('Pedestal') ? 1.55 : 1.18;
-          obj.material.needsUpdate = true;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m) continue;
+          const mn = m.name || '';
+          const isFoliage = /foliage|sprig/i.test(n) || /foliage|sprig/i.test(mn) || (m.alphaTest || 0) > 0;
+          if (isFoliage) {
+            m.side = THREE.DoubleSide;
+            m.alphaTest = Math.max(0.42, m.alphaTest || 0);
+            m.transparent = false;
+            m.depthWrite = true;
+            m.envMapIntensity = 0.85;
+          } else if (/ice/i.test(mn)) {
+            m.roughness = 0.08;
+            m.envMapIntensity = 2.05;
+          } else {
+            m.envMapIntensity = n.includes('Pedestal') ? 1.65 : 1.24;
+          }
+          m.needsUpdate = true;
         }
       });
       glbModelGroup.add(model);
@@ -1375,22 +1399,43 @@ for (const [tx, tz, sc] of [
   insideGroup.add(mini);
 }
 
-// 6D) 水晶玻璃球穹顶（物理通透玻璃 + 冰蓝 Fresnel 边缘高光 + 经典右上角弧形窗格反射！）
+// 6D) 收藏级双层物理水晶玻璃穹顶（内壁凹面内反射 + 外壁清漆物理玻璃 + 边缘色散 Fresnel 与双弧形窗格高光）
 const GLOBE_R = 1.62;
 const GLOBE_CENTER_Y = 0.30;
 
+const glassInnerMat = new THREE.MeshPhysicalMaterial({
+  color: 0xdff2ff,
+  roughness: 0.045,
+  metalness: 0.0,
+  ior: 1.52,
+  transparent: true,
+  opacity: 0.085,
+  clearcoat: 0.85,
+  clearcoatRoughness: 0.04,
+  reflectivity: 0.9,
+  envMapIntensity: 1.48,
+  side: THREE.BackSide,
+  depthWrite: false,
+});
+const glassInnerSphere = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R - 0.036, 56, 40), glassInnerMat);
+glassInnerSphere.position.y = GLOBE_CENTER_Y;
+glassInnerSphere.renderOrder = 5;
+globeRoot.add(glassInnerSphere);
+
 const glassOuterMat = new THREE.MeshPhysicalMaterial({
-  color: 0xedf7ff,
-  roughness: 0.025,
+  color: 0xf0f8ff,
+  roughness: 0.018,
   metalness: 0.0,
   transmission: 0.0,
-  ior: 1.48,
+  ior: 1.52,
   transparent: true,
-  opacity: 0.14,
+  opacity: 0.15,
   clearcoat: 1.0,
-  clearcoatRoughness: 0.015,
+  clearcoatRoughness: 0.012,
   reflectivity: 1.0,
-  envMapIntensity: 2.15,
+  iridescence: 0.22,
+  iridescenceIOR: 1.33,
+  envMapIntensity: 2.38,
   depthWrite: false,
 });
 const glassSphere = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 64, 48), glassOuterMat);
@@ -1398,7 +1443,7 @@ glassSphere.position.y = GLOBE_CENTER_Y;
 glassSphere.renderOrder = 6;
 globeRoot.add(glassSphere);
 
-// 玻璃边缘 Fresnel 极光冰蓝光晕 + 左右双侧弧形四格窗影高光（1:1 复刻概念图透亮水晶质感）
+// 光学铅晶玻璃 Fresnel 色散边缘 + 液体透镜厚壁双高光 + 极光冷光/底座暖光双色内反射
 const glassRimMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
@@ -1427,33 +1472,41 @@ const glassRimMat = new THREE.ShaderMaterial({
       vec3 winUp = normalize(cross(axis, winRight));
       float projZ = dot(rDir, axis);
       vec2 winUv = vec2(dot(rDir, winRight), dot(rDir, winUp)) / max(0.35, projZ);
-      float mullion = smoothstep(0.011, 0.024, abs(winUv.x)) * smoothstep(0.011, 0.024, abs(winUv.y));
-      float winSoft = smoothstep(halfSz.x + 0.05, halfSz.x - 0.02, abs(winUv.x))
-                    * smoothstep(halfSz.y + 0.05, halfSz.y - 0.02, abs(winUv.y))
-                    * smoothstep(0.60, 0.86, projZ);
+      float mullion = smoothstep(0.010, 0.022, abs(winUv.x)) * smoothstep(0.010, 0.022, abs(winUv.y));
+      float winSoft = smoothstep(halfSz.x + 0.045, halfSz.x - 0.02, abs(winUv.x))
+                    * smoothstep(halfSz.y + 0.045, halfSz.y - 0.02, abs(winUv.y))
+                    * smoothstep(0.60, 0.87, projZ);
       return winSoft * mullion;
     }
     void main() {
       vec3 N = normalize(vNormalW);
       vec3 V = normalize(vViewDir);
       float ndv = clamp(dot(N, V), 0.0, 1.0);
-      float fresnel = pow(1.0 - ndv, 3.0);
-      float rimEdge = smoothstep(0.58, 0.985, 1.0 - ndv);
+      float invNdv = 1.0 - ndv;
+      float fresnel = pow(invNdv, 3.0);
+      float rimOuter = smoothstep(0.60, 0.985, invNdv);
+      // 厚壁水晶透镜双层内折射窄环（模拟玻璃壁厚与球内清液折射边界）
+      float wallBand = exp(-pow((invNdv - 0.78) * 10.5, 2.0)) * 0.42;
+      // 柔和 RGB 色散边缘（铅晶球体典型冰青-琥珀色散微晕）
+      vec3 dispCol = vec3(
+        pow(invNdv, 3.4) * 0.78,
+        pow(invNdv, 2.9) * 0.94,
+        pow(invNdv, 2.4) * 1.12
+      );
 
       vec3 rDir = reflect(-V, N);
-      // 左侧柔和主四格窗格反射 + 右侧次弧形窗格反射（随相机 360° 视角自然跟转）
-      float winL = curvedWindow(rDir, normalize(vec3(-0.62, 0.44, 0.65)), vec2(0.24, 0.22)) * 0.52;
-      float winR = curvedWindow(rDir, normalize(vec3(0.58, 0.46, 0.67)), vec2(0.22, 0.20)) * 0.46;
-      // 顶部圆弧清透高光带
-      float topArc = pow(max(0.0, dot(rDir, normalize(vec3(0.0, 0.94, 0.34)))), 22.0) * 0.55;
-      // 底部微暖内反射光晕
-      float bottomWarm = smoothstep(-0.15, -0.75, vLocalPos.y) * fresnel * 0.36;
+      float winL = curvedWindow(rDir, normalize(vec3(-0.62, 0.44, 0.65)), vec2(0.24, 0.22)) * 0.56;
+      float winR = curvedWindow(rDir, normalize(vec3(0.58, 0.46, 0.67)), vec2(0.21, 0.19)) * 0.46;
+      // 顶部极光清辉弧光带 + 底部底座/木屋暖金折射返光
+      float topArc = pow(max(0.0, dot(rDir, normalize(vec3(-0.08, 0.94, 0.32)))), 24.0) * 0.62;
+      float auroraShimmer = 0.88 + 0.12 * sin(uTime * 0.9 + vLocalPos.x * 3.0);
+      float bottomWarm = smoothstep(-0.12, -0.78, vLocalPos.y) * (fresnel * 0.48 + wallBand * 0.35);
 
-      vec3 col = vec3(0.42, 0.86, 1.0) * fresnel * 0.72
-               + vec3(0.84, 0.97, 1.0) * rimEdge * 0.52
-               + vec3(0.88, 0.96, 1.0) * (winL + winR + topArc)
-               + vec3(1.0, 0.78, 0.44) * bottomWarm;
-      float alpha = clamp(fresnel * 0.86 + winL + winR + topArc + bottomWarm, 0.0, 0.94);
+      vec3 col = dispCol * vec3(0.46, 0.88, 1.0) * 0.72 * auroraShimmer
+               + vec3(0.86, 0.97, 1.0) * (rimOuter * 0.54 + wallBand * 0.42)
+               + vec3(0.92, 0.97, 1.0) * (winL + winR + topArc)
+               + vec3(1.0, 0.76, 0.40) * bottomWarm;
+      float alpha = clamp(fresnel * 0.84 + wallBand * 0.45 + winL + winR + topArc + bottomWarm, 0.0, 0.94);
       gl_FragColor = vec4(col, alpha);
     }
   `,

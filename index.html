@@ -17,14 +17,14 @@
       name="description"
       content="圣诞书 — 3D 互动冬夜立体书。"
     />
-    <link rel="stylesheet" href="./style.css?v=20261217p" />
+    <link rel="stylesheet" href="./style.css?v=20261217q" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>圣诞书</title>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "cannon-es": "./vendor/cannon-es.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
     </script>
-    <link rel="modulepreload" href="./main.js?v=20261217p" />
-    <link rel="modulepreload" href="./cabin.js?v=20261217p" />
+    <link rel="modulepreload" href="./main.js?v=20261217q" />
+    <link rel="modulepreload" href="./cabin.js?v=20261217q" />
     <link rel="modulepreload" href="./vendor/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/postprocessing.js" />
     <link rel="modulepreload" href="./vendor/n8ao.js" />
@@ -77,6 +77,10 @@
                     <button type="button" data-quality="high" aria-pressed="true" class="active">高画质</button>
                     <button type="button" data-quality="cinematic" aria-pressed="false">电影级</button>
                   </div>
+                </div>
+                <div class="htp-row htp-mode-row">
+                  <span class="htp-label">模式</span>
+                  <button type="button" class="glass-button htp-mode-btn" id="hud-play-mode-btn" title="切换剧情模式或自由模式（不会丢失剧情进度）">当前：剧情模式 → 切自由模式</button>
                 </div>
                 <div class="htp-sliders" aria-label="声音与视角调节">
                   <label class="htp-slider-row" for="fsv-vol-master">
@@ -243,6 +247,11 @@
             <button type="button" class="xl-q-btn" data-q="cinematic">电影级</button>
             <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
           </div>
+          <div class="xl-mode-bar" id="xl-mode-bar" role="group" aria-label="游玩模式预选">
+            <span class="xl-q-label">模式</span>
+            <button type="button" class="xl-m-btn is-active" data-play="story" aria-pressed="true" title="完整五年循环、莉娜互动与双结局">剧情模式</button>
+            <button type="button" class="xl-m-btn" data-play="free" aria-pressed="false" title="零剧情阻断自由漫游、《边角账》全 8 页开放">自由模式</button>
+          </div>
           <button type="button" class="xl-enter-btn" id="xl-enter" hidden>翻开圣诞书 →</button>
         </div>
       </div>
@@ -348,7 +357,7 @@
           title="《边角账》· 手工纸艺立体书"
           scrolling="no"
           loading="lazy"
-          data-src="./ledger-book/index.html?v=20261217p"
+          data-src="./ledger-book/index.html?v=20261217q"
         ></iframe>
       </div>
     </div>
@@ -360,7 +369,7 @@
           class="papercraft-iframe"
           title="冬日极光水晶球 · Snow Globe - Winter Dream"
           loading="lazy"
-          data-src="./snow-globe/index.html?v=20261215e"
+          data-src="./snow-globe/index.html?v=20261217q"
         ></iframe>
       </div>
     </div>
@@ -389,7 +398,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261217p"></script>
-    <script type="module" src="./main.js?v=20261217p"></script>
+    <script src="./christmas-loader.js?v=20261217q"></script>
+    <script type="module" src="./main.js?v=20261217q"></script>
   </body>
 </html>

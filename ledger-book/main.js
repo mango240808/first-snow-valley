@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { paperTextures, PAPER_LIGHT, paperMaterial, enableSoftShadows } from './lib/paperkit-3d.js';
 import { LEDGER_PAGES } from './ledger-spec-data.js';
-import { createLedgerState } from './ledger-state.js';
+import { createLedgerState } from './ledger-state.js?v=20261217q';
 import { createLedgerAudio } from './ledger-audio.js';
 import { createSpreadTypographyPair } from './ledger-typography.js';
 import { loadLedgerCutouts, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
@@ -1342,7 +1342,7 @@ window.addEventListener('keydown', (e) => {
 
 // 监听主山谷主动打开指定开页（例如第 5 年统一最后一页直达第 5 开页）及解锁刷新
 store.subscribe((_st, reason) => {
-  if (reason === 'unlock') refreshTurnButtons();
+  if (reason === 'unlock' || reason === 'free_mode') refreshTurnButtons();
 });
 window.addEventListener('message', (ev) => {
   const msg = ev?.data;

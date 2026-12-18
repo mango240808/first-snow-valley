@@ -1070,6 +1070,39 @@ export function createStoryUI(engine) {
     setHudToolsOpen(false);
   });
 
+  // 右上角「景致」抽屉内双模式一键切换按钮（无损保留剧情年份与存档）
+  const hudPlayModeBtn = document.getElementById('hud-play-mode-btn');
+  function syncHudPlayModeBtn() {
+    if (!hudPlayModeBtn) return;
+    const isFree = engine.getPlayMode ? engine.getPlayMode() === 'free' : !engine.isEnabled();
+    hudPlayModeBtn.textContent = isFree
+      ? '当前：自由模式 → 切剧情模式'
+      : '当前：剧情模式 → 切自由模式';
+    hudPlayModeBtn.classList.toggle('is-free', isFree);
+    hudPlayModeBtn.setAttribute('aria-pressed', isFree ? 'true' : 'false');
+  }
+  syncHudPlayModeBtn();
+  hudPlayModeBtn?.addEventListener('pointerdown', (e) => e.stopPropagation());
+  hudPlayModeBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const nextMode = (engine.getPlayMode ? engine.getPlayMode() : (engine.isEnabled() ? 'story' : 'free')) === 'free'
+      ? 'story'
+      : 'free';
+    if (engine.setPlayMode) engine.setPlayMode(nextMode);
+    else engine.setEnabled(nextMode === 'story');
+    syncHudPlayModeBtn();
+    const st = engine.getState();
+    showShortToast(
+      nextMode === 'free'
+        ? '已切至自由模式：全图零阻断漫游、《边角账》全 8 页开放（剧情进度已保留）'
+        : `已切回剧情模式：继续第 ${st.year || 1} 年进度`,
+    );
+  });
+  engine.subscribe(() => {
+    syncHudPlayModeBtn();
+  });
+
   const mobileFabGroup = document.createElement('div');
   mobileFabGroup.id = 'fsv-journal-fab';
   mobileFabGroup.className = 'fsv-journal-fab-group';
@@ -1246,7 +1279,9 @@ export function createStoryUI(engine) {
   function renderJournal() {
     const st = engine.getState();
     journalModal.querySelector('#fsv-journal-act').textContent = `圣诞书 · ${st.yearConfig?.act || '测绘手记'}`;
-    journalModal.querySelector('#fsv-journal-q').textContent = st.enabled ? st.question : '（当前处于自由漫游模式，仅保留山谷探索体验）';
+    journalModal.querySelector('#fsv-journal-q').textContent = st.enabled
+      ? st.question
+      : `（当前处于自由模式：零剧情阻断、《边角账》全 8 页开放；你的第 ${st.year || 1} 年剧情进度已保留，随时可切回）`;
     journalModal.querySelector('#fsv-year-label').textContent = st.yearConfig?.title || '第一年';
     journalModal.querySelector('#fsv-year-goal').textContent = st.eliasGoal || '';
     const ledgerEl = journalModal.querySelector('#fsv-year-ledger');
@@ -1255,7 +1290,7 @@ export function createStoryUI(engine) {
       ledgerEl.textContent = ledgerText ? `页脚边角账：${ledgerText}` : '';
       ledgerEl.hidden = !ledgerText;
     }
-    const refused = !!(st.year === 2 && st.linaRefusal?.active);
+    const refused = !!(st.enabled && st.year === 2 && st.linaRefusal?.active);
     const waxBtnEl = journalModal.querySelector('#fsv-wax-stamp-btn');
     const waxSubEl = waxBtnEl?.querySelector('.fsv-wax-sub');
     if (waxBtnEl) {
@@ -1330,7 +1365,9 @@ export function createStoryUI(engine) {
       fragsEl.appendChild(item);
     }
 
-    journalModal.querySelector('#fsv-btn-toggle-story').textContent = st.enabled ? '故事模式：开' : '故事模式：关（纯漫游）';
+    journalModal.querySelector('#fsv-btn-toggle-story').textContent = st.enabled
+      ? '当前：剧情模式 → 切自由模式'
+      : '当前：自由模式 → 切剧情模式';
     journalModal.querySelector('#fsv-btn-toggle-haptics').textContent = st.hapticsEnabled ? '触感震动：开' : '触感震动：关';
     journalModal.querySelector('#fsv-btn-open-lastpage').hidden = !(st.enabled && (st.phase === 'truth' || st.phase === 'ending'));
   }
@@ -1419,8 +1456,19 @@ export function createStoryUI(engine) {
 
   journalModal.querySelector('#fsv-btn-toggle-story').addEventListener('click', (e) => {
     e.stopPropagation();
-    engine.setEnabled(!engine.isEnabled());
+    const nextMode = (engine.getPlayMode ? engine.getPlayMode() : (engine.isEnabled() ? 'story' : 'free')) === 'free'
+      ? 'story'
+      : 'free';
+    if (engine.setPlayMode) engine.setPlayMode(nextMode);
+    else engine.setEnabled(nextMode === 'story');
     renderJournal();
+    syncHudPlayModeBtn();
+    const st = engine.getState();
+    showShortToast(
+      nextMode === 'free'
+        ? '已切至自由模式：《边角账》全 8 页开放（剧情进度已保留）'
+        : `已切回剧情模式：恢复第 ${st.year || 1} 年进度`,
+    );
   });
   journalModal.querySelector('#fsv-btn-toggle-haptics').addEventListener('click', (e) => {
     e.stopPropagation();

@@ -293,7 +293,59 @@
         display: flex;
         flex-direction: column;
         gap: 4px;
-        margin-bottom: 22px;
+        margin-bottom: 16px;
+      }
+
+      .playmode-bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+
+      .playmode-btn {
+        flex: 1;
+        appearance: none;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 8px 12px;
+        border-radius: 4px;
+        border: 1px solid rgba(230, 189, 118, 0.24);
+        background: rgba(7, 14, 26, 0.34);
+        color: rgba(232, 228, 220, 0.74);
+        font: inherit;
+        cursor: pointer;
+        text-align: left;
+        transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+      }
+
+      .playmode-btn:hover {
+        color: #fff7e6;
+        border-color: rgba(230, 189, 118, 0.5);
+      }
+
+      .playmode-btn.is-selected {
+        color: #fff8ea;
+        border-color: rgba(230, 189, 118, 0.76);
+        background: linear-gradient(90deg, rgba(230, 189, 118, 0.2), rgba(7, 14, 26, 0.36));
+      }
+
+      .playmode-btn[data-play="free"].is-selected {
+        border-color: rgba(143, 212, 186, 0.78);
+        background: linear-gradient(90deg, rgba(143, 212, 186, 0.2), rgba(7, 14, 26, 0.36));
+      }
+
+      .playmode-name {
+        font-family: var(--font-serif);
+        font-size: 13.5px;
+        letter-spacing: 0.08em;
+      }
+
+      .playmode-desc {
+        font-size: 11px;
+        color: rgba(214, 222, 234, 0.74);
+        line-height: 1.35;
       }
 
       .tier-btn {
@@ -599,6 +651,22 @@
           </button>
         </div>
 
+        <div class="section-label">
+          <span>游玩模式</span>
+          <span class="rec-note" id="playmode-note">默认剧情体验，随时可局内切换</span>
+        </div>
+
+        <div class="playmode-bar" id="playmode-bar" role="group" aria-label="游玩模式选择">
+          <button type="button" class="playmode-btn is-selected" data-play="story" aria-pressed="true">
+            <span class="playmode-name">剧情模式</span>
+            <span class="playmode-desc">完整五年循环、莉娜在场与双结局</span>
+          </button>
+          <button type="button" class="playmode-btn" data-play="free" aria-pressed="false">
+            <span class="playmode-name">自由模式</span>
+            <span class="playmode-desc">零阻断漫游、《边角账》全 8 页开放</span>
+          </button>
+        </div>
+
         <div class="cta-row">
           <a class="enter-btn" id="enter-link" href="./index.html?quality=performance">
             <span id="enter-label">走进雪谷（流畅模式）</span>
@@ -678,6 +746,19 @@
         const dedCopyBtn = document.getElementById('ded-copy-btn');
         const toastEl = document.getElementById('toast');
         const tierBtns = Array.from(document.querySelectorAll('.tier-btn'));
+        const playModeBtns = Array.from(document.querySelectorAll('.playmode-btn'));
+        const playModeNote = document.getElementById('playmode-note');
+        const PLAY_MODE_STORAGE_KEY = 'fsv_play_mode';
+        const VALID_PLAY_MODES = { story: '剧情模式', free: '自由模式' };
+        const rawUrlPlay = (incomingParams.get('play') || '').trim().toLowerCase();
+        let selectedPlayMode = VALID_PLAY_MODES[rawUrlPlay]
+          ? rawUrlPlay
+          : (() => {
+              try {
+                const s = (localStorage.getItem(PLAY_MODE_STORAGE_KEY) || '').trim().toLowerCase();
+                return VALID_PLAY_MODES[s] ? s : 'story';
+              } catch (_) { return 'story'; }
+            })();
 
         function cleanParam(v, maxLen) {
           return String(v || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
@@ -734,13 +815,34 @@
         function buildTargetUrl(tier) {
           const out = appendDedicationParams(new URLSearchParams(incomingParams.toString()));
           out.set('quality', tier);
+          out.set('play', selectedPlayMode);
           return './index.html?' + out.toString();
         }
         function buildShareUrl(tier) {
           const out = appendDedicationParams(new URLSearchParams(incomingParams.toString()));
           out.set('quality', tier);
+          out.set('play', selectedPlayMode);
           const base = window.location.href.split('?')[0].split('#')[0];
           return base + '?' + out.toString();
+        }
+        function applyPlayMode(mode) {
+          selectedPlayMode = VALID_PLAY_MODES[mode] ? mode : 'story';
+          try { localStorage.setItem(PLAY_MODE_STORAGE_KEY, selectedPlayMode); } catch (_) {}
+          playModeBtns.forEach((btn) => {
+            const active = btn.getAttribute('data-play') === selectedPlayMode;
+            btn.classList.toggle('is-selected', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+          if (playModeNote) {
+            playModeNote.textContent = selectedPlayMode === 'free'
+              ? '自由漫游 · 全 8 页《边角账》直接可翻'
+              : '完整五年冬夜剧情 · 局内可随时切自由模式';
+          }
+          if (enterLink) enterLink.setAttribute('href', buildTargetUrl(selectedTier));
+          if (enterLabel) {
+            enterLabel.textContent = (selectedPlayMode === 'free' ? '自由漫游雪谷（' : '走进雪谷（')
+              + VALID_TIERS[selectedTier] + '）';
+          }
         }
         function applyTier(tier) {
           selectedTier = VALID_TIERS[tier] ? tier : 'performance';
@@ -750,8 +852,15 @@
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
           });
           if (enterLink) enterLink.setAttribute('href', buildTargetUrl(selectedTier));
-          if (enterLabel) enterLabel.textContent = '走进雪谷（' + VALID_TIERS[selectedTier] + '）';
+          if (enterLabel) {
+            enterLabel.textContent = (selectedPlayMode === 'free' ? '自由漫游雪谷（' : '走进雪谷（')
+              + VALID_TIERS[selectedTier] + '）';
+          }
         }
+        playModeBtns.forEach((btn) => {
+          btn.addEventListener('click', () => applyPlayMode(btn.getAttribute('data-play')));
+        });
+        applyPlayMode(selectedPlayMode);
 
         function onDedicationInput() {
           dedication.to = cleanParam(dedToInput?.value, 24);

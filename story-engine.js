@@ -31,6 +31,7 @@ import {
 
 const STATE_STORAGE_KEY = 'fsv_story_state_v1';
 const ENDING_STORAGE_KEY = 'fsv_story_ending';
+const PLAY_MODE_STORAGE_KEY = 'fsv_play_mode';
 const KEY_POINT_SET = new Set(STORY_KEY_POINTS);
 const DOUBT_SET = new Set(DOUBT_ENTRIES.map((d) => d.id));
 const MEMORY_SET = new Set(MEMORY_ARTIFACTS.map((m) => m.id));
@@ -138,13 +139,36 @@ export function createStoryEngine(hooks = {}) {
   let year4MiscountShown = false;
   let year3HesitateTimer = null;
 
+  function resolveInitialPlayMode() {
+    try {
+      if (typeof window !== 'undefined' && window.location?.search) {
+        const p = (new URLSearchParams(window.location.search).get('play') || '').trim().toLowerCase();
+        if (p === 'free' || p === 'story') {
+          safeSetStorage(PLAY_MODE_STORAGE_KEY, p);
+          return p;
+        }
+      }
+    } catch (_) {}
+    if (typeof window !== 'undefined' && (window.__FSV_PLAY_MODE === 'free' || window.__FSV_PLAY_MODE === 'story')) {
+      return window.__FSV_PLAY_MODE;
+    }
+    const saved = (safeGetStorage(PLAY_MODE_STORAGE_KEY) || '').trim().toLowerCase();
+    if (saved === 'free' || saved === 'story') return saved;
+    return null;
+  }
+
   function syncBodyStoryYear() {
     try {
       if (typeof document !== 'undefined' && document.body) {
         document.body.dataset.storyYear = String(state.year || 1);
+        document.body.dataset.playMode = state.enabled ? 'story' : 'free';
       }
     } catch (_) {}
   }
+
+  const initialPlayMode = resolveInitialPlayMode();
+  if (initialPlayMode === 'free') state.enabled = false;
+  else if (initialPlayMode === 'story') state.enabled = true;
 
   // 从 localStorage 恢复（若上一轮已达成结局，则重置探索进度开启二周目，保留 priorEnding）
   (() => {
@@ -221,9 +245,12 @@ export function createStoryEngine(hooks = {}) {
         secondRun = true;
       }
     } catch (_) {
-      state = createFreshState(true);
+      state = createFreshState(initialPlayMode !== 'free');
     }
+    if (initialPlayMode === 'free') state.enabled = false;
+    else if (initialPlayMode === 'story') state.enabled = true;
   })();
+  if (typeof window !== 'undefined') window.__FSV_PLAY_MODE = state.enabled ? 'story' : 'free';
   syncBodyStoryYear();
 
   function saveState() {
@@ -333,6 +360,7 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function triggerLinaRefusal(year = state.year || 2) {
+    if (!state.enabled) return null;
     state.linaRefusal = { active: true, year: Number(year) || 2, calmedBy: null };
     saveState();
     emitChange('lina_refusal');
@@ -1039,7 +1067,19 @@ export function createStoryEngine(hooks = {}) {
   }
 
   function onLedgerOpened() {
-    if (!state.enabled) return;
+    if (!state.enabled) {
+      postToLedgerFrames({
+        type: 'fsv:ledger-free-mode',
+        enabled: true,
+        unlockedArray: state.bookPageUnlocked.slice(),
+      });
+      return;
+    }
+    postToLedgerFrames({
+      type: 'fsv:ledger-free-mode',
+      enabled: false,
+      unlockedArray: state.bookPageUnlocked.slice(),
+    });
     addDoubt('red_thread', { silent: true });
     postToLedgerFrames({
       type: 'fsv:ledger-unlock',
@@ -1086,10 +1126,32 @@ export function createStoryEngine(hooks = {}) {
     }
   }
 
-  function setEnabled(flag) {
-    state.enabled = !!flag;
+  function getPlayMode() {
+    return state.enabled ? 'story' : 'free';
+  }
+
+  function setPlayMode(mode) {
+    const nextMode = mode === 'free' ? 'free' : 'story';
+    const nextEnabled = nextMode === 'story';
+    state.enabled = nextEnabled;
+    safeSetStorage(PLAY_MODE_STORAGE_KEY, nextMode);
+    if (typeof window !== 'undefined') window.__FSV_PLAY_MODE = nextMode;
+    if (!nextEnabled) {
+      envHooks.onAudioRefusal?.(false);
+    }
     saveState();
-    emitChange('toggle');
+    syncBodyStoryYear();
+    postToLedgerFrames({
+      type: 'fsv:ledger-free-mode',
+      enabled: !nextEnabled,
+      unlockedArray: state.bookPageUnlocked.slice(),
+    });
+    emitChange('play_mode');
+    return nextMode;
+  }
+
+  function setEnabled(flag) {
+    return setPlayMode(flag ? 'story' : 'free');
   }
 
   function setHapticsEnabled(flag) {
@@ -1161,8 +1223,9 @@ export function createStoryEngine(hooks = {}) {
       } catch (_) {}
       return;
     }
-    // ── 《边角账》双向同步协议（Round 14A） ──
+    // ── 《边角账》双向同步协议（Round 14A/15：自由模式不污染剧情存档） ──
     if (d.type === 'fsv:ledger-state' && d.state && typeof d.state === 'object') {
+      if (!state.enabled) return;
       const ls = d.state;
       let changed = false;
       if (Array.isArray(ls.book_page_unlocked) && ls.book_page_unlocked.length === 6) {
@@ -1201,12 +1264,14 @@ export function createStoryEngine(hooks = {}) {
       return;
     }
     if (d.type === 'fsv:ledger-reaction' && d.kind) {
+      if (!state.enabled) return;
       pendingLedgerReaction = { kind: d.kind, pageIdx: Number(d.pageIdx) || 0 };
       if (d.kind === 'hard_pull') addDoubt('red_thread', { silent: true });
       return;
     }
     if (d.type === 'fsv:ledger-ending' && d.choice) {
       envHooks.onCloseLedgerModal?.();
+      if (!state.enabled) return;
       applyEndingChoice(d.choice === 'close' ? 'close_book' : 'turn_page', {
         linaAsked: !!d.lina_asked,
         linaAccompanied: !!d.lina_accompanied,
@@ -1248,6 +1313,8 @@ export function createStoryEngine(hooks = {}) {
     onPapercraftClosed,
     onLedgerOpened,
     onLedgerClosed,
+    getPlayMode,
+    setPlayMode,
     setEnabled,
     setHapticsEnabled,
     restartNight,

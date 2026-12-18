@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 44,
-  "totalRawMB": 327.47,
-  "totalBytes": 21458387,
-  "totalKB": 20955.5,
-  "totalMB": 20.46,
+  "slotCount": 46,
+  "totalRawMB": 227.51,
+  "totalBytes": 18613924,
+  "totalKB": 18177.7,
+  "totalMB": 17.75,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -1069,9 +1069,9 @@
         1.36,
         0.7392
       ],
-      "minY": 0.0,
-      "yawOffset": 0.0,
-      "groundOffsetY": 0.0,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
       "textures": [
         {
           "name": "FireworkLauncher_albedo",
@@ -1927,6 +1927,59 @@
         "YarnBall_Body": 5436
       },
       "buildSec": 5.4
+    },
+    "porch_christmas_tree": {
+      "slot": "porch_christmas_tree",
+      "file": "porch_christmas_tree.glb",
+      "enabled": true,
+      "preset": "porch_festive_hero",
+      "source": "blender_5_3_polyhaven_alphacard_cycles_ao_r15",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 17330,
+      "triangles": 17330,
+      "rawBytes": 909324,
+      "bytes": 909324,
+      "sizeKB": 888.0,
+      "compressionRatio": 0,
+      "targetHeight": 1.92,
+      "dimensionsXYZ": [
+        1.2764,
+        1.92,
+        1.3245
+      ],
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
+      "alphaCards": 233
+    },
+    "porch_nordic_sleigh": {
+      "slot": "porch_nordic_sleigh",
+      "file": "porch_nordic_sleigh.glb",
+      "enabled": true,
+      "preset": "porch_festive_hero",
+      "source": "blender_5_3_polyhaven_baroque_cycles_ao_r15",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "keepParts": false,
+      "partNames": [],
+      "rawTris": 13910,
+      "triangles": 13910,
+      "rawBytes": 699640,
+      "bytes": 699640,
+      "sizeKB": 683.2,
+      "compressionRatio": 0,
+      "targetHeight": 1.05,
+      "dimensionsXYZ": [
+        0.9801,
+        1.05,
+        1.6631
+      ],
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0
     }
   },
   "generatedAt": "2026-12-17 09:54:00",

@@ -33,6 +33,14 @@ export function createLedgerState() {
   const params = new URLSearchParams(window.location.search);
   const demoAll = params.get('demo') === 'all' || params.get('unlock') === 'all';
   const fresh = params.get('fresh') === '1';
+  let freeMode = demoAll || params.get('play') === 'free';
+  if (!freeMode) {
+    try {
+      if ((localStorage.getItem('fsv_play_mode') || '').trim().toLowerCase() === 'free') {
+        freeMode = true;
+      }
+    } catch (_) {}
+  }
 
   let state = cloneDefault();
   if (!fresh) {
@@ -97,7 +105,10 @@ export function createLedgerState() {
     }
   } catch (_) {}
 
-  if (demoAll) {
+  let storyBookUnlockedSnapshot = [...state.book_page_unlocked];
+  storyBookUnlockedSnapshot[0] = true;
+
+  if (demoAll || freeMode) {
     state.book_page_unlocked = [true, true, true, true, true, true];
   }
   state.book_page_unlocked[0] = true;
@@ -105,7 +116,7 @@ export function createLedgerState() {
   const listeners = new Set();
 
   function save() {
-    if (demoAll) return; // 调试演示模式不污染真实玩家存档
+    if (demoAll || freeMode) return; // 调试演示与自由模式绝不污染真实玩家剧情存档
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {}
@@ -157,10 +168,26 @@ export function createLedgerState() {
   window.addEventListener('message', (ev) => {
     const msg = ev?.data;
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'fsv:ledger-free-mode') {
+      const nextFree = !!msg.enabled;
+      if (Array.isArray(msg.unlockedArray) && msg.unlockedArray.length === 6) {
+        storyBookUnlockedSnapshot = [true, ...msg.unlockedArray.slice(1).map(Boolean)];
+      }
+      freeMode = nextFree;
+      if (freeMode || demoAll) {
+        state.book_page_unlocked = [true, true, true, true, true, true];
+      } else {
+        state.book_page_unlocked = [...storyBookUnlockedSnapshot];
+        state.book_page_unlocked[0] = true;
+      }
+      emit('free_mode', { broadcast: false });
+      return;
+    }
     if (msg.type === 'fsv:ledger-unlock') {
       let changed = false;
       if (Array.isArray(msg.unlockedArray) && msg.unlockedArray.length === 6) {
         for (let i = 0; i < 6; i++) {
+          if (msg.unlockedArray[i]) storyBookUnlockedSnapshot[i] = true;
           if (msg.unlockedArray[i] && !state.book_page_unlocked[i]) {
             state.book_page_unlocked[i] = true;
             changed = true;
@@ -169,6 +196,7 @@ export function createLedgerState() {
       }
       if (Number.isInteger(msg.pageIdx)) {
         const idx = Math.max(0, Math.min(5, msg.pageIdx));
+        storyBookUnlockedSnapshot[idx] = true;
         if (!state.book_page_unlocked[idx]) {
           state.book_page_unlocked[idx] = true;
           changed = true;
@@ -191,12 +219,14 @@ export function createLedgerState() {
 
   return {
     get: () => state,
-    isDemoAll: () => demoAll,
+    isDemoAll: () => demoAll || freeMode,
+    isFreeMode: () => freeMode,
     isPageUnlocked(pageIdx) {
       if (pageIdx <= 0) return true; // 封面(-1)与序页(0)始终可开
+      if (demoAll || freeMode) return true; // 自由模式或演示模式下全 8 页畅玩
       if (pageIdx === 6) {
         // 封底：完成结局选择或演示模式下可看
-        return demoAll || !!state.ending_choice;
+        return !!state.ending_choice;
       }
       return !!state.book_page_unlocked[pageIdx];
     },
