@@ -1325,14 +1325,13 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       }
     }
 
-    // 5. 脚步声节拍
-    if (grounded && moveSpeed > 0.35) {
+    // 5. 脚步声节拍（室外雪地踩雪声已由 snowvalley.js 落脚印瞬间统一触发，此处仅自动播放室内/木桥 wood 脚步声，消除双声叠响）
+    if (grounded && moveSpeed > 0.35 && (indoor || onBridge)) {
       footstepDistAccum += moveSpeed * safeDt;
       const stride = moveSpeed > 4.2 ? 1.55 : 1.38;
       if (footstepDistAccum >= stride) {
         footstepDistAccum = 0;
-        const surf = (indoor || onBridge) ? 'wood' : 'snow';
-        playFootstep(surf, moveSpeed > 4.2);
+        playFootstep('wood', moveSpeed > 4.2);
       }
     } else {
       footstepDistAccum = Math.min(footstepDistAccum, 0.85);

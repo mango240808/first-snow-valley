@@ -1720,19 +1720,83 @@ export function setupSnowValley(ctx) {
   const snow = buildSnow(THREE, snowScene);
   const breath = buildBreath(THREE, camera);
 
-  // ── 高精 2048×2048 双通道脚印窗口（24 m 范围 ≈ 1.17 cm/texel；R=靴底凹陷，G=踩挤微隆雪边）──
-  const TRACK_RES = 2048;
+  // ── 分级双通道脚印窗口（移动流畅 512 / 桌面流畅与高画质 1024 / 电影级 1536；预分配复用 scratch 零 GC 卡顿）──
   const TRACK_HALF = 12;
-  const trackTexel = (TRACK_HALF * 2) / TRACK_RES;
-  const trackData = new Uint8Array(TRACK_RES * TRACK_RES * 2);
-  const trackTexture = new THREE.DataTexture(trackData, TRACK_RES, TRACK_RES, THREE.RGFormat);
+  let activeQualityTier = ctx.initialQualityTier || "high";
+  let isMobileSnow = typeof ctx.isMobile === "boolean" ? ctx.isMobile : isMobileValley();
+  function resolveTrackRes(tier, mob) {
+    if (tier === "cinematic") return 1536;
+    if (mob && tier === "performance") return 512;
+    return 1024;
+  }
+  let TRACK_RES = resolveTrackRes(activeQualityTier, isMobileSnow);
+  let trackTexel = (TRACK_HALF * 2) / TRACK_RES;
+  let trackData = new Uint8Array(TRACK_RES * TRACK_RES * 2);
+  let trackScratch = new Uint8Array(TRACK_RES * TRACK_RES * 2);
+  let trackTexture = new THREE.DataTexture(trackData, TRACK_RES, TRACK_RES, THREE.RGFormat);
   trackTexture.magFilter = THREE.LinearFilter;
   trackTexture.minFilter = THREE.LinearFilter;
   trackTexture.wrapS = THREE.ClampToEdgeWrapping;
   trackTexture.wrapT = THREE.ClampToEdgeWrapping;
   trackTexture.needsUpdate = true;
   terrainMat.uniforms.uTracks.value = trackTexture;
-  const trackCenter = { x: rig.player.x, z: rig.player.z };
+
+  function alignToTrackTexel(v) {
+    return Math.round(v / trackTexel) * trackTexel;
+  }
+  function syncTrackUniforms() {
+    if (terrainMat.uniforms.uTrackTexel) terrainMat.uniforms.uTrackTexel.value = 1 / TRACK_RES;
+    if (terrainMat.uniforms.uTrackDispEnable) {
+      terrainMat.uniforms.uTrackDispEnable.value = (isMobileSnow && activeQualityTier === "performance") ? 0.0 : 1.0;
+    }
+    if (terrainMat.uniforms.uGlintMaxDist) {
+      terrainMat.uniforms.uGlintMaxDist.value = activeQualityTier === "cinematic" ? 22.0 : 15.0;
+    }
+  }
+  function applyTrackQuality(tier, mob) {
+    if (tier) activeQualityTier = tier;
+    if (typeof mob === "boolean") isMobileSnow = mob;
+    const nextRes = resolveTrackRes(activeQualityTier, isMobileSnow);
+    if (nextRes !== TRACK_RES) {
+      const oldRes = TRACK_RES;
+      const oldData = trackData;
+      const oldTex = trackTexture;
+      const nextData = new Uint8Array(nextRes * nextRes * 2);
+      if (trackStampCount > 0) {
+        const scale = oldRes / nextRes;
+        for (let j = 0; j < nextRes; j++) {
+          const sj = Math.min(oldRes - 1, Math.floor(j * scale));
+          const srcRow = sj * oldRes;
+          const dstRow = j * nextRes;
+          for (let i = 0; i < nextRes; i++) {
+            const si = Math.min(oldRes - 1, Math.floor(i * scale));
+            const sIdx = (srcRow + si) * 2;
+            const dIdx = (dstRow + i) * 2;
+            nextData[dIdx] = oldData[sIdx];
+            nextData[dIdx + 1] = oldData[sIdx + 1];
+          }
+        }
+      }
+      TRACK_RES = nextRes;
+      trackTexel = (TRACK_HALF * 2) / TRACK_RES;
+      trackData = nextData;
+      trackScratch = new Uint8Array(TRACK_RES * TRACK_RES * 2);
+      trackTexture = new THREE.DataTexture(trackData, TRACK_RES, TRACK_RES, THREE.RGFormat);
+      trackTexture.magFilter = THREE.LinearFilter;
+      trackTexture.minFilter = THREE.LinearFilter;
+      trackTexture.wrapS = THREE.ClampToEdgeWrapping;
+      trackTexture.wrapT = THREE.ClampToEdgeWrapping;
+      trackTexture.needsUpdate = true;
+      terrainMat.uniforms.uTracks.value = trackTexture;
+      trackCenter.x = alignToTrackTexel(trackCenter.x);
+      trackCenter.z = alignToTrackTexel(trackCenter.z);
+      updateTrackReg();
+      try { oldTex.dispose(); } catch (_) {}
+    }
+    syncTrackUniforms();
+  }
+
+  const trackCenter = { x: alignToTrackTexel(rig.player.x), z: alignToTrackTexel(rig.player.z) };
   let lastTrackX = rig.player.x;
   let lastTrackZ = rig.player.z;
   let lastTrackWorld = { x: rig.player.x, z: rig.player.z };
@@ -1741,53 +1805,44 @@ export function setupSnowValley(ctx) {
   let trackStampCount = 0;
   let trackFadeTimer = 0;
   let trackFadeSlice = 0;
+  let trackPassDt = 0;
+  let trackRngState = 135792468;
+  let narrativeYear = 1;
+  let truthRevealed = false;
+  let paperIndentCur = 0.0;
+  let paperIndentTarget = 0.0;
+  syncTrackUniforms();
 
-  // ── 踏雪 WebAudio 合成器（清脆踩雪咯吱声，无头/未解锁静默不报错）──
-  let stepAudioCtx = null;
-  let stepNoiseBuf = null;
+  function setNarrativeState(opts = {}) {
+    if (!opts || typeof opts !== "object") return;
+    if (typeof opts.year === "number" && Number.isFinite(opts.year)) {
+      const nextYear = Math.max(1, Math.round(opts.year));
+      if (nextYear !== narrativeYear && trackStampCount > 0) {
+        // 翻年不清空轨迹，仅整体 ×0.52 变淡叠加留存旧年足迹
+        for (let i = 0; i < trackData.length; i++) {
+          if (trackData[i] > 0) trackData[i] = Math.floor(trackData[i] * 0.52);
+        }
+        trackTexture.needsUpdate = true;
+      }
+      narrativeYear = nextYear;
+    }
+    if (typeof opts.truthRevealed === "boolean") {
+      truthRevealed = opts.truthRevealed;
+      paperIndentTarget = truthRevealed ? 1.0 : 0.0;
+    }
+  }
+
+  // ── 统一踏雪音效出口（走 ambient-bgm-audio.js 主 SFX 总线，受音量与静音统一控制，消除双声叠响）──
   function playSnowCrunch(heavy = false) {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!stepAudioCtx) {
-        stepAudioCtx = new AC();
-        const len = Math.floor(stepAudioCtx.sampleRate * 0.22);
-        stepNoiseBuf = stepAudioCtx.createBuffer(1, len, stepAudioCtx.sampleRate);
-        const d = stepNoiseBuf.getChannelData(0);
-        for (let i = 0; i < len; i++) {
-          const t = i / len;
-          const env = Math.sin(Math.min(1, t * 4.5) * Math.PI * 0.5) * Math.pow(1 - t, 1.4);
-          const grit = (Math.random() * 2 - 1) * (0.65 + 0.35 * Math.sin(i * 0.23));
-          d[i] = grit * env;
-        }
-      }
-      if (stepAudioCtx.state !== "running") return;
-      const now = stepAudioCtx.currentTime;
-      const src = stepAudioCtx.createBufferSource();
-      src.buffer = stepNoiseBuf;
-      src.playbackRate.value = (heavy ? 0.82 : 0.94) + Math.random() * 0.24;
-      const bp = stepAudioCtx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = (heavy ? 1150 : 1650) + Math.random() * 520;
-      bp.Q.value = 1.1;
-      const g = stepAudioCtx.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(heavy ? 0.14 : 0.075, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + (heavy ? 0.20 : 0.14));
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(stepAudioCtx.destination);
-      src.start(now);
+      window.__fsvAudio?.playFootstep?.("snow", !!heavy);
     } catch (_) {}
   }
   window.addEventListener("pointerdown", () => {
-    if (stepAudioCtx && stepAudioCtx.state === "suspended") {
-      stepAudioCtx.resume().catch(() => {});
-    }
     window.__christmas?.audio?.unlock?.();
   }, { passive: true });
 
-  // ── 脚边碎雪飞溅微粒池（36 粒低开销 Points）──
+  // ── 脚边碎雪飞溅微粒池（复用 36 粒 Points + 柔边圆形雪粉贴图，去除生硬方点）──
   const kickCount = 36;
   const kickPos = new Float32Array(kickCount * 3);
   const kickVel = new Float32Array(kickCount * 3);
@@ -1795,12 +1850,15 @@ export function setupSnowValley(ctx) {
   let kickCursor = 0;
   const kickGeo = new THREE.BufferGeometry();
   kickGeo.setAttribute("position", new THREE.BufferAttribute(kickPos, 3));
+  const kickTex = makeGlowTexture(THREE);
   const kickMat = new THREE.PointsMaterial({
-    color: 0xeaf4ff,
-    size: 0.065,
+    color: 0xf0f7ff,
+    map: kickTex,
+    size: 0.088,
     sizeAttenuation: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
+    alphaTest: 0.04,
     depthWrite: false,
   });
   const kickPoints = new THREE.Points(kickGeo, kickMat);
@@ -1829,8 +1887,8 @@ export function setupSnowValley(ctx) {
     const sx = Math.round(dx / trackTexel);
     const sz = Math.round(dz / trackTexel);
     if (sx === 0 && sz === 0) return;
-    // 双通道 RG 整行块拷贝
-    const next = new Uint8Array(TRACK_RES * TRACK_RES * 2);
+    // 复用预分配 trackScratch 双通道 RG 整行块拷贝，消除每次平移的堆分配卡顿
+    trackScratch.fill(0);
     const srcX0 = Math.max(0, sx);
     const dstX0 = Math.max(0, -sx);
     const copyW = TRACK_RES - Math.abs(sx);
@@ -1840,16 +1898,16 @@ export function setupSnowValley(ctx) {
         if (srcJ < 0 || srcJ >= TRACK_RES) continue;
         const srcOff = (srcJ * TRACK_RES + srcX0) * 2;
         const dstOff = (j * TRACK_RES + dstX0) * 2;
-        next.set(trackData.subarray(srcOff, srcOff + copyW * 2), dstOff);
+        trackScratch.set(trackData.subarray(srcOff, srcOff + copyW * 2), dstOff);
       }
     }
-    trackData.set(next);
-    trackCenter.x += sx * trackTexel;
-    trackCenter.z += sz * trackTexel;
+    trackData.set(trackScratch);
+    trackCenter.x = alignToTrackTexel(trackCenter.x + sx * trackTexel);
+    trackCenter.z = alignToTrackTexel(trackCenter.z + sz * trackTexel);
     updateTrackReg();
     trackTexture.needsUpdate = true;
   }
-  function stampFootprint(wx, wz, fx, fz, side, scaleBoost = 1.0) {
+  function stampFootprint(wx, wz, fx, fz, side, scaleBoost = 1.0, playSound = true) {
     const u = (wx - (trackCenter.x - TRACK_HALF)) / (TRACK_HALF * 2);
     const v = (wz - (trackCenter.z - TRACK_HALF)) / (TRACK_HALF * 2);
     if (u < 0.03 || u > 0.97 || v < 0.03 || v > 0.97) return;
@@ -1903,6 +1961,7 @@ export function setupSnowValley(ctx) {
     trackTexture.needsUpdate = true;
     const gy = ctx.sample(wx, wz);
     spawnStepSnow(wx, gy, wz, dxn, dzn, scaleBoost > 1.1 ? 14 : 6);
+    if (playSound) playSnowCrunch(scaleBoost > 1.1);
   }
 
   // ── HUD state ─────────────────────────────────────────────────────────────
@@ -1958,6 +2017,9 @@ export function setupSnowValley(ctx) {
       if (typeof opts.streaksEnabled === "boolean") {
         snowStreaksEnabled = opts.streaksEnabled;
         if (snow.lines) snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
+      }
+      if (opts.qualityTier || typeof opts.isMobile === "boolean") {
+        applyTrackQuality(opts.qualityTier, opts.isMobile);
       }
     }
   }
@@ -2613,14 +2675,13 @@ export function setupSnowValley(ctx) {
     snow.lineUniforms.uOpacity.value = weather.streak;
     snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
 
-    // footprints（1cm 级左右交替靴印 + 跳跃落地双深坑 + 踩雪音效与碎雪飞溅 + 四档雪势联动回雪）
+    // footprints（分级双通道靴印 + 跳跃落地双坑 + 统一踏雪音效与柔边雪粉 + 指数回雪与叙事联动）
     const justLanded = !wasGrounded && rig.player.grounded && !cabin.isInside() && !tween;
     wasGrounded = !!rig.player.grounded;
     if (justLanded && !rig.isOnBridge?.()) {
       const fx = rig.player.x, fz = rig.player.z, yw = rig.getYaw();
-      stampFootprint(fx - Math.sin(yw) * 0.15, fz + Math.cos(yw) * 0.15, fx, fz, -1, 1.32);
-      stampFootprint(fx + Math.sin(yw) * 0.15, fz - Math.cos(yw) * 0.15, fx, fz, 1, 1.32);
-      playSnowCrunch(true);
+      stampFootprint(fx - Math.sin(yw) * 0.15, fz + Math.cos(yw) * 0.15, fx, fz, -1, 1.32, true);
+      stampFootprint(fx + Math.sin(yw) * 0.15, fz - Math.cos(yw) * 0.15, fx, fz, 1, 1.32, false);
       lastTrackX = fx; lastTrackZ = fz; lastTrackWorld = { x: fx, z: fz };
     }
     const moving =
@@ -2633,8 +2694,7 @@ export function setupSnowValley(ctx) {
       if (!rig.isOnBridge?.()) {
         footSide = -footSide;
         const yw = rig.getYaw();
-        stampFootprint(fx - Math.sin(yw) * 0.14 * footSide, fz + Math.cos(yw) * 0.14 * footSide, fx, fz, footSide, 1.0);
-        playSnowCrunch(false);
+        stampFootprint(fx - Math.sin(yw) * 0.14 * footSide, fz + Math.cos(yw) * 0.14 * footSide, fx, fz, footSide, 1.0, true);
       }
       lastTrackX = fx;
       lastTrackZ = fz;
@@ -2662,35 +2722,65 @@ export function setupSnowValley(ctx) {
     }
     if (anyKick) kickGeo.attributes.position.needsUpdate = true;
 
-    // 回雪衰减严格联动四档雪势：停雪不衰减，细雪极慢，大雪中等，风雪较快
-    const fadeInterval = snowMode === "blizzard" ? 0.20 : snowMode === "heavy" ? 0.36 : 0.90;
-    const decay = snowMode === "stopped" ? 0 : snowMode === "blizzard" ? 5 : snowMode === "heavy" ? 3 : 1;
-    trackFadeTimer += dt;
-    if (decay > 0 && trackFadeTimer > fadeInterval && trackStampCount > 0) {
-      trackFadeTimer = 0;
-      const chunk = trackData.length >> 2;
-      const start = trackFadeSlice * chunk;
-      const end = start + chunk;
-      trackFadeSlice = (trackFadeSlice + 1) & 3;
-      let changed = false;
-      for (let i = start; i < end; i++) {
-        if (trackData[i] > 0) {
-          trackData[i] = trackData[i] > decay ? trackData[i] - decay : 0;
-          changed = true;
+    // 真相后平滑切入米白纸面压痕
+    if (Math.abs(paperIndentCur - paperIndentTarget) > 0.0005) {
+      paperIndentCur = lerp(paperIndentCur, paperIndentTarget, Math.min(1, dt * 1.8));
+      if (Math.abs(paperIndentCur - paperIndentTarget) <= 0.001) paperIndentCur = paperIndentTarget;
+      if (terrainMat.uniforms.uPaperIndent) terrainMat.uniforms.uPaperIndent.value = paperIndentCur;
+    }
+
+    // 真指数回雪：trail *= exp(-refill * Δt) + 随机舍入防 uint8 低值截断卡死
+    // 细雪 ~105s、大雪 ~65s、风雪 ~32s、停雪不填、第 5 年填平速率 ×0.45
+    const baseRefillRate =
+      snowMode === "stopped" ? 0 :
+      snowMode === "blizzard" ? (3.91 / 32) :
+      snowMode === "heavy" ? (3.91 / 65) :
+      (3.91 / 105);
+    const refillRate = baseRefillRate * (narrativeYear >= 5 ? 0.45 : 1.0);
+    if (refillRate > 0 && trackStampCount > 0) {
+      trackFadeTimer += dt;
+      if (trackFadeTimer >= 0.16) {
+        if (trackFadeSlice === 0) trackPassDt = trackFadeTimer;
+        else trackPassDt += trackFadeTimer;
+        trackFadeTimer = 0;
+        const stepDt = Math.max(0.16, trackPassDt * 0.25);
+        const factor = Math.exp(-refillRate * stepDt * 4.0);
+        const chunk = trackData.length >> 2;
+        const start = trackFadeSlice * chunk;
+        const end = trackFadeSlice === 3 ? trackData.length : start + chunk;
+        trackFadeSlice = (trackFadeSlice + 1) & 3;
+        if (trackFadeSlice === 0) trackPassDt = 0;
+        let changed = false;
+        let rng = trackRngState;
+        for (let i = start; i < end; i++) {
+          const v = trackData[i];
+          if (v > 0) {
+            const exact = v * factor;
+            const flo = exact | 0;
+            const frac = exact - flo;
+            rng = (Math.imul(rng, 1664525) + 1013904223) | 0;
+            const nextV = flo + ((((rng >>> 8) & 0xffff) / 65536) < frac ? 1 : 0);
+            if (nextV !== v) {
+              trackData[i] = nextV;
+              changed = true;
+            }
+          }
         }
+        trackRngState = rng;
+        if (changed) trackTexture.needsUpdate = true;
       }
-      if (changed) trackTexture.needsUpdate = true;
     }
     const shiftX = rig.player.x - trackCenter.x;
     const shiftZ = rig.player.z - trackCenter.z;
+    const shiftThresh = TRACK_HALF * 0.28;
     if (Math.abs(shiftX) > TRACK_HALF || Math.abs(shiftZ) > TRACK_HALF) {
-      // 大距离传送/切换视角时一步重居中脚印窗口，避免多帧滞后导致踩不出脚印
+      // 大距离传送/切换视角时一步重居中脚印窗口并整像素对齐
       trackData.fill(0);
-      trackCenter.x = rig.player.x;
-      trackCenter.z = rig.player.z;
+      trackCenter.x = alignToTrackTexel(rig.player.x);
+      trackCenter.z = alignToTrackTexel(rig.player.z);
       trackTexture.needsUpdate = true;
-    } else if (Math.abs(shiftX) > 4 || Math.abs(shiftZ) > 4) {
-      shiftTracks(Math.sign(shiftX) * 4.5, Math.sign(shiftZ) * 4.5);
+    } else if (Math.abs(shiftX) > shiftThresh || Math.abs(shiftZ) > shiftThresh) {
+      shiftTracks(shiftX, shiftZ);
     }
     updateTrackReg();
 
@@ -2810,7 +2900,58 @@ export function setupSnowValley(ctx) {
     },
     toast,
     stampFootprint,
+    setNarrativeState,
     getTrackCenter: () => ({ ...trackCenter, half: TRACK_HALF, res: TRACK_RES }),
+    getSnowTrackStats: () => {
+      let activePixels = 0, maxR = 0, maxG = 0, sumR = 0;
+      for (let i = 0; i < trackData.length; i += 2) {
+        const r = trackData[i], g = trackData[i + 1];
+        if (r > 0 || g > 0) {
+          activePixels++;
+          if (r > maxR) maxR = r;
+          if (g > maxG) maxG = g;
+          sumR += r;
+        }
+      }
+      return {
+        res: TRACK_RES,
+        half: TRACK_HALF,
+        stamps: trackStampCount,
+        activePixels,
+        maxR,
+        maxG,
+        meanActiveR: activePixels > 0 ? +(sumR / activePixels).toFixed(2) : 0,
+        narrativeYear,
+        truthRevealed,
+        paperIndent: +paperIndentCur.toFixed(3),
+        dispEnabled: terrainMat.uniforms.uTrackDispEnable?.value ?? 1,
+        glintMaxDist: terrainMat.uniforms.uGlintMaxDist?.value ?? 15,
+      };
+    },
+    simulateSnowRefill: (seconds = 10) => {
+      const baseRefillRate =
+        snowMode === "stopped" ? 0 :
+        snowMode === "blizzard" ? (3.91 / 32) :
+        snowMode === "heavy" ? (3.91 / 65) :
+        (3.91 / 105);
+      const refillRate = baseRefillRate * (narrativeYear >= 5 ? 0.45 : 1.0);
+      if (refillRate <= 0 || seconds <= 0) return false;
+      const factor = Math.exp(-refillRate * seconds);
+      let rng = trackRngState;
+      for (let i = 0; i < trackData.length; i++) {
+        const v = trackData[i];
+        if (v > 0) {
+          const exact = v * factor;
+          const flo = exact | 0;
+          const frac = exact - flo;
+          rng = (Math.imul(rng, 1664525) + 1013904223) | 0;
+          trackData[i] = flo + ((((rng >>> 8) & 0xffff) / 65536) < frac ? 1 : 0);
+        }
+      }
+      trackRngState = rng;
+      trackTexture.needsUpdate = true;
+      return true;
+    },
     setSkyEasterEgg: (sleighPhase = null, triggerMeteors = false) => {
       santaSleigh.setOverride(sleighPhase);
       if (triggerMeteors) shootingStars.triggerShowcase();
@@ -2841,6 +2982,7 @@ export function setupSnowValley(ctx) {
   return {
     update,
     setPerfScale,
+    setNarrativeState,
     setExternalSnowScale,
     getExternalSnowScale: () => externalSnowScale,
     snowScene,

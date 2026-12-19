@@ -475,15 +475,16 @@ varying vec3 vWp;
 varying vec3 vN;
 uniform sampler2D uTracks;
 uniform vec3 uTrackReg;
+uniform float uTrackDispEnable;
 void main(){
   vec3 p = position;
   vec3 wN = normalize(mat3(modelMatrix) * normal);
   vec3 wp0 = (modelMatrix * vec4(p, 1.0)).xyz;
-  // 严格保持 CPU-GPU 地形顶点高度一致性 (< 1 mm)：叠加真实 3D 厚雪踩踏深坑下陷（-20cm）与周围挤雪隆起唇边（+5.8cm）
-  if (uWinter > 0.5){
+  // 严格保持 CPU-GPU 地形顶点高度一致性：自然收敛的厚雪踩踏下陷（-7.5cm）与外圈挤雪唇边（+2.4cm），移动流畅档关闭位移
+  if (uWinter > 0.5 && uTrackDispEnable > 0.5){
     vec2 tuv = clamp(mapUV(uTrackReg, wp0.xz), 0.001, 0.999);
     vec2 trk = texture2D(uTracks, tuv).rg;
-    p.y -= trk.r * 0.20 - trk.g * 0.058;
+    p.y -= trk.r * 0.075 - trk.g * 0.024;
   }
   vWp = (modelMatrix * vec4(p, 1.0)).xyz;
   vN = wN;
@@ -499,6 +500,10 @@ uniform vec2 uTrackA;
 uniform vec2 uTrackB;
 uniform sampler2D uTracks;
 uniform vec3 uTrackReg;
+uniform float uTrackTexel;
+uniform float uTrackDispEnable;
+uniform float uPaperIndent;
+uniform float uGlintMaxDist;
 
 // 3A 贴图化宏观风吹雪浪高度场（1 次硬件纹理采样取代 3 层 FBM 循环，零 ALU 瓶颈）
 float snowDriftTex(vec2 p, vec2 wDir){
@@ -706,7 +711,7 @@ void main(){
   float rough = mix(pbrRough, 0.26, wetM * (1.0 - snowM * 0.7));
   rough = geometricSpecularAA(N, mix(rough, max(rough, 0.90), farAntiAlias));
 
-  // 高精度近景真 3D 立体踩雪（Steep POM 8 步视差遮蔽深坑壁 + 20cm 凹陷 + 外圈厚雪挤出唇边 + 冰蓝深坑阴影）
+  // 高精度近景真 3D 立体踩雪（Steep POM 8 步视差遮蔽 + -7.5cm 下陷 / +2.4cm 挤雪唇边 + 克制冷蓝阴影 + 真相纸面压痕）
   float trackPitShadow = 0.0;
   if (uWinter > 0.5){
     vec2 tuvBase = clamp(mapUV(uTrackReg, vWp.xz), 0.001, 0.999);
@@ -714,29 +719,31 @@ void main(){
     vec2 tuv = tuvBase;
     float track = trk0.r;
     float rim = trk0.g;
+    float texel = max(uTrackTexel, 1.0 / 2048.0);
 
-    // 22m 内启用 8 步陡峭视差遮蔽射线步进（Steep POM），斜视也能清晰看到厚雪垂直坑壁与 3D 纵深！
-    float pomFade = (1.0 - smoothstep(10.0, 24.0, dist)) * smoothstep(0.55, 0.85, baseN.y);
+    // 移动流畅档令 uTrackDispEnable = 0，直接跳过 8 步 POM 射线步进
+    float pomFade = uTrackDispEnable * (1.0 - smoothstep(10.0, 22.0, dist)) * smoothstep(0.55, 0.85, baseN.y);
     if (pomFade > 0.01 && vd.y < -0.04) {
       // 检查附近是否有脚印，纯空白雪地直接跳过 POM 射线循环（零浪费性能）
+      float probeStep = max(texel * 3.0, 0.0025);
       float nearProbe = trk0.r + trk0.g
-        + texture2D(uTracks, clamp(tuvBase + vec2(0.0025, 0.0), 0.001, 0.999)).r
-        + texture2D(uTracks, clamp(tuvBase - vec2(0.0025, 0.0), 0.001, 0.999)).r
-        + texture2D(uTracks, clamp(tuvBase + vec2(0.0, 0.0025), 0.001, 0.999)).r
-        + texture2D(uTracks, clamp(tuvBase - vec2(0.0, 0.0025), 0.001, 0.999)).r;
+        + texture2D(uTracks, clamp(tuvBase + vec2(probeStep, 0.0), 0.001, 0.999)).r
+        + texture2D(uTracks, clamp(tuvBase - vec2(probeStep, 0.0), 0.001, 0.999)).r
+        + texture2D(uTracks, clamp(tuvBase + vec2(0.0, probeStep), 0.001, 0.999)).r
+        + texture2D(uTracks, clamp(tuvBase - vec2(0.0, probeStep), 0.001, 0.999)).r;
       if (nearProbe > 0.004) {
-        float depthWorld = 0.19 * pomFade;
+        float depthWorld = 0.085 * pomFade;
         vec2 uvScale = vec2(1.0 / max(uTrackReg.z * 2.0, 1.0));
         vec2 rayStepUV = (vd.xz / max(0.32, -vd.y)) * depthWorld * uvScale / 8.0;
         float curLayerH = 1.0;
         vec2 curUV = tuvBase;
         vec2 prevUV = tuvBase;
-        float prevH = 1.0 - clamp(trk0.r - trk0.g * 0.32, 0.0, 1.0);
+        float prevH = 1.0 - clamp(trk0.r - trk0.g * 0.30, 0.0, 1.0);
         for (int s = 1; s <= 8; s++) {
           curLayerH -= 0.125;
           curUV = clamp(curUV + rayStepUV, 0.001, 0.999);
           vec2 sTrk = texture2D(uTracks, curUV).rg;
-          float surfH = 1.0 - clamp(sTrk.r - sTrk.g * 0.32, 0.0, 1.0);
+          float surfH = 1.0 - clamp(sTrk.r - sTrk.g * 0.30, 0.0, 1.0);
           if (curLayerH <= surfH) {
             float afterD = surfH - curLayerH;
             float beforeD = (curLayerH + 0.125) - prevH;
@@ -754,29 +761,31 @@ void main(){
     }
 
     if (track > 0.002 || rim > 0.002) {
-      float texel = 1.0 / 2048.0;
       vec2 tR = texture2D(uTracks, clamp(tuv + vec2(texel, 0.0), 0.001, 0.999)).rg;
       vec2 tL = texture2D(uTracks, clamp(tuv - vec2(texel, 0.0), 0.001, 0.999)).rg;
       vec2 tU = texture2D(uTracks, clamp(tuv + vec2(0.0, texel), 0.001, 0.999)).rg;
       vec2 tD = texture2D(uTracks, clamp(tuv - vec2(0.0, texel), 0.001, 0.999)).rg;
-      float hR = tR.g * 0.56 - tR.r * 1.25;
-      float hL = tL.g * 0.56 - tL.r * 1.25;
-      float hU = tU.g * 0.56 - tU.r * 1.25;
-      float hD = tD.g * 0.56 - tD.r * 1.25;
-      vec3 trkDet = safeNorm(vec3((hL - hR) * 8.2, 1.0, (hD - hU) * 8.2));
+      float hR = tR.g * 0.44 - tR.r * 1.08;
+      float hL = tL.g * 0.44 - tL.r * 1.08;
+      float hU = tU.g * 0.44 - tU.r * 1.08;
+      float hD = tD.g * 0.44 - tD.r * 1.08;
+      vec3 trkDet = safeNorm(vec3((hL - hR) * 6.8, 1.0, (hD - hU) * 6.8));
       N = blendWhiteoutY(N, trkDet);
-      // 沿太阳/月光方向的简易自阴影探测（坑壁遮挡坑底形成锐利 3D 立体阴影）
-      vec2 shUv = clamp(tuv + uSunDir.xz * texel * 5.0, 0.001, 0.999);
+      // 沿太阳/月光方向的简易自阴影探测（坑壁遮挡坑底形成立体自阴影）
+      vec2 shUv = clamp(tuv + uSunDir.xz * texel * 4.0, 0.001, 0.999);
       float shRim = texture2D(uTracks, shUv).g;
-      trackPitShadow = clamp(track * (0.65 + shRim * 0.95), 0.0, 0.85);
+      trackPitShadow = clamp(track * (0.55 + shRim * 0.85), 0.0, 0.78);
     }
-    alb *= 1.0 - min(track * 2.45, 0.56);
-    alb = mix(alb, vec3(0.28, 0.48, 0.82), min(track * 2.15, 0.66));
-    alb += vec3(0.15, 0.16, 0.18) * min(rim * 2.15, 0.72);
-    ao *= 1.0 - min(track * 0.72 + trackPitShadow * 0.35, 0.68);
-    // 被踩实压紧的坑底带微弱压冰光泽，周围松雪唇保持蓬松高粗糙
-    rough = clamp(rough - track * 0.18 + rim * 0.12, 0.35, 0.98);
-    specAmt = max(specAmt, track * 0.16);
+    // 脚印内腔偏色收敛至克制冷蓝 vec3(0.46, 0.56, 0.70)（上限 0.36）；真相后平滑切入米白纸面压痕
+    float pInd = clamp(uPaperIndent, 0.0, 1.0);
+    vec3 pitTint = mix(vec3(0.46, 0.56, 0.70), vec3(0.84, 0.79, 0.70), pInd);
+    alb *= 1.0 - min(track * mix(1.45, 0.88, pInd), mix(0.36, 0.24, pInd));
+    alb = mix(alb, pitTint, min(track * mix(1.25, 1.45, pInd), mix(0.36, 0.52, pInd)));
+    alb += mix(vec3(0.11, 0.12, 0.14), vec3(0.14, 0.12, 0.09), pInd) * min(rim * 1.80, 0.52);
+    ao *= 1.0 - min(track * 0.58 + trackPitShadow * 0.30, 0.58);
+    // 被踩实压紧的坑底带微弱压冰光泽，真相纸面压痕则转为哑光纸纤维质感
+    rough = clamp(rough - track * 0.14 * (1.0 - pInd) + rim * 0.10 + pInd * track * 0.14, 0.38, 0.98);
+    specAmt = max(specAmt, track * 0.12 * (1.0 - pInd * 0.85));
   }
   vec3 col = litSurface(alb, N, vWp, vd, specAmt, rough, ao);
 
@@ -798,29 +807,28 @@ void main(){
     col += vec3(1.0, 0.82, 0.62) * uSunColor * backScatter * svHere * (0.075 + 0.065 * uCinematicOptics);
   }
 
-  float sparkRange = mix(56.0, 76.0, uCinematicOptics);
-  float sparkM = max(snowM, wetM * 0.20) * smoothstep(sparkRange, 2.2, dist);
-  if (sparkM > 0.003){
-    float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
-    vec3 glintLightDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
-    vec3 hv = safeNorm(glintLightDir - vd);
-    vec2 spFine = vWp.xz * 56.0 + hv.xz * 18.0 + vec2(vd.y * 13.0, -vd.x * 11.0);
-    vec2 spBroad = vWp.xz * 26.0 - hv.xz * 10.0 + vec2(vd.z * 8.0, vd.y * 7.0);
-    float g1 = smoothstep(0.980, 0.996, hash12(floor(spFine))) * smoothstep(44.0, 2.0, dist);
-    float g2 = smoothstep(0.987, 0.997, hash12(floor(spBroad))) * 0.62;
-    float glint = (g1 + g2) * sparkM;
-    // 超细冰晶微面元瞬闪下放至全画质近景（30m 内移动镜头产生真实雪晶星芒闪烁，受日月光与灯火共同激发）
-    {
-      vec2 microCell = floor(vWp.xz * 94.0 + hv.xz * 28.0);
+  // 近景高密冰晶微面元星点闪光：流畅/高画质 15m 内、电影级 22m 内执行，远处整块跳过
+  float glintMaxD = max(uGlintMaxDist, 12.0);
+  if (dist < glintMaxD) {
+    float sparkM = max(snowM, wetM * 0.18) * smoothstep(glintMaxD, 1.4, dist);
+    if (sparkM > 0.003) {
+      float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
+      vec3 glintLightDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
+      vec3 hv = safeNorm(glintLightDir - vd);
+      vec2 microCell = floor(vWp.xz * 135.0);
       vec2 rndN = hash22(microCell) * 2.0 - 1.0;
-      vec3 facetN = safeNorm(N + vec3(rndN.x * 0.46, 0.0, rndN.y * 0.46));
-      float microHit = smoothstep(0.9932, 0.9994, dot(facetN, hv)) * smoothstep(32.0, 1.6, dist);
-      glint += microHit * sparkM * (1.15 + 0.55 * uCinematicOptics);
+      vec3 facetN = safeNorm(N + vec3(rndN.x * 0.50, 0.0, rndN.y * 0.50));
+      float microHit = safePow(clamp(dot(facetN, hv), 0.0, 1.0), 240.0);
+      vec2 microCell2 = floor(vWp.xz * 82.0 + vec2(17.3, 9.1));
+      vec2 rndN2 = hash22(microCell2) * 2.0 - 1.0;
+      vec3 facetN2 = safeNorm(N + vec3(rndN2.x * 0.44, 0.0, rndN2.y * 0.44));
+      float microHit2 = safePow(clamp(dot(facetN2, hv), 0.0, 1.0), 240.0) * 0.65;
+      float glint = (microHit + microHit2) * sparkM * (2.6 + 0.9 * uCinematicOptics);
+      vec3 glintCol = mix(uSunColor * (0.42 + 0.85 * svHere), vec3(0.68, 0.90, 1.0) * 2.35, nightS);
+      float nearTreeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.08) * uTreeGlow * nightS;
+      glintCol = mix(glintCol, uTreeGlowColor * 2.55, clamp(nearTreeWarm * 0.82, 0.0, 0.82));
+      col += glintCol * glint;
     }
-    vec3 glintCol = mix(uSunColor * (0.34 + 0.78 * svHere), vec3(0.62, 0.88, 1.0) * 2.15, nightS);
-    float nearTreeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.08) * uTreeGlow * nightS;
-    glintCol = mix(glintCol, uTreeGlowColor * 2.45, clamp(nearTreeWarm * 0.82, 0.0, 0.82));
-    col += glintCol * glint * (0.78 + 0.42 * uCinematicOptics);
   }
 
   // 正午高光软膝压缩：进一步压稳肩部曲线，确保强日光下树枝状冲沟与雪坡明暗层次毕现

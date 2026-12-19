@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261218r18';
+import * as SH from './shaders.js?v=20261220r21';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261219r20';
-import { setupSnowValley } from './snowvalley.js?v=20261219r20';
+import { setupSnowValley } from './snowvalley.js?v=20261220r21';
 import { buildCabin } from './cabin.js?v=20261219r20';
 import { createIslandTree } from './island-tree.js?v=20261219r20';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -21,7 +21,7 @@ import { createMobileControls } from './mobile-controls.js?v=20261219r20';
 import { createStoryEngine } from './story-engine.js?v=20261218r17';
 import { createStoryUI } from './story-ui.js?v=20261218r16';
 import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
-import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261219r20';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r21';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
 import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261219r20';
@@ -967,6 +967,10 @@ async function init(){
         uWinter: { value: 1.0 },
         uTracks: { value: null },
         uTrackReg: { value: new THREE.Vector3(fine.cx, fine.cz, fine.half) },
+        uTrackTexel: { value: 1 / (initialResolvedTier === 'cinematic' ? 1536 : (isMobileMode && initialResolvedTier === 'performance' ? 512 : 1024)) },
+        uTrackDispEnable: { value: (isMobileMode && initialResolvedTier === 'performance') ? 0.0 : 1.0 },
+        uPaperIndent: { value: 0.0 },
+        uGlintMaxDist: { value: initialResolvedTier === 'cinematic' ? 22.0 : 15.0 },
       }),
       vertexShader: SH.terrainVert(COMMON), fragmentShader: SH.terrainFrag(COMMON),
     });
@@ -3870,6 +3874,8 @@ float deckNoise(vec2 p){
     islandDeckY: islandDeckInfo.deckY,
     bridgeMidPos,
     heroAssets,
+    initialQualityTier: initialResolvedTier,
+    isMobile: isMobileMode,
   });
   storyEngine.setHooks({
     showShortToast: storyUI.showShortToast,
@@ -4716,6 +4722,7 @@ float deckNoise(vec2 p){
       const prevYear = Number(meta?.prevYear) || Math.max(1, year - 1);
       story3D.applyYearAging(year);
       ambientAudio.onYearAdvanced?.(year);
+      snowValley.setNarrativeState?.({ year });
       if (year >= 2 && year <= 5) {
         // Round 17 动作 1：32x18 天空纸艺真翻卷 + 四拍神之手演出（第 5 年翻完后自动切入动作 4 悬停）
         story3D.playR17TurnYear({
@@ -4739,7 +4746,10 @@ float deckNoise(vec2 p){
     onR17ReconcilePeek: () => story3D.playR17ReconcilePeek(),
     onR17Finale: (opts) => story3D.playR17Finale(opts),
     onR17TapPaper: () => story3D.playR17TapPaper(),
-    onTruthVisuals: () => story3D.triggerTruthVisuals(),
+    onTruthVisuals: () => {
+      story3D.triggerTruthVisuals();
+      snowValley.setNarrativeState?.({ truthRevealed: true });
+    },
     onTruthSilence: () => ambientAudio.playLedgerCue?.('page4_truth_silence'),
     onEndingAudio: (kind, opts) => ambientAudio.playEndingCue?.(kind, opts),
     onBridgeFailVisual: (kind) => story3D.triggerBridgeEdgeFeedback(kind),
@@ -6101,6 +6111,8 @@ float deckNoise(vec2 p){
         maxPointPx: preset.snowMaxPointPx,
         maxDriftPx: preset.snowDriftMaxPx,
         streaksEnabled: preset.snowStreaks,
+        qualityTier: preset.id,
+        isMobile: isMobileMode,
       });
       islandTree.setParticleDensity?.(preset.treeDensity ?? 1.0);
       window.__christmas?.setDustScale?.(preset.volumetrics.dustScale);
