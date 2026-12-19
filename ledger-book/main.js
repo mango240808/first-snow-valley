@@ -10,7 +10,7 @@ import { paperTextures, PAPER_LIGHT, paperMaterial, enableSoftShadows } from './
 import { LEDGER_PAGES } from './ledger-spec-data.js';
 import { createLedgerState } from './ledger-state.js?v=20261217q';
 import { createLedgerAudio } from './ledger-audio.js';
-import { createSpreadTypographyPair } from './ledger-typography.js';
+import { createSpreadTypographyPair } from './ledger-typography.js?v=20261219r20';
 import { loadLedgerCutouts, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
 import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
@@ -19,7 +19,7 @@ import {
 } from './ledger-pages-a.js';
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
-} from './ledger-pages-b.js';
+} from './ledger-pages-b.js?v=20261219r20';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -1313,25 +1313,34 @@ canvas.addEventListener('pointerup', (e) => {
   pointerDownAt = null;
 });
 
+let lastPage4Uv = null;
 function updatePage4Lantern(e) {
   setNDCFromEvent(e);
   raycaster.setFromCamera(pointerNDC, camera);
+  let nextUv = null;
   // 优先对微拱曲面双页做精确射线拾取（UV 与动态叠字 100% 精准对齐）
   const pageHits = raycaster.intersectObjects([leftPageMesh, rightPageMesh], false);
   if (pageHits.length > 0 && pageHits[0].uv) {
     const isRight = pageHits[0].object === rightPageMesh;
     const u = isRight ? 0.5 + pageHits[0].uv.x * 0.5 : pageHits[0].uv.x * 0.5;
     const v = 1 - pageHits[0].uv.y;
-    pageScenes.get(4).setLanternUV({ x: THREE.MathUtils.clamp(u, 0, 1), y: THREE.MathUtils.clamp(v, 0, 1) });
-    return;
-  }
-  if (raycaster.ray.intersectPlane(pagePlane, hitPoint)) {
+    nextUv = { x: THREE.MathUtils.clamp(u, 0, 1), y: THREE.MathUtils.clamp(v, 0, 1) };
+  } else if (raycaster.ray.intersectPlane(pagePlane, hitPoint)) {
+    // 书脊中缝兜底：按与微拱双页一致的坐标系映射，避免中缝瞬间落差跳变
     const u = (hitPoint.x + BOOK_HALF_W) / (BOOK_HALF_W * 2);
     const v = (hitPoint.z + BOOK_H / 2) / BOOK_H;
-    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
-      pageScenes.get(4).setLanternUV({ x: u, y: v });
+    if (u >= -0.02 && u <= 1.02 && v >= -0.02 && v <= 1.02) {
+      nextUv = { x: THREE.MathUtils.clamp(u, 0, 1), y: THREE.MathUtils.clamp(v, 0, 1) };
     }
   }
+  if (!nextUv) return;
+  if (lastPage4Uv) {
+    // 轻微滤波抑制中缝/边缘单帧坐标尖峰
+    nextUv.x = lastPage4Uv.x + (nextUv.x - lastPage4Uv.x) * 0.65;
+    nextUv.y = lastPage4Uv.y + (nextUv.y - lastPage4Uv.y) * 0.65;
+  }
+  lastPage4Uv = nextUv;
+  pageScenes.get(4).setLanternUV(nextUv);
 }
 
 // ── 顶部与翻页按钮事件 / Esc 返回木屋 ───────────────────────────────────────────

@@ -15,7 +15,7 @@ import {
   contactShadowDecal,
   snapToLocalY,
 } from "./primitives.js";
-import { ROOM_SPEC } from "./room.js";
+import { ROOM_SPEC } from "./room.js?v=20261218r16";
 import { createShreddedPhotoTree } from "./shredded-photo-tree.js";
 
 const STAR_BURST_VERT = /* glsl */ `

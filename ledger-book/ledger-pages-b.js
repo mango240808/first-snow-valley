@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
-import { createBackCoverNoteTexture } from './ledger-typography.js';
+import { createBackCoverNoteTexture } from './ledger-typography.js?v=20261219r20';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
 import { samplePageArchY, makeCurvedGroundPatch } from './ledger-pages-a.js';
 
@@ -237,6 +237,10 @@ export function buildSpread4Unopened({ paper, textures, cutouts, callbacks }) {
   let lanternTargetX = REST_LANTERN_X;
   let lanternTargetZ = REST_LANTERN_Z;
   let lanternTargetLift = 0.03;
+  let smoothedLanternVx = 0;
+  let lastSyncUvX = -1;
+  let lastSyncUvY = -1;
+  let lastSyncTime = -1;
   let lineAccum = [0, 0, 0];
   let revealed = [false, false, false];
   let teddyLit = false;
@@ -272,6 +276,10 @@ export function buildSpread4Unopened({ paper, textures, cutouts, callbacks }) {
       lanternTargetX = REST_LANTERN_X;
       lanternTargetZ = REST_LANTERN_Z;
       lanternTargetLift = 0.03;
+      smoothedLanternVx = 0;
+      lastSyncUvX = -1;
+      lastSyncUvY = -1;
+      lastSyncTime = -1;
       const restY = samplePageArchY(REST_LANTERN_X);
       lanternProp.visible = true;
       lanternProp.position.set(REST_LANTERN_X, restY + 0.03, REST_LANTERN_Z);
@@ -318,18 +326,20 @@ export function buildSpread4Unopened({ paper, textures, cutouts, callbacks }) {
         if (u >= 1) autoSweepTimer = -1;
       }
 
-      // 实体小提灯平滑跟随光斑移动 + 轻柔提灯晃动与呼吸光晕
-      const ease = Math.min(1, dt * 11.5);
+      // 实体小提灯平滑跟随光斑移动 + 低通平滑摆角（杜绝 dt 抖动引起的提灯手高频抽搐）
+      const safeDt = Math.max(0.012, Math.min(0.05, dt || 0.016));
+      const ease = 1 - Math.exp(-safeDt * 11.0);
       const prevX = lanternProp.position.x;
       const curX = THREE.MathUtils.lerp(prevX, lanternTargetX, ease);
       const curZ = THREE.MathUtils.lerp(lanternProp.position.z, lanternTargetZ, ease);
       const curY = THREE.MathUtils.lerp(lanternProp.position.y, samplePageArchY(curX) + lanternTargetLift, ease);
       lanternProp.position.set(curX, curY, curZ);
-      const vx = (curX - prevX) / Math.max(dt, 0.008);
+      const instVx = THREE.MathUtils.clamp((curX - prevX) / safeDt, -5.0, 5.0);
+      smoothedLanternVx = THREE.MathUtils.lerp(smoothedLanternVx, instVx, 1 - Math.exp(-safeDt * 7.5));
       lanternProp.rotation.z = THREE.MathUtils.lerp(
         lanternProp.rotation.z,
-        THREE.MathUtils.clamp(-vx * 0.025, -0.14, 0.14),
-        Math.min(1, dt * 8)
+        THREE.MathUtils.clamp(-smoothedLanternVx * 0.022, -0.11, 0.11),
+        1 - Math.exp(-safeDt * 8.0)
       );
       lanternLight.position.set(curX, curY + 0.96, curZ);
       lPropHalo.material.opacity = (lanternUV ? 0.54 : 0.40) + Math.sin(t * 2.1) * 0.05;
@@ -337,16 +347,18 @@ export function buildSpread4Unopened({ paper, textures, cutouts, callbacks }) {
         doorSpillMat.opacity = 0.84 + Math.sin(t * 1.45) * 0.06;
       }
 
-      let dirty = false;
+      let stateChanged = false;
       if (lanternUV) {
-        dirty = true;
         for (let i = 0; i < 3; i++) {
           if (revealed[i]) continue;
           if (i > 0 && !revealed[i - 1]) continue;
           if (Math.hypot(lanternUV.x - lineCenters[i].x, lanternUV.y - lineCenters[i].y) < 0.22) {
-            lineAccum[i] = Math.min(0.8, lineAccum[i] + dt);
+            const prevB = Math.floor((lineAccum[i] / 0.8) * 20);
+            lineAccum[i] = Math.min(0.8, lineAccum[i] + safeDt);
+            if (Math.floor((lineAccum[i] / 0.8) * 20) !== prevB) stateChanged = true;
             if (lineAccum[i] >= 0.8) {
               revealed[i] = true;
+              stateChanged = true;
               callbacks.onLineRevealed?.(i, revealed.every(Boolean));
             }
           }
@@ -354,6 +366,7 @@ export function buildSpread4Unopened({ paper, textures, cutouts, callbacks }) {
         const td = Math.hypot(lanternUV.x - teddyCenter.x, lanternUV.y - teddyCenter.y);
         if (td < 0.18 && !teddyLit) {
           teddyLit = true;
+          stateChanged = true;
           if (!isReopen && !earTwitched) {
             earTwitched = true;
             earTwitchTime = 0.65;
@@ -363,20 +376,28 @@ export function buildSpread4Unopened({ paper, textures, cutouts, callbacks }) {
       }
 
       if (earTwitchTime > 0) {
-        earTwitchTime = Math.max(0, earTwitchTime - dt);
+        earTwitchTime = Math.max(0, earTwitchTime - safeDt);
         looseEarPivot.rotation.z = Math.sin((0.65 - earTwitchTime) * 14) * (teddyCut ? 0.12 : 0.35) * (earTwitchTime / 0.65);
       } else {
         looseEarPivot.rotation.z = 0;
       }
 
-      if (dirty) {
-        callbacks.onTypographySync?.({
-          revealedLines: [...revealed],
-          lineProgress: lineAccum.map((v) => v / 0.8),
-          teddyLit,
-          lanternUV,
-          allRevealed: revealed.every(Boolean),
-        });
+      // 节流同步叠字与光斑（仅状态推进或光斑位移 > 0.004 且间隔 >= 28ms 时刷新，杜绝无意义全帧重绘）
+      if (lanternUV) {
+        const uvMoved = Math.hypot(lanternUV.x - lastSyncUvX, lanternUV.y - lastSyncUvY) > 0.004;
+        const timeReady = (t - lastSyncTime) >= 0.028 || lastSyncTime < 0;
+        if (stateChanged || (uvMoved && timeReady)) {
+          lastSyncUvX = lanternUV.x;
+          lastSyncUvY = lanternUV.y;
+          lastSyncTime = t;
+          callbacks.onTypographySync?.({
+            revealedLines: [...revealed],
+            lineProgress: lineAccum.map((v) => v / 0.8),
+            teddyLit,
+            lanternUV,
+            allRevealed: revealed.every(Boolean),
+          });
+        }
       }
     },
   };

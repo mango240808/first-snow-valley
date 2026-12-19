@@ -17,14 +17,14 @@
       name="description"
       content="圣诞书 — 3D 互动冬夜立体书。"
     />
-    <link rel="stylesheet" href="./style.css?v=20261218r16" />
+    <link rel="stylesheet" href="./style.css?v=20261219r20" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>圣诞书</title>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "cannon-es": "./vendor/cannon-es.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
     </script>
-    <link rel="modulepreload" href="./main.js?v=20261218r18" />
-    <link rel="modulepreload" href="./cabin.js?v=20261218r16" />
+    <link rel="modulepreload" href="./main.js?v=20261219r20" />
+    <link rel="modulepreload" href="./cabin.js?v=20261219r20" />
     <link rel="modulepreload" href="./vendor/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/postprocessing.js" />
     <link rel="modulepreload" href="./vendor/n8ao.js" />
@@ -80,7 +80,7 @@
                   <div class="segmented quality-segmented" id="quality-controls" role="group" aria-label="画质档位" title="切换画质档位（Q）">
                     <button type="button" data-quality="performance" aria-pressed="false">流畅</button>
                     <button type="button" data-quality="high" aria-pressed="true" class="active">高画质</button>
-                    <button type="button" data-quality="cinematic" aria-pressed="false">电影级</button>
+                    <button type="button" data-quality="cinematic" aria-pressed="false" title="4K 超清电影级（仅推荐独显电脑，手机勿点）">电影级</button>
                   </div>
                 </div>
                 <div class="htp-row htp-mode-row">
@@ -90,6 +90,17 @@
                 <div class="htp-row htp-mode-row">
                   <span class="htp-label">合书</span>
                   <button type="button" class="glass-button htp-mode-btn" id="hud-ending-bgm-btn" title="一键试听切换合书结局配乐：You and Me 完整版 / 坂本龙一 Lawrence 完整版">合书曲：You and Me 完整版 → 切劳伦斯</button>
+                </div>
+                <div class="htp-music-box" aria-label="配乐切歌与循环">
+                  <div class="htp-music-head">
+                    <span class="htp-label">曲目</span>
+                    <span class="htp-music-title" id="hud-bgm-title" title="当前播放曲目（含 5 首探索钢琴曲 + 4 张木屋黑胶）">小濑村晶 · You and Me</span>
+                  </div>
+                  <div class="htp-music-ctrls">
+                    <button type="button" class="glass-button htp-music-btn" id="hud-bgm-prev" title="上一首（快捷键 [）">⏮ 上一首</button>
+                    <button type="button" class="glass-button htp-music-btn" id="hud-bgm-next" title="下一首（快捷键 ]）">下一首 ⏭</button>
+                    <button type="button" class="glass-button htp-music-btn htp-loop-btn" id="hud-bgm-loop" title="切换循环模式（快捷键 L）：列表循环 / 单曲循环 / 原版留白">🔁 列表循环</button>
+                  </div>
                 </div>
                 <div class="htp-sliders" aria-label="声音与视角调节">
                   <label class="htp-slider-row" for="fsv-vol-master">
@@ -253,7 +264,7 @@
             <span class="xl-q-label">画质</span>
             <button type="button" class="xl-q-btn" data-q="performance">流畅</button>
             <button type="button" class="xl-q-btn" data-q="high">高画质</button>
-            <button type="button" class="xl-q-btn" data-q="cinematic">电影级</button>
+            <button type="button" class="xl-q-btn" data-q="cinematic" title="仅推荐高配独显电脑，手机勿点">电影级(手机勿点)</button>
             <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
           </div>
           <div class="xl-mode-bar" id="xl-mode-bar" role="group" aria-label="游玩模式预选">
@@ -366,7 +377,7 @@
           title="《边角账》· 手工纸艺立体书"
           scrolling="no"
           loading="lazy"
-          data-src="./ledger-book/index.html?v=20261218r16"
+          data-src="./ledger-book/index.html?v=20261219r20"
         ></iframe>
       </div>
     </div>
@@ -408,6 +419,6 @@
     </div>
 
     <script src="./christmas-loader.js?v=20261217q"></script>
-    <script type="module" src="./main.js?v=20261218r18"></script>
+    <script type="module" src="./main.js?v=20261219r20"></script>
   </body>
 </html>

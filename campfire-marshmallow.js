@@ -98,7 +98,7 @@ function buildProceduralCampfireBase(csm) {
     const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15 + (i % 3) * 0.025, 0), stoneMat);
     st.position.set(Math.cos(a) * r, 0.08, Math.sin(a) * r);
     st.scale.set(1.15, 0.72, 1.05);
-    st.castShadow = true;
+    st.castShadow = false;
     st.receiveShadow = true;
     g.add(st);
   }
@@ -111,7 +111,7 @@ function buildProceduralCampfireBase(csm) {
     log.position.set(Math.cos(a) * 0.14, 0.24, Math.sin(a) * 0.14);
     log.rotation.z = Math.cos(a) * 0.56;
     log.rotation.x = -Math.sin(a) * 0.56;
-    log.castShadow = true;
+    log.castShadow = false;
     g.add(log);
   }
   const bench = new THREE.Group();
@@ -119,7 +119,7 @@ function buildProceduralCampfireBase(csm) {
   const benchLog = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.55, 10), logMat);
   benchLog.rotation.z = Math.PI / 2;
   benchLog.position.y = 0.34;
-  benchLog.castShadow = true;
+  benchLog.castShadow = false;
   benchLog.receiveShadow = true;
   const benchSnow = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.04, 0.22), snowMat);
   benchSnow.position.set(0, 0.51, 0);
@@ -189,7 +189,7 @@ export function createSnowCampfire({
       msPart.traverse((o) => {
         if (o.isMesh) {
           o.material = marshMat;
-          o.castShadow = true;
+          o.castShadow = false;
         }
       });
       skewerGlbWrap.add(msPart);

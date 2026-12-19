@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261218r16";
+import { createChristmasInterior } from "./christmas/index.js?v=20261219r20";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.

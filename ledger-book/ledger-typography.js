@@ -165,6 +165,13 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null } = {}) {
   rightTex.colorSpace = THREE.SRGBColorSpace;
 
   let boundCutouts = cutouts;
+  // Round 19: 第四开页静态纸底与碳墨图章离屏缓存（彻底消除提灯移动时每帧重绘 768x860 造成的帧率骤降与提灯手抽搐）
+  let p4StaticKey = '';
+  let p4LeftStatic = null;
+  let p4RightStatic = null;
+  let p4InkKey = '';
+  let p4LeftWithInk = null;
+  let p4RightHadSpot = false;
 
   function render(opts = {}) {
     const lg = leftCanvas.getContext('2d');
@@ -173,8 +180,10 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null } = {}) {
     const aged = id === 'spread4_unopened' || id === 'spread5_lastline';
     const darkStop = id === 'spread4_unopened' && !opts.allRevealed;
 
-    drawLedgerBase(lg, W, H, { aged, darkStop, side: 'left' });
-    drawLedgerBase(rg, W, H, { aged, darkStop, side: 'right' });
+    if (id !== 'spread4_unopened') {
+      drawLedgerBase(lg, W, H, { aged, darkStop, side: 'left' });
+      drawLedgerBase(rg, W, H, { aged, darkStop, side: 'right' });
+    }
 
     if (id === 'prologue') {
       // 底座底部少年字迹 + 右侧桥边成年小字（倾斜 2.4°）
@@ -234,223 +243,257 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null } = {}) {
       });
       rg.restore();
     } else if (id === 'spread4_unopened') {
-      // 底座两行抖字迹（左页上方）
-      drawHandwrittenLine(lg, pageDef.ledgerLines[0], 98, 160, 'shaky', { fontScale: 1.25, seed: 501 });
-      drawHandwrittenLine(lg, pageDef.ledgerLines[1].text, 98, 206, 'shaky', { fontScale: 0.92, alphaMul: 0.80, seed: 502 });
-
       // 左页中下部：3 处浓黑炭笔狂涂墨块（优先叠印 env_p5_heavy_ink_torn + env_ink_scribble_cluster）+ 提灯暖光透出纸背 3 行字
       const revealed = opts.revealedLines || [false, false, false];
       const progress = opts.lineProgress || [0, 0, 0];
       const spot = opts.lanternUV || null; // { x: 0..1, y: 0..1 } across full spread (0..0.5 left, 0.5..1 right)
       const heavyInkImg = opts.heavyInkImg || boundCutouts?.get?.('env_p5_heavy_ink_torn') || null;
       const inkClusterImg = opts.inkClusterImg || boundCutouts?.get?.('env_ink_scribble_cluster') || null;
+      const teddyLitNow = !!opts.teddyLit;
 
-      // 左页沧桑旧水渍、书页角落深褐老化暗角与压痕折痕（避开顶部两行抖字可读性）
-      lg.save();
-      const leftStains = [
-        [165, 310, 210, 0.22],
-        [520, 460, 235, 0.24],
-        [240, 680, 220, 0.20],
-        [630, 175, 165, 0.17],
-      ];
-      for (const [cx, cy, rad, a] of leftStains) {
-        const sg = lg.createRadialGradient(cx, cy, rad * 0.12, cx, cy, rad);
-        sg.addColorStop(0, `rgba(38, 27, 19, ${a})`);
-        sg.addColorStop(0.65, `rgba(54, 41, 30, ${a * 0.58})`);
-        sg.addColorStop(1, 'rgba(54, 41, 30, 0)');
-        lg.fillStyle = sg;
-        lg.beginPath();
-        lg.arc(cx, cy, rad, 0, Math.PI * 2);
-        lg.fill();
-      }
-      lg.strokeStyle = 'rgba(38, 27, 19, 0.22)';
-      lg.lineWidth = 2.2;
-      lg.beginPath();
-      lg.moveTo(42, 275); lg.lineTo(722, 695);
-      lg.moveTo(695, 240); lg.lineTo(105, 760);
-      lg.stroke();
-      const lVig = lg.createRadialGradient(W * 0.48, H * 0.44, 150, W * 0.48, H * 0.44, 560);
-      lVig.addColorStop(0, 'rgba(22, 15, 10, 0)');
-      lVig.addColorStop(0.72, 'rgba(26, 18, 13, 0.16)');
-      lVig.addColorStop(1, 'rgba(20, 14, 9, 0.42)');
-      lg.fillStyle = lVig;
-      lg.fillRect(0, 0, W, H);
-      lg.restore();
-
-      // 右页隧道框周围深度旧水渍、折痕暗线、压抑暗角 + 右上方空白区浓黑狂涂墨团（绝不碰底部泰迪旁小字区）
-      rg.save();
-      const stainCenters = [
-        [295, 345, 235, 0.26],
-        [455, 455, 205, 0.22],
-        [205, 530, 165, 0.18],
-        [565, 195, 195, 0.24],
-      ];
-      for (const [cx, cy, rad, a] of stainCenters) {
-        const sg = rg.createRadialGradient(cx, cy, rad * 0.14, cx, cy, rad);
-        sg.addColorStop(0, `rgba(34, 24, 17, ${a})`);
-        sg.addColorStop(0.68, `rgba(52, 39, 29, ${a * 0.56})`);
-        sg.addColorStop(1, 'rgba(52, 39, 29, 0)');
-        rg.fillStyle = sg;
-        rg.beginPath();
-        rg.arc(cx, cy, rad, 0, Math.PI * 2);
-        rg.fill();
-      }
-      // 纸面斜向旧折痕暗线
-      rg.strokeStyle = 'rgba(38, 27, 19, 0.24)';
-      rg.lineWidth = 2.4;
-      rg.beginPath();
-      rg.moveTo(46, 205); rg.lineTo(715, 595);
-      rg.moveTo(648, 122); rg.lineTo(128, 655);
-      rg.stroke();
-      // 右页上方空白区（x > 0.65, y < 0.35）叠入浓黑狂涂墨团压实情绪（正片叠底融入旧纸底纹，零贴纸框感）
-      const rightInkAlpha = opts.allRevealed ? 0.72 : 0.94;
-      if (heavyInkImg) {
-        rg.save();
-        rg.globalCompositeOperation = 'multiply';
-        rg.globalAlpha = rightInkAlpha;
-        rg.translate(585, 185);
-        rg.rotate(0.16);
-        rg.drawImage(heavyInkImg, -148, -142, 296, 284);
-        rg.restore();
-      }
-      if (inkClusterImg) {
-        rg.save();
-        rg.globalCompositeOperation = 'multiply';
-        rg.globalAlpha = rightInkAlpha * 0.88;
-        rg.translate(540, 265);
-        rg.rotate(-0.14);
-        rg.scale(-1, 1);
-        rg.drawImage(inkClusterImg, -135, -68, 270, 136);
-        rg.restore();
-      }
-      const vig = rg.createRadialGradient(W * 0.50, H * 0.46, 155, W * 0.50, H * 0.46, 560);
-      vig.addColorStop(0, 'rgba(22, 16, 11, 0)');
-      vig.addColorStop(0.72, 'rgba(26, 18, 13, 0.16)');
-      vig.addColorStop(1, 'rgba(18, 12, 8, 0.42)');
-      rg.fillStyle = vig;
-      rg.fillRect(0, 0, W, H);
-      rg.restore();
-
-      const lineYs = [362, 496, 636];
-      pageDef.backsideHiddenLines.forEach((line, idx) => {
-        const y = lineYs[idx];
-        const rev = revealed[idx] ? 1.0 : Math.min(0.95, progress[idx] || 0);
-        // 浓黑炭笔狂涂墨块（正片叠底融进纸面；未揭晓前极黑压抑，照透后仍留浓黑外缘与焦灼笔触，仅中央透出清晰真相字）
-        const blotchAlpha = Math.max(0.32, 0.96 - rev * 0.62);
-        const rr = seededRand(540 + idx * 31);
-        lg.save();
-        lg.globalCompositeOperation = 'multiply';
-        if (heavyInkImg || inkClusterImg) {
-          if (heavyInkImg) {
-            const heavyStamps = [
-              [
-                { cx: 242, cy: y - 10, w: 268, h: 150, rot: -0.06, flip: 1, a: 0.95 },
-                { cx: 472, cy: y - 6, w: 256, h: 146, rot: 0.08, flip: -1, a: 0.92 },
-              ],
-              [
-                { cx: 230, cy: y - 8, w: 252, h: 148, rot: 0.07, flip: -1, a: 0.94 },
-                { cx: 446, cy: y - 12, w: 278, h: 156, rot: -0.05, flip: 1, a: 0.96 },
-              ],
-              [
-                { cx: 262, cy: y - 10, w: 274, h: 150, rot: -0.08, flip: 1, a: 0.94 },
-                { cx: 492, cy: y - 6, w: 246, h: 144, rot: 0.06, flip: -1, a: 0.90 },
-              ],
-            ][idx] || [];
-            for (const stp of heavyStamps) {
-              lg.save();
-              lg.globalAlpha = blotchAlpha * stp.a;
-              lg.translate(stp.cx + (rr() - 0.5) * 12, stp.cy + (rr() - 0.5) * 8);
-              lg.rotate(stp.rot);
-              lg.scale(stp.flip, 1);
-              lg.drawImage(heavyInkImg, -stp.w / 2, -stp.h / 2, stp.w, stp.h);
-              lg.restore();
-            }
-          }
-          if (inkClusterImg) {
-            const stampLayouts = [
-              [
-                { cx: 255, cy: y - 10, w: 315, h: 128, rot: -0.07, flip: 1, a: 0.90 },
-                { cx: 482, cy: y - 6, w: 292, h: 120, rot: 0.06, flip: -1, a: 0.86 },
-              ],
-              [
-                { cx: 232, cy: y - 8, w: 275, h: 122, rot: 0.08, flip: -1, a: 0.88 },
-                { cx: 442, cy: y - 14, w: 330, h: 134, rot: -0.05, flip: 1, a: 0.92 },
-              ],
-              [
-                { cx: 265, cy: y - 12, w: 320, h: 126, rot: -0.09, flip: 1, a: 0.90 },
-                { cx: 492, cy: y - 6, w: 280, h: 118, rot: 0.05, flip: -1, a: 0.85 },
-              ],
-            ][idx] || [];
-            for (const stp of stampLayouts) {
-              lg.save();
-              lg.globalAlpha = blotchAlpha * stp.a;
-              lg.translate(stp.cx + (rr() - 0.5) * 14, stp.cy + (rr() - 0.5) * 8);
-              lg.rotate(stp.rot);
-              lg.scale(stp.flip, 1);
-              lg.drawImage(inkClusterImg, -stp.w / 2, -stp.h / 2, stp.w, stp.h);
-              lg.restore();
-            }
-          }
-          // 辅以浓黑炭笔交叉飞白划痕增强涂抹力度
-          lg.globalAlpha = blotchAlpha * 0.58;
-          lg.strokeStyle = '#14100D';
-          lg.lineCap = 'round';
-          for (let s = 0; s < 10; s++) {
-            const sy = y - 34 + rr() * 54;
-            lg.lineWidth = 2.0 + rr() * 3.4;
-            lg.beginPath();
-            lg.moveTo(82 + rr() * 44, sy);
-            lg.quadraticCurveTo(350 + (rr() - 0.5) * 90, sy + (rr() - 0.5) * 32, 646 - rr() * 48, sy + (rr() - 0.5) * 24);
-            lg.stroke();
-          }
-        } else {
-          lg.globalAlpha = blotchAlpha;
-          lg.strokeStyle = '#1B1613';
-          for (let s = 0; s < 22; s++) {
-            const sy = y - 28 + s * 2.4 + (rr() - 0.5) * 3;
-            lg.lineWidth = 4 + rr() * 4;
-            lg.beginPath();
-            lg.moveTo(96 + rr() * 14, sy);
-            lg.quadraticCurveTo(360, sy + (rr() - 0.5) * 10, 650 - rr() * 16, sy + (rr() - 0.5) * 5);
-            lg.stroke();
-          }
+      // 1) 离屏缓存左右页静态底图（纸纹/水渍/折痕/暗角/顶部抖字/右页墨团/泰迪小字），仅在状态变化时重建
+      const nextStaticKey = `${darkStop ? 1 : 0}|${opts.allRevealed ? 1 : 0}|${heavyInkImg ? 1 : 0}|${inkClusterImg ? 1 : 0}|${teddyLitNow ? 1 : 0}`;
+      let rightNeedsUpload = false;
+      if (nextStaticKey !== p4StaticKey || !p4LeftStatic || !p4RightStatic) {
+        p4StaticKey = nextStaticKey;
+        p4InkKey = ''; // 底图变更时联动重建左页墨块层
+        if (!p4LeftStatic) {
+          p4LeftStatic = document.createElement('canvas');
+          p4LeftStatic.width = W; p4LeftStatic.height = H;
         }
-        lg.restore();
+        if (!p4RightStatic) {
+          p4RightStatic = document.createElement('canvas');
+          p4RightStatic.width = W; p4RightStatic.height = H;
+        }
+        const slg = p4LeftStatic.getContext('2d');
+        const srg = p4RightStatic.getContext('2d');
+        drawLedgerBase(slg, W, H, { aged, darkStop, side: 'left' });
+        drawLedgerBase(srg, W, H, { aged, darkStop, side: 'right' });
 
-        // 纸背透光显现字迹（暖琥珀微透底 + 深墨清晰）
-        if (rev > 0.05) {
-          lg.save();
-          const gGlow = lg.createRadialGradient(360, y - 6, 18, 360, y - 6, 290);
-          gGlow.addColorStop(0, `rgba(240, 186, 102, ${0.34 * rev})`);
-          gGlow.addColorStop(1, 'rgba(240, 186, 102, 0)');
-          lg.fillStyle = gGlow;
-          lg.fillRect(72, y - 48, 620, 80);
-          drawHandwrittenLine(lg, line, 104, y, 'shaky', {
-            fontScale: 1.08,
-            alphaMul: 0.25 + rev * 0.75,
-            colorOverride: rev > 0.85 ? '#221710' : '#4C3828',
-            seed: 560 + idx,
+        // 底座两行抖字迹（左页上方）
+        drawHandwrittenLine(slg, pageDef.ledgerLines[0], 98, 160, 'shaky', { fontScale: 1.25, seed: 501 });
+        drawHandwrittenLine(slg, pageDef.ledgerLines[1].text, 98, 206, 'shaky', { fontScale: 0.92, alphaMul: 0.80, seed: 502 });
+
+        // 左页沧桑旧水渍、书页角落深褐老化暗角与压痕折痕（避开顶部两行抖字可读性）
+        slg.save();
+        const leftStains = [
+          [165, 310, 210, 0.22],
+          [520, 460, 235, 0.24],
+          [240, 680, 220, 0.20],
+          [630, 175, 165, 0.17],
+        ];
+        for (const [cx, cy, rad, a] of leftStains) {
+          const sg = slg.createRadialGradient(cx, cy, rad * 0.12, cx, cy, rad);
+          sg.addColorStop(0, `rgba(38, 27, 19, ${a})`);
+          sg.addColorStop(0.65, `rgba(54, 41, 30, ${a * 0.58})`);
+          sg.addColorStop(1, 'rgba(54, 41, 30, 0)');
+          slg.fillStyle = sg;
+          slg.beginPath();
+          slg.arc(cx, cy, rad, 0, Math.PI * 2);
+          slg.fill();
+        }
+        slg.strokeStyle = 'rgba(38, 27, 19, 0.22)';
+        slg.lineWidth = 2.2;
+        slg.beginPath();
+        slg.moveTo(42, 275); slg.lineTo(722, 695);
+        slg.moveTo(695, 240); slg.lineTo(105, 760);
+        slg.stroke();
+        const lVig = slg.createRadialGradient(W * 0.48, H * 0.44, 150, W * 0.48, H * 0.44, 560);
+        lVig.addColorStop(0, 'rgba(22, 15, 10, 0)');
+        lVig.addColorStop(0.72, 'rgba(26, 18, 13, 0.16)');
+        lVig.addColorStop(1, 'rgba(20, 14, 9, 0.42)');
+        slg.fillStyle = lVig;
+        slg.fillRect(0, 0, W, H);
+        slg.restore();
+
+        // 右页隧道框周围深度旧水渍、折痕暗线、压抑暗角 + 右上方空白区浓黑狂涂墨团（绝不碰底部泰迪旁小字区）
+        srg.save();
+        const stainCenters = [
+          [295, 345, 235, 0.26],
+          [455, 455, 205, 0.22],
+          [205, 530, 165, 0.18],
+          [565, 195, 195, 0.24],
+        ];
+        for (const [cx, cy, rad, a] of stainCenters) {
+          const sg = srg.createRadialGradient(cx, cy, rad * 0.14, cx, cy, rad);
+          sg.addColorStop(0, `rgba(34, 24, 17, ${a})`);
+          sg.addColorStop(0.68, `rgba(52, 39, 29, ${a * 0.56})`);
+          sg.addColorStop(1, 'rgba(52, 39, 29, 0)');
+          srg.fillStyle = sg;
+          srg.beginPath();
+          srg.arc(cx, cy, rad, 0, Math.PI * 2);
+          srg.fill();
+        }
+        srg.strokeStyle = 'rgba(38, 27, 19, 0.24)';
+        srg.lineWidth = 2.4;
+        srg.beginPath();
+        srg.moveTo(46, 205); srg.lineTo(715, 595);
+        srg.moveTo(648, 122); srg.lineTo(128, 655);
+        srg.stroke();
+        const rightInkAlpha = opts.allRevealed ? 0.72 : 0.94;
+        if (heavyInkImg) {
+          srg.save();
+          srg.globalCompositeOperation = 'multiply';
+          srg.globalAlpha = rightInkAlpha;
+          srg.translate(585, 185);
+          srg.rotate(0.16);
+          srg.drawImage(heavyInkImg, -148, -142, 296, 284);
+          srg.restore();
+        }
+        if (inkClusterImg) {
+          srg.save();
+          srg.globalCompositeOperation = 'multiply';
+          srg.globalAlpha = rightInkAlpha * 0.88;
+          srg.translate(540, 265);
+          srg.rotate(-0.14);
+          srg.scale(-1, 1);
+          srg.drawImage(inkClusterImg, -135, -68, 270, 136);
+          srg.restore();
+        }
+        const vig = srg.createRadialGradient(W * 0.50, H * 0.46, 155, W * 0.50, H * 0.46, 560);
+        vig.addColorStop(0, 'rgba(22, 16, 11, 0)');
+        vig.addColorStop(0.72, 'rgba(26, 18, 13, 0.16)');
+        vig.addColorStop(1, 'rgba(18, 12, 8, 0.42)');
+        srg.fillStyle = vig;
+        srg.fillRect(0, 0, W, H);
+        srg.restore();
+
+        if (teddyLitNow) {
+          srg.save();
+          srg.translate(148, 760);
+          srg.rotate(1.8 * Math.PI / 180);
+          drawHandwrittenLine(srg, pageDef.teddyEdgeNote, 0, 0, 'shaky', {
+            fontScale: 0.92,
+            colorOverride: '#2B1F16',
+            seed: 588,
           });
-          lg.restore();
+          srg.restore();
         }
-      });
-
-      // 右页页角泰迪旁小字（光斑照到泰迪时显现）
-      if (opts.teddyLit) {
-        rg.save();
-        rg.translate(148, 760);
-        rg.rotate(1.8 * Math.PI / 180);
-        drawHandwrittenLine(rg, pageDef.teddyEdgeNote, 0, 0, 'shaky', {
-          fontScale: 0.92,
-          colorOverride: '#2B1F16',
-          seed: 588,
-        });
-        rg.restore();
+        rightNeedsUpload = true;
       }
 
-      // 实时提灯暖光斑视觉反馈
-      if (spot) {
-        if (spot.x <= 0.55) {
+      // 2) 离屏缓存左页三行墨块与透光字（按 5% 步长量化，仅在透字进度实际推进时重建）
+      const progBuckets = [0, 1, 2].map((i) => (revealed[i] ? 20 : Math.min(19, Math.floor((progress[i] || 0) * 20))));
+      const nextInkKey = `${p4StaticKey}|${progBuckets.join(',')}`;
+      let leftNeedsUpload = false;
+      if (nextInkKey !== p4InkKey || !p4LeftWithInk) {
+        p4InkKey = nextInkKey;
+        if (!p4LeftWithInk) {
+          p4LeftWithInk = document.createElement('canvas');
+          p4LeftWithInk.width = W; p4LeftWithInk.height = H;
+        }
+        const ilg = p4LeftWithInk.getContext('2d');
+        ilg.drawImage(p4LeftStatic, 0, 0);
+
+        const lineYs = [362, 496, 636];
+        pageDef.backsideHiddenLines.forEach((line, idx) => {
+          const y = lineYs[idx];
+          const rev = revealed[idx] ? 1.0 : Math.min(0.95, progBuckets[idx] / 20);
+          const blotchAlpha = Math.max(0.32, 0.96 - rev * 0.62);
+          const rr = seededRand(540 + idx * 31);
+          ilg.save();
+          ilg.globalCompositeOperation = 'multiply';
+          if (heavyInkImg || inkClusterImg) {
+            if (heavyInkImg) {
+              const heavyStamps = [
+                [
+                  { cx: 242, cy: y - 10, w: 268, h: 150, rot: -0.06, flip: 1, a: 0.95 },
+                  { cx: 472, cy: y - 6, w: 256, h: 146, rot: 0.08, flip: -1, a: 0.92 },
+                ],
+                [
+                  { cx: 230, cy: y - 8, w: 252, h: 148, rot: 0.07, flip: -1, a: 0.94 },
+                  { cx: 446, cy: y - 12, w: 278, h: 156, rot: -0.05, flip: 1, a: 0.96 },
+                ],
+                [
+                  { cx: 262, cy: y - 10, w: 274, h: 150, rot: -0.08, flip: 1, a: 0.94 },
+                  { cx: 492, cy: y - 6, w: 246, h: 144, rot: 0.06, flip: -1, a: 0.90 },
+                ],
+              ][idx] || [];
+              for (const stp of heavyStamps) {
+                ilg.save();
+                ilg.globalAlpha = blotchAlpha * stp.a;
+                ilg.translate(stp.cx + (rr() - 0.5) * 12, stp.cy + (rr() - 0.5) * 8);
+                ilg.rotate(stp.rot);
+                ilg.scale(stp.flip, 1);
+                ilg.drawImage(heavyInkImg, -stp.w / 2, -stp.h / 2, stp.w, stp.h);
+                ilg.restore();
+              }
+            }
+            if (inkClusterImg) {
+              const stampLayouts = [
+                [
+                  { cx: 255, cy: y - 10, w: 315, h: 128, rot: -0.07, flip: 1, a: 0.90 },
+                  { cx: 482, cy: y - 6, w: 292, h: 120, rot: 0.06, flip: -1, a: 0.86 },
+                ],
+                [
+                  { cx: 232, cy: y - 8, w: 275, h: 122, rot: 0.08, flip: -1, a: 0.88 },
+                  { cx: 442, cy: y - 14, w: 330, h: 134, rot: -0.05, flip: 1, a: 0.92 },
+                ],
+                [
+                  { cx: 265, cy: y - 12, w: 320, h: 126, rot: -0.09, flip: 1, a: 0.90 },
+                  { cx: 492, cy: y - 6, w: 280, h: 118, rot: 0.05, flip: -1, a: 0.85 },
+                ],
+              ][idx] || [];
+              for (const stp of stampLayouts) {
+                ilg.save();
+                ilg.globalAlpha = blotchAlpha * stp.a;
+                ilg.translate(stp.cx + (rr() - 0.5) * 14, stp.cy + (rr() - 0.5) * 8);
+                ilg.rotate(stp.rot);
+                ilg.scale(stp.flip, 1);
+                ilg.drawImage(inkClusterImg, -stp.w / 2, -stp.h / 2, stp.w, stp.h);
+                ilg.restore();
+              }
+            }
+            ilg.globalAlpha = blotchAlpha * 0.58;
+            ilg.strokeStyle = '#14100D';
+            ilg.lineCap = 'round';
+            for (let s = 0; s < 10; s++) {
+              const sy = y - 34 + rr() * 54;
+              ilg.lineWidth = 2.0 + rr() * 3.4;
+              ilg.beginPath();
+              ilg.moveTo(82 + rr() * 44, sy);
+              ilg.quadraticCurveTo(350 + (rr() - 0.5) * 90, sy + (rr() - 0.5) * 32, 646 - rr() * 48, sy + (rr() - 0.5) * 24);
+              ilg.stroke();
+            }
+          } else {
+            ilg.globalAlpha = blotchAlpha;
+            ilg.strokeStyle = '#1B1613';
+            for (let s = 0; s < 22; s++) {
+              const sy = y - 28 + s * 2.4 + (rr() - 0.5) * 3;
+              ilg.lineWidth = 4 + rr() * 4;
+              ilg.beginPath();
+              ilg.moveTo(96 + rr() * 14, sy);
+              ilg.quadraticCurveTo(360, sy + (rr() - 0.5) * 10, 650 - rr() * 16, sy + (rr() - 0.5) * 5);
+              ilg.stroke();
+            }
+          }
+          ilg.restore();
+
+          if (rev > 0.05) {
+            ilg.save();
+            const gGlow = ilg.createRadialGradient(360, y - 6, 18, 360, y - 6, 290);
+            gGlow.addColorStop(0, `rgba(240, 186, 102, ${0.34 * rev})`);
+            gGlow.addColorStop(1, 'rgba(240, 186, 102, 0)');
+            ilg.fillStyle = gGlow;
+            ilg.fillRect(72, y - 48, 620, 80);
+            drawHandwrittenLine(ilg, line, 104, y, 'shaky', {
+              fontScale: 1.08,
+              alphaMul: 0.25 + rev * 0.75,
+              colorOverride: rev > 0.85 ? '#221710' : '#4C3828',
+              seed: 560 + idx,
+            });
+            ilg.restore();
+          }
+        });
+        leftNeedsUpload = true;
+      }
+
+      // 3) 仅拷贝离屏缓存并叠绘单层提灯光斑（极轻 O(1) blit，绝不反复生成纸纹/墨块）
+      const spotOnLeft = !!(spot && spot.x <= 0.55);
+      const spotOnRight = !!(spot && spot.x >= 0.45);
+      if (leftNeedsUpload || spotOnLeft || !spot) {
+        lg.drawImage(p4LeftWithInk, 0, 0);
+        if (spotOnLeft) {
           const sx = (spot.x / 0.5) * W;
           const sy = spot.y * H;
           const rad = lg.createRadialGradient(sx, sy, 14, sx, sy, 195);
@@ -460,7 +503,11 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null } = {}) {
           lg.fillStyle = rad;
           lg.fillRect(0, 0, W, H);
         }
-        if (spot.x >= 0.45) {
+        leftTex.needsUpdate = true;
+      }
+      if (rightNeedsUpload || spotOnRight || p4RightHadSpot) {
+        rg.drawImage(p4RightStatic, 0, 0);
+        if (spotOnRight) {
           const sx = ((spot.x - 0.5) / 0.5) * W;
           const sy = spot.y * H;
           const rad = rg.createRadialGradient(sx, sy, 14, sx, sy, 195);
@@ -470,7 +517,10 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null } = {}) {
           rg.fillStyle = rad;
           rg.fillRect(0, 0, W, H);
         }
+        p4RightHadSpot = spotOnRight;
+        rightTex.needsUpdate = true;
       }
+      return;
     } else if (id === 'spread5_lastline') {
       // 左页左上 2700K 暖黄台灯斜射柔光晕（营造左亮暖、右冷紫极光的极致色彩呼应）
       lg.save();

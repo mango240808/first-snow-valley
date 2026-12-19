@@ -141,7 +141,7 @@ function buildProceduralSnowmanParts(csm) {
     buildFn(g);
     g.traverse((o) => {
       if (o.isMesh) {
-        o.castShadow = true;
+        o.castShadow = (name === 'Snowman_Base' || name === 'Snowman_Torso' || name === 'Snowman_Head');
         o.receiveShadow = true;
       }
     });
@@ -262,6 +262,33 @@ export function createInteractiveSnowman({
   baseApron.receiveShadow = true;
   root.add(baseApron);
 
+  // Round 20 P1: 雪人脚底柔和径向接触阴影贴花（替代细碎配件 15 路冗余 CSM 阴影，接地更自然）
+  {
+    const csCanvas = document.createElement('canvas');
+    csCanvas.width = csCanvas.height = 64;
+    const csCtx = csCanvas.getContext('2d');
+    const cg = csCtx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    cg.addColorStop(0.0, 'rgba(10, 18, 34, 0.56)');
+    cg.addColorStop(0.58, 'rgba(12, 22, 40, 0.28)');
+    cg.addColorStop(1.0, 'rgba(12, 22, 40, 0.0)');
+    csCtx.fillStyle = cg;
+    csCtx.fillRect(0, 0, 64, 64);
+    const csTex = new THREE.CanvasTexture(csCanvas);
+    const csMat = new THREE.MeshBasicMaterial({
+      map: csTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const contactShadow = new THREE.Mesh(new THREE.PlaneGeometry(1.58, 1.58).rotateX(-Math.PI / 2), csMat);
+    contactShadow.name = 'snowman-contact-shadow';
+    contactShadow.position.set(position.x, deckY + 0.005, position.z);
+    contactShadow.renderOrder = 1;
+    root.add(contactShadow);
+  }
+
   // 撞击生成的“雪摊一地”雪滩池（最多 10 处主/次级碎雪滩，模拟雪球炸碎满地散雪）
   const splatPool = [];
   for (let i = 0; i < 10; i++) {
@@ -286,7 +313,7 @@ export function createInteractiveSnowman({
   const CHUNK_COUNT = 180;
   const chunkGeo = new THREE.DodecahedronGeometry(0.056, 0);
   const chunkInst = new THREE.InstancedMesh(chunkGeo, snowSplatMat, CHUNK_COUNT);
-  chunkInst.castShadow = true;
+  chunkInst.castShadow = false;
   chunkInst.receiveShadow = true;
   chunkInst.visible = false;
   chunkInst.frustumCulled = false;
@@ -501,6 +528,8 @@ export function createInteractiveSnowman({
       cloned.position.set(0, 0, 0);
       cloned.quaternion.identity();
       cloned.scale.set(1, 1, 1);
+      const isCoreBody = spec.name === 'Snowman_Base' || spec.name === 'Snowman_Torso' || spec.name === 'Snowman_Head';
+      cloned.traverse((o) => { if (o.isMesh) o.castShadow = isCoreBody; });
       wrapperGlb.add(cloned);
       hitTargets.push(wrapperGlb);
     }
@@ -591,6 +620,8 @@ export function createInteractiveSnowman({
           if (pObj.spec.name === 'Snowman_Hat' || pObj.spec.name === 'Snowman_Scarf') {
             cloned.visible = (oid === 'classic');
           }
+          const isCoreBody = pObj.spec.name === 'Snowman_Base' || pObj.spec.name === 'Snowman_Torso' || pObj.spec.name === 'Snowman_Head';
+          cloned.traverse((o) => { if (o.isMesh) o.castShadow = isCoreBody; });
           pObj.wrapperGlb.add(cloned);
           pObj.origGlbChildren = [cloned];
           if (!hitTargets.includes(pObj.wrapperGlb)) hitTargets.push(pObj.wrapperGlb);
@@ -696,7 +727,7 @@ export function createInteractiveSnowman({
     aurora.visible = false;
     out.aurora = aurora;
 
-    Object.values(out).forEach((g) => g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }));
+    Object.values(out).forEach((g) => g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } }));
     return out;
   }
 
@@ -721,7 +752,7 @@ export function createInteractiveSnowman({
         knot.position.set(0, -0.02, 0.29);
         g.add(knot);
       }
-      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
       g.visible = false;
       return g;
     };

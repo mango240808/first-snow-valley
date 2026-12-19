@@ -182,6 +182,7 @@ uniform float uMaxDist;
 uniform float uThickness;
 uniform float uFrameJitter;
 uniform float uIndoor;
+uniform float uMaxRough;
 uniform vec3 uFallbackSky;
 uniform vec3 uFallbackHorizon;
 
@@ -234,8 +235,8 @@ float edgeVignette(vec2 uv) {
 void main() {
   vec4 refl = texture2D(tReflector, vUv);
   float mask = refl.a;
-  // 非反射像素首行早退，将射线步进严格限制在冰面与木屋地板
-  if (mask < 0.01) {
+  // 非反射像素与高粗糙度区域首行早退，将射线步进严格限制在光滑冰面与木屋常走动线油光地板
+  if (mask < 0.01 || refl.b > uMaxRough) {
     gl_FragColor = vec4(0.0);
     return;
   }
@@ -759,6 +760,7 @@ export class SSRPass extends Pass {
         uThickness: { value: 0.55 },
         uFrameJitter: { value: 0.0 },
         uIndoor: { value: 0.0 },
+        uMaxRough: { value: 0.62 },
         uFallbackSky: { value: new THREE.Color(0x09162d) },
         uFallbackHorizon: { value: new THREE.Color(0x162b4c) },
       },
@@ -856,6 +858,7 @@ export class SSRPass extends Pass {
     this.scale = nextScale;
     this.traceMat.uniforms.uMaxSteps.value = cfg.steps || 24;
     this.traceMat.uniforms.uBinarySteps.value = cfg.binarySteps || 4;
+    this.traceMat.uniforms.uMaxRough.value = typeof cfg.maxRough === 'number' ? cfg.maxRough : 0.62;
     this.blurPasses = cfg.blurPasses ?? 1;
     this.compositeMat.uniforms.uIndirectBounce.value = cfg.indirectBounce || 0.0;
     if (scaleChanged) this._resizeTargets();

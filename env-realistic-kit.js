@@ -86,6 +86,162 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     return g.index ? Math.round(g.index.count / 3) : Math.round((g.attributes.position?.count || 0) / 3);
   }
 
+  /**
+   * 针对远景树冠 LOD2_Foliage（1 个 84 面实心冷杉锥芯 + ~160 张独立 2 面松针插片）做运行时连通分量抽稀：
+   * - 100% 保留实心锥芯，杜绝远山树木变透明/穿帮
+   * - 按 keepCardRatio 均匀保留外围插片，并将保留卡片绕各自质心外扩 expandScale 倍以保丰满轮廓
+   * - 紧凑重索引释放无用顶点，单棵远景树面数由 ~500 直降至 ~170（LOD2）/ ~100（LOD3）
+   */
+  function buildLightweightFarFoliage(srcGeo, keepCardRatio = 0.26, expandScale = 1.38) {
+    if (!srcGeo || !srcGeo.attributes?.position) return srcGeo;
+    const posAttr = srcGeo.attributes.position;
+    const nrmAttr = srcGeo.attributes.normal;
+    const uvAttr = srcGeo.attributes.uv;
+    const idxAttr = srcGeo.index;
+    const vCount = posAttr.count;
+    const triCount = idxAttr ? Math.floor(idxAttr.count / 3) : Math.floor(vCount / 3);
+    if (triCount <= 120) return srcGeo;
+
+    const getIdx = (k) => (idxAttr ? idxAttr.getX(k) : k);
+    const parent = new Int32Array(vCount);
+    for (let i = 0; i < vCount; i++) parent[i] = i;
+    const find = (x) => {
+      while (parent[x] !== x) {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+      }
+      return x;
+    };
+    const union = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[ra] = rb;
+    };
+
+    for (let t = 0; t < triCount; t++) {
+      const a = getIdx(t * 3);
+      const b = getIdx(t * 3 + 1);
+      const c = getIdx(t * 3 + 2);
+      union(a, b);
+      union(b, c);
+    }
+
+    const compTris = new Map();
+    for (let t = 0; t < triCount; t++) {
+      const r = find(getIdx(t * 3));
+      let arr = compTris.get(r);
+      if (!arr) { arr = []; compTris.set(r, arr); }
+      arr.push(t);
+    }
+
+    const coreComps = [];
+    const cardComps = [];
+    for (const tris of compTris.values()) {
+      if (tris.length > 4) {
+        coreComps.push(tris);
+      } else {
+        // 计算卡片质心用于按高度有序抽稀 & 外扩
+        let sx = 0, sy = 0, sz = 0, cnt = 0;
+        const vSet = new Set();
+        for (let i = 0; i < tris.length; i++) {
+          const t = tris[i];
+          for (let k = 0; k < 3; k++) {
+            const vi = getIdx(t * 3 + k);
+            if (!vSet.has(vi)) {
+              vSet.add(vi);
+              sx += posAttr.getX(vi);
+              sy += posAttr.getY(vi);
+              sz += posAttr.getZ(vi);
+              cnt++;
+            }
+          }
+        }
+        cardComps.push({
+          tris,
+          verts: vSet,
+          cx: sx / Math.max(1, cnt),
+          cy: sy / Math.max(1, cnt),
+          cz: sz / Math.max(1, cnt),
+        });
+      }
+    }
+
+    // 按高度排序后均匀步长抽稀，确保树顶到树底分布均匀
+    cardComps.sort((a, b) => a.cy - b.cy);
+    const keepCards = [];
+    if (keepCardRatio > 0 && cardComps.length > 0) {
+      const targetCards = Math.max(6, Math.round(cardComps.length * keepCardRatio));
+      const step = cardComps.length / targetCards;
+      for (let i = 0; i < targetCards; i++) {
+        const pick = cardComps[Math.min(cardComps.length - 1, Math.floor((i + 0.5) * step))];
+        keepCards.push(pick);
+      }
+    }
+
+    const keptTris = [];
+    const vertExpandCenter = new Map();
+    for (const tris of coreComps) {
+      for (let i = 0; i < tris.length; i++) keptTris.push(tris[i]);
+    }
+    for (const card of keepCards) {
+      for (let i = 0; i < card.tris.length; i++) keptTris.push(card.tris[i]);
+      if (expandScale > 1.001) {
+        for (const vi of card.verts) {
+          vertExpandCenter.set(vi, card);
+        }
+      }
+    }
+
+    const remap = new Int32Array(vCount).fill(-1);
+    const newPos = [];
+    const newNrm = [];
+    const newUv = [];
+    const newIdx = new Uint32Array(keptTris.length * 3);
+    let nextV = 0;
+
+    for (let i = 0; i < keptTris.length; i++) {
+      const t = keptTris[i];
+      for (let k = 0; k < 3; k++) {
+        const oldV = getIdx(t * 3 + k);
+        let nv = remap[oldV];
+        if (nv === -1) {
+          nv = nextV++;
+          remap[oldV] = nv;
+          let px = posAttr.getX(oldV);
+          let py = posAttr.getY(oldV);
+          let pz = posAttr.getZ(oldV);
+          const card = vertExpandCenter.get(oldV);
+          if (card) {
+            px = card.cx + (px - card.cx) * expandScale;
+            py = card.cy + (py - card.cy) * expandScale;
+            pz = card.cz + (pz - card.cz) * expandScale;
+          }
+          newPos.push(px, py, pz);
+          if (nrmAttr) {
+            newNrm.push(nrmAttr.getX(oldV), nrmAttr.getY(oldV), nrmAttr.getZ(oldV));
+          } else {
+            newNrm.push(0, 1, 0);
+          }
+          if (uvAttr) {
+            newUv.push(uvAttr.getX(oldV), uvAttr.getY(oldV));
+          } else {
+            newUv.push(0, 0);
+          }
+        }
+        newIdx[i * 3 + k] = nv;
+      }
+    }
+
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(newPos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(newNrm, 3));
+    out.setAttribute('uv', new THREE.Float32BufferAttribute(newUv, 2));
+    out.setIndex(new THREE.BufferAttribute(nextV < 65535 ? new Uint16Array(newIdx) : newIdx, 1));
+    out.computeBoundingBox();
+    out.computeBoundingSphere();
+    return out;
+  }
+
   async function loadDualTree(id, lodNames) {
     try {
       const gltf = await fetchGltf(id);
@@ -123,9 +279,27 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       configureTex(foliageMats.normalMap, false, false);
       configureTex(foliageMats.ormMap, false, false);
 
-      const trunkLods = lodNames.map((ln) => trunkGeos[ln] || trunkGeos._first).filter(Boolean);
-      const foliageLods = lodNames.map((ln) => foliageGeos[ln] || foliageGeos._first).filter(Boolean);
-      if (!foliageLods.length) return null;
+      const rawTrunkLods = lodNames.map((ln) => trunkGeos[ln] || trunkGeos._first).filter(Boolean);
+      const rawFoliageLods = lodNames.map((ln) => foliageGeos[ln] || foliageGeos._first).filter(Boolean);
+      if (!rawFoliageLods.length) return null;
+
+      // 生成 4 级轻量化 LOD：LOD0/LOD1 保持原汁原味双部件精模；
+      // LOD2（中远景）按连通分量抽稀至 ~170 面并免绘独立树干；LOD3（360m+ 远山）仅留实心绿锥芯 + 少量外扩轮廓插片（~100 面）
+      const baseFarGeo = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
+      const farLod2 = buildLightweightFarFoliage(baseFarGeo, 0.25, 1.38);
+      const farLod3 = buildLightweightFarFoliage(baseFarGeo, 0.055, 1.46);
+      const foliageLods = [
+        rawFoliageLods[0],
+        rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
+        farLod2,
+        farLod3,
+      ];
+      const trunkLods = [
+        rawTrunkLods[0] || null,
+        rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
+        null,
+        null,
+      ];
 
       const bb = new THREE.Box3();
       if (trunkLods[0]?.boundingBox) bb.union(trunkLods[0].boundingBox);
@@ -153,7 +327,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
         map: foliageMats.map || fallbackAlb,
         normalMap: foliageMats.normalMap || fallbackNrm,
         ormMap: foliageMats.ormMap || fallbackOrm,
-        tris: lodNames.map((_, idx) => countGeoTris(trunkLods[idx]) + countGeoTris(foliageLods[idx])),
+        tris: foliageLods.map((fg, idx) => countGeoTris(trunkLods[idx]) + countGeoTris(fg)),
       };
     } catch (err) {
       console.warn(`[env-realistic-kit] skip dual tree ${id}:`, err?.message || err);

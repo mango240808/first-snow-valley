@@ -156,7 +156,7 @@ function buildProceduralStation(csm) {
   }
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.29, 0.76, 16), oakMat);
   barrel.position.y = 0.38;
-  barrel.castShadow = true;
+  barrel.castShadow = false;
   barrel.receiveShadow = true;
   g.add(barrel);
   for (const hy of [0.12, 0.38, 0.66]) {
@@ -173,7 +173,7 @@ function buildProceduralStation(csm) {
   for (const [bx, by, bz] of pile) {
     const b = new THREE.Mesh(ballGeo, snowMat);
     b.position.set(bx, by, bz);
-    b.castShadow = true;
+    b.castShadow = false;
     g.add(b);
   }
   const lan = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), glowMat);
@@ -385,7 +385,7 @@ export function createSnowballGame({
   const balls = [];
   for (let i = 0; i < MAX_BALLS; i++) {
     const mesh = new THREE.Mesh(snowballGeo, snowballMat);
-    mesh.castShadow = true;
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.visible = false;
     root.add(mesh);

@@ -117,6 +117,14 @@ export class AudioEngine {
     this.bgResumeTime = 0;
     this.bgHadPlaying = false;
     this.requestedVinylIds = new Set();
+    this.vinylLoopMode = "list";
+  }
+
+  setVinylLoopMode(mode) {
+    this.vinylLoopMode = (mode === "single" || mode === "narrative") ? mode : "list";
+    if (this.activeVinylEl) {
+      this.activeVinylEl.loop = this.vinylLoopMode !== "list";
+    }
   }
 
   async unlock() {
@@ -720,16 +728,26 @@ export class AudioEngine {
         el.src = `./assets/audio/${track.id}.${this.preferredExt}?v=${VINYL_AUDIO_VERSION}`;
         this.vinylAudioPool.set(track.id, el);
       }
-      el.loop = !!loop;
+      const globalLoopMode = (typeof window !== "undefined" && window.__fsvAudio?.getLoopMode?.()) || this.vinylLoopMode || "list";
+      this.vinylLoopMode = globalLoopMode;
+      const shouldSingleLoop = !!loop && globalLoopMode !== "list";
+      el.loop = shouldSingleLoop;
       try { el.currentTime = 0; } catch {}
       const effVol = this.muted ? 0 : Math.max(0, Math.min(1, this.volume * 0.78));
       el.volume = effVol;
       el.onended = () => {
-        if (!loop && this.activeVinylEl === el) {
+        if (this.activeVinylEl !== el) return;
+        if (loop && this.vinylLoopMode === "list") {
+          const nextIdx = (idx + 1) % TRACKS.length;
+          this.startTrack(nextIdx, true, true);
+          return;
+        }
+        if (!shouldSingleLoop) {
           this.musicOn = false;
           this.currentTrack = -1;
           this.activeVinylEl = null;
           this.onMusicEnded?.();
+          try { window.__fsvAudio?.notifyExternalTrackChange?.(); } catch {}
         }
       };
       el.onerror = () => {
@@ -749,6 +767,7 @@ export class AudioEngine {
         }
       };
       this.activeVinylEl = el;
+      try { window.__fsvAudio?.notifyExternalTrackChange?.(); } catch {}
       const playPromise = el.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => {

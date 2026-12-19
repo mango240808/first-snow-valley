@@ -1146,6 +1146,61 @@ body.fsv-has-subtitle .interaction-hint {
   color: #e6fff4;
 }
 
+.htp-music-box {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(204, 228, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.htp-music-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.htp-music-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: rgba(255, 232, 184, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.htp-music-ctrls {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.15fr;
+  gap: 5px;
+}
+
+.htp-music-btn {
+  justify-content: center;
+  padding: 5px 6px;
+  font-size: 11px;
+  min-height: 28px;
+  white-space: nowrap;
+}
+
+.htp-loop-btn.is-single {
+  border-color: rgba(242, 206, 134, 0.65);
+  background: rgba(164, 114, 42, 0.32);
+  color: #fff5df;
+}
+
+.mc-music-title {
+  font-size: 11px;
+  color: rgba(255, 234, 188, 0.92);
+  margin: -2px 0 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .xl-enter-btn {
   appearance: none;
   margin-left: auto;

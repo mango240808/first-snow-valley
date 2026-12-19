@@ -1,5 +1,6 @@
 // First Snow Valley feature layer: four phases, four snow modes, aurora,
 // footprints, camera bookmarks, cabin door flow and the glass HUD.
+import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -784,6 +785,44 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
     fog: false,
   });
 
+  // P0 合批辅助：将刚体容器内同材质的直接子 Mesh 烘焙局部变换并合批为单 Draw Call（不动子 Group 骨骼节点）
+  function batchStaticGroup(container) {
+    container.updateMatrixWorld(true);
+    const byMat = new Map();
+    const toRemove = [];
+    for (let i = 0; i < container.children.length; i++) {
+      const ch = container.children[i];
+      if (!ch.isMesh || !ch.geometry || !ch.material || Array.isArray(ch.material)) continue;
+      ch.updateMatrix();
+      const g = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
+      g.applyMatrix4(ch.matrix);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      for (const attrName of Object.keys(g.attributes)) {
+        if (attrName !== 'position' && attrName !== 'normal') g.deleteAttribute(attrName);
+      }
+      let arr = byMat.get(ch.material);
+      if (!arr) { arr = []; byMat.set(ch.material, arr); }
+      arr.push(g);
+      toRemove.push(ch);
+    }
+    if (toRemove.length <= byMat.size) {
+      for (const arr of byMat.values()) for (const g of arr) g.dispose();
+      return;
+    }
+    for (const ch of toRemove) {
+      container.remove(ch);
+      ch.geometry?.dispose?.();
+    }
+    for (const [mat, geos] of byMat.entries()) {
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      if (geos.length > 1) for (const g of geos) g.dispose();
+      if (!merged) continue;
+      const m = new THREE.Mesh(merged, mat);
+      m.userData.noRefr = true;
+      container.add(m);
+    }
+  }
+
   // 1. 古典欧式锻金卷草雪橇（流线型曲线侧板 ExtrudeGeometry + 双卷草滑轨 + 防风马灯 + 麻布礼物袋）
   const sleigh = new THREE.Group();
   const addPart = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parentObj = sleigh) => {
@@ -942,9 +981,17 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
   santaGroup.add(santaRightArm);
 
   sleigh.add(santaGroup);
+  batchStaticGroup(santaRightElbow);
+  batchStaticGroup(santaRightArm);
+  batchStaticGroup(santaHeadPivot);
+  batchStaticGroup(santaGroup);
+  batchStaticGroup(sleigh);
   procGroup.add(sleigh);
 
   // 2. 写实解剖级 6 只成双奔跑驯鹿编队（分段流线躯干 + 真实多分支树枝鹿角 + 大腿/小腿/蹄部双关节凌空跨步！）
+  const sharedThighGeo = new THREE.CylinderGeometry(0.095, 0.068, 0.52, 8);
+  const sharedShinGeo = new THREE.CylinderGeometry(0.056, 0.042, 0.50, 7);
+  const sharedHoofGeo = new THREE.CylinderGeometry(0.046, 0.058, 0.11, 7);
   const deerRigs = [];
   const rudolphMats = [];
   const makeRealisticDeer = (x, y, z, phase, isRudolph) => {
@@ -1067,21 +1114,23 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
     for (const ls of limbSpecs) {
       const upper = new THREE.Group();
       upper.position.set(ls.x, ls.y, ls.z);
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.068, 0.52, 8), deerCoatMat);
+      const thigh = new THREE.Mesh(sharedThighGeo, deerCoatMat);
       thigh.position.y = -0.24;
       upper.add(thigh);
       const lower = new THREE.Group();
       lower.position.set(0, -0.48, 0);
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.042, 0.50, 7), deerCoatMat);
+      const shin = new THREE.Mesh(sharedShinGeo, deerCoatMat);
       shin.position.y = -0.24;
       lower.add(shin);
-      const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.11, 7), hoofMat);
+      const hoof = new THREE.Mesh(sharedHoofGeo, hoofMat);
       hoof.position.y = -0.51;
       lower.add(hoof);
       upper.add(lower);
       g.add(upper);
       limbs.push({ upper, lower, isFront: ls.isFront, off: ls.off });
     }
+    batchStaticGroup(neckGrp);
+    batchStaticGroup(g);
     procGroup.add(g);
     deerRigs.push({ group: g, neckGrp, limbs, phase, baseY: y });
     return g;
@@ -1398,41 +1447,43 @@ function buildSantaSleigh(THREE, scene, heroAssets = null) {
     dustUniforms.uTime.value = elapsed;
     dustUniforms.uPixelRatio.value = pixelRatio;
 
-    // 圣诞老人招手骨骼（肩+肘协同舒展挥手）与自然侧身转头动画
+    // 仅在程序化雪橇可见时更新其骨骼动画（GLB 加载隐藏 procGroup 后彻底零 CPU 开销）
     const targetWave = (wavingActive || scopeActive) ? 1.0 : 0.15;
     waveAmount += (targetWave - waveAmount) * Math.min(1, dt * 4.5);
-    if (waveAmount > 0.25) {
-      santaHeadPivot.rotation.y = -1.28 * waveAmount + Math.sin(elapsed * 2.4) * 0.10 * waveAmount;
-      santaHeadPivot.rotation.x = 0.10 * waveAmount;
-      santaRightArm.rotation.x = 0.14 * waveAmount;
-      santaRightArm.rotation.z = -0.28 * waveAmount + Math.sin(elapsed * 7.6) * 0.42 * waveAmount;
-      santaRightElbow.rotation.z = Math.sin(elapsed * 7.6 - 0.55) * 0.48 * waveAmount;
-    } else {
-      santaHeadPivot.rotation.y = 0;
-      santaHeadPivot.rotation.x = 0;
-      santaRightArm.rotation.set(0.24, 0, -0.32 + Math.sin(elapsed * 2.5) * 0.08);
-      santaRightElbow.rotation.z = 0.18;
-    }
+    if (procGroup.visible) {
+      if (waveAmount > 0.25) {
+        santaHeadPivot.rotation.y = -1.28 * waveAmount + Math.sin(elapsed * 2.4) * 0.10 * waveAmount;
+        santaHeadPivot.rotation.x = 0.10 * waveAmount;
+        santaRightArm.rotation.x = 0.14 * waveAmount;
+        santaRightArm.rotation.z = -0.28 * waveAmount + Math.sin(elapsed * 7.6) * 0.42 * waveAmount;
+        santaRightElbow.rotation.z = Math.sin(elapsed * 7.6 - 0.55) * 0.48 * waveAmount;
+      } else {
+        santaHeadPivot.rotation.y = 0;
+        santaHeadPivot.rotation.x = 0;
+        santaRightArm.rotation.set(0.24, 0, -0.32 + Math.sin(elapsed * 2.5) * 0.08);
+        santaRightElbow.rotation.z = 0.18;
+      }
 
-    // 6 只驯鹿写实双关节空中凌空跨步（Galloping）周期动画 + 躯干微俯仰起伏
-    for (let i = 0; i < deerRigs.length; i++) {
-      const dr = deerRigs[i];
-      const gPhase = elapsed * 5.8 + dr.phase;
-      dr.group.position.y = dr.baseY + Math.sin(gPhase) * 0.22;
-      dr.group.rotation.z = Math.cos(gPhase) * 0.08;
-      dr.neckGrp.rotation.z = -Math.cos(gPhase) * 0.07;
-      for (let j = 0; j < dr.limbs.length; j++) {
-        const lb = dr.limbs[j];
-        const lp = gPhase + lb.off;
-        const swing = Math.sin(lp);
-        if (lb.isFront) {
-          // 前腿：大幅舒展前伸、收回时小腿自然深屈膝
-          lb.upper.rotation.z = swing * 0.95 + 0.16;
-          lb.lower.rotation.z = -Math.max(0, -swing) * 1.32 - 0.14;
-        } else {
-          // 后腿：有力后蹬伸直、前摆时自然收屈
-          lb.upper.rotation.z = swing * 0.88 - 0.14;
-          lb.lower.rotation.z = Math.max(0, swing) * 1.05 + 0.12;
+      // 6 只驯鹿写实双关节空中凌空跨步（Galloping）周期动画 + 躯干微俯仰起伏
+      for (let i = 0; i < deerRigs.length; i++) {
+        const dr = deerRigs[i];
+        const gPhase = elapsed * 5.8 + dr.phase;
+        dr.group.position.y = dr.baseY + Math.sin(gPhase) * 0.22;
+        dr.group.rotation.z = Math.cos(gPhase) * 0.08;
+        dr.neckGrp.rotation.z = -Math.cos(gPhase) * 0.07;
+        for (let j = 0; j < dr.limbs.length; j++) {
+          const lb = dr.limbs[j];
+          const lp = gPhase + lb.off;
+          const swing = Math.sin(lp);
+          if (lb.isFront) {
+            // 前腿：大幅舒展前伸、收回时小腿自然深屈膝
+            lb.upper.rotation.z = swing * 0.95 + 0.16;
+            lb.lower.rotation.z = -Math.max(0, -swing) * 1.32 - 0.14;
+          } else {
+            // 后腿：有力后蹬伸直、前摆时自然收屈
+            lb.upper.rotation.z = swing * 0.88 - 0.14;
+            lb.lower.rotation.z = Math.max(0, swing) * 1.05 + 0.12;
+          }
         }
       }
     }

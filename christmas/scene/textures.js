@@ -714,11 +714,12 @@ function drawPaper(ctx, w, h, seed) {
 }
 
 export function createProceduralTextures({ lowSpec = false } = {}) {
-  const hi = 1024;
-  const mid = 512;
-  const pbrHi = 512;
-  const pbrMid = 256;
-  const aniso = 8;
+  // Round 19: 手机流畅档恢复 512 底图 / aniso=4 节省约 60MB 显存并提升室内帧率，纸张文字贴图保持 512 高清可读
+  const hi = lowSpec ? 512 : 1024;
+  const mid = lowSpec ? 256 : 512;
+  const pbrHi = lowSpec ? 256 : 512;
+  const pbrMid = lowSpec ? 128 : 256;
+  const aniso = lowSpec ? 4 : 8;
 
   const oak = buildPBRSet(hi, hi, (c, w, h) => drawOakFloor(c, w, h, 17), {
     repeatX: 2.2, repeatY: 2.2, normalStrength: 2.5, roughMin: 0.44, roughMax: 0.88, pbrDim: pbrHi, anisotropy: aniso,
@@ -742,9 +743,9 @@ export function createProceduralTextures({ lowSpec = false } = {}) {
   const leather = buildPBRSet(mid, mid, (c, w, h) => drawLeather(c, w, h, 71), {
     repeatX: 2.0, repeatY: 2.0, normalStrength: 2.2, roughMin: 0.46, roughMax: 0.68, pbrDim: pbrMid, anisotropy: aniso,
   });
-  const paper = buildPBRSet(mid, mid, (c, w, h) => drawPaper(c, w, h, 83), {
+  const paper = buildPBRSet(512, 512, (c, w, h) => drawPaper(c, w, h, 83), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
-    normalStrength: 1.2, roughMin: 0.82, roughMax: 0.96, pbrDim: pbrMid, anisotropy: aniso,
+    normalStrength: 1.2, roughMin: 0.82, roughMax: 0.96, pbrDim: 256, anisotropy: aniso,
   });
 
   const needleCanvas = makeCanvas(lowSpec ? 192 : 256, lowSpec ? 192 : 256, drawNeedleFrond);

@@ -213,7 +213,7 @@ function buildProceduralStand(csm) {
   }
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.05, 0.64), oakMat);
   top.position.y = 0.78;
-  top.castShadow = true;
+  top.castShadow = false;
   top.receiveShadow = true;
   g.add(top);
   for (const sx of [-0.48, 0.48]) {
@@ -222,7 +222,7 @@ function buildProceduralStand(csm) {
       const h = isPost ? 1.62 : 0.76;
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.085, h, 0.085), oakMat);
       leg.position.set(sx, h * 0.5, sz);
-      leg.castShadow = true;
+      leg.castShadow = false;
       g.add(leg);
     }
   }

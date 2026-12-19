@@ -1,38 +1,38 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261218r18';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261217i';
-import { setupSnowValley } from './snowvalley.js?v=20261218r17';
-import { buildCabin } from './cabin.js?v=20261218r16';
-import { createIslandTree } from './island-tree.js?v=20261218r17';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261219r20';
+import { setupSnowValley } from './snowvalley.js?v=20261219r20';
+import { buildCabin } from './cabin.js?v=20261219r20';
+import { createIslandTree } from './island-tree.js?v=20261219r20';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261217p';
-import { createInteractiveSnowman } from './snowman-physics.js?v=20261217n';
+import { createInteractiveSnowman } from './snowman-physics.js?v=20261219r20';
 import { buildBridgeToCabinPath } from './cabin-path.js?v=20261217h';
-import { createSnowballGame } from './snowball-game.js?v=20261217h';
-import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261217h';
+import { createSnowballGame } from './snowball-game.js?v=20261219r20';
+import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261219r20';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
 import { createFireworkStation } from './firework-station.js?v=20261217p';
-import { createSnowCampfire } from './campfire-marshmallow.js?v=20261217p';
+import { createSnowCampfire } from './campfire-marshmallow.js?v=20261219r20';
 import { createPolaroidCamera } from './polaroid-camera.js';
-import { createMobileControls } from './mobile-controls.js?v=20261218r18';
+import { createMobileControls } from './mobile-controls.js?v=20261219r20';
 import { createStoryEngine } from './story-engine.js?v=20261218r17';
 import { createStoryUI } from './story-ui.js?v=20261218r16';
-import { createStory3DWorld } from './story-3d-world.js?v=20261218r18';
-import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261218r17';
+import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261219r20';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261217q';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261219r20';
 import {
   createQualityManager,
   QUALITY_PRESETS,
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261218r18';
-import { SSRPass } from './ssr-pass.js';
+} from './quality.js?v=20261219r20';
+import { SSRPass } from './ssr-pass.js?v=20261219r20';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js';
 import { CSM } from './vendor/addons/csm/CSM.js';
@@ -916,7 +916,9 @@ async function init(){
   let terrainMat = null;
   let terrain = null;
   let terrainVertexCount = 0;
-  const activeTerrainSeg = initialResolvedTier === 'performance' ? 400 : TERRAIN_SEG;
+  const activeTerrainSeg = initialResolvedTier === 'performance'
+    ? 360
+    : (initialResolvedTier === 'high' ? 460 : TERRAIN_SEG);
   {
     const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
@@ -1044,9 +1046,9 @@ async function init(){
     return Math.hypot(dx, dz);
   };
 
-  // grass blades
+  // grass blades（P0：COUNT=0 时彻底跳过，避免创建零实例 ShaderMaterial 与死对象）
   await tick('正在铺设河岸冬霜卵石…', 0.67);
-  {
+  if (GRASS_COUNT > 0) {
     const bladeGeo = new THREE.BufferGeometry();
     const segs = 3, w0 = 0.045;
     const bp = [], bn = [], bi = [];
@@ -1090,31 +1092,33 @@ async function init(){
     mesh.userData.noRefr = true;
 
     // dew droplets sitting on blade tips
-    const dewPos = new Float32Array(DEW_COUNT*3);
-    const dewSeed = new Float32Array(DEW_COUNT);
-    for (let i=0;i<DEW_COUNT;i++){
-      const j = (grng()*n)|0;
-      dewPos[i*3]   = offsets[j*3] + (grng()-0.5)*0.05;
-      dewPos[i*3+1] = offsets[j*3+1] + params[j*4]*(0.7+grng()*0.3);
-      dewPos[i*3+2] = offsets[j*3+2] + (grng()-0.5)*0.05;
-      dewSeed[i] = grng();
+    if (DEW_COUNT > 0 && n > 0) {
+      const dewPos = new Float32Array(DEW_COUNT*3);
+      const dewSeed = new Float32Array(DEW_COUNT);
+      for (let i=0;i<DEW_COUNT;i++){
+        const j = (grng()*n)|0;
+        dewPos[i*3]   = offsets[j*3] + (grng()-0.5)*0.05;
+        dewPos[i*3+1] = offsets[j*3+1] + params[j*4]*(0.7+grng()*0.3);
+        dewPos[i*3+2] = offsets[j*3+2] + (grng()-0.5)*0.05;
+        dewSeed[i] = grng();
+      }
+      const dewGeo = new THREE.BufferGeometry();
+      dewGeo.setAttribute('position', new THREE.BufferAttribute(dewPos, 3));
+      dewGeo.setAttribute('aSeed', new THREE.BufferAttribute(dewSeed, 1));
+      const dew = new THREE.Points(dewGeo, new THREE.ShaderMaterial({
+        uniforms: withU({}), vertexShader: SH.dewVert(COMMON), fragmentShader: SH.dewFrag(COMMON),
+        transparent: true, depthWrite: false }));
+      dew.frustumCulled = false; dew.renderOrder = 3; dew.userData.noRefr = true;
+      scene.add(dew);
     }
-    const dewGeo = new THREE.BufferGeometry();
-    dewGeo.setAttribute('position', new THREE.BufferAttribute(dewPos, 3));
-    dewGeo.setAttribute('aSeed', new THREE.BufferAttribute(dewSeed, 1));
-    const dew = new THREE.Points(dewGeo, new THREE.ShaderMaterial({
-      uniforms: withU({}), vertexShader: SH.dewVert(COMMON), fragmentShader: SH.dewFrag(COMMON),
-      transparent: true, depthWrite: false }));
-    dew.frustumCulled = false; dew.renderOrder = 3; dew.userData.noRefr = true;
-    scene.add(dew);
   }
 
-  // pebbles (shore + underwater，按画质分档控制数量并开启精确包围球裁剪，流畅档直省 57.6 万面)
+  // pebbles (shore + underwater，采用 20 面低模 + 按画质分档控制数量并开启精确包围球裁剪，高画质直省 31 万+ 碎石面)
   {
     const activePebbleCount = initialResolvedTier === 'performance'
-      ? 1800
-      : (initialResolvedTier === 'high' ? 4500 : PEBBLE_COUNT);
-    const geo = new THREE.IcosahedronGeometry(1, 1);
+      ? 1200
+      : (initialResolvedTier === 'high' ? 2400 : 4500);
+    const geo = new THREE.IcosahedronGeometry(1, 0);
     const mat = new THREE.ShaderMaterial({
       uniforms: withU({}), vertexShader: SH.rockVert(COMMON, false), fragmentShader: SH.rockFrag(COMMON) });
     const { mesh, offsets, params } = instanced(geo, activePebbleCount, mat);
@@ -1150,13 +1154,13 @@ async function init(){
     snowBoulder: envKit.snowBoulder?.tris || null,
   } : null;
 
-  // boulders（优先使用 Hyper3D 写实覆雪北欧花岗岩巨石 InstancedMesh，零破洞、自然岸线接地）
+  // boulders（优先使用 Hyper3D 写实覆雪北欧花岗岩巨石 InstancedMesh，高/流畅档启用 LOD1 减面 + 包围球视锥裁剪）
   {
     const bKit = envKit?.snowBoulder;
     const useRealBoulder = !!(bKit && bKit.lods?.length);
     const geo = useRealBoulder
-      ? (initialResolvedTier === 'performance' ? (bKit.lods[1] || bKit.lods[0]) : bKit.lods[0])
-      : new THREE.IcosahedronGeometry(1, 3);
+      ? (initialResolvedTier === 'cinematic' ? bKit.lods[0] : (bKit.lods[1] || bKit.lods[0]))
+      : new THREE.IcosahedronGeometry(1, 2);
     const mat = useRealBoulder
       ? new THREE.ShaderMaterial({
           uniforms: withU({
@@ -1173,15 +1177,32 @@ async function init(){
           fragmentShader: SH.rockFrag(COMMON),
         });
     const { mesh, offsets, params } = instanced(geo, boulders.length, mat);
+    let bMinX = Infinity, bMinY = Infinity, bMinZ = Infinity;
+    let bMaxX = -Infinity, bMaxY = -Infinity, bMaxZ = -Infinity;
     boulders.forEach((b, i) => {
-      offsets[i*3]=b.x; offsets[i*3+1]=b.y + (useRealBoulder ? -0.02 : b.s*0.12); offsets[i*3+2]=b.z;
-      params[i*4]=b.s * (useRealBoulder ? 1.15 : 1.0); params[i*4+1]=b.yaw; params[i*4+2]=b.seed; params[i*4+3]=b.flat;
+      const oy = b.y + (useRealBoulder ? -0.02 : b.s * 0.12);
+      const sc = b.s * (useRealBoulder ? 1.15 : 1.0);
+      offsets[i*3]=b.x; offsets[i*3+1]=oy; offsets[i*3+2]=b.z;
+      params[i*4]=sc; params[i*4+1]=b.yaw; params[i*4+2]=b.seed; params[i*4+3]=b.flat;
+      if (b.x - sc < bMinX) bMinX = b.x - sc;
+      if (b.x + sc > bMaxX) bMaxX = b.x + sc;
+      if (oy - sc < bMinY) bMinY = oy - sc;
+      if (oy + sc * 2 > bMaxY) bMaxY = oy + sc * 2;
+      if (b.z - sc < bMinZ) bMinZ = b.z - sc;
+      if (b.z + sc > bMaxZ) bMaxZ = b.z + sc;
     });
+    if (boulders.length > 0 && Number.isFinite(bMinX)) {
+      mesh.geometry.boundingSphere = new THREE.Sphere(
+        new THREE.Vector3((bMinX + bMaxX) * 0.5, (bMinY + bMaxY) * 0.5, (bMinZ + bMaxZ) * 0.5),
+        Math.hypot((bMaxX - bMinX) * 0.5, (bMaxY - bMinY) * 0.5, (bMaxZ - bMinZ) * 0.5) + 4.0,
+      );
+      mesh.frustumCulled = true;
+    }
     scene.add(mesh);
   }
 
   // wildflowers
-  {
+  if (FLOWER_COUNT > 0) {
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI/2).translate(0, 1.0, 0);
     const mat = new THREE.ShaderMaterial({
       uniforms: withU({}), vertexShader: SH.flowerVert(COMMON), fragmentShader: SH.flowerFrag(COMMON),
@@ -1382,7 +1403,7 @@ async function init(){
     p[i*4]=65+mrng()*120; p[i*4+1]=9+mrng()*16; p[i*4+2]=mrng()*10; p[i*4+3]=1.0+mrng()*1.8;
   }, 0.055, ISL.x + 175, 1850));
   // wind-blown snow plumes along high ridges
-  {
+  if (PLUME_COUNT > 0) {
     const peaks = [];
     for (let t=0; t<4000 && peaks.length < PLUME_COUNT; t++){
       const x = (mrng()*2-1)*3200;
@@ -1390,65 +1411,74 @@ async function init(){
       const y = coarse.sample(x, z);
       if (y > 1450 && (peaks.length===0 || peaks.every(p => Math.hypot(p.x-x, p.z-z) > 500))) peaks.push({x, z, y});
     }
-    scene.add(mistField(peaks.length, (i, c, p) => {
-      const pk = peaks[i];
-      c[i*3]=pk.x; c[i*3+1]=pk.y+25+mrng()*30; c[i*3+2]=pk.z;
-      p[i*4]=90+mrng()*120; p[i*4+1]=14+mrng()*18; p[i*4+2]=mrng()*10; p[i*4+3]=1.0+mrng()*1.5;
-    }, 0.30, -3600, 7200));
+    if (peaks.length > 0) {
+      scene.add(mistField(peaks.length, (i, c, p) => {
+        const pk = peaks[i];
+        c[i*3]=pk.x; c[i*3+1]=pk.y+25+mrng()*30; c[i*3+2]=pk.z;
+        p[i*4]=90+mrng()*120; p[i*4+1]=14+mrng()*18; p[i*4+2]=mrng()*10; p[i*4+3]=1.0+mrng()*1.5;
+      }, 0.30, -3600, 7200));
+    }
   }
 
   // ── drifting motes (pollen low / snow crystals) & insects ────────────────
   const moteCenterU = { value: new THREE.Vector3(CAM.x, 4.5, CAM.z - 25) };
-  {
+  if (MOTE_COUNT > 0 || INSECT_COUNT > 0) {
     const prng = mulberry32(424242);
-    const pos = new Float32Array(MOTE_COUNT*3);
-    const seed = new Float32Array(MOTE_COUNT);
-    for (let i=0;i<MOTE_COUNT;i++){
-      pos[i*3]   = CAM.x + (prng()*2-1)*60;
-      pos[i*3+1] = WATER_Y + 0.3 + prng()*8;
-      pos[i*3+2] = CAM.z + (prng()*2-1)*60 - 25;
-      seed[i] = prng();
+    if (MOTE_COUNT > 0) {
+      const pos = new Float32Array(MOTE_COUNT*3);
+      const seed = new Float32Array(MOTE_COUNT);
+      for (let i=0;i<MOTE_COUNT;i++){
+        pos[i*3]   = CAM.x + (prng()*2-1)*60;
+        pos[i*3+1] = WATER_Y + 0.3 + prng()*8;
+        pos[i*3+2] = CAM.z + (prng()*2-1)*60 - 25;
+        seed[i] = prng();
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+      const motes = new THREE.Points(geo, new THREE.ShaderMaterial({
+        uniforms: withU({ uMoteCenter: moteCenterU }),
+        vertexShader: SH.moteVert(COMMON), fragmentShader: SH.moteFrag(COMMON),
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      motes.frustumCulled = false; motes.renderOrder = 3; motes.userData.noRefr = true;
+      scene.add(motes);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-    const motes = new THREE.Points(geo, new THREE.ShaderMaterial({
-      uniforms: withU({ uMoteCenter: moteCenterU }),
-      vertexShader: SH.moteVert(COMMON), fragmentShader: SH.moteFrag(COMMON),
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    motes.frustumCulled = false; motes.renderOrder = 3; motes.userData.noRefr = true;
-    scene.add(motes);
 
-    const ipos = new Float32Array(INSECT_COUNT*3);
-    const iseed = new Float32Array(INSECT_COUNT);
-    let n = 0, tries = 0;
-    while (n < INSECT_COUNT && tries++ < 2400){
-      const x = CAM.x + (prng()*2-1)*42;
-      const z = CAM.z + (prng()*2-1)*42 - 12;
-      const y = fine.sample(x, z);
-      if (y > WATER_Y+0.8 || y < WATER_Y-1.2) continue;
-      ipos[n*3]=x; ipos[n*3+1]=WATER_Y+0.25+prng()*1.1; ipos[n*3+2]=z;
-      iseed[n]=prng(); n++;
+    if (INSECT_COUNT > 0) {
+      const ipos = new Float32Array(INSECT_COUNT*3);
+      const iseed = new Float32Array(INSECT_COUNT);
+      let n = 0, tries = 0;
+      while (n < INSECT_COUNT && tries++ < 2400){
+        const x = CAM.x + (prng()*2-1)*42;
+        const z = CAM.z + (prng()*2-1)*42 - 12;
+        const y = fine.sample(x, z);
+        if (y > WATER_Y+0.8 || y < WATER_Y-1.2) continue;
+        ipos[n*3]=x; ipos[n*3+1]=WATER_Y+0.25+prng()*1.1; ipos[n*3+2]=z;
+        iseed[n]=prng(); n++;
+      }
+      if (n > 0) {
+        const igeo = new THREE.BufferGeometry();
+        igeo.setAttribute('position', new THREE.BufferAttribute(ipos.slice(0, n*3), 3));
+        igeo.setAttribute('aSeed', new THREE.BufferAttribute(iseed.slice(0, n), 1));
+        const insects = new THREE.Points(igeo, new THREE.ShaderMaterial({
+          uniforms: withU({}), vertexShader: SH.insectVert(COMMON), fragmentShader: SH.insectFrag(COMMON),
+          transparent: true, depthWrite: false }));
+        insects.frustumCulled = false; insects.renderOrder = 3; insects.userData.noRefr = true;
+        scene.add(insects);
+      }
     }
-    const igeo = new THREE.BufferGeometry();
-    igeo.setAttribute('position', new THREE.BufferAttribute(ipos.slice(0, n*3), 3));
-    igeo.setAttribute('aSeed', new THREE.BufferAttribute(iseed.slice(0, n), 1));
-    const insects = new THREE.Points(igeo, new THREE.ShaderMaterial({
-      uniforms: withU({}), vertexShader: SH.insectVert(COMMON), fragmentShader: SH.insectFrag(COMMON),
-      transparent: true, depthWrite: false }));
-    insects.frustumCulled = false; insects.renderOrder = 3; insects.userData.noRefr = true;
-    scene.add(insects);
   }
 
   // ── birds circling over the valley ────────────────────────────────────────
-  {
+  const BIRD_COUNT = 0;
+  if (BIRD_COUNT > 0) {
     const brng = mulberry32(606);
     const geo = new THREE.PlaneGeometry(1, 0.34).rotateX(-Math.PI/2);
     const mat = new THREE.ShaderMaterial({
       uniforms: withU({}), vertexShader: SH.birdVert(COMMON), fragmentShader: SH.birdFrag(COMMON),
       side: THREE.DoubleSide });
-    const { mesh, offsets, params } = instanced(geo, 0, mat);
-    for (let i = 0; i < 0; i++){
+    const { mesh, offsets, params } = instanced(geo, BIRD_COUNT, mat);
+    for (let i = 0; i < BIRD_COUNT; i++){
       const cx = CAM.x - 80 + brng()*520;
       const cz = meanderC(cx) + (brng()-0.5)*240;
       const cy = Math.max(coarse.sample(cx, cz) + 40, 45) + brng()*90;
@@ -1575,24 +1605,25 @@ async function init(){
         yaw: trng()*Math.PI*2, seed: trng()*100, dly: trng() });
       placed++;
     }
-    // sapling understory driven by the same splatmap.a PDF (concentrated along lower foothills & clearings)
+    // sapling understory driven by the same splatmap.a PDF (集中布置在核心漫游区 220m 内，杜绝远山不可见矮树苗空耗 50 万面)
     tries = 0;
-    while (arch[SAPLING].list.length < 1150 && tries++ < 85000){
-      const x = (trng()*2 - 1)*720;
-      const z = 55 + (trng()*2 - 1)*680;
+    const saplingTarget = initialResolvedTier === 'cinematic' ? 560 : 420;
+    while (arch[SAPLING].list.length < saplingTarget && tries++ < 42000){
+      const x = -6 + (trng()*2 - 1)*235;
+      const z = 124 + (trng()*2 - 1)*215;
       if (Math.hypot(x - CAM.x, z - CAM.z) < 10) continue;
       if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
       if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 8) continue;
       const density = bakedTerrain.sampleForestDensity(x, z);
       if (density < 0.12 || trng() > density * 1.15) continue;
       const y = bakedTerrain.sampleHeight(x, z);
-      if (y < WATER_Y + 0.5 || y > WATER_Y + 62) continue;
+      if (y < WATER_Y + 0.5 || y > WATER_Y + 48) continue;
       if (slopeAt(x, z) > 0.44) continue;
       arch[SAPLING].list.push({ x, y, z, s: 0.62 + trng()*0.95,
         yaw: trng()*Math.PI*2, seed: trng()*100, dly: trng() });
     }
 
-    // 按距核心漫游区（出生点 / 木屋 / 河心岛）的距离分级 LOD0/LOD1/LOD2，并按空间网格分块启用视锥体裁剪
+    // 按距核心漫游区（出生点 / 木屋 / 河心岛）的距离分级 4 档 LOD0/LOD1/LOD2/LOD3，并按空间网格分块启用视锥体裁剪
     const distToCore = (x, z) => Math.min(
       Math.hypot(x - CAM.x, z - CAM.z),
       Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z),
@@ -1600,12 +1631,17 @@ async function init(){
     );
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 75 : 115)
+      ? (initialResolvedTier === 'performance' ? 65 : (initialResolvedTier === 'high' ? 90 : 125))
       : (initialResolvedTier === 'performance' ? 165 : 220);
     const LOD1_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 210 : 300)
+      ? (initialResolvedTier === 'performance' ? 175 : (initialResolvedTier === 'high' ? 240 : 320))
       : (initialResolvedTier === 'performance' ? 360 : 460);
-    const SHADOW_MAX_R = initialResolvedTier === 'performance' ? 340 : 640;
+    const LOD2_R = hasRealTrees
+      ? (initialResolvedTier === 'performance' ? 360 : (initialResolvedTier === 'high' ? 480 : 680))
+      : 9999;
+    const SHADOW_MAX_R = initialResolvedTier === 'performance'
+      ? 150
+      : (initialResolvedTier === 'high' ? 250 : 480);
 
     const setChunkBounds = (mesh, list, treeH) => {
       let minX = Infinity, minY = Infinity, minZ = Infinity;
@@ -1636,8 +1672,8 @@ async function init(){
     };
 
     const forestLodStats = {
-      lodRadii: [LOD0_R, LOD1_R],
-      lodCounts: [0, 0, 0],
+      lodRadii: [LOD0_R, LOD1_R, LOD2_R],
+      lodCounts: [0, 0, 0, 0],
       chunkMeshes: 0,
       totalForestTris: 0,
       shadowProxyTrees: 0,
@@ -1697,25 +1733,25 @@ async function init(){
       for (let i = 0; i < a.list.length; i++) {
         const tr = a.list[i];
         const d = distToCore(tr.x, tr.z);
-        const lod = d < LOD0_R ? 0 : (d < LOD1_R ? 1 : 2);
+        const lod = d < LOD0_R ? 0 : (d < LOD1_R ? 1 : (d < LOD2_R ? 2 : 3));
         forestLodStats.lodCounts[lod] += 1;
-        const cell = lod === 0 ? 150 : (lod === 1 ? 360 : 1050);
+        const cell = lod === 0 ? 150 : (lod === 1 ? 380 : (lod === 2 ? 960 : 1500));
         const key = `${lod}|${Math.floor(tr.x / cell)}|${Math.floor(tr.z / cell)}`;
         let bucket = chunkMap.get(key);
         if (!bucket) { bucket = { lod, list: [] }; chunkMap.set(key, bucket); }
         bucket.list.push(tr);
-        if (d <= SHADOW_MAX_R) shadowList.push(tr);
+        if (d <= SHADOW_MAX_R && archIdx !== SAPLING) shadowList.push(tr);
       }
 
       for (const { lod, list } of chunkMap.values()) {
         if (useRealTree && kitForArch.isDualPartTree) {
-          const effLod = archIdx === SAPLING ? Math.min(2, lod + 1) : Math.min(kitForArch.foliageLods.length - 1, lod);
+          const maxLodIdx = kitForArch.foliageLods.length - 1;
+          const effLod = archIdx === SAPLING ? Math.min(maxLodIdx, lod + 1) : Math.min(maxLodIdx, lod);
           const trunkGeo = kitForArch.trunkLods[Math.min(effLod, kitForArch.trunkLods.length - 1)];
-          const foliageGeo = kitForArch.foliageLods[Math.min(effLod, kitForArch.foliageLods.length - 1)];
-          const parts = [
-            { geo: trunkGeo, mat: envTrunkMat },
-            { geo: foliageGeo, mat: envFoliageMat },
-          ];
+          const foliageGeo = kitForArch.foliageLods[effLod];
+          const parts = trunkGeo
+            ? [{ geo: trunkGeo, mat: envTrunkMat }, { geo: foliageGeo, mat: envFoliageMat }]
+            : [{ geo: foliageGeo, mat: envFoliageMat }];
           for (const part of parts) {
             if (!part.geo || !part.mat) continue;
             const tCount = part.geo.index ? (part.geo.index.count / 3) : ((part.geo.attributes.position?.count || 0) / 3);
@@ -1733,7 +1769,8 @@ async function init(){
             forestLodStats.chunkMeshes += 1;
           }
         } else if (useRealTree) {
-          const effLod = archIdx === SAPLING ? Math.min(2, lod + 1) : Math.min(kitForArch.lods.length - 1, lod);
+          const maxLodIdx = kitForArch.lods.length - 1;
+          const effLod = archIdx === SAPLING ? Math.min(maxLodIdx, lod + 1) : Math.min(maxLodIdx, lod);
           const geo = kitForArch.lods[effLod];
           const tCount = geo.index ? (geo.index.count / 3) : ((geo.attributes.position?.count || 0) / 3);
           forestLodStats.totalForestTris += Math.round(tCount * list.length);
@@ -1749,7 +1786,7 @@ async function init(){
           scene.add(mesh);
           forestLodStats.chunkMeshes += 1;
         } else {
-          const gPack = a.lods[lod];
+          const gPack = a.lods[Math.min(a.lods.length - 1, lod)];
           const woodTris = (gPack.woodGeo.index?.count || 0) / 3;
           const leafTris = (gPack.leafGeo.index?.count || 0) / 3;
           forestLodStats.totalForestTris += Math.round((woodTris + leafTris) * list.length);
@@ -3275,9 +3312,10 @@ float deckNoise(vec2 p){
       ]) });
     }
   }
-  const initMsaa = hwDetect.isSafari
+  // Round 20 P1: 仅桌面端电影级保留 4x HalfFloat MSAA；桌面高画质/流畅与移动端关闭 HalfFloat MSAA 以消除高开销 MSAA Resolve
+  const initMsaa = (hwDetect.isSafari || isMobileMode)
     ? 0
-    : (initialResolvedTier === 'cinematic' ? 4 : (initialResolvedTier === 'high' ? (isMobileMode ? 2 : 4) : 0));
+    : (initialResolvedTier === 'cinematic' ? 4 : 0);
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: initMsaa });
   const mainRenderPass = new RenderPass(scene, camera);
   composer.addPass(mainRenderPass);
@@ -3896,7 +3934,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261218r16';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261219r20';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -4619,6 +4657,59 @@ float deckNoise(vec2 p){
           : '合书结局配乐已切换为：小濑村晶《You and Me》完整版'
       );
     });
+
+    // Round 19：手动切歌（5 首探索/完整钢琴 + 4 张木屋黑胶）与三态循环模式 UI 同步
+    const bgmTitleEl = document.getElementById('hud-bgm-title');
+    const bgmPrevBtn = document.getElementById('hud-bgm-prev');
+    const bgmNextBtn = document.getElementById('hud-bgm-next');
+    const bgmLoopBtn = document.getElementById('hud-bgm-loop');
+    const syncBgmPlayerUI = (detail = null) => {
+      const info = detail || ambientAudio.getCurrentTrackInfo?.() || {};
+      const lMode = detail?.loopMode || ambientAudio.getLoopMode?.() || 'list';
+      const lLabel = detail?.loopLabel || ambientAudio.getLoopLabel?.() || '列表循环';
+      const fullTitle = info.title || '小濑村晶 · You and Me';
+      const shortTitle = info.shortTitle || fullTitle;
+      if (bgmTitleEl) {
+        bgmTitleEl.textContent = fullTitle;
+        bgmTitleEl.title = `${fullTitle}（[ / ] 切歌 · L 切循环）`;
+      }
+      if (bgmLoopBtn) {
+        const icon = lMode === 'single' ? '🔂' : (lMode === 'narrative' ? '🌬️' : '🔁');
+        bgmLoopBtn.textContent = `${icon} ${lLabel}`;
+        bgmLoopBtn.classList.toggle('is-single', lMode === 'single');
+      }
+      window.__mobileControls?.setMusicUI?.({
+        title: fullTitle,
+        shortTitle,
+        loopMode: lMode,
+        loopLabel: lLabel,
+      });
+    };
+    syncBgmPlayerUI();
+    window.addEventListener('fsv:audio-track-change', (ev) => syncBgmPlayerUI(ev?.detail || null));
+    const handlePrevTrack = () => {
+      const item = ambientAudio.prevTrack?.();
+      syncBgmPlayerUI();
+      if (item) window.__merged?.toast?.(`🎵 切歌：${item.title}`);
+    };
+    const handleNextTrack = () => {
+      const item = ambientAudio.nextTrack?.();
+      syncBgmPlayerUI();
+      if (item) window.__merged?.toast?.(`🎵 切歌：${item.title}`);
+    };
+    const handleCycleLoop = () => {
+      const nextMode = ambientAudio.cycleLoopMode?.() || 'list';
+      const lLabel = ambientAudio.getLoopLabel?.() || '列表循环';
+      syncBgmPlayerUI();
+      const desc = nextMode === 'single'
+        ? '单曲循环（锁定当前曲目无缝重播）'
+        : (nextMode === 'narrative' ? '原版留白（按年份轮换并保留 20-40 秒风雪空档）' : '列表循环（9 首探索钢琴与黑胶顺序连播）');
+      window.__merged?.toast?.(`🔁 播放模式：${lLabel} · ${desc}`);
+    };
+    bgmPrevBtn?.addEventListener('click', (e) => { e.stopPropagation(); handlePrevTrack(); });
+    bgmNextBtn?.addEventListener('click', (e) => { e.stopPropagation(); handleNextTrack(); });
+    bgmLoopBtn?.addEventListener('click', (e) => { e.stopPropagation(); handleCycleLoop(); });
+    window.__fsvBgmActions = { prev: handlePrevTrack, next: handleNextTrack, cycleLoop: handleCycleLoop, syncUI: syncBgmPlayerUI };
   }
   storyEngine.setHooks({
     onYearChanged: (year, _cfg, meta = {}) => {
@@ -5843,7 +5934,19 @@ float deckNoise(vec2 p){
 
   // 统一同步 renderer / composer / refrRT / waterMat 分辨率（同时受 DPR 与总像素上限约束，防 4K/Retina 压垮核显）
   const initPresetCfg = QUALITY_PRESETS[initialResolvedTier] || QUALITY_PRESETS.high;
-  const drsState = { samples: 0, dtSum: 0, cooldown: 0, severeLowSec: 0, lastFps: null, lastAction: null };
+  const drsState = {
+    samples: 0,
+    dtSum: 0,
+    cooldown: 0,
+    severeLowSec: 0,
+    lowSec: 0,
+    fallbackStage: 0,
+    downgradeCount: 0,
+    lastFps: null,
+    lastAction: null,
+  };
+  let isAutoDowngradeApplying = false;
+  let hasCompletedInitialQualityApply = false;
   let activeRefrScale = initPresetCfg.refrScale ?? 0.65;
   let activeUseRefraction = initPresetCfg.useRefraction !== false;
   let activeMaxPixels = isMobileResolutionBoost ? getMobileTierMaxPixels(initialResolvedTier) : (initPresetCfg.maxPixels || 2100000);
@@ -5937,6 +6040,17 @@ float deckNoise(vec2 p){
       drsState.samples = 0;
       drsState.dtSum = 0;
       drsState.severeLowSec = 0;
+      drsState.lowSec = 0;
+      if (!isAutoDowngradeApplying) {
+        drsState.fallbackStage = 0;
+        // 仅运行期手动切档进入 15s 迟滞冷却；首次初始化不阻滞 3.5s 进场首轮护航
+        drsState.cooldown = hasCompletedInitialQualityApply ? 15.0 : 0;
+      }
+      hasCompletedInitialQualityApply = true;
+      const targetMsaa = (hwDetect.isSafari || isMobileMode) ? 0 : (preset.id === 'cinematic' ? 4 : 0);
+      if (composer.multisampling !== targetMsaa) {
+        composer.multisampling = targetMsaa;
+      }
       syncRenderTargets();
 
       // 2. 选择性半分辨率 SSR 参数与开关
@@ -6011,15 +6125,21 @@ float deckNoise(vec2 p){
     });
   }
 
-  // 快捷键 Q 循环切换三档画质、I 切换拖拽视角方向（不干扰输入与弹窗）
+  // 快捷键 Q 循环切换三档画质、I 切换拖拽视角方向、[ / ] 手动切歌、L 切换循环模式（不干扰输入与弹窗）
   addEventListener('keydown', (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     if (window.__isTypingTarget?.(e)) return;
     if (e.code === 'KeyQ') {
       userManuallyPickedQuality = true;
       qualityManager.cycleQuality({ persist: true, silent: false });
     } else if (e.code === 'KeyI' && !isMobileMode) {
       setDragLookMode(dragLookMode === 'intuitive' ? 'grab' : 'intuitive');
+    } else if (e.code === 'BracketLeft') {
+      window.__fsvBgmActions?.prev?.();
+    } else if (e.code === 'BracketRight') {
+      window.__fsvBgmActions?.next?.();
+    } else if (e.code === 'KeyL') {
+      window.__fsvBgmActions?.cycleLoop?.();
     }
   });
   document.getElementById('quality-controls')?.addEventListener('click', () => {
@@ -6174,7 +6294,7 @@ float deckNoise(vec2 p){
         dprCap: isMobileResolutionBoost ? getMobileTierDprCap(preset.id) : preset.dprCap,
         resScale: +resScale.toFixed(2),
         drawingBuffer: { w: _dbSize.x, h: _dbSize.y },
-        msaa: initMsaa,
+        msaa: composer.multisampling,
         sharpen: +(gradeEffect.uniforms.get('uSharpen')?.value || 0).toFixed(2),
         renderPixels: _dbSize.x * _dbSize.y,
         maxPixels: hwDetect.isSafari ? Math.min(activeMaxPixels, isMobileResolutionBoost ? getMobileSafariCap(preset.id) : 960000) : activeMaxPixels,
@@ -6240,13 +6360,33 @@ float deckNoise(vec2 p){
   let _noRefrCache = [];
   let _noRefrSceneChildCount = -1;
   let _hidTreeForRefr = false;
+  // P0 精简水下折射 Pass：水下折射仅需河床/岸线/桥墩，跳过岸上建筑、装饰与空中节点（水面倒影由 SSRPass 负责）
+  const REFR_SKIP_GROUP_NAMES = new Set([
+    'FirstSnowCabin',
+    'porch-christmas-tree-slot',
+    'porch-nordic-sleigh-slot',
+    'bridge-to-cabin-path',
+    'npc-teddy-bear-3d',
+    'teddy-3d-rig',
+    'snowball-game-root',
+    'interactive-physics-snowman',
+    'Story3DWorldRoot',
+    'island-arch-slot',
+    'christmas-postbox',
+    'firework-station',
+    'wishing-lanterns',
+    'snow-campfire',
+  ]);
   function setRefrPass(on){
     if (on){
       if (scene.children.length !== _noRefrSceneChildCount) {
         _noRefrSceneChildCount = scene.children.length;
         _noRefrCache = [];
+        const seen = new Set();
         scene.traverse(o => {
-          if (o.userData && o.userData.noRefr) _noRefrCache.push(o);
+          if ((o.userData && o.userData.noRefr) || (o.name && REFR_SKIP_GROUP_NAMES.has(o.name))) {
+            if (!seen.has(o)) { seen.add(o); _noRefrCache.push(o); }
+          }
         });
       }
       hidden.length = 0;
@@ -6254,9 +6394,9 @@ float deckNoise(vec2 p){
         const o = _noRefrCache[i];
         if (o.visible) { o.visible = false; hidden.push(o); }
       }
-      // 流畅档折射 RT 跳过 5.2 万粒子树重绘（水面底部无需绘制空中粒子，省去 ~40% 折射 Pass 填充）
+      // 折射 RT 跳过非水下小岛粒子树（water 倒影由 SSR 负责，水下无需重绘空中粒子树）
       _hidTreeForRefr = false;
-      if (qualityManager.getTier() === 'performance' && islandTree.root?.visible) {
+      if (islandTree.root?.visible) {
         islandTree.root.visible = false;
         _hidTreeForRefr = true;
       }
@@ -6434,6 +6574,21 @@ float deckNoise(vec2 p){
   }
 
   if (window.__merged) {
+    window.__merged.getWalkBounds = () => ({ ...WALK_BOUNDS, clampCount: walkBoundsState.clampCount, lastClampedAt: walkBoundsState.lastClampedAt });
+    window.__merged.getAutoDowngradeState = () => ({
+      currentTier: qualityManager.getTier(),
+      resScale: +resScale.toFixed(2),
+      activeCsmCascades,
+      bloomIntensity: bloomEffect.intensity,
+      cooldown: +drsState.cooldown.toFixed(2),
+      lowSec: +drsState.lowSec.toFixed(2),
+      fallbackStage: drsState.fallbackStage,
+      downgradeCount: drsState.downgradeCount,
+      lastFps: drsState.lastFps,
+      lastAction: drsState.lastAction,
+      userManuallyPickedQuality,
+      watchdog: { ...watchdog },
+    });
     window.__merged.getStartupTelemetry = () => ({
       totalLoadMs: startupTimings.totalLoadMs,
       stagesMs: { ...startupTimings.stages },
@@ -6454,6 +6609,10 @@ float deckNoise(vec2 p){
     });
   }
 
+  // Round 20: 室外可走雪谷软边界（完整包裹出生点/木屋/雪径/木桥/河心岛与全互动站，外侧留出 34~48m 自由雪地散步区，阻止跑上远山低模区）
+  const WALK_BOUNDS = { cx: -6, cz: 124, rx: 92, rz: 58, maxElevationY: WATER_Y + 26 };
+  const walkBoundsState = { lastToastAt: -99, lastClampedAt: 0, clampCount: 0 };
+
   function stepPlayerPhysics(dtStep) {
     const shPhys = window.__christmas?.getSharedState?.();
     if (cabin.getTelescopeState?.()?.active || shPhys?.shredTreeActive) return { ml: 0, speed: 0 };
@@ -6472,6 +6631,8 @@ float deckNoise(vec2 p){
     const ml = Math.hypot(mx, mz);
     let speed = 0;
     if (ml > 0 && !ridgeOrbit.active){
+      const prevX = player.x;
+      const prevZ = player.z;
       speed = (keys.ShiftLeft || keys.ShiftRight || joySprint) ? 8.0 : 3.6;
       const bqNow = bridgeSurfaceQuery(player.x, player.z);
       const dqNow = islandDeckQuery(player.x, player.z);
@@ -6505,6 +6666,41 @@ float deckNoise(vec2 p){
         if (dEntry >= 0.24 && distI > maxR && distI > 1e-4) {
           player.x = dqNow.cx + (dxI / distI) * maxR;
           player.z = dqNow.cz + (dzI / distI) * maxR;
+        }
+      }
+      // 室外可走边界平滑包络钳制 + 海拔上限拦截（沿边界顺滑滑行，12s 冷却温和提示）
+      if (!snowValley.indoor && !bqAfter && !dqAfter) {
+        let clamped = false;
+        const nx = (player.x - WALK_BOUNDS.cx) / WALK_BOUNDS.rx;
+        const nz = (player.z - WALK_BOUNDS.cz) / WALK_BOUNDS.rz;
+        const u = Math.hypot(nx, nz);
+        if (u > 1.0) {
+          const inv = 1.0 / u;
+          player.x = WALK_BOUNDS.cx + (player.x - WALK_BOUNDS.cx) * inv;
+          player.z = WALK_BOUNDS.cz + (player.z - WALK_BOUNDS.cz) * inv;
+          clamped = true;
+        }
+        const newGroundY = terrainGroundAt(player.x, player.z);
+        if (newGroundY > WALK_BOUNDS.maxElevationY) {
+          const prevGroundY = terrainGroundAt(prevX, prevZ);
+          if (prevGroundY <= WALK_BOUNDS.maxElevationY) {
+            player.x = prevX;
+            player.z = prevZ;
+          } else {
+            // 若已在高坡，向山谷中心平滑回拉
+            player.x += (WALK_BOUNDS.cx - player.x) * 0.08;
+            player.z += (WALK_BOUNDS.cz - player.z) * 0.08;
+          }
+          clamped = true;
+        }
+        if (clamped) {
+          const nowS = performance.now() * 0.001;
+          walkBoundsState.clampCount += 1;
+          walkBoundsState.lastClampedAt = +nowS.toFixed(2);
+          if ((nowS - walkBoundsState.lastToastAt) >= 12.0) {
+            walkBoundsState.lastToastAt = nowS;
+            window.__merged?.toast?.('远处风雪太深，还是留在山谷暖灯附近漫游吧');
+          }
         }
       }
     }
@@ -6610,6 +6806,9 @@ float deckNoise(vec2 p){
           qualityManager.setQuality(nextTier, { persist: true, silent: false });
           break;
         }
+        case 'bgm:prev': window.__fsvBgmActions?.prev?.(); break;
+        case 'bgm:next': window.__fsvBgmActions?.next?.(); break;
+        case 'bgm:loop': window.__fsvBgmActions?.cycleLoop?.(); break;
         default: break;
       }
     },
@@ -6651,6 +6850,7 @@ float deckNoise(vec2 p){
   if (mobileControls?.setQualityUI) {
     mobileControls.setQualityUI(qualityManager.getTier());
   }
+  window.__fsvBgmActions?.syncUI?.();
 
   // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测 ───────────
   const FRAME_RING_LEN = 120;
@@ -6770,13 +6970,13 @@ float deckNoise(vec2 p){
         return;
       }
     }
-    // 静止节能降频：流畅档且超过 3 秒无交互/移动/过场动画时跳过偶数帧，降至 ~30fps 控温防发热降频
+    // 静止节能降频：流畅档且超过 9 秒无交互/移动/过场动画时跳过偶数帧，避免短暂停顿看风景误触发 30fps 降频
     const nowPre = performance.now();
     const mJoyIdle = mobileControls?.getMove?.();
     const r17Active = !!story3D.isR17Active?.();
     const canIdlePace = !shotOnce && !fpsProbe && !watchdog.active && !r17Active
       && qualityManager.getTier() === 'performance'
-      && (nowPre - lastUserInputAt) > 3000
+      && (nowPre - lastUserInputAt) > 9000
       && (!mJoyIdle || (Math.abs(mJoyIdle.x) < 0.04 && Math.abs(mJoyIdle.y) < 0.04))
       && !keys.KeyW && !keys.KeyS && !keys.KeyA && !keys.KeyD && !keys.ArrowUp && !keys.ArrowDown && !keys.ArrowLeft && !keys.ArrowRight;
     if (canIdlePace) {
@@ -6971,10 +7171,11 @@ float deckNoise(vec2 p){
     if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
-        // 流畅档彻底跳过折射 Pass（走水体冰川菲涅尔近似），高/电影档按档位隔帧刷新
+        // P0 错峰调度：流畅档彻底跳过折射 Pass；高画质档折射落奇数帧（% 2 === 1），与 CSM 阴影偶数帧（% 2 === 0）完全错开消除锯齿尖峰
         if (activeUseRefraction) {
           const refrSkip = qualityManager.getPreset().refractionSkip || 1;
-          if (shotFrames % refrSkip === 0 || shotFrames <= 2) {
+          const refrPhase = refrSkip > 1 ? 1 : 0;
+          if (shotFrames % refrSkip === refrPhase || shotFrames <= 2) {
             const prevShadowAuto = renderer.shadowMap.autoUpdate;
             renderer.shadowMap.autoUpdate = false;
             renderRefractionPass();
@@ -7016,99 +7217,78 @@ float deckNoise(vec2 p){
           smoothFps += (instFps - smoothFps) * 0.08;
         }
 
-        // 方案三：进场第 3.5s ~ 9.5s 低帧率自动保护看门狗（避开开局前 3s 后台 GLB 解码尖峰；尊重用户手动选择的高画质/电影级，绝不误降档砍模型面数）
-        if (watchdog.active && !watchdog.triggered && watchdog.enteredAt > 0 && !document.hidden) {
+        // Round 20: 3s 滑动低帧单向降档 + 15s 迟滞冷却 + 永不自动升档 + 流畅档兜底（不砍 Bloom）
+        if (!document.hidden && !qs.has('noautoquality') && !skipPerfSample && watchdog.enteredAt > 0) {
           const sinceEnter = (now - watchdog.enteredAt) / 1000;
-          const evaluateWatchdog = (isFinalPass) => {
-            const avgFps = watchdog.samples / Math.max(0.1, watchdog.dtSum);
-            watchdog.measuredFps = +avgFps.toFixed(1);
-            const curTier = qualityManager.getTier();
-            const lockManualHigh = userManuallyPickedQuality && (curTier === 'cinematic' || curTier === 'high');
-            if (avgFps < 20 && !lockManualHigh && (curTier === 'cinematic' || curTier === 'high')) {
-              const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
-              watchdog.triggered = true;
-              watchdog.active = false;
-              watchdog.action = `downgrade:${curTier}->${nextTier}`;
-              drsState.cooldown = 3.0;
-              drsState.samples = 0;
-              drsState.dtSum = 0;
-              drsState.severeLowSec = 0;
-              drsState.lastFps = watchdog.measuredFps;
-              drsState.lastAction = watchdog.action;
-              qualityManager.setQuality(nextTier, { persist: false, silent: true });
-              window.__merged?.toast?.(`检测到当前设备负载较高，已自动切换至${QUALITY_PRESETS[nextTier].label}模式（右上角可随时切回）`);
-            } else if (avgFps < (lockManualHigh ? 22 : 20) && resScale > 0.86) {
-              watchdog.triggered = true;
-              watchdog.active = false;
-              watchdog.action = 'resScale:1.0->0.85';
-              drsState.cooldown = 3.0;
-              drsState.samples = 0;
-              drsState.dtSum = 0;
-              drsState.severeLowSec = 0;
-              drsState.lastFps = watchdog.measuredFps;
-              drsState.lastAction = watchdog.action;
-              resScale = 0.85;
-              syncRenderTargets();
-              window.__merged?.toast?.('检测到当前设备负载较高，已自动微调渲染分辨率以保流畅');
-            } else if (isFinalPass || sinceEnter >= 8.5) {
-              watchdog.active = false;
-            }
-          };
-          if (sinceEnter >= 3.5 && sinceEnter <= 9.5) {
-            if (!skipPerfSample) {
-              watchdog.samples += 1;
-              watchdog.dtSum += measureDt;
-            }
-            if ((watchdog.samples >= 32 && sinceEnter >= 5.2) || (sinceEnter >= 7.0 && watchdog.samples >= 10)) {
-              evaluateWatchdog(false);
-            }
-          } else if (sinceEnter > 9.5) {
-            if (watchdog.samples >= 4) evaluateWatchdog(true);
-            else watchdog.active = false;
-          }
-        } else if (!watchdog.active && !document.hidden && !qs.has('noautoquality') && !skipPerfSample) {
-          // 全档位连续动态分辨率缩放（Continuous DRS，保模型面数不跳档；仅自动档极端持续低帧 <18 FPS 才跨档降级）
-          if (drsState.cooldown > 0) {
-            drsState.cooldown = Math.max(0, drsState.cooldown - measureDt);
-          } else {
-            drsState.samples += 1;
-            drsState.dtSum += measureDt;
-            if ((drsState.dtSum >= 2.2 && drsState.samples >= 14) || (drsState.dtSum >= 3.0 && drsState.samples >= 5)) {
-              const avgFps = drsState.samples / Math.max(0.1, drsState.dtSum);
-              const winSec = drsState.dtSum;
-              drsState.lastFps = +avgFps.toFixed(1);
-              drsState.samples = 0;
-              drsState.dtSum = 0;
-              const steps = [0.72, 0.86, 1.0];
-              const curIdx = resScale < 0.79 ? 0 : (resScale < 0.93 ? 1 : 2);
-              const curTier = qualityManager.getTier();
-              const lockManualHigh = userManuallyPickedQuality && (curTier === 'cinematic' || curTier === 'high');
-              if (avgFps < 22 && curIdx > 0) {
-                const prevScale = resScale;
-                resScale = steps[curIdx - 1];
-                syncRenderTargets();
-                drsState.cooldown = 3.0;
-                drsState.severeLowSec = 0;
-                drsState.lastAction = `drs:${prevScale.toFixed(2)}->${resScale.toFixed(2)}`;
-              } else if (avgFps < 18 && !lockManualHigh && curIdx === 0 && curTier !== 'performance') {
-                drsState.severeLowSec += winSec;
-                if (drsState.severeLowSec >= 4.5) {
-                  const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
-                  drsState.severeLowSec = 0;
-                  drsState.cooldown = 5.0;
-                  drsState.lastAction = `downgrade:${curTier}->${nextTier}`;
-                  qualityManager.setQuality(nextTier, { persist: false, silent: true });
-                  window.__merged?.toast?.(`检测到持续低帧（${avgFps.toFixed(0)} FPS），已自动降为${QUALITY_PRESETS[nextTier].label}以保流畅`);
+          if (sinceEnter >= 3.5) {
+            if (watchdog.active) watchdog.active = false;
+            if (drsState.cooldown > 0) {
+              drsState.cooldown = Math.max(0, drsState.cooldown - measureDt);
+            } else {
+              drsState.samples += 1;
+              drsState.dtSum += measureDt;
+              // 每 1.0s 窗口评估一次 FPS，低帧连续累积满 3.0s 才触发一次降档/兜底，彻底杜绝瞬时抖动误判
+              if ((drsState.dtSum >= 1.0 && drsState.samples >= 5) || (drsState.dtSum >= 1.5 && drsState.samples >= 2)) {
+                const winSec = drsState.dtSum;
+                const avgFps = drsState.samples / Math.max(0.08, winSec);
+                drsState.lastFps = +avgFps.toFixed(1);
+                watchdog.measuredFps = drsState.lastFps;
+                drsState.samples = 0;
+                drsState.dtSum = 0;
+
+                const curTier = qualityManager.getTier();
+                // 自动推荐档 <22 FPS 触发；用户手动选高画质/电影级仅严重卡顿 (<15 FPS) 才保护降档
+                const isManualHigh = userManuallyPickedQuality && (curTier === 'cinematic' || curTier === 'high');
+                const lowThreshold = curTier === 'performance' ? 20 : (isManualHigh ? 15 : 22);
+
+                if (avgFps < lowThreshold) {
+                  drsState.lowSec += winSec;
+                  drsState.severeLowSec = drsState.lowSec;
+                  if (drsState.lowSec >= 3.0) {
+                    drsState.lowSec = 0;
+                    drsState.severeLowSec = 0;
+                    drsState.cooldown = 15.0;
+                    if (curTier === 'cinematic' || curTier === 'high') {
+                      const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
+                      drsState.downgradeCount += 1;
+                      drsState.lastAction = `downgrade:${curTier}->${nextTier}`;
+                      watchdog.triggered = true;
+                      watchdog.action = drsState.lastAction;
+                      isAutoDowngradeApplying = true;
+                      try {
+                        qualityManager.setQuality(nextTier, { persist: false, silent: true });
+                      } finally {
+                        isAutoDowngradeApplying = false;
+                      }
+                      window.__merged?.toast?.(`检测到持续低帧（${avgFps.toFixed(0)} FPS），已自动降为${QUALITY_PRESETS[nextTier].label}模式以保流畅（可随时手动切回）`);
+                    } else if (drsState.fallbackStage === 0) {
+                      drsState.fallbackStage = 1;
+                      drsState.downgradeCount += 1;
+                      resScale = Math.min(resScale, 0.84);
+                      syncRenderTargets();
+                      drsState.lastAction = 'perf_fallback:resScale->0.84';
+                      watchdog.triggered = true;
+                      watchdog.action = drsState.lastAction;
+                      window.__merged?.toast?.('检测到设备负载较高，已自动微调渲染分辨率以保流畅');
+                    } else if (drsState.fallbackStage === 1) {
+                      drsState.fallbackStage = 2;
+                      drsState.downgradeCount += 1;
+                      resScale = Math.min(resScale, 0.75);
+                      syncRenderTargets();
+                      if (activeCsmCascades > 1) {
+                        activeCsmCascades = 1;
+                        syncCsmUniforms(!!lastIndoorFlag);
+                      }
+                      drsState.lastAction = 'perf_fallback:resScale->0.75+csm1';
+                      watchdog.triggered = true;
+                      watchdog.action = drsState.lastAction;
+                      window.__merged?.toast?.('已启用轻量化阴影与分辨率托底（保留辉光与暖灯氛围）');
+                    }
+                  }
+                } else {
+                  drsState.lowSec = Math.max(0, drsState.lowSec - winSec * 1.5);
+                  drsState.severeLowSec = drsState.lowSec;
                 }
-              } else if (avgFps > 40 && curIdx < 2) {
-                const prevScale = resScale;
-                resScale = steps[curIdx + 1];
-                syncRenderTargets();
-                drsState.cooldown = 4.0;
-                drsState.severeLowSec = 0;
-                drsState.lastAction = `drs:${prevScale.toFixed(2)}->${resScale.toFixed(2)}`;
-              } else if (avgFps >= 22) {
-                drsState.severeLowSec = 0;
               }
             }
           }

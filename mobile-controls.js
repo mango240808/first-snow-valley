@@ -130,11 +130,20 @@ export function createMobileControls({
       <button type="button" class="mc-top-pill mc-menu-toggle" id="mc-menu-toggle" aria-expanded="false" aria-label="全部功能">☰</button>
       <div class="mc-drawer" id="mc-drawer" aria-hidden="true">
         <div class="mc-drawer-sec">
-          <div class="mc-drawer-hd">✨ 画面画质（高清自适应）</div>
+          <div class="mc-drawer-hd">🎵 配乐切歌与循环</div>
+          <div class="mc-music-title" id="mc-bgm-title">You and Me</div>
+          <div class="mc-seg-row" id="mc-music-row">
+            <button type="button" class="mc-seg-btn" data-act="bgm:prev">⏮ 上一首</button>
+            <button type="button" class="mc-seg-btn" data-act="bgm:next">下一首 ⏭</button>
+            <button type="button" class="mc-seg-btn is-active" id="mc-bgm-loop-btn" data-act="bgm:loop">🔁 列表循环</button>
+          </div>
+        </div>
+        <div class="mc-drawer-sec">
+          <div class="mc-drawer-hd">✨ 画面画质（手机勿点电影级）</div>
           <div class="mc-seg-row" id="mc-quality-row">
             <button type="button" class="mc-seg-btn" data-act="quality:performance" data-quality-tier="performance">流畅高清</button>
             <button type="button" class="mc-seg-btn" data-act="quality:high" data-quality-tier="high">高画质</button>
-            <button type="button" class="mc-seg-btn" data-act="quality:cinematic" data-quality-tier="cinematic">电影级</button>
+            <button type="button" class="mc-seg-btn" data-act="quality:cinematic" data-quality-tier="cinematic">电影级(勿点)</button>
           </div>
         </div>
         <div class="mc-drawer-sec">
@@ -218,6 +227,19 @@ export function createMobileControls({
   const drawer = root.querySelector('#mc-drawer');
   const sensBtns = [...root.querySelectorAll('.mc-seg-btn[data-sens]')];
   const qualityTierBtns = [...root.querySelectorAll('.mc-seg-btn[data-quality-tier]')];
+  const bgmTitleEl = root.querySelector('#mc-bgm-title');
+  const bgmLoopBtn = root.querySelector('#mc-bgm-loop-btn');
+
+  function setMusicUI({ shortTitle, title, loopMode, loopLabel } = {}) {
+    if (bgmTitleEl && (shortTitle || title)) {
+      bgmTitleEl.textContent = shortTitle || title;
+    }
+    if (bgmLoopBtn) {
+      const icon = loopMode === 'single' ? '🔂' : (loopMode === 'narrative' ? '🌬️' : '🔁');
+      bgmLoopBtn.textContent = `${icon} ${loopLabel || '列表循环'}`;
+      bgmLoopBtn.classList.toggle('is-active', loopMode !== 'narrative');
+    }
+  }
 
   function setQualityUI(tier) {
     for (const b of qualityTierBtns) {
@@ -663,7 +685,7 @@ export function createMobileControls({
         toggleDrawer(false);
       } else {
         onAction?.(act);
-        if (act !== 'tree-morph' && act !== 'tree-theme' && act !== 'quality' && !act.startsWith('quality:')) {
+        if (act !== 'tree-morph' && act !== 'tree-theme' && act !== 'quality' && !act.startsWith('quality:') && !act.startsWith('bgm:')) {
           toggleDrawer(false);
         }
       }
@@ -724,6 +746,7 @@ export function createMobileControls({
     },
     toggleDrawer,
     setQualityUI,
+    setMusicUI,
     requestLandscapeFullscreen,
     setVirtualLandscape: (on) => applyVirtualLandscape(!!on),
     getState: () => ({

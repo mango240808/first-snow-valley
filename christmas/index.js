@@ -1,15 +1,15 @@
 // 北欧电影感写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）
 import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
-import { createProceduralTextures } from "./scene/textures.js";
+import { createProceduralTextures } from "./scene/textures.js?v=20261219r20";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
 import { createRoom } from "./scene/room.js?v=20261218r16";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
-import { createTable } from "./scene/table.js?v=20261217o";
+import { createTable } from "./scene/table.js?v=20261219r20";
 import { createOutside } from "./outside.js";
 import { createLighting } from "./lighting.js";
-import { AudioEngine } from "./audio.js?v=20261218r16";
+import { AudioEngine } from "./audio.js?v=20261219r20";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
 import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
 
@@ -102,7 +102,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     return `${url}${url.includes("?") ? "&" : "?"}mode=${modeTag}`;
   };
 
-  const textures = createProceduralTextures({ lowSpec: isMobileIndoor });
+  const curQualityTier = (typeof window !== "undefined" && window.__merged?.getQualityTelemetry?.()?.tier) || (isMobileIndoor ? "performance" : "high");
+  const lowSpecTex = isMobileIndoor && curQualityTier === "performance";
+  const textures = createProceduralTextures({ lowSpec: lowSpecTex });
   const envMap = indoorEnvMap || createInteriorEnvMap(renderer);
   const materials = createMaterials(textures, envMap, pbrSuite);
 
@@ -755,7 +757,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261218r16";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261219r20";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }

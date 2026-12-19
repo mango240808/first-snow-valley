@@ -449,6 +449,13 @@ export async function createHeroAssetSystem({
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
+    // Round 20 P1: 精简室外细碎/自发光/多柱装饰 CSM 阴影投射体（保留木屋主体、木桥本体、河心平台、泰迪与近景松林阴影代理）
+    'cabin_wreath', 'bridge_module_kit', 'platform_railing_kit',
+    'nordic_christmas_arch', 'wishing_lantern', 'wishing_lantern_lotus',
+    'wishing_lantern_chalet', 'wishing_lantern_dome', 'wishing_stand',
+    'snowball_station', 'snow_campfire', 'gift_boxes_nordic_set',
+    'trail_signpost', 'porch_christmas_tree', 'porch_nordic_sleigh',
+    'firework_launcher', 'christmas_postbox', 'island_snowman',
   ]);
 
   async function loadSlotLod(slotId, cfg, requestedLod) {

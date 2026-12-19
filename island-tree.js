@@ -2165,6 +2165,8 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     return info;
   }
 
+  let baseParticleDensity = 1.0;
+
   function update(dt, time, camera, daylight = 0) {
     const rate = 1.05;
     form += Math.sign(formTarget - form) * Math.min(Math.abs(formTarget - form), rate * dt);
@@ -2225,6 +2227,17 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
       treeTiltRad += treeTiltVel * Math.min(0.05, dt);
     }
     group.rotation.z = treeTiltRad;
+
+    // Round 19 P1: 5.2 万粒子圣诞树远景距离自适应抽稀（28m 内 100% 满密度，超过 68m 平滑抽稀至 0.42x，显著降低室外远眺 Overdraw）
+    if (camera) {
+      const dxC = camera.position.x - root.position.x;
+      const dzC = camera.position.z - root.position.z;
+      const distCam = Math.hypot(dxC, dzC);
+      const distFactor = distCam <= 28 ? 1.0 : (distCam >= 68 ? 0.42 : 1.0 - ((distCam - 28) / 40) * 0.58);
+      const effDens = Math.max(0.32, Math.min(1.0, baseParticleDensity * distFactor));
+      if (foliage.material?.uniforms?.uDensity) foliage.material.uniforms.uDensity.value = effDens;
+      if (foliagePack.morphMat?.uniforms?.uDensity) foliagePack.morphMat.uniforms.uDensity.value = effDens;
+    }
 
     // 星云完全展开时：全程保留所有彩球/拐杖糖/小星星挂件、12 个蝴蝶结礼盒与树顶大金星，编入三层倾斜星环优雅环绕星云主体
     const pureNebulaStage = form < 0.38 && focusDimBlend < 0.05;
@@ -2678,6 +2691,7 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     },
     setParticleDensity(d) {
       const clamped = Math.max(0.35, Math.min(1.0, Number(d) || 1.0));
+      baseParticleDensity = clamped;
       if (foliage.material?.uniforms?.uDensity) foliage.material.uniforms.uDensity.value = clamped;
       if (foliagePack.morphMat?.uniforms?.uDensity) foliagePack.morphMat.uniforms.uDensity.value = clamped;
       return clamped;

@@ -14,7 +14,27 @@
 const STORAGE_KEY = 'fsv_audio_mix_v1';
 const MUTE_STORAGE_KEY = 'fsv_audio_muted_v1';
 const ENDING_PREF_KEY = 'fsv_ending_bgm_pref_v1';
+const LOOP_MODE_KEY = 'fsv_audio_loop_mode_v1';
 const AUDIO_VERSION = 'v20261218r16';
+
+const LOOP_MODES = ['list', 'single', 'narrative'];
+const LOOP_MODE_LABELS = {
+  list: '列表循环',
+  single: '单曲循环',
+  narrative: '原版留白',
+};
+
+const PLAYABLE_PLAYLIST = [
+  { id: 'bgm_you_and_me', title: '小濑村晶 · You and Me', shortTitle: 'You and Me', group: 'exploration', gain: 0.56 },
+  { id: 'bgm_energy_flow', title: '坂本龙一 · energy flow', shortTitle: 'energy flow', group: 'exploration', gain: 0.54 },
+  { id: 'bgm_aqua', title: '坂本龙一 · Aqua', shortTitle: 'Aqua', group: 'exploration', gain: 0.54 },
+  { id: 'bgm_lawrence_intro', title: '坂本龙一 · Lawrence (前段)', shortTitle: 'Lawrence 前段', group: 'exploration', gain: 0.54 },
+  { id: 'bgm_lawrence_full', title: '坂本龙一 · Lawrence (完整版)', shortTitle: 'Lawrence 完整版', group: 'exploration', gain: 0.58 },
+  { id: 'vinyl_01_fuyuzora', title: '黑胶 · 松下優也《冬空》', shortTitle: '黑胶 · 冬空', group: 'vinyl', gain: 0.56 },
+  { id: 'vinyl_02_bird', title: '黑胶 · 松下優也《Bird》', shortTitle: '黑胶 · Bird', group: 'vinyl', gain: 0.56 },
+  { id: 'vinyl_03_hoshi', title: '黑胶 · supercell《星が瞬く夜に》', shortTitle: '黑胶 · 星が瞬く夜に', group: 'vinyl', gain: 0.56 },
+  { id: 'vinyl_04_ego', title: '黑胶 · 小林未郁《EGO》', shortTitle: '黑胶 · EGO', group: 'vinyl', gain: 0.56 },
+];
 
 const DEFAULT_MIX = {
   master: 0.78,
@@ -75,6 +95,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   const mix = { ...DEFAULT_MIX };
   let muted = false;
   let endingBgmPref = resolveEndingPrefFromEnv();
+  let loopMode = 'list'; // 'list' 列表循环 | 'single' 单曲循环 | 'narrative' 原版留白轮换
   try {
     const raw = window.localStorage?.getItem(STORAGE_KEY);
     if (raw) {
@@ -84,6 +105,8 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       mix.sfx = clamp01(parsed.sfx, DEFAULT_MIX.sfx);
     }
     muted = window.localStorage?.getItem(MUTE_STORAGE_KEY) === '1';
+    const savedLoop = window.localStorage?.getItem(LOOP_MODE_KEY);
+    if (LOOP_MODES.includes(savedLoop)) loopMode = savedLoop;
   } catch (_) {}
 
   const preferredExt = detectPreferredExt();
@@ -115,6 +138,8 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   let gapMaxSec = 40;
   let lastExploredTrackId = null;
   let firstValleyFadeDone = false;
+  let manualTrackOverride = false;
+  let currentPlaylistIdx = 0;
 
   // 动态压低 / 抽音 / 真相静默
   let dialogueDuckCount = 0;
@@ -395,18 +420,66 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     }
   }
 
+  function findTrackInfo(trackId) {
+    if (!trackId) return null;
+    const found = PLAYABLE_PLAYLIST.find((t) => t.id === trackId);
+    if (found) return found;
+    if (trackId === TRACK_IDS.youAndMeFrag) return { id: trackId, title: '小濑村晶 · You and Me (碎片)', shortTitle: 'You and Me 碎片', group: 'cue', gain: 0.44 };
+    if (trackId === TRACK_IDS.lostMyPieces) return { id: trackId, title: '橋本由香利 · Lost my pieces', shortTitle: 'Lost my pieces', group: 'cue', gain: 0.38 };
+    if (trackId === TRACK_IDS.aquaMelt) return { id: trackId, title: '坂本龙一 · Aqua (融雪)', shortTitle: 'Aqua 融雪', group: 'cue', gain: 0.52 };
+    if (trackId === TRACK_IDS.youAndMeCut) return { id: trackId, title: '小濑村晶 · You and Me (尾声)', shortTitle: 'You and Me 尾声', group: 'cue', gain: 0.56 };
+    return { id: trackId, title: trackId, shortTitle: trackId, group: 'exploration', gain: 0.54 };
+  }
+
+  function getDisplayTrackInfo() {
+    const chAudio = typeof window !== 'undefined' ? window.__christmas?.audio : null;
+    if (chAudio?.musicOn && chAudio.currentTrack >= 0) {
+      const meta = chAudio.getTrackMetadata?.()?.[chAudio.currentTrack];
+      if (meta?.id) return findTrackInfo(meta.id);
+    }
+    if (activeTrackId) return findTrackInfo(activeTrackId);
+    return PLAYABLE_PLAYLIST[currentPlaylistIdx] || PLAYABLE_PLAYLIST[0];
+  }
+
+  function emitTrackChange() {
+    try {
+      const info = getDisplayTrackInfo();
+      window.dispatchEvent(new CustomEvent('fsv:audio-track-change', {
+        detail: {
+          trackId: activeTrackId || info?.id || null,
+          title: info?.title || '未播放',
+          shortTitle: info?.shortTitle || '未播放',
+          group: info?.group || 'exploration',
+          loopMode,
+          loopLabel: LOOP_MODE_LABELS[loopMode] || '列表循环',
+          manualTrackOverride,
+          index: currentPlaylistIdx,
+          total: PLAYABLE_PLAYLIST.length,
+        },
+      }));
+    } catch (_) {}
+  }
+
   function startTrack(trackId, {
     nextMode = 'exploration',
     fadeInSec = 1.8,
     baseGain = 0.56,
     resetTime = true,
     onEnded = null,
+    manual = false,
   } = {}) {
     if (disposed || !unlocked) return false;
-    if (Date.now() < truthSilenceUntil && nextMode !== 'ending') {
+    if (!manual && Date.now() < truthSilenceUntil && nextMode !== 'ending') {
       return false;
     }
+    if (manual) {
+      truthSilenceUntil = 0;
+      try { window.__christmas?.audio?.stopMusicBox?.(true); } catch (_) {}
+    }
     stopActiveTrack({ immediate: false });
+
+    const plIdx = PLAYABLE_PLAYLIST.findIndex((t) => t.id === trackId);
+    if (plIdx >= 0) currentPlaylistIdx = plIdx;
 
     const el = ensureAudioElement(trackId);
     if (resetTime) {
@@ -425,6 +498,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     el.onended = () => {
       if (activeEl !== el) return;
       const cb = activeOnEnd;
+      const endedId = activeTrackId;
       activeEl = null;
       activeTrackId = null;
       activeOnEnd = null;
@@ -433,10 +507,34 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       if (typeof cb === 'function') {
         cb();
       } else if (mode === 'exploration') {
-        enterExplorationGap();
+        if (loopMode === 'single' && endedId) {
+          const info = findTrackInfo(endedId);
+          startTrack(endedId, {
+            nextMode: 'exploration',
+            fadeInSec: 0.65,
+            baseGain: info?.gain ?? baseGain,
+            resetTime: true,
+            manual: manualTrackOverride,
+          });
+        } else if (loopMode === 'list') {
+          const nextIdx = (currentPlaylistIdx + 1) % PLAYABLE_PLAYLIST.length;
+          const nextItem = PLAYABLE_PLAYLIST[nextIdx];
+          currentPlaylistIdx = nextIdx;
+          lastExploredTrackId = nextItem.id;
+          startTrack(nextItem.id, {
+            nextMode: 'exploration',
+            fadeInSec: 1.2,
+            baseGain: nextItem.gain,
+            resetTime: true,
+            manual: manualTrackOverride,
+          });
+        } else {
+          enterExplorationGap();
+        }
       } else if (mode === 'cue') {
         enterExplorationGap(14, 24);
       }
+      emitTrackChange();
     };
 
     const p = el.play();
@@ -445,7 +543,59 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
         // 网络慢或解码尚未就绪时不阻塞，先留环境声；若因自动播放限制则待下次交互续播
       });
     }
+    emitTrackChange();
     return true;
+  }
+
+  function playTrackById(trackId, { manual = true } = {}) {
+    if (disposed) return null;
+    const item = PLAYABLE_PLAYLIST.find((t) => t.id === trackId) || PLAYABLE_PLAYLIST[0];
+    if (!item) return null;
+    valleyEntered = true;
+    firstValleyFadeDone = true;
+    if (!unlocked) unlock({ fromLoaderDismiss: true });
+    if (muted) setMuted(false);
+    manualTrackOverride = !!manual;
+    lastExploredTrackId = item.id;
+    currentPlaylistIdx = PLAYABLE_PLAYLIST.indexOf(item);
+    startTrack(item.id, {
+      nextMode: 'exploration',
+      fadeInSec: 0.85,
+      baseGain: item.gain,
+      resetTime: true,
+      manual: true,
+    });
+    return item;
+  }
+
+  function nextTrack() {
+    const baseIdx = activeTrackId
+      ? PLAYABLE_PLAYLIST.findIndex((t) => t.id === activeTrackId)
+      : currentPlaylistIdx;
+    const nextIdx = ((baseIdx >= 0 ? baseIdx : currentPlaylistIdx) + 1) % PLAYABLE_PLAYLIST.length;
+    return playTrackById(PLAYABLE_PLAYLIST[nextIdx].id, { manual: true });
+  }
+
+  function prevTrack() {
+    const baseIdx = activeTrackId
+      ? PLAYABLE_PLAYLIST.findIndex((t) => t.id === activeTrackId)
+      : currentPlaylistIdx;
+    const prevIdx = ((baseIdx >= 0 ? baseIdx : currentPlaylistIdx) - 1 + PLAYABLE_PLAYLIST.length) % PLAYABLE_PLAYLIST.length;
+    return playTrackById(PLAYABLE_PLAYLIST[prevIdx].id, { manual: true });
+  }
+
+  function setLoopMode(nextMode) {
+    const valid = LOOP_MODES.includes(nextMode) ? nextMode : 'list';
+    loopMode = valid;
+    try { window.localStorage?.setItem(LOOP_MODE_KEY, loopMode); } catch (_) {}
+    try { window.__christmas?.audio?.setVinylLoopMode?.(loopMode); } catch (_) {}
+    emitTrackChange();
+    return loopMode;
+  }
+
+  function cycleLoopMode() {
+    const idx = LOOP_MODES.indexOf(loopMode);
+    return setLoopMode(LOOP_MODES[(idx + 1) % LOOP_MODES.length]);
   }
 
   function enterExplorationGap(minS = gapMinSec, maxS = gapMaxSec) {
@@ -1104,8 +1254,8 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       (window.__papercraftBookOpen && !window.__ledgerBookOpen)
     );
 
-    // 1. 第 5 年静默保护（非结局时自动停掉任何探索轨）
-    if (isStoryYear5Quiet && mode === 'exploration') {
+    // 1. 第 5 年静默保护（非结局且非玩家手动点播时自动停掉任何探索轨）
+    if (isStoryYear5Quiet && mode === 'exploration' && !manualTrackOverride) {
       stopActiveTrack({ immediate: false });
       mode = 'silence';
     }
@@ -1142,7 +1292,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       else if (inTruthSilence && mode !== 'ending') envDuck = 0.0;
       else if (inPageTurnCut) envDuck = 0.02;
       else if (refusalMuted && mode !== 'ending') envDuck = 0.22;
-      else if (indoor && mode === 'exploration') envDuck = 0.68;
+      else if (indoor && mode === 'exploration') envDuck = manualTrackOverride ? 0.86 : 0.68;
 
       const finalVol = clamp01(
         effectiveMaster() * mix.music * activeBaseGain * activeFadeGain * dialogueDuckCur * skyTurnDuckCur * envDuck,
@@ -1217,6 +1367,11 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       angryQuietRemainSec: Number(Math.max(0, (angryQuietUntil - Date.now()) / 1000).toFixed(1)),
       r17PaperCueLog: r17PaperCueLog.slice(-8),
       endingBgmPref,
+      loopMode,
+      loopLabel: LOOP_MODE_LABELS[loopMode] || '列表循环',
+      manualTrackOverride,
+      currentTrackInfo: getDisplayTrackInfo(),
+      playlistLength: PLAYABLE_PLAYLIST.length,
       preferredExt,
       year: getCurrentStoryYear(),
       loadedTracks: Array.from(loadedTrackHistory),
@@ -1241,6 +1396,16 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     playEndingCue,
     setEndingBgmPreference,
     getEndingBgmPreference: () => endingBgmPref,
+    playTrackById,
+    nextTrack,
+    prevTrack,
+    setLoopMode,
+    cycleLoopMode,
+    getLoopMode: () => loopMode,
+    getLoopLabel: () => LOOP_MODE_LABELS[loopMode] || '列表循环',
+    getPlaylist: () => PLAYABLE_PLAYLIST.map((t, i) => ({ ...t, index: i })),
+    getCurrentTrackInfo: getDisplayTrackInfo,
+    notifyExternalTrackChange: emitTrackChange,
     startExplorationCycle,
     playFootstep,
     playPaperRustle,
