@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 46,
+  "slotCount": 49,
   "totalRawMB": 227.51,
-  "totalBytes": 18613924,
-  "totalKB": 18177.7,
-  "totalMB": 17.75,
+  "totalBytes": 25586600,
+  "totalKB": 24986.9,
+  "totalMB": 24.4,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -1980,9 +1980,111 @@
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0
+    },
+    "nordic_bench": {
+      "slot": "nordic_bench",
+      "file": "nordic_bench.glb",
+      "lod0File": "nordic_bench_lod0.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_5_3_nordic_bench_dual_lod_cycles_ao_r22p2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 1024,
+      "lod0TexMaxRes": 2048,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 5406,
+      "lod0Triangles": 8568,
+      "bytes": 435856,
+      "sizeKB": 425.6,
+      "lod0Bytes": 1724028,
+      "lod0SizeKB": 1683.6,
+      "targetHeight": 0.9448,
+      "dimensionsXYZ": [
+        1.62,
+        0.9448,
+        0.6571
+      ],
+      "minY": 0.0,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
+      "seconds": 19.93
+    },
+    "bridge_abutment_kit": {
+      "slot": "bridge_abutment_kit",
+      "file": "bridge_abutment_kit.glb",
+      "lod0File": "bridge_abutment_kit_lod0.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_5_3_bridge_abutment_dual_lod_cycles_ao_r22p2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 512,
+      "lod0TexMaxRes": 2048,
+      "preserveLayout": true,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 12724,
+      "lod0Triangles": 15804,
+      "bytes": 852828,
+      "sizeKB": 832.8,
+      "lod0Bytes": 4613308,
+      "lod0SizeKB": 4505.2,
+      "targetHeight": 2.6862,
+      "dimensionsXYZ": [
+        4.7394,
+        2.6862,
+        4.8294
+      ],
+      "minY": -2.09,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
+      "seconds": 26.42
+    },
+    "cabin_path_kit": {
+      "slot": "cabin_path_kit",
+      "file": "cabin_path_kit.glb",
+      "lod0File": "cabin_path_kit_lod0.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender_5_3_cabin_path_kit_dual_lod_cycles_ao_r22p2",
+      "compression": "meshopt+webp",
+      "texMaxRes": 512,
+      "lod0TexMaxRes": 2048,
+      "keepParts": true,
+      "partNames": [
+        "PathStone_A",
+        "PathStone_B",
+        "PathPost_Oak"
+      ],
+      "parts": {
+        "PathStone_A": 192,
+        "PathStone_B": 192,
+        "PathPost_Oak": 564
+      },
+      "lod0Parts": {
+        "PathStone_A": 300,
+        "PathStone_B": 300,
+        "PathPost_Oak": 948
+      },
+      "triangles": 948,
+      "lod0Triangles": 1548,
+      "bytes": 408160,
+      "sizeKB": 398.6,
+      "lod0Bytes": 3698728,
+      "lod0SizeKB": 3612.0,
+      "targetHeight": 1.0774,
+      "dimensionsXYZ": [
+        1.5342,
+        1.0774,
+        1.1701
+      ],
+      "minY": -0.1104,
+      "yawOffset": 0,
+      "groundOffsetY": 0,
+      "seconds": 28.91
     }
   },
   "generatedAt": "2026-12-17 09:54:00",
-  "dualLodSlotCount": 22,
-  "updatedAt": "2026-12-17T10:14:00+08:00"
+  "dualLodSlotCount": 25,
+  "updatedAt": "2026-12-20T11:22:27+08:00"
 }

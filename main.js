@@ -10,7 +10,7 @@ import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261217p';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261219r20';
-import { buildBridgeToCabinPath } from './cabin-path.js?v=20261217h';
+import { buildBridgeToCabinPath } from './cabin-path.js?v=20261220r22p2';
 import { createSnowballGame } from './snowball-game.js?v=20261219r20';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261219r20';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
@@ -24,7 +24,7 @@ import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261220r22p1';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261220r22p2';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -2340,7 +2340,7 @@ async function init(){
       }
     }
 
-    // 1.5) 桥头河岸石砌护岸桥台 & 覆雪木质引桥缓坡（彻底封堵岸水交界缝隙，0 河水渗出）
+    // 1.5) 桥头河岸石砌护岸桥台 & 覆雪木质引桥缓坡（Round 22 P2 升级为 3A `bridge_abutment_kit.glb` 毛石护岸+风化枕木引桥双容器热切换）
     {
       const c0 = deckAt(0.0);
       const fwd0 = tangentAt(0);
@@ -2348,12 +2348,25 @@ async function init(){
       const yaw0 = Math.atan2(fwd0.x, fwd0.z);
       const abutH = Math.max(1.85, (c0.y - (WATER_Y - 1.35)));
       const abutCenterY = c0.y - abutH * 0.5 - 0.04;
-      pushG(stoneGeos, new THREE.BoxGeometry(HALFW * 2.75, abutH, 3.6),
+
+      const abutSlotGroup = new THREE.Group();
+      abutSlotGroup.name = 'bridge-abutment-slot';
+      const abutProcGroup = new THREE.Group();
+      abutProcGroup.name = 'bridge-abutment-procedural';
+      const abutGlbGroup = new THREE.Group();
+      abutGlbGroup.name = 'bridge-abutment-glb';
+      abutGlbGroup.position.set(c0.x, c0.y, c0.z);
+      abutGlbGroup.rotation.y = yaw0;
+      abutSlotGroup.add(abutProcGroup, abutGlbGroup);
+      scene.add(abutSlotGroup);
+
+      const abProcStone = [], abProcSnow = [], abProcOak = [];
+      pushG(abProcStone, new THREE.BoxGeometry(HALFW * 2.75, abutH, 3.6),
         c0.x + fwd0.x * 0.85, abutCenterY, c0.z + fwd0.z * 0.85, 0, yaw0, 0);
       for (const side of [-1, 1]) {
-        pushG(stoneGeos, new THREE.BoxGeometry(0.68, abutH + 0.35, 2.8),
+        pushG(abProcStone, new THREE.BoxGeometry(0.68, abutH + 0.35, 2.8),
           c0.x + right0.x * side * (HALFW + 0.42) + fwd0.x * 0.4, abutCenterY + 0.16, c0.z + right0.z * side * (HALFW + 0.42) + fwd0.z * 0.4, 0, yaw0, 0);
-        pushG(snowGeos, new THREE.BoxGeometry(0.76, 0.16, 2.72),
+        pushG(abProcSnow, new THREE.BoxGeometry(0.76, 0.16, 2.72),
           c0.x + right0.x * side * (HALFW + 0.42) + fwd0.x * 0.4, c0.y + 0.24, c0.z + right0.z * side * (HALFW + 0.42) + fwd0.z * 0.4, 0, yaw0, 0);
       }
       for (let st = 1; st <= 4; st++) {
@@ -2362,7 +2375,32 @@ async function init(){
         const rz = c0.z - fwd0.z * backDist;
         const gH = fine.sample(rx, rz);
         const ry = Math.max(gH + 0.02, c0.y - st * 0.045);
-        pushG(oakGeos, new THREE.BoxGeometry(HALFW * 2.18, 0.11, 0.44), rx, ry, rz, 0, yaw0, 0);
+        pushG(abProcOak, new THREE.BoxGeometry(HALFW * 2.18, 0.11, 0.44), rx, ry, rz, 0, yaw0, 0);
+      }
+      const addAbutProc = (geos, mat, cast = true) => {
+        if (!geos.length) return;
+        const merged = mergeGeometries(geos, false);
+        geos.forEach((g) => g.dispose());
+        if (!merged) return;
+        if (mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial) csm.setupMaterial(mat);
+        const m = new THREE.Mesh(merged, mat);
+        m.castShadow = cast;
+        m.receiveShadow = true;
+        abutProcGroup.add(m);
+      };
+      addAbutProc(abProcStone, new THREE.MeshStandardMaterial({ color: 0x525864, roughness: 0.92, metalness: 0.04 }), true);
+      addAbutProc(abProcSnow, new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 }), false);
+      addAbutProc(abProcOak, new THREE.MeshStandardMaterial({ color: 0x6b4429, roughness: 0.80 }), true);
+
+      if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+        heroAssets.bindSlot('bridge_abutment_kit', {
+          proceduralGroup: abutProcGroup,
+          glbGroup: abutGlbGroup,
+          attachRoot: true,
+        });
+      } else {
+        abutGlbGroup.visible = false;
+        abutProcGroup.visible = true;
       }
     }
 
@@ -3110,26 +3148,67 @@ float deckNoise(vec2 p){
     const smYaw = Math.atan2(CAM.x - smX, CAM.z - smZ);
     islandDeckInfo.snowmanAnchor = { x: smX, z: smZ, yaw: smYaw };
 
+    // Round 22 P2: 河心平台雪橇直接多实例复用 3A `porch_nordic_sleigh.glb`（带完整程序化回退）
     const slX = iX - 3.0, slZ = iZ + 3.4;
     const slYaw = 0.85;
-    const slC = Math.cos(slYaw), slS = Math.sin(slYaw);
-    const addIslSl = (arr, geo, ox, oy, oz, rx = 0, ry = 0, rz = 0) => {
-      pushG(arr, geo, slX + ox * slC + oz * slS, DECK_Y + oy, slZ - ox * slS + oz * slC, rx, slYaw + ry, rz);
-    };
-    for (const sx of [-0.52, 0.52]) {
-      const rCurve = new THREE.CatmullRomCurve3([new V(0, 0.032, -0.95), new V(0, 0.032, 0.55), new V(0, 0.26, 1.02), new V(0, 0.54, 0.84)]);
-      addIslSl(goldGeos, new THREE.TubeGeometry(rCurve, 16, 0.032, 6, false), sx, 0, 0);
-      addIslSl(ironGeos, new THREE.CylinderGeometry(0.024, 0.024, 0.34, 6), sx, 0.20, -0.52);
-      addIslSl(ironGeos, new THREE.CylinderGeometry(0.024, 0.024, 0.34, 6), sx, 0.20, 0.34);
+    {
+      const slSlotGroup = new THREE.Group();
+      slSlotGroup.name = 'island-sleigh-slot';
+      const slProcGroup = new THREE.Group();
+      slProcGroup.name = 'island-sleigh-procedural';
+      const slGlbGroup = new THREE.Group();
+      slGlbGroup.name = 'island-sleigh-glb';
+      slGlbGroup.position.set(slX, DECK_Y, slZ);
+      slGlbGroup.rotation.y = slYaw;
+      slGlbGroup.scale.setScalar(1.08);
+      slSlotGroup.add(slProcGroup, slGlbGroup);
+      scene.add(slSlotGroup);
+
+      const slC = Math.cos(slYaw), slS = Math.sin(slYaw);
+      const slProcGold = [], slProcIron = [], slProcRed = [], slProcPine = [];
+      const addIslSl = (arr, geo, ox, oy, oz, rx = 0, ry = 0, rz = 0) => {
+        pushG(arr, geo, slX + ox * slC + oz * slS, DECK_Y + oy, slZ - ox * slS + oz * slC, rx, slYaw + ry, rz);
+      };
+      for (const sx of [-0.52, 0.52]) {
+        const rCurve = new THREE.CatmullRomCurve3([new V(0, 0.032, -0.95), new V(0, 0.032, 0.55), new V(0, 0.26, 1.02), new V(0, 0.54, 0.84)]);
+        addIslSl(slProcGold, new THREE.TubeGeometry(rCurve, 16, 0.032, 6, false), sx, 0, 0);
+        addIslSl(slProcIron, new THREE.CylinderGeometry(0.024, 0.024, 0.34, 6), sx, 0.20, -0.52);
+        addIslSl(slProcIron, new THREE.CylinderGeometry(0.024, 0.024, 0.34, 6), sx, 0.20, 0.34);
+      }
+      addIslSl(slProcRed, new THREE.BoxGeometry(1.12, 0.10, 1.62), 0, 0.38, -0.08);
+      addIslSl(slProcRed, new THREE.BoxGeometry(0.08, 0.44, 1.56), -0.54, 0.62, -0.08);
+      addIslSl(slProcRed, new THREE.BoxGeometry(0.08, 0.44, 1.56), 0.54, 0.62, -0.08);
+      addIslSl(slProcRed, new THREE.BoxGeometry(1.14, 0.58, 0.09), 0, 0.70, -0.84);
+      addIslSl(slProcGold, new THREE.BoxGeometry(1.14, 0.26, 0.08), 0, 0.54, 0.68);
+      addIslSl(slProcPine, new THREE.BoxGeometry(0.42, 0.36, 0.38), -0.18, 0.62, -0.25, 0, 0.2, 0);
+      addIslSl(slProcGold, new THREE.BoxGeometry(0.36, 0.32, 0.34), 0.22, 0.60, -0.15, 0, -0.28, 0);
+      addIslSl(slProcRed, new THREE.BoxGeometry(0.34, 0.28, 0.32), 0.0, 0.56, 0.26, 0, 0.15, 0);
+      const addSlProc = (geos, mat) => {
+        if (!geos.length) return;
+        const merged = mergeGeometries(geos, false);
+        geos.forEach((g) => g.dispose());
+        if (!merged) return;
+        csm.setupMaterial(mat);
+        const m = new THREE.Mesh(merged, mat);
+        m.castShadow = true; m.receiveShadow = true;
+        slProcGroup.add(m);
+      };
+      addSlProc(slProcGold, new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.88, emissive: 0x442a06, emissiveIntensity: 0.35 }));
+      addSlProc(slProcIron, new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.42, metalness: 0.85 }));
+      addSlProc(slProcRed, new THREE.MeshStandardMaterial({ color: 0xc42020, roughness: 0.50, emissive: 0x2a0505, emissiveIntensity: 0.25 }));
+      addSlProc(slProcPine, new THREE.MeshStandardMaterial({ color: 0x1a4d2a, roughness: 0.86 }));
+
+      if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+        heroAssets.bindSlot('porch_nordic_sleigh', {
+          proceduralGroup: slProcGroup,
+          glbGroup: slGlbGroup,
+          attachRoot: true,
+        });
+      } else {
+        slGlbGroup.visible = false;
+        slProcGroup.visible = true;
+      }
     }
-    addIslSl(redGeos, new THREE.BoxGeometry(1.12, 0.10, 1.62), 0, 0.38, -0.08);
-    addIslSl(redGeos, new THREE.BoxGeometry(0.08, 0.44, 1.56), -0.54, 0.62, -0.08);
-    addIslSl(redGeos, new THREE.BoxGeometry(0.08, 0.44, 1.56), 0.54, 0.62, -0.08);
-    addIslSl(redGeos, new THREE.BoxGeometry(1.14, 0.58, 0.09), 0, 0.70, -0.84);
-    addIslSl(goldGeos, new THREE.BoxGeometry(1.14, 0.26, 0.08), 0, 0.54, 0.68);
-    addIslSl(pineGeos, new THREE.BoxGeometry(0.42, 0.36, 0.38), -0.18, 0.62, -0.25, 0, 0.2, 0);
-    addIslSl(goldGeos, new THREE.BoxGeometry(0.36, 0.32, 0.34), 0.22, 0.60, -0.15, 0, -0.28, 0);
-    addIslSl(redGeos, new THREE.BoxGeometry(0.34, 0.28, 0.32), 0.0, 0.56, 0.26, 0, 0.15, 0);
 
     for (const [cxOff, czOff, ang] of [[5.2, 1.2, 0.4], [4.6, -3.4, -0.8], [-1.6, -5.2, 2.2], [1.4, -5.0, 1.8]]) {
       const cx = iX + cxOff, cz = iZ + czOff;
@@ -3140,13 +3219,52 @@ float deckNoise(vec2 p){
       pushG(redGeos, new THREE.TubeGeometry(hookCurve, 12, 0.052, 7, false), cx, DECK_Y, cz, 0, ang, 0);
     }
 
+    // Round 22 P2: 河心平台北欧长椅升级为 3A 铸铁卷草+旧橡木+自然积雪 `nordic_bench.glb` 双容器热切换
     const bnX = iX + 0.6, bnZ = iZ + 5.2;
     const bnYaw = Math.atan2(CAM.x - bnX, CAM.z - bnZ);
-    pushG(oakGeos, new THREE.BoxGeometry(1.55, 0.08, 0.48), bnX, DECK_Y + 0.48, bnZ, 0, bnYaw, 0);
-    pushG(oakGeos, new THREE.BoxGeometry(1.55, 0.44, 0.07), bnX - Math.sin(bnYaw) * 0.22, DECK_Y + 0.74, bnZ - Math.cos(bnYaw) * 0.22, -0.15, bnYaw, 0);
-    pushG(snowGeos, new THREE.BoxGeometry(1.42, 0.05, 0.36), bnX, DECK_Y + 0.54, bnZ, 0, bnYaw, 0);
-    for (const lx of [-0.62, 0.62]) {
-      pushG(ironGeos, new THREE.BoxGeometry(0.08, 0.46, 0.42), bnX + Math.cos(bnYaw) * lx, DECK_Y + 0.23, bnZ - Math.sin(bnYaw) * lx, 0, bnYaw, 0);
+    {
+      const bnSlotGroup = new THREE.Group();
+      bnSlotGroup.name = 'island-bench-slot';
+      const bnProcGroup = new THREE.Group();
+      bnProcGroup.name = 'island-bench-procedural';
+      const bnGlbGroup = new THREE.Group();
+      bnGlbGroup.name = 'island-bench-glb';
+      bnGlbGroup.position.set(bnX, DECK_Y, bnZ);
+      bnGlbGroup.rotation.y = bnYaw;
+      bnSlotGroup.add(bnProcGroup, bnGlbGroup);
+      scene.add(bnSlotGroup);
+
+      const bnProcOak = [], bnProcSnow = [], bnProcIron = [];
+      pushG(bnProcOak, new THREE.BoxGeometry(1.55, 0.08, 0.48), bnX, DECK_Y + 0.48, bnZ, 0, bnYaw, 0);
+      pushG(bnProcOak, new THREE.BoxGeometry(1.55, 0.44, 0.07), bnX - Math.sin(bnYaw) * 0.22, DECK_Y + 0.74, bnZ - Math.cos(bnYaw) * 0.22, -0.15, bnYaw, 0);
+      pushG(bnProcSnow, new THREE.BoxGeometry(1.42, 0.05, 0.36), bnX, DECK_Y + 0.54, bnZ, 0, bnYaw, 0);
+      for (const lx of [-0.62, 0.62]) {
+        pushG(bnProcIron, new THREE.BoxGeometry(0.08, 0.46, 0.42), bnX + Math.cos(bnYaw) * lx, DECK_Y + 0.23, bnZ - Math.sin(bnYaw) * lx, 0, bnYaw, 0);
+      }
+      const addBnProc = (geos, mat, cast = true) => {
+        if (!geos.length) return;
+        const merged = mergeGeometries(geos, false);
+        geos.forEach((g) => g.dispose());
+        if (!merged) return;
+        csm.setupMaterial(mat);
+        const m = new THREE.Mesh(merged, mat);
+        m.castShadow = cast; m.receiveShadow = true;
+        bnProcGroup.add(m);
+      };
+      addBnProc(bnProcOak, new THREE.MeshStandardMaterial({ color: 0x6b4429, roughness: 0.80 }), true);
+      addBnProc(bnProcSnow, new THREE.MeshStandardMaterial({ color: 0xeaf2fa, roughness: 0.88 }), false);
+      addBnProc(bnProcIron, new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.42, metalness: 0.85 }), true);
+
+      if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+        heroAssets.bindSlot('nordic_bench', {
+          proceduralGroup: bnProcGroup,
+          glbGroup: bnGlbGroup,
+          attachRoot: true,
+        });
+      } else {
+        bnGlbGroup.visible = false;
+        bnProcGroup.visible = true;
+      }
     }
     const mbX = bnX + Math.cos(bnYaw) * 1.15, mbZ = bnZ - Math.sin(bnYaw) * 1.15;
     // 候选 B：原简易红木盒邮筒已升级为 3A 独立交互圣诞许愿邮筒 (`christmas_postbox.glb`)
@@ -6450,6 +6568,8 @@ float deckNoise(vec2 p){
     'interactive-physics-snowman',
     'Story3DWorldRoot',
     'island-arch-slot',
+    'island-sleigh-slot',
+    'island-bench-slot',
     'christmas-postbox',
     'firework-station',
     'wishing-lanterns',

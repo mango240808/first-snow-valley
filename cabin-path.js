@@ -165,7 +165,14 @@ export function buildBridgeToCabinPath({
   ribbonMesh.renderOrder = 1;
   root.add(ribbonMesh);
 
-  // ── 2. Instanced 冰川粗凿青石踏步石（嵌入雪面，带随机自然错落微倾）──
+  // ── 2. Instanced 冰川粗凿青石踏步石 + 路缘护桩（Round 22 P2 升级为 3A `cabin_path_kit.glb` InstancedMesh 双容器热切换）──
+  const pathKitProcGroup = new THREE.Group();
+  pathKitProcGroup.name = 'cabin-path-kit-procedural';
+  const pathKitGlbGroup = new THREE.Group();
+  pathKitGlbGroup.name = 'cabin-path-kit-glb';
+  pathKitGlbGroup.visible = false;
+  root.add(pathKitProcGroup, pathKitGlbGroup);
+
   const stoneCount = Math.max(24, Math.min(54, Math.round(totalLen / 1.48)));
   const baseStoneGeo = new THREE.CylinderGeometry(0.46, 0.52, 0.12, 7, 1);
   // 给踏步石增加手工凿面不规则棱角
@@ -203,6 +210,8 @@ export function buildBridgeToCabinPath({
   let seed = 20261212;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
+  const stoneMatricesA = [];
+  const stoneMatricesB = [];
   for (let i = 0; i < stoneCount; i++) {
     const u = 0.03 + (i / (stoneCount - 1)) * 0.94;
     curve.getPointAt(u, _pt);
@@ -224,13 +233,17 @@ export function buildBridgeToCabinPath({
     vScl.set(0.85 + rnd() * 0.42, 0.85 + rnd() * 0.30, 0.78 + rnd() * 0.38);
     m4.compose(vPos, q, vScl);
     stones.setMatrixAt(i, m4);
+    if (i % 2 === 0) stoneMatricesA.push(m4.clone());
+    else stoneMatricesB.push(m4.clone());
   }
   stones.instanceMatrix.needsUpdate = true;
   stones.computeBoundingBox();
-  root.add(stones);
+  pathKitProcGroup.add(stones);
 
   // ── 3. 合批：路缘风化原木护桩 + 垂坠麻绳 + 4 盏锻铁雪径柱灯 ──
   const woodGeos = [];
+  const postProcWoodGeos = [];
+  const postProcSnowGeos = [];
   const ironGeos = [];
   const snowGeos = [];
   const ropeGeos = [];
@@ -248,6 +261,7 @@ export function buildBridgeToCabinPath({
   // 沿小路两侧布置风化原木矮桩与麻绳
   const postU = [0.10, 0.24, 0.38, 0.52, 0.66, 0.80, 0.92];
   const prevTop = { '-1': null, '1': null };
+  const postMatrices = [];
   for (let idx = 0; idx < postU.length; idx++) {
     const u = postU[idx];
     curve.getPointAt(u, _pt);
@@ -258,8 +272,17 @@ export function buildBridgeToCabinPath({
       const pz = _pt.z + _right.z * side * 1.48;
       const py = sampleGround(px, pz);
       const h = 0.86 + (idx % 2) * 0.08;
-      pushG(woodGeos, new THREE.CylinderGeometry(0.058, 0.072, h, 8), px, py + h * 0.5 - 0.06, pz, (rnd() - 0.5) * 0.04, 0, (rnd() - 0.5) * 0.04);
-      pushG(snowGeos, new THREE.SphereGeometry(0.085, 7, 5), px, py + h - 0.04, pz, 0, 0, 0, 1.15, 0.45, 1.15);
+      const tiltX = (rnd() - 0.5) * 0.04;
+      const tiltZ = (rnd() - 0.5) * 0.04;
+      pushG(postProcWoodGeos, new THREE.CylinderGeometry(0.058, 0.072, h, 8), px, py + h * 0.5 - 0.06, pz, tiltX, 0, tiltZ);
+      pushG(postProcSnowGeos, new THREE.SphereGeometry(0.085, 7, 5), px, py + h - 0.04, pz, 0, 0, 0, 1.15, 0.45, 1.15);
+      // 记录 3A PathPost_Oak 实例矩阵（铁环朝向小路切线方向方便牵麻绳）
+      const postYaw = Math.atan2(_tan.x, _tan.z) + (side > 0 ? 0 : Math.PI);
+      q.setFromEuler(eu.set(tiltX, postYaw, tiltZ));
+      vPos.set(px, py, pz);
+      vScl.set(1.0, h / 0.90, 1.0);
+      postMatrices.push(new THREE.Matrix4().compose(vPos, q, vScl));
+
       const topPt = new THREE.Vector3(px, py + h - 0.16, pz);
       // 每隔一段牵一条自然垂坠麻绳
       if (prevTop[side] && idx % 2 === 1) {
@@ -270,6 +293,43 @@ export function buildBridgeToCabinPath({
       }
       prevTop[side] = topPt;
     }
+  }
+
+  // 挂载 3A `cabin_path_kit.glb`（PathStone_A / PathStone_B / PathPost_Oak InstancedMesh 合批）
+  const mountCabinPathKit = (glbRoot) => {
+    if (!glbRoot) return;
+    pathKitGlbGroup.clear();
+    const buildInstancedPart = (partName, matrices, castShadow = true) => {
+      if (!matrices.length) return;
+      const node = glbRoot.getObjectByName(partName);
+      if (!node) return;
+      const subMeshes = [];
+      node.traverse((c) => {
+        if (c.isMesh && c.geometry) subMeshes.push(c);
+      });
+      for (const sm of subMeshes) {
+        const im = new THREE.InstancedMesh(sm.geometry, sm.material, matrices.length);
+        im.name = `inst_${partName}_${sm.name || 'mesh'}`;
+        im.castShadow = castShadow && sm.castShadow;
+        im.receiveShadow = true;
+        for (let i = 0; i < matrices.length; i++) im.setMatrixAt(i, matrices[i]);
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingBox();
+        im.computeBoundingSphere();
+        pathKitGlbGroup.add(im);
+      }
+    };
+    buildInstancedPart('PathStone_A', stoneMatricesA, true);
+    buildInstancedPart('PathStone_B', stoneMatricesB, true);
+    buildInstancedPart('PathPost_Oak', postMatrices, true);
+  };
+  if (heroAssets && typeof heroAssets.bindSlot === 'function') {
+    heroAssets.bindSlot('cabin_path_kit', {
+      proceduralGroup: pathKitProcGroup,
+      glbGroup: pathKitGlbGroup,
+      attachRoot: false,
+      onLoaded: (r) => mountCabinPathKit(r),
+    });
   }
 
   // 4 盏雪径暖光柱灯（优先复用全谷 P0 北欧铸铁雕花路灯 InstancedMesh 合批：3 Draw Calls 搞定全部 4 盏！）
@@ -488,7 +548,7 @@ export function buildBridgeToCabinPath({
   root.add(signGroup);
 
   // 合批输出静态几何
-  const addMerged = (geos, mat, cast = true) => {
+  const addMerged = (geos, mat, cast = true, targetGroup = root) => {
     if (!geos.length) return;
     const merged = mergeGeometries(geos, false);
     geos.forEach((g) => g.dispose());
@@ -499,9 +559,11 @@ export function buildBridgeToCabinPath({
     const mesh = new THREE.Mesh(merged, mat);
     mesh.castShadow = cast;
     mesh.receiveShadow = true;
-    root.add(mesh);
+    targetGroup.add(mesh);
   };
 
+  addMerged(postProcWoodGeos, new THREE.MeshStandardMaterial({ color: 0x523925, roughness: 0.88 }), true, pathKitProcGroup);
+  addMerged(postProcSnowGeos, new THREE.MeshStandardMaterial({ color: 0xe8f1fa, roughness: 0.88 }), false, pathKitProcGroup);
   addMerged(woodGeos, new THREE.MeshStandardMaterial({ color: 0x523925, roughness: 0.88 }), true);
   addMerged(ironGeos, new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.44, metalness: 0.86 }), true);
   addMerged(snowGeos, new THREE.MeshStandardMaterial({ color: 0xe8f1fa, roughness: 0.88 }), false);

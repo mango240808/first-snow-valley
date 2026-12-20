@@ -280,16 +280,25 @@ export function calibrateHeroGLB(sceneRoot, {
           outMat.envMapIntensity = 0.88;
         }
       } else if (preset === 'timber_stone_iron') {
+        const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine_card)/i.test(outMat.name || '');
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
           outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.88, outMat.metalness ?? 0.12);
-          outMat.aoMapIntensity = 0.75;
+          outMat.aoMapIntensity = 0.78;
         } else {
           outMat.roughness = Math.max(0.34, Math.min(0.92, outMat.roughness ?? 0.72));
           outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
         }
-        outMat.envMapIntensity = 0.64;
-        outMat.side = THREE.DoubleSide;
+        if (isAlphaSprig) {
+          outMat.side = THREE.DoubleSide;
+          outMat.alphaTest = 0.22;
+          outMat.transparent = false;
+          outMat.depthWrite = true;
+          outMat.envMapIntensity = 0.52;
+        } else {
+          outMat.envMapIntensity = 0.64;
+          outMat.side = THREE.DoubleSide;
+        }
       } else if (preset === 'gift_wrap') {
         // Cycles-baked 1K WebP PBR atlas: keep maps authoritative (matte paper 0.80-0.92 vs satin ribbon 0.28-0.34 & gold foil stars 0.85 metal)
         outMat.roughness = 1.0;
@@ -379,7 +388,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261217q`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261220r22p2`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -403,22 +412,28 @@ export async function createHeroAssetSystem({
   function mountSlotRecord(slotId, rec) {
     if (!rec || !rec.loaded || !rec.root) return;
     slotData[slotId] = rec;
-    const reg = registeredSlots.get(slotId);
-    if (!reg) return;
-    if (reg.attachRoot !== false && reg.glbGroup) {
-      if (reg.mountedRoot && reg.mountedRoot !== rec.root && reg.mountedRoot.parent === reg.glbGroup) {
-        reg.glbGroup.remove(reg.mountedRoot);
+    const regs = registeredSlots.get(slotId);
+    if (!regs || !regs.length) return;
+    regs.forEach((reg, idx) => {
+      if (reg.attachRoot !== false && reg.glbGroup) {
+        if (reg.mountedRoot && reg.mountedRoot.parent === reg.glbGroup) {
+          reg.glbGroup.remove(reg.mountedRoot);
+        }
+        const instanceRoot = idx === 0 ? rec.root : rec.root.clone(true);
+        if (!reg.glbGroup.children.includes(instanceRoot)) {
+          reg.glbGroup.add(instanceRoot);
+        }
+        reg.mountedRoot = instanceRoot;
+        if (CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) {
+          applySlotShadowPolicy(instanceRoot, slotId, currentQualityTier);
+        }
       }
-      if (!reg.glbGroup.children.includes(rec.root)) {
-        reg.glbGroup.add(rec.root);
+      reg.hasGlb = !!(reg.glbGroup || reg.attachRoot === false);
+      if (typeof reg.onLoaded === 'function') {
+        try { reg.onLoaded(reg.mountedRoot || rec.root, rec.meta, rec.lodTier); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
       }
-      reg.mountedRoot = rec.root;
-    }
-    reg.hasGlb = !!(reg.glbGroup || reg.attachRoot === false);
-    if (typeof reg.onLoaded === 'function') {
-      try { reg.onLoaded(rec.root, rec.meta, rec.lodTier); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
-    }
-    applySlotMode(reg);
+      applySlotMode(reg);
+    });
   }
 
   const slotEntries = Object.entries(manifest?.slots || {}).filter(([, cfg]) => cfg && cfg.enabled !== false);
@@ -453,13 +468,14 @@ export async function createHeroAssetSystem({
     'wishing_lantern', 'wishing_lantern_lotus',
     'wishing_lantern_chalet', 'wishing_lantern_dome',
   ]);
-  // Round 20 为 performance/high 精简的室外英雄件阴影；Round 22 P1 在电影级 (cinematic) 档满血恢复
+  // Round 20 为 performance/high 精简的室外英雄件阴影；Round 22 P1/P2 在电影级 (cinematic) 档满血恢复
   const CINEMATIC_RESTORED_SHADOW_SLOTS = new Set([
     'cabin_wreath', 'bridge_module_kit', 'platform_railing_kit',
     'nordic_christmas_arch', 'wishing_stand',
     'snowball_station', 'snow_campfire', 'gift_boxes_nordic_set',
     'trail_signpost', 'porch_christmas_tree', 'porch_nordic_sleigh',
     'firework_launcher', 'christmas_postbox', 'island_snowman',
+    'nordic_bench', 'bridge_abutment_kit', 'cabin_path_kit',
   ]);
   function shouldSlotCastShadow(slotId, tier = currentQualityTier) {
     if (ALWAYS_NO_SHADOW_SLOT_IDS.has(slotId)) return false;
@@ -495,7 +511,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261217q`;
+          const url = `${basePath}/${targetFile}?v=20261220r22p2`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -536,7 +552,7 @@ export async function createHeroAssetSystem({
           castShadow,
           receiveShadow,
           groundOffsetY: cfg.groundOffsetY || 0.0,
-          preserveLayout: !!cfg.keepParts,
+          preserveLayout: !!(cfg.keepParts || cfg.preserveLayout),
         });
 
         const rec = {
@@ -618,9 +634,12 @@ export async function createHeroAssetSystem({
     'nordic_christmas_arch',
     'porch_christmas_tree',
     'porch_nordic_sleigh',
+    'nordic_bench',
     'trail_signpost',
     'bridge_module_kit',
+    'bridge_abutment_kit',
     'platform_railing_kit',
+    'cabin_path_kit',
   ];
   const priorityEntries = loadSource === 'http_meshopt_webp'
     ? slotEntries.filter(([id]) => PRIORITY_OUTDOOR_SLOTS.has(id))
@@ -686,22 +705,29 @@ export async function createHeroAssetSystem({
   function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, onLoaded, attachRoot = true } = {}) {
     const rec = slotData[slotId];
     const hasGlb = !!(rec && rec.loaded && rec.root && (glbGroup || attachRoot === false));
+    const existingList = registeredSlots.get(slotId) || [];
+    const instanceIndex = existingList.length;
     let mountedRoot = null;
     if (attachRoot && hasGlb && glbGroup) {
-      if (!glbGroup.children.includes(rec.root)) {
-        glbGroup.add(rec.root);
+      const instanceRoot = instanceIndex === 0 ? rec.root : rec.root.clone(true);
+      if (!glbGroup.children.includes(instanceRoot)) {
+        glbGroup.add(instanceRoot);
       }
-      mountedRoot = rec.root;
+      mountedRoot = instanceRoot;
+      if (CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) {
+        applySlotShadowPolicy(instanceRoot, slotId, currentQualityTier);
+      }
     }
     const entry = { slotId, proceduralGroup, glbGroup, hasGlb, mountedRoot, onModeChange, onLoaded, attachRoot };
-    registeredSlots.set(slotId, entry);
+    existingList.push(entry);
+    registeredSlots.set(slotId, existingList);
     if (hasGlb && typeof onLoaded === 'function') {
-      try { onLoaded(rec.root, rec.meta, rec.lodTier); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
+      try { onLoaded(mountedRoot || rec.root, rec.meta, rec.lodTier); } catch (cbErr) { console.warn(`[hero-asset-loader] onLoaded '${slotId}' error:`, cbErr); }
     }
     applySlotMode(entry);
     return {
       loaded: hasGlb,
-      root: hasGlb ? rec.root : null,
+      root: hasGlb ? (mountedRoot || rec.root) : null,
       meta: rec?.meta || null,
       stats: rec?.stats || null,
       lodTier: rec?.lodTier || null,
@@ -716,9 +742,12 @@ export async function createHeroAssetSystem({
         applySlotShadowPolicy(rec.root, slotId, currentQualityTier);
       }
     }
-    for (const [slotId, reg] of registeredSlots.entries()) {
-      if (reg?.mountedRoot && CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) {
-        applySlotShadowPolicy(reg.mountedRoot, slotId, currentQualityTier);
+    for (const [slotId, regs] of registeredSlots.entries()) {
+      if (!CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) continue;
+      for (const reg of regs) {
+        if (reg?.mountedRoot) {
+          applySlotShadowPolicy(reg.mountedRoot, slotId, currentQualityTier);
+        }
       }
     }
     if (loadSource === 'inline_single_file') return currentQualityTier;
@@ -863,13 +892,13 @@ export async function createHeroAssetSystem({
 
       _nordicGiftCache = { outdoorMat, indoorMat, cleanVariants, snowVariants };
       if (!registeredSlots.has('gift_boxes_nordic_set')) {
-        registeredSlots.set('gift_boxes_nordic_set', {
+        registeredSlots.set('gift_boxes_nordic_set', [{
           slotId: 'gift_boxes_nordic_set',
           proceduralGroup: null,
           glbGroup: null,
           hasGlb: true,
           attachRoot: false,
-        });
+        }]);
       }
     }
     return {
@@ -900,8 +929,8 @@ export async function createHeroAssetSystem({
     if (next !== currentMode) {
       currentMode = next;
       switchCount++;
-      for (const entry of registeredSlots.values()) {
-        applySlotMode(entry);
+      for (const regs of registeredSlots.values()) {
+        for (const entry of regs) applySlotMode(entry);
       }
     }
     return currentMode;
@@ -917,9 +946,10 @@ export async function createHeroAssetSystem({
     const allIds = new Set([...Object.keys(slotData), ...registeredSlots.keys()]);
     for (const id of allIds) {
       const rec = slotData[id];
-      const reg = registeredSlots.get(id);
+      const regs = registeredSlots.get(id);
+      const reg = regs && regs.length ? regs[0] : null;
       const loaded = !!(rec && rec.loaded);
-      const activeKind = (currentMode === 'glb' && loaded && reg?.hasGlb) ? 'glb' : 'procedural';
+      const activeKind = (currentMode === 'glb' && loaded && regs?.some((r) => r?.hasGlb)) ? 'glb' : 'procedural';
       const slotSizeKB = rec?.lodTier === 'lod0'
         ? (rec?.meta?.lod0SizeKB ?? rec?.meta?.sizeKB ?? 0)
         : (rec?.meta?.sizeKB || 0);
@@ -989,13 +1019,13 @@ export async function createHeroAssetSystem({
         lanternLocalOffset: rec.meta?.lanternLocalOffset || [0.56, 2.42, 0.0],
       };
       if (!registeredSlots.has('nordic_street_lamp')) {
-        registeredSlots.set('nordic_street_lamp', {
+        registeredSlots.set('nordic_street_lamp', [{
           slotId: 'nordic_street_lamp',
           proceduralGroup: null,
           glbGroup: null,
           hasGlb: true,
           attachRoot: false,
-        });
+        }]);
       }
     }
     return _nordicLampCache;
