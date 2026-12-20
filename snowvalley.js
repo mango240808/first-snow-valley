@@ -288,9 +288,10 @@ function buildSnow(THREE, snowScene) {
     positions[i * 3 + 1] = rng() * hSpan;
     positions[i * 3 + 2] = (rng() * 2 - 1) * span;
     seeds[i] = rng();
+    // Round 22 P1: 三层雪花整体缩至 0.55x，更精细灵动、不遮挡视野
     sizes[i] = layer === 0
-      ? (1.75 + rng() * 1.45)
-      : (layer === 1 ? (0.88 + Math.pow(rng(), 1.55) * 1.18) : (0.52 + rng() * 0.58));
+      ? (0.96 + rng() * 0.80)
+      : (layer === 1 ? (0.48 + Math.pow(rng(), 1.55) * 0.65) : (0.29 + rng() * 0.32));
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -307,7 +308,7 @@ function buildSnow(THREE, snowScene) {
     uOpacity: { value: 0.8 },
     uPixelRatio: { value: 1 },
     uSize: { value: 0.9 },
-    uMaxPointPx: { value: 38.0 },
+    uMaxPointPx: { value: 16.0 },
     uCamPos: { value: new THREE.Vector3() },
     uWarmLightPos: { value: new THREE.Vector3(-52, 2.5, 118) },
     uWarmLightPos2: { value: new THREE.Vector3(0, 6.0, 95) },
@@ -378,10 +379,10 @@ function buildSnow(THREE, snowScene) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float dist = max(-mv.z, 0.8);
         vEyeDepth = -mv.z;
-        // 近镜头柔焦 Bokeh 散景：距镜头 1.1~5.2m 的雪片柔和放大并羽化，极具电影临场纵深
-        vBokeh = aLayer < 0.5 ? (1.0 - smoothstep(1.2, 5.8, dist)) : 0.0;
-        float sizeMul = aLayer < 0.5 ? (225.0 + vBokeh * 95.0) : (aLayer < 1.5 ? 172.0 : 138.0);
-        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.0, min(28.0 + vBokeh * 10.0, uMaxPointPx) * uPixelRatio);
+        // Round 22 P1: 收紧近景 Bokeh 放大倍率并精细化雪片尺寸上限（9 / 13 / 16 CSS px）
+        vBokeh = aLayer < 0.5 ? (1.0 - smoothstep(1.0, 4.2, dist)) : 0.0;
+        float sizeMul = aLayer < 0.5 ? (142.0 + vBokeh * 38.0) : (aLayer < 1.5 ? 118.0 : 96.0);
+        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.0, min(14.0 + vBokeh * 4.0, uMaxPointPx) * uPixelRatio);
         float nearFade = aLayer < 0.5 ? smoothstep(0.75, 2.4, dist) : smoothstep(3.2, 15.0, dist);
         float farFade = aLayer < 0.5 ? (1.0 - smoothstep(24.0, 36.0, dist)) : (1.0 - smoothstep(180.0, 280.0, dist));
         float layerAlpha = aLayer < 0.5 ? mix(0.88, 0.52, vBokeh) : (aLayer < 1.5 ? 0.76 : 0.42);
@@ -433,16 +434,16 @@ function buildSnow(THREE, snowScene) {
         float cs = cos(vSpin), sn = sin(vSpin);
         vec2 rc = mat2(cs, -sn, sn, cs) * c;
         float ang = atan(rc.y, rc.x);
-        float hex = 0.86 + 0.14 * cos(ang * 6.0);
-        float petal = vLayer < 0.5 ? mix(hex, 1.0, vBokeh * 0.65) : (vLayer < 1.5 ? (0.92 + 0.08 * cos(ang * 6.0)) : 1.0);
-        float core = smoothstep(0.46 * petal, 0.04, d);
-        float bokehRim = vBokeh * smoothstep(0.47, 0.34, d) * smoothstep(0.18, 0.36, d) * 0.42;
-        float halo = smoothstep(0.48, 0.10, d) * (vLayer > 1.5 ? 0.36 : 0.24);
+        float hex = 0.84 + 0.16 * cos(ang * 6.0);
+        float petal = vLayer < 0.5 ? mix(hex, 1.0, vBokeh * 0.55) : (vLayer < 1.5 ? (0.90 + 0.10 * cos(ang * 6.0)) : 1.0);
+        float core = smoothstep(0.44 * petal, 0.05, d);
+        float bokehRim = vBokeh * smoothstep(0.46, 0.34, d) * smoothstep(0.18, 0.35, d) * 0.32;
+        float halo = smoothstep(0.46, 0.12, d) * (vLayer > 1.5 ? 0.30 : 0.20);
 
-        vec3 coldSnow = vec3(0.84, 0.92, 1.0) * (0.94 + vSparkle * 0.14);
-        vec3 warmSnow = vec3(1.24, 0.90, 0.54) * (0.96 + vSparkle * 0.18);
+        vec3 coldSnow = vec3(0.86, 0.93, 1.0) * (0.94 + vSparkle * 0.16);
+        vec3 warmSnow = vec3(1.26, 0.92, 0.56) * (0.96 + vSparkle * 0.20);
         vec3 col = mix(coldSnow, warmSnow, clamp(vWarm, 0.0, 0.94));
-        float a = (core * (0.78 - vBokeh * 0.22) + bokehRim + halo) * vAlpha * uOpacity * depthVis;
+        float a = (core * (0.82 - vBokeh * 0.24) + bokehRim + halo) * vAlpha * uOpacity * depthVis;
         if (a < 0.01) discard;
         gl_FragColor = vec4(col, a);
       }
@@ -476,7 +477,7 @@ function buildSnow(THREE, snowScene) {
     uGust: uniforms.uGust,
     uOpacity: uniforms.uOpacity,
     uPixelRatio: uniforms.uPixelRatio,
-    uMaxDriftPx: { value: 44.0 },
+    uMaxDriftPx: { value: 24.0 },
     uCamPos: uniforms.uCamPos,
     uGroundY: { value: 0.5 },
     uWarmLightPos: uniforms.uWarmLightPos,
@@ -1750,7 +1751,7 @@ export function setupSnowValley(ctx) {
       terrainMat.uniforms.uTrackDispEnable.value = (isMobileSnow && activeQualityTier === "performance") ? 0.0 : 1.0;
     }
     if (terrainMat.uniforms.uGlintMaxDist) {
-      terrainMat.uniforms.uGlintMaxDist.value = activeQualityTier === "cinematic" ? 22.0 : 15.0;
+      terrainMat.uniforms.uGlintMaxDist.value = activeQualityTier === "cinematic" ? 26.0 : 15.0;
     }
   }
   function applyTrackQuality(tier, mob) {
@@ -2009,10 +2010,10 @@ export function setupSnowValley(ctx) {
     perfSnowScale = clamp(s, 0.30, 1.35);
     if (opts && typeof opts === "object") {
       if (typeof opts.maxPointPx === "number" && snow.uniforms.uMaxPointPx) {
-        snow.uniforms.uMaxPointPx.value = clamp(opts.maxPointPx, 8.0, 42.0);
+        snow.uniforms.uMaxPointPx.value = clamp(opts.maxPointPx, 6.0, 32.0);
       }
       if (typeof opts.maxDriftPx === "number" && snow.driftUniforms?.uMaxDriftPx) {
-        snow.driftUniforms.uMaxDriftPx.value = clamp(opts.maxDriftPx, 10.0, 48.0);
+        snow.driftUniforms.uMaxDriftPx.value = clamp(opts.maxDriftPx, 8.0, 36.0);
       }
       if (typeof opts.streaksEnabled === "boolean") {
         snowStreaksEnabled = opts.streaksEnabled;
@@ -2987,6 +2988,11 @@ export function setupSnowValley(ctx) {
     getExternalSnowScale: () => externalSnowScale,
     snowScene,
     setSnowDepthInfo,
+    getSnowFlakeStats: () => ({
+      uMaxPointPx: snow.uniforms.uMaxPointPx?.value ?? null,
+      uMaxDriftPx: snow.driftUniforms?.uMaxDriftPx?.value ?? null,
+      uSize: snow.uniforms.uSize?.value ?? null,
+    }),
     toggleDoor,
     triggerSnowReverse: (sec = 3.2) => { snowReverseTimer = Math.max(snowReverseTimer, sec); },
     triggerAuroraBoost: (sec = 4.5) => { auroraBoostTimer = Math.max(auroraBoostTimer, sec); },

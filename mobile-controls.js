@@ -556,14 +556,20 @@ export function createMobileControls({
       const dsy = e.clientY - state.lookLastY;
       state.lookLastX = e.clientX;
       state.lookLastY = e.clientY;
-      const dx = state.virtualLandscape ? dsy : dsx;
-      const dy = state.virtualLandscape ? -dsx : dsy;
+      // Round 22 P1: 丢弃多指误触/唤醒瞬间的异常坐标跳变，并钳制单帧最大步长杜绝甩头
+      if (Math.hypot(dsx, dsy) > 120) return;
+      const rawDx = state.virtualLandscape ? dsy : dsx;
+      const rawDy = state.virtualLandscape ? -dsx : dsy;
+      const dx = Math.max(-42, Math.min(42, rawDx));
+      const dy = Math.max(-42, Math.min(42, rawDy));
       const step = Math.hypot(dx, dy);
       state.lookMoved += step;
       // 轻度非线性加速：慢划精准对准目标，快划一指顺滑 180° 转身
       const accel = 1.0 + Math.min(0.65, step * 0.022);
       const gain = state.sensMul * accel;
-      onLookDelta?.(dx * gain, dy * gain);
+      const outDx = Math.max(-48, Math.min(48, dx * gain));
+      const outDy = Math.max(-48, Math.min(48, dy * gain));
+      onLookDelta?.(outDx, outDy);
     }, { passive: true });
 
     const onLookEnd = (e) => {
@@ -573,8 +579,17 @@ export function createMobileControls({
         state.lookPointerId = null;
       }
     };
+    const clearAllLookTouches = () => {
+      state.activeTouches.clear();
+      state.pinchDist = 0;
+      state.lookPointerId = null;
+    };
     window.addEventListener('pointerup', onLookEnd, { passive: true });
     window.addEventListener('pointercancel', onLookEnd, { passive: true });
+    window.addEventListener('blur', clearAllLookTouches, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearAllLookTouches();
+    });
   }
 
   // ── 5. 右侧精简动作按钮绑定（独立 pointerId 多点触控，左手推摇杆时右手点击 100% 灵敏不吞触控，且屏蔽延迟合成 click 双触发） ──

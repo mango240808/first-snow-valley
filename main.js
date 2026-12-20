@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261220r21';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261219r20';
-import { setupSnowValley } from './snowvalley.js?v=20261220r21';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261220r22p1';
+import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
 import { buildCabin } from './cabin.js?v=20261219r20';
 import { createIslandTree } from './island-tree.js?v=20261219r20';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -17,21 +17,21 @@ import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
 import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261219r20';
 import { createPolaroidCamera } from './polaroid-camera.js';
-import { createMobileControls } from './mobile-controls.js?v=20261219r20';
+import { createMobileControls } from './mobile-controls.js?v=20261220r22p1';
 import { createStoryEngine } from './story-engine.js?v=20261218r17';
 import { createStoryUI } from './story-ui.js?v=20261218r16';
 import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
-import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r21';
+import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261219r20';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261220r22p1';
 import {
   createQualityManager,
   QUALITY_PRESETS,
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261219r20';
+} from './quality.js?v=20261220r22p1';
 import { SSRPass } from './ssr-pass.js?v=20261219r20';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js';
@@ -918,7 +918,7 @@ async function init(){
   let terrainVertexCount = 0;
   const activeTerrainSeg = initialResolvedTier === 'performance'
     ? 360
-    : (initialResolvedTier === 'high' ? 460 : TERRAIN_SEG);
+    : (initialResolvedTier === 'high' ? 460 : 720);
   {
     const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
@@ -970,7 +970,7 @@ async function init(){
         uTrackTexel: { value: 1 / (initialResolvedTier === 'cinematic' ? 1536 : (isMobileMode && initialResolvedTier === 'performance' ? 512 : 1024)) },
         uTrackDispEnable: { value: (isMobileMode && initialResolvedTier === 'performance') ? 0.0 : 1.0 },
         uPaperIndent: { value: 0.0 },
-        uGlintMaxDist: { value: initialResolvedTier === 'cinematic' ? 22.0 : 15.0 },
+        uGlintMaxDist: { value: initialResolvedTier === 'cinematic' ? 26.0 : 15.0 },
       }),
       vertexShader: SH.terrainVert(COMMON), fragmentShader: SH.terrainFrag(COMMON),
     });
@@ -1635,17 +1635,17 @@ async function init(){
     );
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 65 : (initialResolvedTier === 'high' ? 90 : 125))
-      : (initialResolvedTier === 'performance' ? 165 : 220);
+      ? (initialResolvedTier === 'performance' ? 65 : (initialResolvedTier === 'high' ? 90 : 175))
+      : (initialResolvedTier === 'performance' ? 165 : 240);
     const LOD1_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 175 : (initialResolvedTier === 'high' ? 240 : 320))
-      : (initialResolvedTier === 'performance' ? 360 : 460);
+      ? (initialResolvedTier === 'performance' ? 175 : (initialResolvedTier === 'high' ? 240 : 420))
+      : (initialResolvedTier === 'performance' ? 360 : 520);
     const LOD2_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 360 : (initialResolvedTier === 'high' ? 480 : 680))
+      ? (initialResolvedTier === 'performance' ? 360 : (initialResolvedTier === 'high' ? 480 : 960))
       : 9999;
     const SHADOW_MAX_R = initialResolvedTier === 'performance'
       ? 150
-      : (initialResolvedTier === 'high' ? 250 : 480);
+      : (initialResolvedTier === 'high' ? 250 : 680);
 
     const setChunkBounds = (mesh, list, treeH) => {
       let minX = Infinity, minY = Infinity, minZ = Infinity;
@@ -1749,10 +1749,13 @@ async function init(){
 
       for (const { lod, list } of chunkMap.values()) {
         if (useRealTree && kitForArch.isDualPartTree) {
-          const maxLodIdx = kitForArch.foliageLods.length - 1;
+          const useCineTreeLods = initialResolvedTier === 'cinematic' && Array.isArray(kitForArch.cinematicFoliageLods);
+          const fLods = useCineTreeLods ? kitForArch.cinematicFoliageLods : kitForArch.foliageLods;
+          const tLods = useCineTreeLods ? kitForArch.cinematicTrunkLods : kitForArch.trunkLods;
+          const maxLodIdx = fLods.length - 1;
           const effLod = archIdx === SAPLING ? Math.min(maxLodIdx, lod + 1) : Math.min(maxLodIdx, lod);
-          const trunkGeo = kitForArch.trunkLods[Math.min(effLod, kitForArch.trunkLods.length - 1)];
-          const foliageGeo = kitForArch.foliageLods[effLod];
+          const trunkGeo = tLods[Math.min(effLod, tLods.length - 1)];
+          const foliageGeo = fLods[effLod];
           const parts = trunkGeo
             ? [{ geo: trunkGeo, mat: envTrunkMat }, { geo: foliageGeo, mat: envFoliageMat }]
             : [{ geo: foliageGeo, mat: envFoliageMat }];
@@ -3388,7 +3391,11 @@ float deckNoise(vec2 p){
   let pointerLocked = false;
   let crosshairPreview = false;
   let lockReleasedAt = 0;
-  const dragLook = { active: false, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: 0 };
+  let pointerLockEnteredAt = 0;
+  let pointerLockSkipFrames = 0;
+  let pointerLockSpikeDrops = 0;
+  let dragLookSpikeDrops = 0;
+  const dragLook = { active: false, pointerId: null, downX: 0, downY: 0, lastX: 0, lastY: 0, moved: 0 };
   // 电脑端鼠标拖拽/山脊/望远镜视角方向偏好：默认 'intuitive'（同向直觉转头，与 Pointer Lock 100% 一致），支持切回 'grab'（抓取画面）
   const DRAG_LOOK_STORAGE_KEY = 'fsv_drag_look_mode';
   let dragLookMode = 'intuitive';
@@ -3476,17 +3483,32 @@ float deckNoise(vec2 p){
     }
   }
 
+  function clearDragLook() {
+    if (dragLook.pointerId != null) {
+      try { renderer.domElement.releasePointerCapture?.(dragLook.pointerId); } catch (_) {}
+    }
+    dragLook.active = false;
+    dragLook.pointerId = null;
+  }
+
   document.addEventListener('pointerlockchange', () => {
     const next = document.pointerLockElement === renderer.domElement;
     if (pointerLocked && !next) lockReleasedAt = performance.now();
+    if (!pointerLocked && next) {
+      // Round 22 P1: 锁入指针后 80ms 且前 2 帧忽略首个跳变事件（根治 Chromium/Windows 指针归心大跳变）
+      pointerLockEnteredAt = performance.now();
+      pointerLockSkipFrames = 2;
+    }
     pointerLocked = next;
-    dragLook.active = false;
+    clearDragLook();
   });
   document.addEventListener('pointerlockerror', () => {
     pointerLocked = false;
+    clearDragLook();
   });
 
-  // 锁定态通过 movementX/Y 直控视角（带异常跳变 clamp）；未锁定态按住左键拖拽环顾，短点空白画布请求锁定
+  // 锁定态通过 movementX/Y 直控视角（80ms+2帧防抖 + >80px 尖峰丢弃 + ±45px 限幅）；
+  // 未锁定态改用 pointermove + pointerId + setPointerCapture + ±48px 限幅，杜绝失焦/跨屏/多指针跳变
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (window.__mobileControls?.getState?.().enabled && (e.pointerType === 'touch' || qs.get('mobile') === '1')) return;
     if (ridgeOrbit.active || e.button !== 0) return;
@@ -3494,9 +3516,11 @@ float deckNoise(vec2 p){
     const sh = window.__christmas?.getSharedState?.();
     if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
     dragLook.active = true;
+    dragLook.pointerId = e.pointerId;
     dragLook.downX = dragLook.lastX = e.clientX;
     dragLook.downY = dragLook.lastY = e.clientY;
     dragLook.moved = 0;
+    try { renderer.domElement.setPointerCapture?.(e.pointerId); } catch (_) {}
   });
 
   // Round 17 翻天视角轻辅助（柔和上抬 +8°，玩家一旦动鼠标/触控立即打断，绝不强锁）
@@ -3504,26 +3528,53 @@ float deckNoise(vec2 p){
   const cancelSkyPitchAssist = () => { r17SkyPitchAssist.active = false; };
 
   addEventListener('mousemove', (e) => {
-    if (ridgeOrbit.active) return;
+    if (!pointerLocked || ridgeOrbit.active) return;
     const sh = window.__christmas?.getSharedState?.();
     if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
-    if (pointerLocked) {
-      if (Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 1.5) cancelSkyPitchAssist();
-      rigLock = false;
-      const dx = clamp(e.movementX || 0, -120, 120);
-      const dy = clamp(e.movementY || 0, -120, 120);
-      targetYaw += dx * 0.0023 * lookSensitivity;
-      targetPitch = clamp(targetPitch - dy * 0.0021 * lookSensitivity, -1.42, 1.42);
-      yawBase = targetYaw;
+    if (pointerLockSkipFrames > 0) {
+      pointerLockSkipFrames -= 1;
       return;
     }
-    if (!dragLook.active) return;
-    cancelSkyPitchAssist();
+    if (performance.now() - pointerLockEnteredAt < 80) return;
+    const rawDx = Number(e.movementX) || 0;
+    const rawDy = Number(e.movementY) || 0;
+    if (Math.abs(rawDx) > 80 || Math.abs(rawDy) > 80 || Math.hypot(rawDx, rawDy) > 95) {
+      pointerLockSpikeDrops += 1;
+      return;
+    }
+    if (Math.abs(rawDx) + Math.abs(rawDy) > 1.5) cancelSkyPitchAssist();
     rigLock = false;
-    const dx = e.clientX - dragLook.lastX;
-    const dy = e.clientY - dragLook.lastY;
+    const dx = clamp(rawDx, -45, 45);
+    const dy = clamp(rawDy, -45, 45);
+    targetYaw += dx * 0.0023 * lookSensitivity;
+    targetPitch = clamp(targetPitch - dy * 0.0021 * lookSensitivity, -1.42, 1.42);
+    yawBase = targetYaw;
+  });
+
+  addEventListener('pointermove', (e) => {
+    if (!dragLook.active || pointerLocked || ridgeOrbit.active) return;
+    if (dragLook.pointerId != null && e.pointerId !== dragLook.pointerId) return;
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      clearDragLook();
+      return;
+    }
+    const sh = window.__christmas?.getSharedState?.();
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) {
+      clearDragLook();
+      return;
+    }
+    const rawDx = e.clientX - dragLook.lastX;
+    const rawDy = e.clientY - dragLook.lastY;
     dragLook.lastX = e.clientX;
     dragLook.lastY = e.clientY;
+    if (Math.hypot(rawDx, rawDy) > 120) {
+      dragLookSpikeDrops += 1;
+      return;
+    }
+    cancelSkyPitchAssist();
+    rigLock = false;
+    const dx = clamp(rawDx, -48, 48);
+    const dy = clamp(rawDy, -48, 48);
     dragLook.moved += Math.hypot(dx, dy);
     // 默认同向直觉转头（与 Pointer Lock 一致），支持通过顶部「视角」按钮或 I 键切换为抓取模式
     const dSign = window.__dragLookSign === -1 ? -1 : 1;
@@ -3534,14 +3585,21 @@ float deckNoise(vec2 p){
 
   addEventListener('pointerup', (e) => {
     if (!dragLook.active) return;
+    if (dragLook.pointerId != null && e.pointerId !== dragLook.pointerId) return;
     const wasClick = dragLook.moved < 6;
-    dragLook.active = false;
+    clearDragLook();
     const justToggledDoor = performance.now() - (window.__lastClickEnteredCabin || 0) < 400;
     if (wasClick && !justToggledDoor && e.button === 0 && e.target === renderer.domElement && canLockPointer()) {
       requestLookLock();
     }
   });
-  addEventListener('pointercancel', () => { dragLook.active = false; });
+  addEventListener('pointercancel', (e) => {
+    if (dragLook.pointerId == null || e.pointerId === dragLook.pointerId) clearDragLook();
+  });
+  addEventListener('blur', () => { clearDragLook(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearDragLook();
+  });
 
   // ── ridge free camera: orbit pivot + drag / wheel / pinch ────────────────
   const ridgeOrbit = {
@@ -5954,6 +6012,7 @@ float deckNoise(vec2 p){
     downgradeCount: 0,
     lastFps: null,
     lastAction: null,
+    cinematicLowHintShown: false,
   };
   let isAutoDowngradeApplying = false;
   let hasCompletedInitialQualityApply = false;
@@ -6053,6 +6112,7 @@ float deckNoise(vec2 p){
       drsState.lowSec = 0;
       if (!isAutoDowngradeApplying) {
         drsState.fallbackStage = 0;
+        drsState.cinematicLowHintShown = false;
         // 仅运行期手动切档进入 15s 迟滞冷却；首次初始化不阻滞 3.5s 进场首轮护航
         drsState.cooldown = hasCompletedInitialQualityApply ? 15.0 : 0;
       }
@@ -6293,6 +6353,12 @@ float deckNoise(vec2 p){
     window.__merged.getDragLookMode = () => dragLookMode;
     window.__merged.setDragLookMode = (mode, opts) => setDragLookMode(mode, opts);
     window.__merged.toggleDragLookMode = () => setDragLookMode(dragLookMode === 'intuitive' ? 'grab' : 'intuitive');
+    window.__merged.getLookGuardTelemetry = () => ({
+      pointerLocked,
+      pointerLockSpikeDrops,
+      dragLookSpikeDrops,
+      dragLookActive: dragLook.active,
+    });
     window.__merged.getQualityTelemetry = () => {
       const preset = qualityManager.getPreset();
       let persisted = null;
@@ -6765,10 +6831,18 @@ float deckNoise(vec2 p){
     canvas: renderer.domElement,
     onLookDelta: (dx, dy) => {
       if (ridgeOrbit.active) return;
+      const rdx = Number(dx) || 0;
+      const rdy = Number(dy) || 0;
+      if (Math.hypot(rdx, rdy) > 120) {
+        dragLookSpikeDrops += 1;
+        return;
+      }
+      const cdx = clamp(rdx, -48, 48);
+      const cdy = clamp(rdy, -48, 48);
       rigLock = false;
       // 同向直觉滑动：往左滑视角左转、往右滑右转、往上滑抬头（与鼠标锁定完全一致）
-      targetYaw += dx * 0.0115 * lookSensitivity;
-      targetPitch = clamp(targetPitch - dy * 0.0092 * lookSensitivity, -1.42, 1.42);
+      targetYaw += cdx * 0.0115 * lookSensitivity;
+      targetPitch = clamp(targetPitch - cdy * 0.0092 * lookSensitivity, -1.42, 1.42);
       yawBase = targetYaw;
     },
     onInteract: () => {
@@ -7260,7 +7334,16 @@ float deckNoise(vec2 p){
                     drsState.lowSec = 0;
                     drsState.severeLowSec = 0;
                     drsState.cooldown = 15.0;
-                    if (curTier === 'cinematic' || curTier === 'high') {
+                    if (curTier === 'cinematic' && userManuallyPickedQuality) {
+                      // Round 22 P1: 用户手动选择电影级时绝不强制踢回高画质，仅弹一次轻提示
+                      drsState.cooldown = 30.0;
+                      drsState.lastAction = 'cinematic_manual_lowfps_hint';
+                      watchdog.action = drsState.lastAction;
+                      if (!drsState.cinematicLowHintShown) {
+                        drsState.cinematicLowHintShown = true;
+                        window.__merged?.toast?.(`当前电影级满血画质负载较高（${avgFps.toFixed(0)} FPS），已为您保留电影级；如需更流畅可按 Q 切至高画质`);
+                      }
+                    } else if (curTier === 'cinematic' || curTier === 'high') {
                       const nextTier = curTier === 'cinematic' ? 'high' : 'performance';
                       drsState.downgradeCount += 1;
                       drsState.lastAction = `downgrade:${curTier}->${nextTier}`;

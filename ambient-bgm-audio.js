@@ -166,9 +166,21 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
   let activeBoxTimers = [];
   let loadedTrackHistory = new Set();
 
-  // 按需缓存的 HTMLAudioElement 池（只在实际被调度播放或当年分批预取时创建）
+  // 按需缓存的 HTMLAudioElement 池（只在实际被调度播放或相邻曲目预热时创建）
   const audioPool = new Map();
   const prefetchedYears = new Set();
+  const fadeOutTimers = new WeakMap();
+  let adjacentPrefetchTimers = [];
+  let bufferingToastTimer = null;
+
+  function clearFadeOutTimer(el) {
+    if (!el) return;
+    const iv = fadeOutTimers.get(el);
+    if (iv) {
+      window.clearInterval(iv);
+      fadeOutTimers.delete(el);
+    }
+  }
 
   function trackUrl(trackId, ext = preferredExt) {
     if (typeof window !== 'undefined' && window.__AUDIO_ASSETS && window.__AUDIO_ASSETS[trackId]) {
@@ -293,16 +305,53 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     a.src = primaryUrl;
     a.dataset.trackId = trackId;
     a.dataset.fallbackTried = '0';
+    a.dataset.wantPlay = '0';
     a.addEventListener('error', () => {
       if (a.dataset.fallbackTried === '0' && preferredExt === 'ogg' && !isOfflineFile) {
         a.dataset.fallbackTried = '1';
         a.src = trackUrl(trackId, 'mp3');
         a.load();
+        // Round 22 P1: 修复 OGG->MP3 回退后漏调 play() 导致切歌卡死无声的缺陷
+        if (!disposed && activeEl === a && a.dataset.wantPlay === '1') {
+          const retryPlay = () => {
+            if (disposed || activeEl !== a || a.dataset.wantPlay !== '1') return;
+            const rp = a.play();
+            if (rp && typeof rp.catch === 'function') rp.catch(() => {});
+          };
+          retryPlay();
+          a.addEventListener('canplay', retryPlay, { once: true });
+        }
       }
     });
     audioPool.set(trackId, a);
     loadedTrackHistory.add(trackId);
     return a;
+  }
+
+  function prefetchAdjacentTracks(centerIdx = currentPlaylistIdx) {
+    if (disposed || !valleyEntered || isOfflineFile || !PLAYABLE_PLAYLIST.length) return;
+    for (const tid of adjacentPrefetchTimers) window.clearTimeout(tid);
+    adjacentPrefetchTimers = [];
+    const len = PLAYABLE_PLAYLIST.length;
+    const base = ((Number(centerIdx) || 0) % len + len) % len;
+    const neighborIndices = [
+      (base + 1) % len,
+      (base - 1 + len) % len,
+    ];
+    neighborIndices.forEach((nIdx, order) => {
+      const item = PLAYABLE_PLAYLIST[nIdx];
+      if (!item) return;
+      const delayMs = order === 0 ? 350 : 900;
+      const tid = window.setTimeout(() => {
+        if (disposed || !valleyEntered) return;
+        const el = ensureAudioElement(item.id);
+        try {
+          el.preload = 'auto';
+          if (el.readyState === 0) el.load();
+        } catch (_) {}
+      }, delayMs);
+      adjacentPrefetchTimers.push(tid);
+    });
   }
 
   function getCurrentStoryYear() {
@@ -378,15 +427,21 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     });
   }
 
-  function stopActiveTrack({ immediate = false } = {}) {
+  function stopActiveTrack({ immediate = false, fadeOutMs = 450 } = {}) {
+    if (bufferingToastTimer) {
+      window.clearTimeout(bufferingToastTimer);
+      bufferingToastTimer = null;
+    }
     if (!activeEl) {
       activeTrackId = null;
       activeOnEnd = null;
       return;
     }
     const el = activeEl;
+    clearFadeOutTimer(el);
+    el.dataset.wantPlay = '0';
     activeEl.onended = null;
-    if (immediate) {
+    if (immediate || fadeOutMs <= 20) {
       try { el.pause(); } catch (_) {}
       el.volume = 0;
       activeEl = null;
@@ -395,7 +450,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       activeFadeTarget = 0;
       activeOnEnd = null;
     } else {
-      // 平滑淡出并暂停旧轨
+      // 平滑淡出并暂停旧轨（手动切歌 120ms 快速淡出，自动过渡维持柔和淡出）
       const startVol = el.volume;
       activeEl = null;
       activeTrackId = null;
@@ -404,16 +459,18 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       activeOnEnd = null;
       if (startVol > 0.005) {
         let step = 0;
-        const steps = 10;
+        const steps = fadeOutMs <= 160 ? 6 : 10;
+        const stepMs = Math.max(16, Math.round(fadeOutMs / steps));
         const iv = window.setInterval(() => {
           step++;
           const k = Math.max(0, 1 - step / steps);
           try { el.volume = startVol * k; } catch (_) {}
           if (step >= steps) {
-            window.clearInterval(iv);
+            clearFadeOutTimer(el);
             try { el.pause(); } catch (_) {}
           }
-        }, 45);
+        }, stepMs);
+        fadeOutTimers.set(el, iv);
       } else {
         try { el.pause(); } catch (_) {}
       }
@@ -476,12 +533,14 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       truthSilenceUntil = 0;
       try { window.__christmas?.audio?.stopMusicBox?.(true); } catch (_) {}
     }
-    stopActiveTrack({ immediate: false });
+    stopActiveTrack({ immediate: false, fadeOutMs: manual ? 120 : 420 });
 
     const plIdx = PLAYABLE_PLAYLIST.findIndex((t) => t.id === trackId);
     if (plIdx >= 0) currentPlaylistIdx = plIdx;
 
     const el = ensureAudioElement(trackId);
+    clearFadeOutTimer(el);
+    el.dataset.wantPlay = '1';
     if (resetTime) {
       try { el.currentTime = 0; } catch (_) {}
     }
@@ -489,7 +548,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     activeEl = el;
     activeTrackId = trackId;
     activeBaseGain = baseGain;
-    activeFadeGain = 0.001;
+    activeFadeGain = manual ? 0.08 : 0.001;
     activeFadeTarget = 1.0;
     activeFadeRate = 1.0 / Math.max(0.08, fadeInSec);
     activeOnEnd = onEnded;
@@ -537,11 +596,42 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       emitTrackChange();
     };
 
-    const p = el.play();
-    if (p && typeof p.catch === 'function') {
-      p.catch(() => {
-        // 网络慢或解码尚未就绪时不阻塞，先留环境声；若因自动播放限制则待下次交互续播
-      });
+    const triggerPlay = () => {
+      if (disposed || activeEl !== el || el.dataset.wantPlay !== '1') return;
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // 网络慢或解码尚未就绪时不阻塞，先留环境声；若因自动播放限制则待下次交互续播
+        });
+      }
+    };
+    triggerPlay();
+
+    // 若曲目尚未完成缓冲，挂载一次性 canplay 就绪即播，且超过 240ms 仍在缓冲时弹轻提示
+    if (el.readyState < 3 && !isOfflineFile) {
+      const info = findTrackInfo(trackId);
+      const onReady = () => {
+        if (bufferingToastTimer) {
+          window.clearTimeout(bufferingToastTimer);
+          bufferingToastTimer = null;
+        }
+        if (activeEl === el && el.paused && el.dataset.wantPlay === '1') {
+          triggerPlay();
+        }
+      };
+      el.addEventListener('canplay', onReady, { once: true });
+      if (manual) {
+        bufferingToastTimer = window.setTimeout(() => {
+          bufferingToastTimer = null;
+          if (!disposed && activeEl === el && el.readyState < 3) {
+            window.__merged?.toast?.(`正在缓冲《${info?.shortTitle || trackId}》，就绪后立即播放…`);
+          }
+        }, 240);
+      }
+    }
+
+    if (plIdx >= 0) {
+      prefetchAdjacentTracks(plIdx);
     }
     emitTrackChange();
     return true;
@@ -560,7 +650,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     currentPlaylistIdx = PLAYABLE_PLAYLIST.indexOf(item);
     startTrack(item.id, {
       nextMode: 'exploration',
-      fadeInSec: 0.85,
+      fadeInSec: manual ? 0.20 : 0.85,
       baseGain: item.gain,
       resetTime: true,
       manual: true,
@@ -843,6 +933,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     if (!firstValleyFadeDone && mode === 'idle') {
       startExplorationCycle({ initialValleyFade: true });
     }
+    prefetchAdjacentTracks(currentPlaylistIdx);
     return true;
   }
 
@@ -1374,6 +1465,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
       preferredExt,
       year: getCurrentStoryYear(),
       loadedTracks: Array.from(loadedTrackHistory),
+      pooledReadyStates: Object.fromEntries(Array.from(audioPool.entries()).map(([id, a]) => [id, a.readyState])),
       mix: { ...mix },
       contextState: ctx?.state || 'uninitialized',
     };

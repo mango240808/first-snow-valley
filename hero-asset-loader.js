@@ -97,6 +97,7 @@ export function calibrateHeroGLB(sceneRoot, {
     obj.castShadow = isGlowPart ? false : castShadow;
     obj.receiveShadow = isGlowPart ? false : receiveShadow;
     obj.userData = obj.userData || {};
+    obj.userData.isGlowPart = isGlowPart;
     obj.userData.noBatch = true;
     obj.userData.noLightmap = true;
 
@@ -442,21 +443,41 @@ export async function createHeroAssetSystem({
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
   ]);
-  const NO_SHADOW_SLOT_IDS = new Set([
+  const ALWAYS_NO_SHADOW_SLOT_IDS = new Set([
     'santa_sleigh', 'iron_chandelier', 'wall_sconce',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles',
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
-    // Round 20 P1: 精简室外细碎/自发光/多柱装饰 CSM 阴影投射体（保留木屋主体、木桥本体、河心平台、泰迪与近景松林阴影代理）
+    'wishing_lantern', 'wishing_lantern_lotus',
+    'wishing_lantern_chalet', 'wishing_lantern_dome',
+  ]);
+  // Round 20 为 performance/high 精简的室外英雄件阴影；Round 22 P1 在电影级 (cinematic) 档满血恢复
+  const CINEMATIC_RESTORED_SHADOW_SLOTS = new Set([
     'cabin_wreath', 'bridge_module_kit', 'platform_railing_kit',
-    'nordic_christmas_arch', 'wishing_lantern', 'wishing_lantern_lotus',
-    'wishing_lantern_chalet', 'wishing_lantern_dome', 'wishing_stand',
+    'nordic_christmas_arch', 'wishing_stand',
     'snowball_station', 'snow_campfire', 'gift_boxes_nordic_set',
     'trail_signpost', 'porch_christmas_tree', 'porch_nordic_sleigh',
     'firework_launcher', 'christmas_postbox', 'island_snowman',
   ]);
+  function shouldSlotCastShadow(slotId, tier = currentQualityTier) {
+    if (ALWAYS_NO_SHADOW_SLOT_IDS.has(slotId)) return false;
+    if (CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) return tier === 'cinematic';
+    return true;
+  }
+  function applySlotShadowPolicy(root, slotId, tier = currentQualityTier) {
+    if (!root) return;
+    const allow = shouldSlotCastShadow(slotId, tier);
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      if (obj.userData?.isGlowPart) {
+        obj.castShadow = false;
+        return;
+      }
+      obj.castShadow = allow;
+    });
+  }
 
   async function loadSlotLod(slotId, cfg, requestedLod) {
     const effectiveLod = (cfg?.lod0File && loadSource !== 'inline_single_file' && requestedLod === 'lod0') ? 'lod0' : 'lod1';
@@ -499,7 +520,7 @@ export async function createHeroAssetSystem({
         if (!root) throw new Error('Empty GLTF scene');
 
         const isIndoor = INDOOR_SLOT_IDS.has(slotId);
-        const castShadow = !NO_SHADOW_SLOT_IDS.has(slotId);
+        const castShadow = shouldSlotCastShadow(slotId, currentQualityTier);
         const receiveShadow = slotId !== 'santa_sleigh';
 
         const resolvedIndoorEnv = isIndoor
@@ -689,6 +710,17 @@ export async function createHeroAssetSystem({
 
   function setQualityTier(tier) {
     currentQualityTier = tier === 'performance' ? 'performance' : (tier || 'high');
+    // 动态同步室外英雄件阴影投射（cinematic 恢复完整英雄阴影，high/performance 维持 R20 轻量预算）
+    for (const [slotId, rec] of Object.entries(slotData)) {
+      if (rec?.loaded && rec.root && CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) {
+        applySlotShadowPolicy(rec.root, slotId, currentQualityTier);
+      }
+    }
+    for (const [slotId, reg] of registeredSlots.entries()) {
+      if (reg?.mountedRoot && CINEMATIC_RESTORED_SHADOW_SLOTS.has(slotId)) {
+        applySlotShadowPolicy(reg.mountedRoot, slotId, currentQualityTier);
+      }
+    }
     if (loadSource === 'inline_single_file') return currentQualityTier;
     for (const [slotId, cfg] of slotEntries) {
       if (!cfg?.lod0File) continue;

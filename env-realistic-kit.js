@@ -283,8 +283,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       const rawFoliageLods = lodNames.map((ln) => foliageGeos[ln] || foliageGeos._first).filter(Boolean);
       if (!rawFoliageLods.length) return null;
 
-      // 生成 4 级轻量化 LOD：LOD0/LOD1 保持原汁原味双部件精模；
-      // LOD2（中远景）按连通分量抽稀至 ~170 面并免绘独立树干；LOD3（360m+ 远山）仅留实心绿锥芯 + 少量外扩轮廓插片（~100 面）
+      // 生成 4 级轻量化 LOD（供 performance / high 保帧）；同时保留 rawTrunkLods / rawFoliageLods 供电影级满血渲染全树干与未抽稀树冠
       const baseFarGeo = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
       const farLod2 = buildLightweightFarFoliage(baseFarGeo, 0.25, 1.38);
       const farLod3 = buildLightweightFarFoliage(baseFarGeo, 0.055, 1.46);
@@ -300,6 +299,18 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
         null,
         null,
       ];
+      const cinematicFoliageLods = [
+        rawFoliageLods[0],
+        rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
+        baseFarGeo,
+        buildLightweightFarFoliage(baseFarGeo, 0.55, 1.22),
+      ];
+      const cinematicTrunkLods = [
+        rawTrunkLods[0] || null,
+        rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
+        rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || rawTrunkLods[rawTrunkLods.length - 1] || null,
+        rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || rawTrunkLods[rawTrunkLods.length - 1] || null,
+      ];
 
       const bb = new THREE.Box3();
       if (trunkLods[0]?.boundingBox) bb.union(trunkLods[0].boundingBox);
@@ -313,6 +324,8 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
         lods: foliageLods,
         trunkLods,
         foliageLods,
+        cinematicTrunkLods,
+        cinematicFoliageLods,
         trunk: {
           map: trunkMats.map || fallbackAlb,
           normalMap: trunkMats.normalMap || fallbackNrm,
