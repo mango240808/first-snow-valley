@@ -1,0 +1,12 @@
+# Build, work, and distribution artifacts
+work/
+outputs/
+*.zip
+first-snow-valley-single.html
+node_modules/
+archived_dead_code/
+ui-v3-book.css
+assets/cabin.glb
+*.log
+.DS_Store
+Thumbs.db

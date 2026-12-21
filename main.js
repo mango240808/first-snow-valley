@@ -3588,10 +3588,21 @@ float deckNoise(vec2 p){
     if (!canLockPointer()) return;
     if (document.pointerLockElement === renderer.domElement) return;
     try {
-      const p = renderer.domElement.requestPointerLock?.();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      // 优先请求原生未加速原始输入（绕过 Windows 指针加速锯齿，不支持时自动退回标准锁鼠）
+      const p = renderer.domElement.requestPointerLock?.({ unadjustedMovement: true });
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          try {
+            const p2 = renderer.domElement.requestPointerLock?.();
+            if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
+          } catch (_) {}
+        });
+      }
     } catch (_) {
-      // 无头浏览器或拒绝锁定时静默降级为拖拽环顾
+      try {
+        const p2 = renderer.domElement.requestPointerLock?.();
+        if (p2 && typeof p2.catch === 'function') p2.catch(() => {});
+      } catch (__) {}
     }
   }
 
@@ -3653,17 +3664,20 @@ float deckNoise(vec2 p){
       pointerLockSkipFrames -= 1;
       return;
     }
-    if (performance.now() - pointerLockEnteredAt < 80) return;
+    const sinceLockMs = performance.now() - pointerLockEnteredAt;
+    if (sinceLockMs < 60) return;
     const rawDx = Number(e.movementX) || 0;
     const rawDy = Number(e.movementY) || 0;
-    if (Math.abs(rawDx) > 80 || Math.abs(rawDy) > 80 || Math.hypot(rawDx, rawDy) > 95) {
+    // 仅在刚锁入 240ms 内过滤 Chromium 归心跳变（>140px）；正常漫游仅过滤极端 OS 异常跳变（>360px），不再误吞正常快速甩头
+    const spikeLimit = sinceLockMs < 240 ? 140 : 360;
+    if (Math.abs(rawDx) > spikeLimit || Math.abs(rawDy) > spikeLimit) {
       pointerLockSpikeDrops += 1;
       return;
     }
     if (Math.abs(rawDx) + Math.abs(rawDy) > 1.5) cancelSkyPitchAssist();
     rigLock = false;
-    const dx = clamp(rawDx, -45, 45);
-    const dy = clamp(rawDy, -45, 45);
+    const dx = clamp(rawDx, -160, 160);
+    const dy = clamp(rawDy, -160, 160);
     targetYaw += dx * 0.0023 * lookSensitivity;
     targetPitch = clamp(targetPitch - dy * 0.0021 * lookSensitivity, -1.42, 1.42);
     yawBase = targetYaw;
@@ -3685,14 +3699,14 @@ float deckNoise(vec2 p){
     const rawDy = e.clientY - dragLook.lastY;
     dragLook.lastX = e.clientX;
     dragLook.lastY = e.clientY;
-    if (Math.hypot(rawDx, rawDy) > 120) {
+    if (Math.hypot(rawDx, rawDy) > 360) {
       dragLookSpikeDrops += 1;
       return;
     }
     cancelSkyPitchAssist();
     rigLock = false;
-    const dx = clamp(rawDx, -48, 48);
-    const dy = clamp(rawDy, -48, 48);
+    const dx = clamp(rawDx, -160, 160);
+    const dy = clamp(rawDy, -160, 160);
     dragLook.moved += Math.hypot(dx, dy);
     // 默认同向直觉转头（与 Pointer Lock 一致），支持通过顶部「视角」按钮或 I 键切换为抓取模式
     const dSign = window.__dragLookSign === -1 ? -1 : 1;
@@ -7237,14 +7251,15 @@ float deckNoise(vec2 p){
       lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modalActive && !immersive);
     }
 
-    // 平滑跟踪目标朝向（电脑端恢复原版 28/12 曲线；手机触控态极速跟手）
+    // 帧率无关指数阻尼平滑朝向（消除帧时间微抖导致的阶梯顿挫，且拖拽态同步高跟手）
     const touchLooking = !!(isMobileMode && mobileControls?.isLooking?.());
     if (touchLooking) cancelSkyPitchAssist();
     if (r17SkyPitchAssist.active && !modalActive && !ridgeOrbit.active) {
-      targetPitch += (r17SkyPitchAssist.goalPitch - targetPitch) * Math.min(1, dt * 1.9);
+      targetPitch += (r17SkyPitchAssist.goalPitch - targetPitch) * (1 - Math.exp(-2.1 * dt));
       if (Math.abs(r17SkyPitchAssist.goalPitch - targetPitch) < 0.004) r17SkyPitchAssist.active = false;
     }
-    const lookSmooth = (pointerLocked || touchLooking) ? Math.min(dt * 28, 1) : Math.min(dt * 12, 1);
+    const lookRate = (pointerLocked || touchLooking) ? 42 : (dragLook.active ? 30 : 14);
+    const lookSmooth = 1 - Math.exp(-lookRate * dt);
     yaw   += (targetYaw - yaw) * lookSmooth;
     pitch += (targetPitch - pitch) * lookSmooth;
 
@@ -7396,8 +7411,9 @@ float deckNoise(vec2 p){
       let restoreShadowAuto = null;
       const freezeR17Shadows = r17Active && qualityManager.getTier() === 'performance';
       if (!useIndoorRender && (activeCsmSkip > 1 || freezeR17Shadows) && shotFrames > 4) {
-        const camMoved = camera.position.distanceToSquared(_lastShadowCamPos) > 0.12 || Math.abs(yaw - _lastShadowYaw) > 0.04;
-        if (!camMoved && (freezeR17Shadows || (shotFrames % activeCsmSkip !== 0))) {
+        // 严格保持 CSM 阴影偶数帧 / 折射奇数帧错峰；仅大步位移或视角跃迁时才立即强刷，避免转鼠标触发双 Pass 掉帧顿挫
+        const camJumped = camera.position.distanceToSquared(_lastShadowCamPos) > 1.4 || Math.abs(yaw - _lastShadowYaw) > 0.72;
+        if (!camJumped && (freezeR17Shadows || (shotFrames % activeCsmSkip !== 0))) {
           restoreShadowAuto = renderer.shadowMap.autoUpdate;
           renderer.shadowMap.autoUpdate = false;
         } else {

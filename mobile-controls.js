@@ -643,7 +643,10 @@ export function createMobileControls({
     });
   }
 
-  bindMultiTouchTap(interactBtn, () => { onInteract?.(); });
+  bindMultiTouchTap(interactBtn, () => {
+    if (interactBtn?.classList.contains('is-ready')) window.__fsvPaperBurst?.(interactBtn);
+    onInteract?.();
+  });
   bindMultiTouchTap(jumpBtn, () => { onJump?.(); });
   bindMultiTouchTap(escBtn, () => {
     if (state.drawerOpen) toggleDrawer(false);

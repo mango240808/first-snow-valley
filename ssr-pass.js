@@ -73,10 +73,11 @@ vec2 octEncode(vec3 n) {
 void main() {
   vec2 suv = clamp(gl_FragCoord.xy / max(uReflectorSize, vec2(1.0)), vec2(0.001), vec2(0.999));
   float sceneD = texture2D(uSceneDepth, suv).r;
-  // 真实线性米制深度遮挡剔除：彻底杜绝中远景埋在雪岸下方数米深的水面网格穿透 NDC 容差，根治雪地泛起水波反光
+  // 真实线性米制深度遮挡剔除（按视距平滑放宽容差以防半分辨率岸线与中远景水面 SSR 误剔除，岸上雪坡仍由 compositePass 全分辨率世界高度硬锁）
   float fragLinZ = linearizeDepth(gl_FragCoord.z);
   float sceneLinZ = linearizeDepth(sceneD);
-  if (fragLinZ > sceneLinZ + 0.08) discard;
+  float depthTol = clamp(0.12 + fragLinZ * 0.0022, 0.12, 0.85);
+  if (fragLinZ > sceneLinZ + depthTol) discard;
 
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);

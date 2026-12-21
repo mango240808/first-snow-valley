@@ -239,11 +239,15 @@ float regionMask(vec2 uv){
   vec2 e = abs(uv - 0.5);
   return 1.0 - smoothstep(0.44, 0.5, max(e.x, e.y));
 }
+vec2 gridTexUV(vec3 reg, vec2 xz){
+  vec2 uv = mapUV(reg, xz);
+  return (clamp(uv, 0.0, 1.0) * 1023.0 + 0.5) / 1024.0;
+}
 float groundH(vec2 xz){
   vec2 uvf = mapUV(uRegFine, xz);   float mf = regionMask(uvf);
   vec2 uvc = mapUV(uRegCoarse, xz); float mc = regionMask(uvc);
-  float hc = texture2D(uMapCoarse, clamp(uvc, 0.0, 1.0)).r;
-  float hf = texture2D(uMapFine,   clamp(uvf, 0.0, 1.0)).r;
+  float hc = texture2D(uMapCoarse, gridTexUV(uRegCoarse, xz)).r;
+  float hf = texture2D(uMapFine,   gridTexUV(uRegFine, xz)).r;
   return mix(mix(0.0, hc, mc), hf, mf);
 }
 float visFrom(vec4 t){
@@ -252,8 +256,8 @@ float visFrom(vec4 t){
 float sunVis(vec2 xz){
   vec2 uvf = mapUV(uRegFine, xz);   float mf = regionMask(uvf);
   vec2 uvc = mapUV(uRegCoarse, xz); float mc = regionMask(uvc);
-  float vc = visFrom(texture2D(uMapCoarse, clamp(uvc, 0.0, 1.0)));
-  float vf = visFrom(texture2D(uMapFine,   clamp(uvf, 0.0, 1.0)));
+  float vc = visFrom(texture2D(uMapCoarse, gridTexUV(uRegCoarse, xz)));
+  float vf = visFrom(texture2D(uMapFine,   gridTexUV(uRegFine, xz)));
   return mix(mix(1.0, vc, mc), vf*vc, mf);
 }
 float cloudShadow(vec2 xz){
@@ -563,7 +567,9 @@ void main(){
   float grain0 = microN0.g;
 
   // 2) 提前计算雪/岩/湿岸权重：纯雪谷底跳过全部 9 次陡崖三平面采样，大幅降低片元带宽！
-  float shoreKeep = smoothstep(0.08, 0.36, relH + (microN0.r - 0.5) * 0.14);
+  float shoreKeep = uWinter > 0.5
+    ? smoothstep(0.02, 0.20, relH + (microN0.r - 0.5) * 0.08)
+    : smoothstep(0.08, 0.36, relH + (microN0.r - 0.5) * 0.14);
   float valleyFlat = shoreKeep * (1.0 - smoothstep(18.0, 62.0, relH)) * smoothstep(0.26, 0.12, slope);
   float rockWarp = texture2D(uProcNoise, vec2((vWp.x - vWp.z) * 0.0022 + vWp.y * 0.0032, (vWp.x + vWp.z) * 0.0020)).r;
 
@@ -632,8 +638,9 @@ void main(){
   snowM *= 1.0 - smoothstep(0.66, 0.44, baseN.y) * 0.78;
   snowM *= shoreKeep;
 
-  float wetEdge = uWinter > 0.5 ? (0.14 + 0.16 * microN0.r) : (0.28 + 0.28 * microN0.r);
-  float wetM = clamp(max(splatWet * 0.88, 1.0 - smoothstep(0.02, wetEdge + 0.14, relH)), 0.0, 1.0);
+  float wetEdge = uWinter > 0.5 ? (0.08 + 0.08 * microN0.r) : (0.28 + 0.28 * microN0.r);
+  float splatWetEff = uWinter > 0.5 ? (splatWet * (1.0 - smoothstep(0.03, 0.18, relH)) * 0.72) : (splatWet * 0.88);
+  float wetM = clamp(max(splatWetEff, 1.0 - smoothstep(0.01, wetEdge + 0.08, relH)), 0.0, 1.0);
   float rockM = clamp(max(splatRock, steepW) * (1.0 - snowM * 0.84), 0.0, 1.0);
 
   // 3) 扫描雪面 PBR 按距离跳过近景层（远山 85% 像素省去 3 次纹理读取）
@@ -916,9 +923,10 @@ void main(){
     refr *= 1.0 + clamp(ca, 0.0, 2.4) * sv * caBoost * exp(-depth * 1.35) * smoothstep(105.0, 25.0, dist);
   }
 
-  // glacial water: fast red absorption + suspended rock-flour scattering
-  vec3 trans = exp(-path * vec3(0.62, 0.18, 0.14) * 1.5);
-  float scA = 1.0 - exp(-path*0.30);
+  // glacial water: fast red absorption + suspended rock-flour scattering（浅滩保留冰川青蓝水体厚度感，杜绝近岸全透明漏出暗河床）
+  float effPath = path + 0.18;
+  vec3 trans = exp(-effPath * vec3(0.62, 0.18, 0.14) * 1.5);
+  float scA = 1.0 - exp(-effPath * 0.34);
   vec3 sunAmb = uSunColor*0.10*sv + uSkyZenith*0.55;
   vec3 under = refr * trans + vec3(0.07, 0.38, 0.36) * scA * sunAmb;
 
@@ -947,7 +955,8 @@ void main(){
   float moonSpec = safePow(clamp(dot(N, mhv), 0.0, 1.0), 110.0) * 0.55 + safePow(clamp(dot(N, mhv), 0.0, 1.0), 18.0) * 0.12;
   vec3 nightWaterGlow = vec3(0.065, 0.115, 0.215) * nightW * (0.42 + 0.58 * fres) + vec3(0.28, 0.42, 0.66) * moonSpec * nightW;
   vec3 auroraRefl = vec3(0.018, 0.064, 0.058) * uAurora * (0.55 + 0.45 * sin(vWp.x * 0.035 + uTime * 0.32));
-  vec3 col = mix(under + vec3(0.012, 0.022, 0.044) * nightW, refl + auroraRefl + nightWaterGlow, clamp(fres * 0.85 + 0.15 * nightW, 0.0, 1.0));
+  float shallowSheen = smoothstep(0.45, 0.0, depth0) * 0.14;
+  vec3 col = mix(under + vec3(0.012, 0.022, 0.044) * nightW, refl + auroraRefl + nightWaterGlow, clamp(fres * 0.85 + shallowSheen + 0.15 * nightW, 0.0, 0.94));
 
   // sun glitter（安全半程向量与安全幂次，防止掠射角产生 NaN 或过曝）
   vec3 hv = safeNorm(uSunDir - vd);
@@ -957,13 +966,13 @@ void main(){
 
   // 贴图化泡沫（浅滩/急流处才计算，彻底移除 3 次 5 层 FBM 循环）
   float foam = 0.0;
-  if (depth0 < 0.55 || rapid > 0.02) {
+  if (depth0 < 0.60 || rapid > 0.02) {
     float foamN = wn1.a;
-    float shore = smoothstep(0.16, 0.03, depth0);
+    float shore = smoothstep(0.28, 0.015, depth0);
     float streak = smoothstep(0.54, 0.80, texture2D(uProcNoise, vec2(p.x * 0.026 + t * 0.075, p.y * 0.12)).r);
     float rapidN = smoothstep(0.34, 0.74, wn2.a);
-    foam = clamp(shore*(0.55 + 0.45*foamN)
-               + streak*smoothstep(0.5, 0.15, depth0)*0.5
+    foam = clamp(shore*(0.58 + 0.42*foamN)
+               + streak*smoothstep(0.55, 0.12, depth0)*0.5
                + rapid*rapidN*0.9, 0.0, 1.0);
   }
   vec3 foamCol = vec3(0.88, 0.93, 0.98) * (uSunColor * 0.12 * sv + uSkyZenith * 0.68 + vec3(0.055, 0.085, 0.145) * nightW);

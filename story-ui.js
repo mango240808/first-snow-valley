@@ -92,73 +92,116 @@ body.fsv-mode-mobile .fsv-selftalk {
   position: fixed;
   left: 50%;
   bottom: 54px;
-  transform: translateX(-50%);
+  transform: translateX(-50%) translateY(6px);
   z-index: 62;
-  width: min(740px, calc(100vw - 64px));
+  width: min(680px, calc(100vw - 64px));
   max-height: calc(100vh - 150px);
   overflow-y: auto;
-  padding: 16px 26px 14px;
-  background: radial-gradient(ellipse at 50% 60%, rgba(5, 10, 20, 0.72) 0%, rgba(5, 10, 20, 0.42) 68%, rgba(5, 10, 20, 0) 100%);
-  border: none;
-  border-radius: 12px;
-  color: #faf4e8;
+  padding: 12px 22px 11px;
+  background: var(--vellum-dark, rgba(29, 24, 20, 0.78));
+  border: 1px solid var(--vellum-dark-border, rgba(243, 236, 224, 0.18));
+  border-radius: 4px;
+  color: var(--ink-on-dark, #F5EFE4);
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 15.5px;
-  line-height: 1.78;
-  letter-spacing: 0.06em;
+  line-height: 1.65;
+  letter-spacing: 0.05em;
   text-align: center;
-  text-shadow: 0 2px 16px rgba(2, 6, 16, 0.96), 0 1px 3px rgba(0, 0, 0, 0.95);
+  text-shadow: 0 1px 6px rgba(29, 24, 20, 0.72);
   white-space: pre-line;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.36s ease;
+  transition: opacity var(--dur-quick, 150ms) var(--ease-paper-in-out, cubic-bezier(0.45, 0, 0.2, 1)), transform var(--dur-quick, 150ms) var(--ease-paper-in-out, cubic-bezier(0.45, 0, 0.2, 1));
 }
 .fsv-subtitle > span {
   display: block;
-  max-width: 680px;
+  max-width: 42ch;
   margin-left: auto;
   margin-right: auto;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)) var(--dur-stagger, 40ms), transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)) var(--dur-stagger, 40ms);
 }
 .fsv-subtitle.is-visible {
   opacity: 1;
+  transform: translateX(-50%) translateY(0);
   pointer-events: none;
+  transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.fsv-subtitle.is-visible > span {
+  opacity: 1;
+  transform: translateY(0);
 }
 .fsv-subtitle-kicker {
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 11.5px;
-  letter-spacing: 0.28em;
-  color: rgba(236, 200, 134, 0.94);
-  margin-bottom: 5px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  color: rgba(243, 236, 224, 0.86);
+  margin-bottom: 4px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.fsv-subtitle.is-visible .fsv-subtitle-kicker {
+  opacity: 1;
+  transform: translateY(0);
 }
 .fsv-subtitle-hint {
   display: inline-block !important;
-  margin-top: 7px;
+  margin-top: 6px;
   padding: 2px 10px;
-  border-radius: 999px;
-  font-family: var(--font-ui, sans-serif);
-  font-size: 11px;
-  color: rgba(236, 226, 206, 0.78);
-  background: rgba(12, 18, 30, 0.56);
-  border: 1px solid rgba(236, 200, 134, 0.28);
-  letter-spacing: 0.14em;
+  border-radius: 3px;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 12px;
+  color: var(--ink-on-dark, #F5EFE4);
+  background: rgba(29, 24, 20, 0.64);
+  border: 1px solid var(--vellum-dark-border, rgba(243, 236, 224, 0.18));
+  letter-spacing: 0.08em;
   pointer-events: auto;
   cursor: pointer;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)) calc(var(--dur-stagger, 40ms) * 2), transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)) calc(var(--dur-stagger, 40ms) * 2);
+}
+.fsv-subtitle.is-visible .fsv-subtitle-hint {
+  opacity: 1;
+  transform: translateY(0);
 }
 body.fsv-has-subtitle .door-hint.is-visible {
   bottom: 204px;
 }
 body.is-mobile-touch .fsv-subtitle,
 body.fsv-mode-mobile .fsv-subtitle {
-  bottom: auto;
-  top: 0;
+  top: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
   right: auto;
   transform: translateX(-50%);
-  width: min(480px, calc(100vw - 220px));
-  padding: 16px 20px 18px;
-  background: linear-gradient(180deg, rgba(4, 9, 18, 0.72) 0%, rgba(4, 9, 18, 0.36) 72%, rgba(4, 9, 18, 0) 100%);
-  font-size: 13.5px;
-  line-height: 1.62;
+  width: min(440px, calc(100vw - 248px));
+  max-height: 58px;
+  overflow: hidden;
+  padding: 7px 14px;
+  background: var(--vellum-dark, rgba(29, 24, 20, 0.78));
+  border: 1px solid var(--vellum-dark-border, rgba(243, 236, 224, 0.18));
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  box-sizing: border-box;
+}
+body.is-mobile-touch .fsv-subtitle > span,
+body.fsv-mode-mobile .fsv-subtitle > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: none;
+}
+body.is-mobile-touch .fsv-subtitle-kicker,
+body.fsv-mode-mobile .fsv-subtitle-kicker,
+body.is-mobile-touch .fsv-subtitle-hint,
+body.fsv-mode-mobile .fsv-subtitle-hint {
+  display: none !important;
 }
 
 /* 故事/真相/结局宽银幕信笺：彻底去掉网页弹窗厚框感，克制的上下细眉线 + 深墨呼吸留白 */
@@ -311,33 +354,60 @@ body.fsv-mode-mobile .fsv-subtitle {
 .fsv-journal-fab-group {
   display: none;
   position: fixed;
-  top: 10px;
+  top: 0;
   left: 12px;
   z-index: 64;
-  gap: 8px;
+  gap: 6px;
 }
 body.is-mobile-touch .fsv-journal-fab-group,
 body.fsv-mode-mobile .fsv-journal-fab-group {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
 }
 .fsv-fab-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
-  border-radius: 4px;
-  border: 1px solid rgba(230, 189, 118, 0.36);
-  background: rgba(8, 15, 27, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  color: #f6ead3;
+  padding: 7px 12px 6px;
+  border-radius: 0 0 4px 4px;
+  border: 1px solid var(--paper-edge, #D4C5AC);
+  border-top: none;
+  background: linear-gradient(180deg, var(--paper-base, #F3ECE0) 0%, var(--paper-elevated, #F8F3E8) 100%);
+  box-shadow: 0 4px 10px var(--paper-shadow, rgba(43, 34, 27, 0.18));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--ink-primary, #2B221B);
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
-  font-size: 12px;
-  letter-spacing: 0.08em;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
   cursor: pointer;
+  transition: transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)), background-color var(--dur-quick, 150ms) ease;
 }
-.fsv-fab-pill .fsv-ico { color: #e6bd76; }
+.fsv-fab-pill::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 2px;
+  background: var(--thread-red, #B33A32);
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.fsv-fab-pill:hover,
+.fsv-fab-pill.is-active {
+  background: var(--paper-elevated, #F8F3E8);
+  transform: translateY(4px);
+}
+.fsv-fab-pill:hover::after,
+.fsv-fab-pill.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+.fsv-fab-pill .fsv-ico { color: var(--thread-red, #B33A32); }
 
 .fsv-journal-modal {
   position: fixed;
@@ -347,14 +417,18 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(4, 8, 15, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(20, 16, 13, 0.76);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.26s ease;
+  transition: opacity var(--dur-quick, 150ms) var(--ease-paper-in-out, cubic-bezier(0.45, 0, 0.2, 1));
 }
-.fsv-journal-modal.is-visible { opacity: 1; pointer-events: auto; }
+.fsv-journal-modal.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
 
 /* ── 实体器物 1：测绘手记 = 横向摊开的双页手工缝线测绘本 ───────────────────── */
 .fsv-journal-sheet.is-book {
@@ -369,9 +443,24 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   background: #1a2434;
   border: 2px solid #2b3a52;
   box-shadow:
-    0 34px 90px rgba(0, 0, 0, 0.78),
+    0 24px 64px rgba(18, 14, 11, 0.68),
     inset 0 1px 0 rgba(230, 189, 118, 0.26);
   color: #281d14;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity var(--dur-quick, 150ms) var(--ease-paper-in-out, cubic-bezier(0.45, 0, 0.2, 1)), transform var(--dur-quick, 150ms) var(--ease-paper-in-out, cubic-bezier(0.45, 0, 0.2, 1));
+}
+.fsv-journal-modal.is-visible .fsv-journal-sheet.is-book {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity var(--dur-medium, 360ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)), transform var(--dur-medium, 360ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+@keyframes fsvPanelReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fsv-panel-reveal {
+  animation: fsvPanelReveal var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 .fsv-book-spread {
   position: relative;
@@ -489,11 +578,32 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   filter: drop-shadow(0 5px 10px rgba(72, 18, 20, 0.38));
   transition: transform 0.18s ease;
 }
-.fsv-wax-btn:hover .fsv-wax-seal-img { transform: scale(1.05) rotate(-4deg); }
+.fsv-wax-btn:hover .fsv-wax-seal-img { transform: scale(1.04) rotate(-3deg); }
+.fsv-wax-ring {
+  position: absolute;
+  inset: -3px;
+  width: 60px;
+  height: 60px;
+  pointer-events: none;
+  z-index: 3;
+}
+.fsv-wax-ring-path {
+  fill: none;
+  stroke: var(--thread-red, #B33A32);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset var(--dur-medium, 360ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+.fsv-wax-btn.is-stamping .fsv-wax-ring-path,
+.fsv-wax-btn:hover .fsv-wax-ring-path {
+  stroke-dashoffset: 0;
+}
 .fsv-wax-fill {
   position: absolute;
   left: 0; bottom: 0; height: 2px; width: 0%;
-  background: linear-gradient(90deg, #94262a, #d89b44);
+  background: var(--thread-red, #B33A32);
   pointer-events: none;
   transition: width 0.08s linear;
 }
@@ -501,10 +611,31 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   display: block;
   margin-top: 2px;
   font-family: var(--font-script, "STKaiti", Georgia, serif);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
-  color: #7a5c3e;
+  color: #5C4B3B;
   letter-spacing: 0.04em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fsv-subtitle,
+  .fsv-subtitle > span,
+  .fsv-subtitle-kicker,
+  .fsv-subtitle-hint,
+  .fsv-fab-pill,
+  .fsv-fab-pill::after,
+  .fsv-journal-sheet.is-book {
+    transition: opacity 120ms ease !important;
+    transform: none !important;
+  }
+  .fsv-subtitle {
+    transform: translateX(-50%) !important;
+  }
+  .fsv-panel-reveal {
+    animation: none !important;
+  }
+  .fsv-wax-ring-path {
+    transition: none !important;
+  }
 }
 
 /* 左页下方：纸签式小玩法验证工具，无圆角网页按钮框 */
@@ -788,14 +919,18 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   .fsv-journal-modal,
   .fsv-mini-modal { padding: 8px 12px !important; }
   .fsv-journal-sheet.is-book {
-    max-height: 92dvh !important;
-    overflow-y: auto !important;
+    max-height: calc(100dvh - 24px) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
   }
   .fsv-book-spread {
     grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    gap: 28px;
+    gap: 18px;
     margin: 6px 8px;
-    padding: 14px 18px 12px;
+    padding: 12px 16px 10px;
+    max-height: calc(100dvh - 38px) !important;
+    overflow-y: auto !important;
+    box-sizing: border-box !important;
   }
   .fsv-doubt-list-scroll { max-height: 220px; }
   .fsv-frag-list { max-height: 200px; }
@@ -841,6 +976,7 @@ export function createStoryUI(engine) {
 
   const syncGlobalModalFlag = () => {
     window.__storyModalOpen = !!(cardOpen || journalOpen || pouchOpen || miniOpen);
+    document.body.classList.toggle('fsv-story-modal-open', !!window.__storyModalOpen);
   };
 
   const minigames = createStoryMinigames(engine, {
@@ -1214,6 +1350,8 @@ export function createStoryUI(engine) {
     syncGlobalModalFlag();
     pouchModal.classList.toggle('is-visible', next);
     pouchModal.setAttribute('aria-hidden', next ? 'false' : 'true');
+    topPouchBtn?.classList.toggle('is-active', next);
+    mobileFabGroup.querySelector('#fsv-fab-pouch')?.classList.toggle('is-active', next);
   }
 
   pouchModal.querySelector('#fsv-pouch-close').addEventListener('click', (e) => { e.stopPropagation(); setPouchOpen(false); });
@@ -1247,6 +1385,7 @@ export function createStoryUI(engine) {
           <div class="fsv-wax-stage">
             <button type="button" class="fsv-wax-btn" id="fsv-wax-stamp-btn">
               <span class="fsv-wax-seal-wrap">
+                <svg class="fsv-wax-ring" viewBox="0 0 60 60" aria-hidden="true"><circle class="fsv-wax-ring-path" cx="30" cy="30" r="27" pathLength="100" /></svg>
                 <img class="fsv-wax-seal-img" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
               </span>
               <span>
@@ -1403,7 +1542,42 @@ export function createStoryUI(engine) {
     syncGlobalModalFlag();
     journalModal.classList.toggle('is-visible', next);
     journalModal.setAttribute('aria-hidden', next ? 'false' : 'true');
+    topJournalBtn?.classList.toggle('is-active', next);
+    mobileFabGroup.querySelector('#fsv-fab-journal')?.classList.toggle('is-active', next);
   }
+
+  // 去弹性纸艺微粒子（6–8 枚纯 CSS 蜡屑/雪屑，仅 transform+opacity，零 mojs，尊重 reduced-motion）
+  function spawnPaperBurst(anchorEl) {
+    if (!anchorEl) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const host = document.createElement('div');
+    host.className = 'fsv-fleck-burst';
+    host.style.left = `${cx}px`;
+    host.style.top = `${cy}px`;
+    const vectors = [
+      [-24, -18, -32, false],
+      [22, -20, 28, true],
+      [-16, -28, -46, true],
+      [14, -26, 42, false],
+      [-28, 6, -22, true],
+      [26, 8, 30, false],
+      [0, -30, 18, false],
+    ];
+    for (const [fx, fy, fr, isSnow] of vectors) {
+      const f = document.createElement('span');
+      f.className = isSnow ? 'fsv-fleck is-snow' : 'fsv-fleck';
+      f.style.setProperty('--fx', `${fx}px`);
+      f.style.setProperty('--fy', `${fy}px`);
+      f.style.setProperty('--fr', `${fr}deg`);
+      host.appendChild(f);
+    }
+    document.body.appendChild(host);
+    setTimeout(() => host.remove(), 480);
+  }
+  window.__fsvPaperBurst = spawnPaperBurst;
 
   // 按住 0.55s 盖下蜡印翻页（仪式感 + 点击也可触发）
   const waxBtn = journalModal.querySelector('#fsv-wax-stamp-btn');
@@ -1413,6 +1587,7 @@ export function createStoryUI(engine) {
   function cancelWaxHold() {
     if (waxHoldTimer) { clearInterval(waxHoldTimer); waxHoldTimer = null; }
     if (waxFill) waxFill.style.width = '0%';
+    waxBtn?.classList.remove('is-stamping');
   }
   waxBtn.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -1423,10 +1598,13 @@ export function createStoryUI(engine) {
     }
     waxStartAt = performance.now();
     cancelWaxHold();
+    waxBtn.classList.add('is-stamping');
+    spawnPaperBurst(waxBtn.querySelector('.fsv-wax-seal-wrap') || waxBtn);
     waxHoldTimer = setInterval(() => {
       const pct = Math.min(100, ((performance.now() - waxStartAt) / 520) * 100);
       waxFill.style.width = `${pct}%`;
       if (pct >= 100) {
+        spawnPaperBurst(waxBtn.querySelector('.fsv-wax-seal-wrap') || waxBtn);
         cancelWaxHold();
         setJournalOpen(false);
         engine.advanceYear();
@@ -1441,8 +1619,14 @@ export function createStoryUI(engine) {
       e.stopPropagation();
       activeTab = tb.dataset.tab;
       journalModal.querySelectorAll('.fsv-tab').forEach((x) => x.classList.toggle('is-active', x === tb));
-      journalModal.querySelector('#fsv-tab-doubts').hidden = activeTab !== 'doubts';
-      journalModal.querySelector('#fsv-tab-frags').hidden = activeTab !== 'frags';
+      const doubtsPane = journalModal.querySelector('#fsv-tab-doubts');
+      const fragsPane = journalModal.querySelector('#fsv-tab-frags');
+      doubtsPane.hidden = activeTab !== 'doubts';
+      fragsPane.hidden = activeTab !== 'frags';
+      const activePane = activeTab === 'doubts' ? doubtsPane : fragsPane;
+      activePane.classList.remove('fsv-panel-reveal');
+      void activePane.offsetWidth;
+      activePane.classList.add('fsv-panel-reveal');
     });
   });
 

@@ -1751,8 +1751,7 @@ export function createStory3DWorld({
         }
         .fsv-ep-kicker {
           display: inline-flex; align-items: center; gap: 14px;
-          font-size: 11px; letter-spacing: 0.36em; color: rgba(232, 194, 128, 0.88);
-          text-transform: uppercase;
+          font-size: 11px; letter-spacing: 0.18em; color: rgba(243, 236, 224, 0.88);
         }
         .fsv-ep-kicker::before, .fsv-ep-kicker::after {
           content: ""; width: 28px; height: 1px;

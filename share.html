@@ -23,6 +23,14 @@
         --amber: #e6bd76;
         --amber-strong: #ffebc4;
         --emerald: #8fd4ba;
+        --paper-base: #f3ece0;
+        --paper-recessed: #e8dec9;
+        --paper-edge: #d4c5ac;
+        --ink-primary: #2b221b;
+        --ink-secondary: #5a4b3e;
+        --vellum-dark: rgba(29, 24, 20, 0.84);
+        --thread-red: #b33a32;
+        --ease-paper-out: cubic-bezier(0.22, 1, 0.36, 1);
       }
 
       * {
@@ -138,11 +146,11 @@
       }
 
       .subtitle-tag {
-        margin: 0 0 4px;
+        margin: 4px 0 0;
         font-family: var(--font-serif);
-        font-size: 12px;
-        letter-spacing: 0.28em;
-        color: rgba(230, 189, 118, 0.90);
+        font-size: 13px;
+        letter-spacing: 0.1em;
+        color: #efe2c8;
       }
 
       h1 {
@@ -160,7 +168,7 @@
         align-items: center;
         gap: 12px;
         margin: 0 0 14px;
-        font-size: 11.5px;
+        font-size: 12px;
         letter-spacing: 0.1em;
         color: rgba(226, 214, 192, 0.72);
       }
@@ -193,7 +201,7 @@
       .dedication-card.is-visible { display: block; }
       .dedication-head {
         font-family: var(--font-serif);
-        font-size: 11.5px;
+        font-size: 12px;
         letter-spacing: 0.18em;
         color: rgba(244, 211, 148, 0.94);
         margin-bottom: 3px;
@@ -209,11 +217,13 @@
       .customizer-panel {
         display: none;
         margin: -6px 0 14px;
-        padding: 10px 12px;
-        border: 1px solid rgba(230, 189, 118, 0.24);
-        border-radius: 4px;
-        background: rgba(7, 14, 26, 0.78);
-        backdrop-filter: blur(10px);
+        padding: 12px 14px;
+        border: 1px solid var(--paper-edge);
+        border-radius: 3px;
+        background: var(--paper-base);
+        color: var(--ink-primary);
+        text-shadow: none;
+        box-shadow: 0 10px 24px rgba(43, 34, 27, 0.34);
       }
       .customizer-panel.is-open { display: block; }
       .customizer-grid {
@@ -226,46 +236,46 @@
         display: flex;
         flex-direction: column;
         gap: 3px;
-        font-size: 10.5px;
-        letter-spacing: 0.1em;
-        color: rgba(230, 189, 118, 0.84);
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        color: var(--ink-secondary);
       }
       .customizer-field.is-full { grid-column: 1 / -1; }
       .customizer-field input {
         width: 100%;
         padding: 6px 8px;
-        border: 1px solid rgba(230, 189, 118, 0.26);
+        border: 1px solid var(--paper-edge);
         border-radius: 3px;
-        background: rgba(255, 250, 240, 0.06);
-        color: #fff8ea;
+        background: #f8f3e8;
+        color: var(--ink-primary);
         font-family: var(--font-ui);
         font-size: 12px;
         outline: none;
       }
       .customizer-field input:focus {
-        border-color: rgba(244, 211, 148, 0.72);
-        background: rgba(255, 250, 240, 0.10);
+        border-color: var(--thread-red);
+        background: #fffcf5;
       }
       .customizer-actions {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        font-size: 11px;
-        color: rgba(214, 222, 234, 0.72);
+        font-size: 12px;
+        color: var(--ink-secondary);
       }
       .customizer-copy {
-        padding: 5px 12px;
-        border: 1px solid rgba(230, 189, 118, 0.56);
+        padding: 6px 12px;
+        border: 1px solid #8a2822;
         border-radius: 3px;
-        background: rgba(230, 189, 118, 0.16);
-        color: #fff6e4;
+        background: var(--thread-red);
+        color: #f8f3e8;
         font-family: var(--font-serif);
         font-size: 12px;
-        letter-spacing: 0.1em;
+        letter-spacing: 0.08em;
         cursor: pointer;
       }
-      .customizer-copy:hover { background: rgba(230, 189, 118, 0.28); }
+      .customizer-copy:hover { background: #962f28; }
 
       .section-label {
         display: flex;
@@ -284,7 +294,7 @@
       .section-label .rec-note {
         font-family: var(--font-ui);
         color: var(--emerald);
-        font-size: 11px;
+        font-size: 12px;
         letter-spacing: 0.04em;
       }
 
@@ -310,42 +320,49 @@
         align-items: flex-start;
         gap: 2px;
         padding: 8px 12px;
-        border-radius: 4px;
-        border: 1px solid rgba(230, 189, 118, 0.24);
-        background: rgba(7, 14, 26, 0.34);
-        color: rgba(232, 228, 220, 0.74);
+        border-radius: 3px;
+        border: 1px solid var(--paper-edge);
+        background: var(--paper-recessed);
+        color: var(--ink-primary);
+        text-shadow: none;
+        box-shadow: 0 4px 12px rgba(43, 34, 27, 0.22);
         font: inherit;
         cursor: pointer;
         text-align: left;
-        transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+        transition: border-color 0.18s var(--ease-paper-out), background-color 0.18s var(--ease-paper-out), transform 0.14s var(--ease-paper-out);
       }
 
       .playmode-btn:hover {
-        color: #fff7e6;
-        border-color: rgba(230, 189, 118, 0.5);
+        background: var(--paper-base);
+        border-color: var(--thread-red);
+        transform: translateY(-1px);
       }
 
       .playmode-btn.is-selected {
-        color: #fff8ea;
-        border-color: rgba(230, 189, 118, 0.76);
-        background: linear-gradient(90deg, rgba(230, 189, 118, 0.2), rgba(7, 14, 26, 0.36));
+        color: var(--ink-primary);
+        border: 2px solid var(--thread-red);
+        background: var(--paper-base);
+        box-shadow: 0 6px 16px rgba(43, 34, 27, 0.30);
       }
 
       .playmode-btn[data-play="free"].is-selected {
-        border-color: rgba(143, 212, 186, 0.78);
-        background: linear-gradient(90deg, rgba(143, 212, 186, 0.2), rgba(7, 14, 26, 0.36));
+        border: 2px solid #3b5946;
+        background: var(--paper-base);
+        box-shadow: 0 6px 16px rgba(43, 34, 27, 0.30);
       }
 
       .playmode-name {
         font-family: var(--font-serif);
-        font-size: 13.5px;
-        letter-spacing: 0.08em;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--ink-primary);
       }
 
       .playmode-desc {
-        font-size: 11px;
-        color: rgba(214, 222, 234, 0.74);
-        line-height: 1.35;
+        font-size: 12px;
+        color: var(--ink-secondary);
+        line-height: 1.4;
       }
 
       .tier-btn {
@@ -355,11 +372,13 @@
         text-align: left;
         cursor: pointer;
         padding: 9px 12px 9px 22px;
-        border: none;
+        border: 1px solid var(--paper-edge);
         border-radius: 3px;
-        background: transparent;
-        color: rgba(232, 228, 220, 0.72);
-        transition: color 0.18s ease, background-color 0.18s ease;
+        background: var(--paper-recessed);
+        color: var(--ink-primary);
+        text-shadow: none;
+        box-shadow: 0 3px 10px rgba(43, 34, 27, 0.22);
+        transition: border-color 0.18s var(--ease-paper-out), background-color 0.18s var(--ease-paper-out);
         font: inherit;
       }
 
@@ -377,18 +396,19 @@
       }
 
       .tier-btn:hover {
-        color: #fff7e6;
-        background: rgba(230, 189, 118, 0.07);
+        background: var(--paper-base);
+        border-color: var(--thread-red);
       }
 
       .tier-btn.is-selected {
-        color: #fff8ea;
-        background: linear-gradient(90deg, rgba(230, 189, 118, 0.18), rgba(230, 189, 118, 0.02));
+        background: var(--paper-base);
+        border-color: var(--thread-red);
+        box-shadow: 0 6px 16px rgba(43, 34, 27, 0.30);
       }
 
       .tier-btn.is-selected::before {
-        border-color: #f3d293;
-        background: #e6bd76;
+        border-color: var(--thread-red);
+        background: var(--thread-red);
         transform: rotate(45deg) scale(1.1);
       }
 
@@ -407,27 +427,27 @@
       }
 
       .tier-tag {
-        font-size: 10px;
-        padding: 1px 6px;
+        font-size: 12px;
+        padding: 1px 7px;
         border-radius: 2px;
-        background: rgba(143, 212, 186, 0.16);
-        color: var(--emerald);
-        letter-spacing: 0.06em;
+        background: #3b5946;
+        color: #f5efe4;
+        letter-spacing: 0.04em;
         white-space: nowrap;
       }
 
       .tier-tag.is-warn {
-        background: rgba(168, 48, 46, 0.28);
-        color: #f6c4a8;
+        background: #9a2e27;
+        color: #f5efe4;
       }
 
       .tier-tag.is-hidden { display: none; }
 
       .tier-desc {
         display: block;
-        font-size: 11.5px;
+        font-size: 12px;
         line-height: 1.45;
-        color: rgba(214, 222, 234, 0.68);
+        color: var(--ink-secondary);
       }
 
       .cta-row {
@@ -486,10 +506,12 @@
         display: flex;
         flex-direction: column;
         gap: 5px;
-        padding-top: 12px;
-        border-top: 1px solid rgba(230, 189, 118, 0.18);
-        font-size: 11.5px;
-        color: rgba(214, 222, 234, 0.72);
+        padding: 10px 12px;
+        border-radius: 3px;
+        background: var(--vellum-dark);
+        border: 1px solid rgba(212, 197, 172, 0.28);
+        font-size: 12px;
+        color: #f5efe4;
         line-height: 1.5;
       }
 
@@ -552,17 +574,17 @@
         .invite-card {
           width: min(560px, 94vw);
         }
-        .env-banner { margin-bottom: 6px; padding: 4px 8px; font-size: 11px; }
+        .env-banner { margin-bottom: 6px; padding: 4px 8px; font-size: 12px; }
         .brand-head { gap: 10px; margin-bottom: 4px; }
         .wax-crest { width: 34px; height: 34px; }
-        .subtitle-tag { font-size: 10px; margin-bottom: 1px; }
+        .subtitle-tag { font-size: 12px; margin-bottom: 1px; }
         h1 { font-size: 24px; }
-        .meta-strip { margin-bottom: 5px; font-size: 10.5px; }
+        .meta-strip { margin-bottom: 5px; font-size: 12px; }
         .dedication-card { margin-bottom: 6px; padding: 5px 10px; }
-        .dedication-head { font-size: 10px; margin-bottom: 1px; }
+        .dedication-head { font-size: 12px; margin-bottom: 1px; }
         .dedication-note { font-size: 12px; line-height: 1.35; }
         .lead { margin-bottom: 8px; font-size: 12.5px; line-height: 1.4; }
-        .section-label { margin-bottom: 5px; padding-bottom: 4px; font-size: 11px; }
+        .section-label { margin-bottom: 5px; padding-bottom: 4px; font-size: 12px; }
         .tier-grid {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -572,7 +594,7 @@
         .tier-btn { padding: 6px 8px 6px 18px; }
         .tier-btn::before { left: 5px; top: 10px; width: 5px; height: 5px; }
         .tier-name { font-size: 13px; }
-        .tier-desc { font-size: 10px; line-height: 1.28; }
+        .tier-desc { font-size: 12px; line-height: 1.28; }
         .cta-row { margin-bottom: 8px; gap: 14px; }
         .enter-btn { min-height: 36px; padding: 6px 20px; font-size: 13.5px; }
         .copy-btn { font-size: 12px; }
@@ -581,7 +603,7 @@
           flex-wrap: wrap;
           gap: 3px 14px;
           padding-top: 6px;
-          font-size: 10.5px;
+          font-size: 12px;
         }
       }
     </style>
@@ -600,13 +622,13 @@
         <header class="brand-head">
           <img class="wax-crest" src="./assets/ui/wax_seal.webp" alt="" aria-hidden="true" />
           <div>
-            <p class="subtitle-tag">致一夜后的你 · 3D 纸艺立体书</p>
             <h1 id="invite-title">圣诞书</h1>
+            <p class="subtitle-tag">致一夜后的你 · 3D 纸艺立体书</p>
           </div>
         </header>
 
         <div class="meta-strip">
-          <span>THE CHRISTMAS BOOK</span>
+          <span>初雪山谷 · 典藏扉页</span>
           <span>·</span>
           <span class="device-pill" id="device-pill">正在识别设备…</span>
         </div>

@@ -1033,19 +1033,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     vinylHudEl = document.createElement("div");
     vinylHudEl.id = "vinyl-now-playing";
     vinylHudEl.className = "vinyl-now-playing";
-    vinylHudEl.style.cssText = [
-      "position:fixed", "left:22px", "bottom:82px", "z-index:24",
-      "display:none", "align-items:center", "gap:10px",
-      "padding:8px 14px", "border-radius:999px",
-      "background:rgba(24,15,11,0.78)", "backdrop-filter:blur(10px)",
-      "border:1px solid rgba(242,196,120,0.42)",
-      "box-shadow:0 8px 24px rgba(0,0,0,0.36)", "color:#fff0d4", "font-size:12.5px",
-    ].join(";");
+    vinylHudEl.setAttribute("aria-hidden", "true");
     vinylHudEl.innerHTML =
-      '<span id="vinyl-hud-dot" style="width:10px;height:10px;border-radius:50%;background:#b82428;box-shadow:0 0 8px rgba(255,190,110,0.7);display:inline-block;"></span>' +
-      '<span id="vinyl-hud-title" style="font-weight:600;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
-      '<button type="button" id="vinyl-hud-next" style="background:rgba(255,216,148,0.16);border:1px solid rgba(255,216,148,0.35);color:#ffe9c2;border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer;">下一张</button>' +
-      '<button type="button" id="vinyl-hud-stop" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.22);color:#e8eef8;border-radius:999px;padding:2px 8px;font-size:11.5px;cursor:pointer;">抬针</button>';
+      '<span id="vinyl-hud-dot" class="vinyl-hud-dot" aria-hidden="true"></span>' +
+      '<span id="vinyl-hud-title" class="vinyl-hud-title"></span>' +
+      '<button type="button" id="vinyl-hud-next" class="vinyl-hud-btn">下一张</button>' +
+      '<button type="button" id="vinyl-hud-stop" class="vinyl-hud-btn vinyl-hud-btn-stop">抬针</button>';
     document.body.appendChild(vinylHudEl);
     vinylHudTitleEl = vinylHudEl.querySelector("#vinyl-hud-title");
     vinylHudDotEl = vinylHudEl.querySelector("#vinyl-hud-dot");
@@ -1064,7 +1057,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   function syncVinylHud() {
     if (!vinylHudEl) return;
     const playing = root.visible && sharedState.gramophoneTrack >= 0 && state.musicBox;
-    vinylHudEl.style.display = playing ? "flex" : "none";
+    vinylHudEl.classList.toggle("is-visible", playing);
+    vinylHudEl.setAttribute("aria-hidden", playing ? "false" : "true");
     if (playing) {
       const meta = audio.getTrackMetadata()[sharedState.gramophoneTrack];
       if (meta) {
@@ -1558,7 +1552,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   );
   const isMobileTouchIndoor = () => !!(typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch"));
   const isCenterAimMode = () => isDesktopPointerLocked() || isMobileTouchIndoor();
-  const CABIN_UI_BLOCK_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, #snowglobe-modal, #mobile-hud, .mobile-hud, .vinyl-now-playing, .shred-tree-hud, .shred-msg-modal, .gesture-panel, #campfire-roast-panel, #christmas-postbox-modal, #postbox-wechat-jump-bar";
+  const CABIN_UI_BLOCK_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, #snowglobe-modal, #mobile-hud, .mobile-hud, .vinyl-now-playing, .shred-tree-hud, .shred-msg-modal, .gesture-panel, #campfire-roast-panel, #christmas-postbox-modal, #postbox-wechat-jump-bar, .fsv-bookmark-dock, .fsv-paper-note-wrap, .fsv-record-label";
 
   function refreshCenterHover() {
     if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive) {
@@ -1671,12 +1665,18 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       return;
     }
     if (isMobileTouchIndoor()) return;
+    // 左键拖拽转视角期间跳过 hover 3D 射线检测，并对普通移动做 65ms 节流，消除木屋室内鼠标顿挫
+    if (!desktopLocked && (event.buttons & 1) !== 0) return;
+    const nowHoverMs = performance.now();
+    if (nowHoverMs - onPointerMove._lastHoverPickAt < 65) return;
+    onPointerMove._lastHoverPickAt = nowHoverMs;
     const res = desktopLocked
       ? pickDetailed(0, 0, true)
       : (pickDetailed(event.clientX, event.clientY, false) || pickDetailed(0, 0, true));
     if (res) applyHoverHighlight(res.object, res.action);
     else clearHoverHighlight();
   }
+  onPointerMove._lastHoverPickAt = 0;
 
   function onPointerUp(event) {
     if (sharedState.shredTreeActive) {

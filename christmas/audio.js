@@ -714,18 +714,25 @@ export class AudioEngine {
       schedulePhrase(withVinyl ? 0.16 : 0.06);
     };
 
-    // 留声机黑胶按需下载真实音频（进木屋 0 预加载；点击哪张才请求哪张）
+    // 留声机黑胶按需下载真实音频（单文件离线优先使用 window.__AUDIO_ASSETS 内联 data:，禁止回退外链）
     const isOfflineFile = typeof window !== "undefined" && window.location.protocol === "file:";
-    if (withVinyl && track.id && !isOfflineFile) {
+    const inlineAudioUrl = (typeof window !== "undefined" && window.__AUDIO_ASSETS && track.id)
+      ? window.__AUDIO_ASSETS[track.id]
+      : "";
+    const hasInlineAudio = typeof inlineAudioUrl === "string" && inlineAudioUrl.startsWith("data:");
+    if (withVinyl && track.id && (hasInlineAudio || !isOfflineFile)) {
       this.requestedVinylIds.add(track.id);
       let el = this.vinylAudioPool.get(track.id);
       if (!el) {
         el = new Audio();
         el.preload = "auto";
         el.loop = !!loop;
-        el.crossOrigin = "anonymous";
+        if (!hasInlineAudio) el.crossOrigin = "anonymous";
+        el.dataset.inline = hasInlineAudio ? "1" : "0";
         el.dataset.fallbackTried = "0";
-        el.src = `./assets/audio/${track.id}.${this.preferredExt}?v=${VINYL_AUDIO_VERSION}`;
+        el.src = hasInlineAudio
+          ? inlineAudioUrl
+          : `./assets/audio/${track.id}.${this.preferredExt}?v=${VINYL_AUDIO_VERSION}`;
         this.vinylAudioPool.set(track.id, el);
       }
       const globalLoopMode = (typeof window !== "undefined" && window.__fsvAudio?.getLoopMode?.()) || this.vinylLoopMode || "list";
@@ -751,6 +758,13 @@ export class AudioEngine {
         }
       };
       el.onerror = () => {
+        if (el.dataset.inline === "1" || String(el.src || "").startsWith("data:")) {
+          if (this.activeVinylEl === el && this.musicOn) {
+            this.activeVinylEl = null;
+            startSynthFallback();
+          }
+          return;
+        }
         if (el.dataset.fallbackTried === "0" && this.preferredExt === "ogg") {
           el.dataset.fallbackTried = "1";
           el.src = `./assets/audio/${track.id}.mp3?v=${VINYL_AUDIO_VERSION}`;

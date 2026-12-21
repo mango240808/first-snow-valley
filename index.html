@@ -17,7 +17,7 @@
       name="description"
       content="圣诞书 — 3D 互动冬夜立体书。"
     />
-    <link rel="stylesheet" href="./style.css?v=20261219r20" />
+    <link rel="stylesheet" href="./style.css?v=20261221r25" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>圣诞书</title>
     <script type="importmap">
@@ -52,7 +52,6 @@
               </span>
               <span class="brand-copy">
                 <span class="brand-cn">圣诞书</span>
-                <span class="brand-en">THE CHRISTMAS BOOK</span>
               </span>
             </a>
             <div class="metrics" aria-label="环境数据">
@@ -141,6 +140,7 @@
                     <span>全屏</span>
                   </button>
                 </div>
+                <div class="htp-key-hint">操作备忘：WASD 漫游 · 左键/E 互动 · 右键呼气 · R 山脊视角 · [ ] 切歌 · Esc 释放光标</div>
               </div>
             </div>
           </div>
@@ -205,6 +205,7 @@
       <div class="heart-flash-vignette" id="heart-flash-vignette" aria-hidden="true"></div>
       <div class="crosshair" id="crosshair" aria-hidden="true"></div>
       <div class="interact-prompt" id="interact-prompt" role="status" aria-live="polite"></div>
+      <svg class="fsv-interact-stitch" id="fsv-interact-stitch" viewBox="0 0 120 6" aria-hidden="true"><path class="fsv-stitch-path" d="M4 3 L116 3" pathLength="100" /></svg>
       <div class="tree-prompt" id="tree-prompt" role="status" aria-live="polite"></div>
       <div class="heart-charge-hud" id="heart-charge-hud" role="status" aria-live="polite" aria-hidden="true">
         <svg class="hch-svg" viewBox="0 0 64 58" aria-hidden="true">
@@ -241,38 +242,80 @@
       <div id="err"></div>
     </div>
 
-    <div class="loading xmas-loading" id="load">
-      <div class="xmas-loader-card">
-        <div class="xmas-loader-head">
-          <span class="xmas-loader-brand">圣诞书</span>
-          <div class="xmas-loader-tools">
-            <button type="button" class="xl-chip xl-device-chip" id="xl-device-badge" title="点击可手动切换电脑端 / 手机端模式">电脑端</button>
-            <button type="button" class="xl-chip is-active" id="xl-mode-2" title="圣诞老人送礼物">送礼物</button>
-            <button type="button" class="xl-chip" id="xl-mode-1" title="雪球追小熊">滚雪球</button>
-            <button type="button" class="xl-chip xl-icon" id="xl-sound" aria-pressed="true" title="开关音效">音效</button>
+    <div class="loading xmas-loading" id="load" data-loader-act="1">
+      <div class="fsv-flipbook-leaf" id="fsv-flipbook-leaf">
+        <div class="xmas-loader-card">
+          <div class="xmas-loader-head">
+            <div class="xl-cover-heading">
+              <h1 class="xl-cover-title">初雪山谷</h1>
+              <p class="xl-cover-sub">冬夜手制立体书 · 致一夜后的你</p>
+            </div>
+            <div class="xmas-loader-tools">
+              <span class="xmas-loader-brand" hidden>圣诞书</span>
+              <button type="button" class="xl-chip xl-device-chip" id="xl-device-badge" title="点击可手动切换电脑端 / 手机端模式">电脑端</button>
+              <button type="button" class="xl-chip is-active" id="xl-mode-0" title="第一幕：棉纸封面">封面</button>
+              <button type="button" class="xl-chip" id="xl-mode-2" title="第二幕：像素圣诞老人版画">插画页</button>
+              <button type="button" class="xl-chip" id="xl-mode-1" title="第三幕预览：雪球追小熊">小熊页</button>
+              <button type="button" class="xl-chip xl-flip-chip" id="xl-flip-next" title="点击翻到下一页">翻页 ↻</button>
+              <button type="button" class="xl-chip xl-icon" id="xl-sound" aria-pressed="true" title="开关音效">音效</button>
+            </div>
           </div>
-        </div>
-        <div class="xmas-loader-stage">
-          <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="圣诞加载动画"></canvas>
-        </div>
-        <div class="xmas-loader-status" aria-live="polite">
-          <span class="xl-stage-text" id="xl-stage-text">正在翻开圣诞书…</span>
-          <span class="xl-stage-pct" id="xl-stage-pct">0%</span>
-        </div>
-        <div class="xmas-loader-foot">
-          <div class="xl-quality-bar" id="xl-quality-bar" role="group" aria-label="进场画质预选">
-            <span class="xl-q-label">画质</span>
-            <button type="button" class="xl-q-btn" data-q="performance">流畅</button>
-            <button type="button" class="xl-q-btn" data-q="high">高画质</button>
-            <button type="button" class="xl-q-btn" data-q="cinematic" title="仅推荐高配独显电脑，手机勿点">电影级(手机勿点)</button>
-            <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
+
+          <div class="xmas-loader-stage">
+            <div class="fsv-act-panel fsv-act-cover" id="fsv-act-cover" aria-hidden="false">
+              <svg class="fsv-cover-engrave" viewBox="0 0 320 120" aria-hidden="true">
+                <path d="M24 94 Q90 66 160 80 T296 86" fill="none" stroke="#5E5044" stroke-width="1.2" stroke-linecap="round"/>
+                <path d="M126 84 L160 54 L194 84 Z" fill="none" stroke="#2B221B" stroke-width="1.4" stroke-linejoin="round"/>
+                <rect x="136" y="84" width="48" height="22" fill="none" stroke="#2B221B" stroke-width="1.4"/>
+                <rect x="154" y="92" width="12" height="14" fill="none" stroke="#B33A32" stroke-width="1.3"/>
+                <path d="M84 90 L94 64 L104 90 M220 88 L230 62 L240 88" fill="none" stroke="#354F3E" stroke-width="1.3" stroke-linejoin="round"/>
+                <circle cx="160" cy="34" r="2.2" fill="#B33A32"/>
+                <path d="M118 34 L148 34 M172 34 L202 34" stroke="#D4C5AC" stroke-width="1" stroke-dasharray="3 4"/>
+              </svg>
+              <p class="fsv-cover-note">雪落林间，木屋窗内亮起一盏暖灯</p>
+            </div>
+
+            <div class="fsv-act-panel fsv-act-santa" id="fsv-act-santa" aria-hidden="true">
+              <div class="fsv-santa-frame">
+                <div class="fsv-santa-plate">
+                  <canvas id="fsv-santa-f0" class="fsv-pixel-santa" width="24" height="24" aria-label="复古像素圣诞老人版画"></canvas>
+                  <canvas id="fsv-santa-f1" class="fsv-pixel-santa fsv-pixel-santa-alt" width="24" height="24" aria-hidden="true"></canvas>
+                </div>
+                <span class="fsv-santa-caption">插画页 · 提灯踏雪的圣诞老人</span>
+              </div>
+            </div>
+
+            <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="圣诞立体书三面翻页加载动画"></canvas>
           </div>
-          <div class="xl-mode-bar" id="xl-mode-bar" role="group" aria-label="游玩模式预选">
-            <span class="xl-q-label">模式</span>
-            <button type="button" class="xl-m-btn is-active" data-play="story" aria-pressed="true" title="完整五年循环、莉娜互动与双结局">剧情模式</button>
-            <button type="button" class="xl-m-btn" data-play="free" aria-pressed="false" title="零剧情阻断自由漫游、《边角账》全 8 页开放">自由模式</button>
+
+          <div class="xmas-loader-status" aria-live="polite">
+            <span class="xl-stage-text" id="xl-stage-text">正在缝装棉纸书页…</span>
+            <span class="xl-stage-pct" id="xl-stage-pct">0%</span>
           </div>
-          <button type="button" class="xl-enter-btn" id="xl-enter" hidden>翻开圣诞书 →</button>
+          <div class="xl-progress-track" id="xl-progress-track" aria-hidden="true">
+            <svg class="xl-thread-svg" viewBox="0 0 600 14" preserveAspectRatio="none" aria-hidden="true">
+              <line class="xl-thread-guide" x1="4" y1="7" x2="596" y2="7" />
+              <path class="xl-thread-seam" id="xl-thread-seam" d="M 4 7 L 596 7" pathLength="100" />
+            </svg>
+            <div class="xl-progress-fill" id="xl-progress-fill" hidden></div>
+            <span class="xl-progress-node" data-node="34" style="left:34%" title="34% 翻至像素圣诞老人插画页"></span>
+            <span class="xl-progress-node" data-node="68" style="left:68%" title="68% 即将翻开山谷"></span>
+          </div>
+          <div class="xmas-loader-foot">
+            <div class="xl-quality-bar" id="xl-quality-bar" role="group" aria-label="进场画质预选">
+              <span class="xl-q-label">画质</span>
+              <button type="button" class="xl-q-btn" data-q="performance">流畅</button>
+              <button type="button" class="xl-q-btn" data-q="high">高画质</button>
+              <button type="button" class="xl-q-btn" data-q="cinematic" title="仅推荐高配独显电脑，手机勿点">电影级</button>
+              <span class="xl-q-hint" id="xl-q-hint">自动适配</span>
+            </div>
+            <div class="xl-mode-bar" id="xl-mode-bar" role="group" aria-label="游玩模式预选">
+              <span class="xl-q-label">模式</span>
+              <button type="button" class="xl-m-btn is-active" data-play="story" aria-pressed="true" title="完整五年循环、莉娜互动与双结局">剧情模式</button>
+              <button type="button" class="xl-m-btn" data-play="free" aria-pressed="false" title="零剧情阻断自由漫游、《边角账》全 8 页开放">自由模式</button>
+            </div>
+            <button type="button" class="xl-enter-btn" id="xl-enter" hidden>揭开腊印 · 翻开山谷</button>
+          </div>
         </div>
       </div>
       <div class="loading-compat-sr" aria-hidden="true">
@@ -284,7 +327,7 @@
     <div class="photo-preview-modal" id="photo-preview-modal" role="dialog" aria-modal="true" aria-hidden="true">
       <div class="ppm-polaroid">
         <button type="button" class="ppm-close" id="photo-preview-close" aria-label="关闭大图">×</button>
-        <img id="photo-preview-img" class="ppm-img" alt="圣诞树挂件照片大图" />
+        <img id="photo-preview-img" class="ppm-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E" alt="圣诞树挂件照片大图" />
         <div class="ppm-caption" id="photo-preview-caption">冬日记忆</div>
       </div>
     </div>
@@ -418,7 +461,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261217q"></script>
+    <script src="./christmas-loader.js?v=20261221r25"></script>
     <script type="module" src="./main.js?v=20261220r22p2"></script>
   </body>
 </html>

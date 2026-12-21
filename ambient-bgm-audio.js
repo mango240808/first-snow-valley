@@ -182,8 +182,12 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     }
   }
 
+  function hasInlineAudioAsset(trackId) {
+    return !!(typeof window !== 'undefined' && window.__AUDIO_ASSETS && window.__AUDIO_ASSETS[trackId]);
+  }
+
   function trackUrl(trackId, ext = preferredExt) {
-    if (typeof window !== 'undefined' && window.__AUDIO_ASSETS && window.__AUDIO_ASSETS[trackId]) {
+    if (hasInlineAudioAsset(trackId)) {
       return window.__AUDIO_ASSETS[trackId];
     }
     return `./assets/audio/${trackId}.${ext}?v=${AUDIO_VERSION}`;
@@ -299,14 +303,17 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     const a = new Audio();
     a.preload = 'auto';
     a.loop = false;
-    a.crossOrigin = 'anonymous';
-    a.volume = 0;
     const primaryUrl = trackUrl(trackId, preferredExt);
+    const isInlineData = typeof primaryUrl === 'string' && primaryUrl.startsWith('data:');
+    if (!isInlineData) a.crossOrigin = 'anonymous';
+    a.volume = 0;
     a.src = primaryUrl;
     a.dataset.trackId = trackId;
+    a.dataset.inline = isInlineData ? '1' : '0';
     a.dataset.fallbackTried = '0';
     a.dataset.wantPlay = '0';
     a.addEventListener('error', () => {
+      if (a.dataset.inline === '1' || String(a.src || '').startsWith('data:')) return;
       if (a.dataset.fallbackTried === '0' && preferredExt === 'ogg' && !isOfflineFile) {
         a.dataset.fallbackTried = '1';
         a.src = trackUrl(trackId, 'mp3');
@@ -608,7 +615,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     triggerPlay();
 
     // 若曲目尚未完成缓冲，挂载一次性 canplay 就绪即播，且超过 240ms 仍在缓冲时弹轻提示
-    if (el.readyState < 3 && !isOfflineFile) {
+    if (el.readyState < 3 && (el.dataset.inline === '1' || !isOfflineFile)) {
       const info = findTrackInfo(trackId);
       const onReady = () => {
         if (bufferingToastTimer) {
@@ -620,7 +627,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
         }
       };
       el.addEventListener('canplay', onReady, { once: true });
-      if (manual) {
+      if (manual && el.dataset.inline !== '1') {
         bufferingToastTimer = window.setTimeout(() => {
           bufferingToastTimer = null;
           if (!disposed && activeEl === el && el.readyState < 3) {

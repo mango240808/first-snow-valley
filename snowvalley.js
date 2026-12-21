@@ -2060,8 +2060,11 @@ export function setupSnowValley(ctx) {
       const idx = clamp(parseInt(qs.get("phase"), 10) - 1, 0, 3);
       phaseOffset = idx * SEG_SECONDS;
       snowMode = "fine";
-    } else if (typeof window !== "undefined" && window.__story?.isEnabled?.()) {
-      // 《书里的人》剧情激活时默认静置在雪夜，仍允许玩家随时手动切换 1-4 或开启自动循环
+    } else if (
+      typeof window !== "undefined"
+      && (window.__FSV_ART_FLAGS?.uiPaperReduce !== false || window.__story?.isEnabled?.())
+    ) {
+      // 默认固定雪夜、停时段自动循环；玩家仍可通过底部书签随时手动切换时段或开启循环
       manualPhase = 0;
       autoCycle = false;
       lastPhaseIndex = 0;
@@ -2334,7 +2337,7 @@ export function setupSnowValley(ctx) {
     return hits.length > 0 && hits[0].distance < 8.5;
   }
   const canvas = renderer.domElement;
-  const UI_IGNORE_SEL = "button, a, input, textarea, select, .door-hint, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-story-pouch, #fsv-journal-fab, #fsv-outer-room-modal, .fsv-mini-modal";
+  const UI_IGNORE_SEL = "button, a, input, textarea, select, .door-hint, .control-dock, .topbar, .diary-modal, .mobile-hud, .gesture-panel, .teddy-dialog, #campfire-roast-panel, #wishing-lantern-modal, #firework-station-modal, #christmas-postbox-modal, #polaroid-result-modal, #polaroid-viewfinder, #fsv-story-subtitle, #fsv-story-card, #fsv-story-ending, #fsv-story-journal, #fsv-story-pouch, #fsv-journal-fab, #fsv-outer-room-modal, .fsv-mini-modal, .fsv-bookmark-dock, .fsv-paper-note-wrap, .fsv-record-label";
 
   window.addEventListener("pointerdown", (e) => {
     if (e.target?.closest?.(UI_IGNORE_SEL)) return;

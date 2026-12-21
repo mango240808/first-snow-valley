@@ -1,6 +1,7 @@
 /* ==========================================================================
- * 初雪山谷 · 圣诞像素风交互加载页 (christmas-loader.js)
- * 纯离线零依赖 · 支持方案二（默认：圣诞老人送礼物 + 6种无文字像素礼物）& 方案一（雪球追小熊）
+ * 初雪山谷 · 三面循环可翻面立体书加载页 (christmas-loader.js)
+ * 纯离线零依赖 · 第 1 面纸艺立体书 -> 第 2 面像素圣诞老人送礼物 -> 第 3 面雪球追小熊（循环）
+ * 进度到节点（34% / 68%）自动翻一页，也可随时点击翻页；画质/模式/进度条/恢复条全程常驻
  * ========================================================================== */
 (function () {
   'use strict';
@@ -8,8 +9,9 @@
   const loadEl = document.getElementById('load');
   const canvas = document.getElementById('xmas-loader-canvas');
   if (!loadEl || !canvas) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
+  const mainCtx = canvas.getContext('2d');
+  if (!mainCtx) return;
+  let ctx = mainCtx;
 
   const qs = new URLSearchParams(window.location.search);
   const INSTANT_EXIT = qs.has('shot') || qs.has('norender');
@@ -54,6 +56,7 @@
   };
   document.documentElement.classList.toggle('fsv-mode-mobile', deviceProfile.isMobile);
   document.documentElement.classList.toggle('fsv-mode-desktop', deviceProfile.isDesktop);
+  document.body?.classList?.add('is-loading');
   document.body?.classList?.toggle('fsv-mode-mobile', deviceProfile.isMobile);
   document.body?.classList?.toggle('fsv-mode-desktop', deviceProfile.isDesktop);
 
@@ -71,17 +74,60 @@
 
   const W = 640;
   const H = 300;
-  canvas.width = W;
-  canvas.height = H;
-  ctx.imageSmoothingEnabled = false;
+  const BOOK_SCALE = 2;
+  const FACE_NAMES = ['paper', 'santa', 'bear'];
+  const AUTO_FLIP_NODES = [0.34, 0.68];
+  canvas.width = W * BOOK_SCALE;
+  canvas.height = H * BOOK_SCALE;
+  mainCtx.imageSmoothingEnabled = true;
+
+  // 像素面专用 1x 离屏画布（整数倍最近邻放大至 2x，像素锐利零糊边）
+  const pixelCanvas = document.createElement('canvas');
+  pixelCanvas.width = W;
+  pixelCanvas.height = H;
+  const pixelCtx = pixelCanvas.getContext('2d');
+  if (pixelCtx) pixelCtx.imageSmoothingEnabled = false;
+
+  // 3D 翻页双面离屏缓冲
+  const faceCanvasA = document.createElement('canvas');
+  faceCanvasA.width = W * BOOK_SCALE;
+  faceCanvasA.height = H * BOOK_SCALE;
+  const faceCtxA = faceCanvasA.getContext('2d');
+
+  const faceCanvasB = document.createElement('canvas');
+  faceCanvasB.width = W * BOOK_SCALE;
+  faceCanvasB.height = H * BOOK_SCALE;
+  const faceCtxB = faceCanvasB.getContext('2d');
+
+  let paperFlipPulse = 0;
+  const paperStars = Array.from({ length: 44 }, (_, i) => ({
+    x: ((i * 137.5) % 610) + 15,
+    y: ((i * 73.1) % 108) + 12,
+    r: (i % 5 === 0) ? 1.55 : 1.05,
+    a: 0.42 + (i % 4) * 0.14,
+  }));
+  const paperSnow = Array.from({ length: 34 }, (_, i) => ({
+    x: ((i * 97.3) % W),
+    y: ((i * 53.7) % H),
+    w: 2.2 + (i % 3) * 0.9,
+    h: 1.4 + (i % 2) * 0.8,
+    vy: 10 + (i % 5) * 4.2,
+    vx: -4 + (i % 3) * 3.5,
+    rot: (i * 0.6) % (Math.PI * 2),
+    vr: (i % 2 === 0 ? 1 : -1) * (0.6 + (i % 3) * 0.35),
+  }));
 
   // ── 按钮与控件 ─────────────────────────────────────────────────────────────
+  const btnMode0 = document.getElementById('xl-mode-0');
   const btnMode2 = document.getElementById('xl-mode-2');
   const btnMode1 = document.getElementById('xl-mode-1');
+  const btnFlipNext = document.getElementById('xl-flip-next');
   const btnSound = document.getElementById('xl-sound');
   const btnEnter = document.getElementById('xl-enter');
   const stageTextEl = document.getElementById('xl-stage-text');
   const stagePctEl = document.getElementById('xl-stage-pct');
+  const progressFillEl = document.getElementById('xl-progress-fill');
+  const progressNodeEls = [...document.querySelectorAll('.xl-progress-node')];
   const qualityBarEl = document.getElementById('xl-quality-bar');
   const qualityHintEl = document.getElementById('xl-q-hint');
   const qualityBtns = qualityBarEl ? [...qualityBarEl.querySelectorAll('.xl-q-btn')] : [];
@@ -199,6 +245,10 @@
     finale() {
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
       notes.forEach((f, i) => playTone(f, 0.26, i % 2 ? 'sine' : 'triangle', 0.065, i * 0.08));
+    },
+    pageTurn() {
+      playNoise(0.22, 0.05, true);
+      playTone(290, 0.06, 'sine', 0.02, 0.02);
     },
   };
 
@@ -414,7 +464,14 @@
   ];
 
   const state = {
-    mode: 2, // 默认方案二：圣诞老人送礼物
+    activeFace: 0, // 0: 纸艺立体书, 1: 像素圣诞老人送礼物, 2: 雪球追小熊（三面循环）
+    mode: 2, // 兼容旧接口：2 对应送礼物，1 对应滚雪球
+    manualFlipped: false,
+    autoFlipStage: 0,
+    lastAutoFlipAt: 0,
+    flipCount: 0,
+    hoverCorner: false,
+    flip: { active: false, fromFace: 0, toFace: 0, dir: 1, t: 0, duration: 0.64 },
     targetProgress: 0.04,
     displayProgress: 0.0,
     sceneReady: false,
@@ -424,6 +481,8 @@
     destroyed: false,
     time: 0,
     finaleTriggered: false,
+    santaFinaleDone: false,
+    bearFinaleDone: false,
     finaleTime: 0,
     autoDismissTimer: null,
     // 方案二：礼物盒与粒子
@@ -469,6 +528,8 @@
     state.sleighTrail = [];
     state.particles = [];
     state.finaleTriggered = false;
+    state.santaFinaleDone = false;
+    state.bearFinaleDone = false;
     state.finaleTime = 0;
     state.bearHop = 0;
     state.bearInCabin = false;
@@ -1013,9 +1074,10 @@
   }
 
   // ── 纯净无文字圣诞进度条轨道 ───────────────────────────────────────────────
-  function drawProgressTrack(progress) {
+  function drawProgressTrack(progress, trackMode) {
     const p = Math.max(0, Math.min(1, progress));
     const fillW = Math.round(TRACK_W * p);
+    const tm = trackMode != null ? trackMode : state.mode;
 
     // 轨道外框与内槽
     px(TRACK_X - 3, TRACK_Y - 3, TRACK_W + 6, TRACK_H + 6, '#1c355e');
@@ -1024,7 +1086,7 @@
 
     // 已加载的节日红白/冰金像素进度条（零文字）
     if (fillW > 0) {
-      if (state.mode === 2) {
+      if (tm === 2) {
         const grad = ctx.createLinearGradient(TRACK_X, TRACK_Y, TRACK_X + TRACK_W, TRACK_Y);
         grad.addColorStop(0, '#d93848');
         grad.addColorStop(0.55, '#f05c4f');
@@ -1049,7 +1111,7 @@
     }
 
     // 轨道上的 6 个礼物节点小标记（方案二）
-    if (state.mode === 2) {
+    if (tm === 2) {
       for (const stop of GIFT_STOPS) {
         const nx = Math.round(TRACK_X + stop * TRACK_W);
         px(nx - 2, TRACK_Y + TRACK_H + 3, 4, 3, p >= stop ? '#ffd15c' : '#5274a3');
@@ -1083,7 +1145,7 @@
       }
       if (!g.opened) {
         setTimeout(() => {
-          if (!state.destroyed && state.mode === 2) openGift(i, i > 2);
+          if (!state.destroyed) openGift(i, i > 2 || currentEffectiveFace() !== 1);
         }, i * 115);
       }
     });
@@ -1103,13 +1165,167 @@
     }, 1850);
   }
 
+  function currentEffectiveFace() {
+    return state.flip.active ? state.flip.toFace : state.activeFace;
+  }
+
+  function syncFaceButtons() {
+    const f = currentEffectiveFace();
+    if (btnMode0) btnMode0.classList.toggle('is-active', f === 0);
+    if (btnMode2) btnMode2.classList.toggle('is-active', f === 1);
+    if (btnMode1) btnMode1.classList.toggle('is-active', f === 2);
+  }
+
+  function flipToFace(nextFace, { manual = true, dir = 1 } = {}) {
+    const target = ((Number(nextFace) || 0) % 3 + 3) % 3;
+    if (state.flip.active) {
+      state.activeFace = state.flip.toFace;
+      state.flip.active = false;
+      state.flip.t = 1;
+    }
+    if (manual) state.manualFlipped = true;
+    if (target === state.activeFace) {
+      paperFlipPulse = 1.0;
+      syncFaceButtons();
+      return false;
+    }
+    state.flip = {
+      active: true,
+      fromFace: state.activeFace,
+      toFace: target,
+      dir: dir < 0 ? -1 : 1,
+      t: 0,
+      duration: 0.64,
+    };
+    state.mode = target === 2 ? 1 : 2;
+    state.flipCount += 1;
+    paperFlipPulse = 1.0;
+    syncFaceButtons();
+    SFX.pageTurn();
+    return true;
+  }
+
+  function flipNext({ manual = true } = {}) {
+    const next = (currentEffectiveFace() + 1) % 3;
+    return flipToFace(next, { manual, dir: 1 });
+  }
+
+  const threadSeamEl = document.getElementById('xl-thread-seam');
+
+  // 第二幕复古像素圣诞老人版画（严格锁定 DESIGN.md 第 7 节 Lospec 低饱和色板，整数倍 24x24 像素，零白边杂色）
+  function renderVintagePixelSanta() {
+    const c0 = document.getElementById('fsv-santa-f0');
+    const c1 = document.getElementById('fsv-santa-f1');
+    if (!c0 || !c1) return;
+    const PAL = {
+      '.': '#E8DEC9', // --paper-recessed 棉纸凹底（零半透明白边）
+      'K': '#2E241E', // Deep Ink Outline（禁用 #000000）
+      'R': '#A83B33', // Coat Red
+      'D': '#73241F', // Coat Shadow
+      'W': '#EFE6D5', // Beard & Trim Cream
+      'S': '#CFC0A8', // Beard Shadow
+      'G': '#3B5946', // Pine / Mittens
+      'L': '#D9A45B', // Lantern Warm Ochre
+    };
+    const FRAME_0 = [
+      '........................',
+      '..........KKKK..........',
+      '.........KRRRRK.........',
+      '........KRRRRRRKK.......',
+      '.......KRRRRRRDRWK......',
+      '.......KWWWWWWWWKK......',
+      '......KWWSSSSSSWWK......',
+      '......KWKWWWWWWKWK......',
+      '......KWWWWWWRWWWK......',
+      '.......KWWWWWWWWK.......',
+      '......KWWSSWWSSWWK......',
+      '.....KKRRWWWWWWWRKK..KK.',
+      '....KGKRRRWWWWWRRRKK.KLK',
+      '....KGKRRRRWWWRRRDKKKLLK',
+      '....KKKRRRRWWWRRRDKK.KLK',
+      '......KRRRRRRRRRRDK..KK.',
+      '......KKKKKKKKKKKKK.....',
+      '......KRRRRLLRRRRDK.....',
+      '......KWWWWWWWWWWWK.....',
+      '......KSSWWWWWWSSSK.....',
+      '.......KDDK...KDDK......',
+      '.......KKKK...KKKK......',
+      '.....GG..........GG.....',
+      '........................',
+    ];
+    const FRAME_1 = [
+      '........................',
+      '........................',
+      '..........KKKK..........',
+      '.........KRRRRK.........',
+      '........KRRRRRRKK.......',
+      '.......KRRRRRRDRWK......',
+      '.......KWWWWWWWWKK......',
+      '......KWWSSSSSSWWK......',
+      '......KWKWWWWWWKWK......',
+      '......KWWWWWWRWWWK......',
+      '.......KWWWWWWWWK...LL..',
+      '......KWWSSWWSSWWK..KK..',
+      '.....KKRRWWWWWWWRKKKLLK.',
+      '....KGKRRRWWWWWRRRKKLLK.',
+      '....KGKRRRRWWWRRRDKKLLK.',
+      '....KKKRRRRWWWRRRDK.KK..',
+      '......KRRRRRRRRRRDK.....',
+      '......KKKKKKKKKKKKK.....',
+      '......KRRRRLLRRRRDK.....',
+      '......KWWWWWWWWWWWK.....',
+      '......KSSWWWWWWSSSK.....',
+      '.......KDDK...KDDK......',
+      '.....GGKKKK...KKKKGG....',
+      '........................',
+    ];
+    const draw = (cv, rows) => {
+      const g = cv.getContext('2d');
+      if (!g) return;
+      g.imageSmoothingEnabled = false;
+      for (let y = 0; y < 24; y++) {
+        const row = rows[y] || '';
+        for (let x = 0; x < 24; x++) {
+          g.fillStyle = PAL[row[x]] || PAL['.'];
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    };
+    draw(c0, FRAME_0);
+    draw(c1, FRAME_1);
+  }
+  renderVintagePixelSanta();
+
+  function syncLoaderActAttr(face) {
+    const f = typeof face === 'number' ? face : currentEffectiveFace();
+    const act = f === 0 ? '1' : (f === 1 ? '2' : 'canvas');
+    if (loadEl.dataset.loaderAct !== act) {
+      loadEl.dataset.loaderAct = act;
+    }
+  }
+
+  syncFaceButtons();
+  syncLoaderActAttr(0);
+
   function syncStatusDOM() {
     const pct = Math.min(100, Math.max(0, Math.round(state.displayProgress * 100)));
     if (stagePctEl && pct !== lastRenderedPct) {
       lastRenderedPct = pct;
       stagePctEl.textContent = `${pct}%`;
     }
-    const text = state.sceneReady && pct >= 100 ? '圣诞书已就绪，点击翻开冬夜之旅' : state.stageLabel;
+    const clampedPct = Math.max(0, Math.min(100, state.displayProgress * 100));
+    if (progressFillEl) {
+      progressFillEl.style.width = `${clampedPct.toFixed(1)}%`;
+    }
+    if (threadSeamEl) {
+      threadSeamEl.style.strokeDashoffset = `${(100 - clampedPct).toFixed(1)}`;
+    }
+    for (const nodeEl of progressNodeEls) {
+      const threshold = Number(nodeEl.dataset.node) || 0;
+      nodeEl.classList.toggle('is-passed', pct >= threshold);
+    }
+    syncLoaderActAttr();
+    const text = state.sceneReady && pct >= 100 ? '棉纸书页已就绪，点击揭开腊印翻开山谷' : state.stageLabel;
     if (stageTextEl && text !== lastRenderedStage) {
       lastRenderedStage = text;
       stageTextEl.textContent = text;
@@ -1119,6 +1335,18 @@
   function update(dt, realDt) {
     const rdt = realDt || dt;
     state.time += dt;
+
+    // 推进 3D 翻页动画
+    if (state.flip.active) {
+      state.flip.t += rdt / Math.max(0.2, state.flip.duration);
+      if (state.flip.t >= 1) {
+        state.flip.t = 1;
+        state.flip.active = false;
+        state.activeFace = state.flip.toFace;
+        state.mode = state.activeFace === 2 ? 1 : 2;
+        syncFaceButtons();
+      }
+    }
 
     // 阻尼缓动推进视觉进度：未就绪时在当前目标值上方允许极缓慢微动（最多 +2.5%，绝不僵死），就绪后畅快冲刺到 100%
     const effectiveTarget = state.sceneReady
@@ -1138,14 +1366,37 @@
     syncStatusDOM();
 
     const p = state.displayProgress;
+    const effFace = currentEffectiveFace();
 
-    // 飘雪更新
+    // 进度到达自动翻页节点（34% 翻至圣诞老人送礼物，68% 翻至雪球追小熊）
+    if (!state.manualFlipped && !state.flip.active) {
+      if (state.autoFlipStage === 0 && p >= AUTO_FLIP_NODES[0]) {
+        state.autoFlipStage = 1;
+        state.lastAutoFlipAt = state.time;
+        flipToFace(1, { manual: false, dir: 1 });
+      } else if (state.autoFlipStage === 1 && p >= AUTO_FLIP_NODES[1] && (state.time - state.lastAutoFlipAt) >= 0.85) {
+        state.autoFlipStage = 2;
+        state.lastAutoFlipAt = state.time;
+        flipToFace(2, { manual: false, dir: 1 });
+      }
+    }
+
+    // 飘雪更新（像素面 + 纸艺面同步推进，翻面瞬间无缝衔接）
     for (const f of snowflakes) {
       f.y += f.vy * dt;
       f.x += (f.vx + Math.sin(state.time * 1.8 + f.phase) * 9) * dt;
       if (f.y > H) { f.y = -4; f.x = Math.random() * W; }
       if (f.x < -4) f.x = W + 4;
       if (f.x > W + 4) f.x = -4;
+    }
+    if (paperFlipPulse > 0) paperFlipPulse = Math.max(0, paperFlipPulse - dt * 2.2);
+    for (const fl of paperSnow) {
+      fl.y += fl.vy * dt;
+      fl.x += (fl.vx + Math.sin(state.time * 1.1 + fl.rot) * 5) * dt;
+      fl.rot += fl.vr * dt;
+      if (fl.y > H + 6) { fl.y = -6; fl.x = Math.random() * W; }
+      if (fl.x < -8) fl.x = W + 8;
+      if (fl.x > W + 8) fl.x = -8;
     }
 
     // 粒子更新
@@ -1161,118 +1412,449 @@
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 18);
     if (state.bearHop > 0) state.bearHop = Math.max(0, state.bearHop - dt * 42);
 
-    if (state.mode === 2) {
-      // 圣诞老人航线
-      const sleighX = TRACK_X - 10 + p * (TRACK_W - 14);
-      const sleighY = p > 0.92
-        ? 86 + ((p - 0.92) / 0.08) * 44
-        : 86 + Math.sin(state.time * 2.4) * 6;
-
-      // 撒下星尘尾迹
-      if (Math.random() < 0.72) {
-        state.sleighTrail.push({
-          x: sleighX - 22 + (Math.random() - 0.5) * 6,
-          y: sleighY + 2 + (Math.random() - 0.5) * 6,
-          life: 0.75,
-          size: Math.random() < 0.4 ? 3 : 2,
-        });
+    // ── 面 2（圣诞老人送礼物）状态持续同步 ──
+    const sleighX = TRACK_X - 10 + p * (TRACK_W - 14);
+    const sleighY = p > 0.92
+      ? 86 + ((p - 0.92) / 0.08) * 44
+      : 86 + Math.sin(state.time * 2.4) * 6;
+    if (effFace === 1 && Math.random() < 0.72) {
+      state.sleighTrail.push({
+        x: sleighX - 22 + (Math.random() - 0.5) * 6,
+        y: sleighY + 2 + (Math.random() - 0.5) * 6,
+        life: 0.75,
+        size: Math.random() < 0.4 ? 3 : 2,
+      });
+    }
+    for (let i = state.sleighTrail.length - 1; i >= 0; i--) {
+      const st = state.sleighTrail[i];
+      st.life -= dt;
+      st.y += 6 * dt;
+      if (st.life <= 0) state.sleighTrail.splice(i, 1);
+    }
+    for (const g of state.gifts) {
+      if (!g.dropped && p >= g.stop) {
+        g.dropped = true;
+        g.dropT = effFace === 1 ? 0 : 1;
+        g.startX = Math.min(g.x, sleighX);
+        g.startY = sleighY + 8;
+        if (effFace === 1) SFX.drop();
       }
-      for (let i = state.sleighTrail.length - 1; i >= 0; i--) {
-        const st = state.sleighTrail[i];
-        st.life -= dt;
-        st.y += 6 * dt;
-        if (st.life <= 0) state.sleighTrail.splice(i, 1);
+      if (g.dropped && g.dropT < 1) {
+        g.dropT = Math.min(1, g.dropT + dt * 2.7);
+        if (g.dropT >= 1 && effFace === 1) {
+          spawnBurst(g.x, TRACK_Y - 2, ['#ffffff', '#dceeff', g.theme.ribbon], 8, 0.55);
+        }
       }
-
-      // 逐个空投礼物盒
-      for (const g of state.gifts) {
-        if (!g.dropped && p >= g.stop) {
-          g.dropped = true;
-          g.dropT = 0;
-          g.startX = Math.min(g.x, sleighX);
-          g.startY = sleighY + 8;
-          SFX.drop();
-        }
-        if (g.dropped && g.dropT < 1) {
-          g.dropT = Math.min(1, g.dropT + dt * 2.7);
-          if (g.dropT >= 1) {
-            spawnBurst(g.x, TRACK_Y - 2, ['#ffffff', '#dceeff', g.theme.ribbon], 8, 0.55);
-          }
-        }
-        if (g.opened) {
-          g.openT += dt;
-        }
-        if (g.bounce > 0) g.bounce = Math.max(0, g.bounce - dt * 28);
+      if (g.opened) g.openT += dt;
+      if (g.bounce > 0) g.bounce = Math.max(0, g.bounce - dt * 28);
+    }
+    if (state.bigGift.active && state.bigGift.t < 1) {
+      state.bigGift.t = Math.min(1, state.bigGift.t + dt * 2.1);
+      if (state.bigGift.t >= 1 && !state.bigGift.landed) {
+        state.bigGift.landed = true;
+        state.bearHop = 12;
+        if (effFace === 1) spawnBurst(564, 214, ['#ff5263', '#ffd15c', '#ffffff', '#7ef2a6'], 26, 1.1);
       }
+    }
 
-      // 100% 终幕：圣诞老人送给小熊大礼 + 自动级联展开全部 6 个像素礼物 + 烟花
-      if (p >= 0.999 && !state.finaleTriggered) {
-        state.finaleTriggered = true;
-        state.finaleTime = 0;
+    // ── 面 3（雪球追小熊）状态持续同步 ──
+    state.snowballRot += dt * (4.5 + p * 6.5);
+    if (effFace === 2 && p > 0.02 && !state.snowballCrashed && Math.random() < 0.65) {
+      const ballX = TRACK_X + p * (TRACK_W - 62);
+      state.particles.push({
+        x: ballX - 8 - p * 10,
+        y: TRACK_Y - 3,
+        vx: -24 - Math.random() * 28,
+        vy: -16 - Math.random() * 28,
+        life: 0.45,
+        maxLife: 0.45,
+        size: 2,
+        color: '#eef6ff',
+        gravity: 85,
+      });
+    }
+
+    // ── 100% 终幕同步触发 ──
+    if (p >= 0.995 && !state.finaleTriggered) {
+      state.finaleTriggered = true;
+      state.finaleTime = 0;
+      if (!state.santaFinaleDone) {
+        state.santaFinaleDone = true;
         state.bigGift.active = true;
         state.bigGift.t = 0;
-        SFX.finale();
         openAllGifts();
-        spawnFirework(190, 62);
-        setTimeout(() => !state.destroyed && state.mode === 2 && spawnFirework(430, 54), 340);
-        setTimeout(() => !state.destroyed && state.mode === 2 && spawnFirework(315, 44), 680);
-        if (state.sceneReady) {
-          showEnterReady();
-          scheduleAutoDismissIfNeeded();
+        if (effFace === 1) {
+          SFX.finale();
+          spawnFirework(190, 62);
+          setTimeout(() => !state.destroyed && currentEffectiveFace() === 1 && spawnFirework(430, 54), 340);
+          setTimeout(() => !state.destroyed && currentEffectiveFace() === 1 && spawnFirework(315, 44), 680);
         }
       }
-
-      if (state.bigGift.active && state.bigGift.t < 1) {
-        state.bigGift.t = Math.min(1, state.bigGift.t + dt * 2.1);
-        if (state.bigGift.t >= 1 && !state.bigGift.landed) {
-          state.bigGift.landed = true;
-          state.bearHop = 12;
-          spawnBurst(564, 214, ['#ff5263', '#ffd15c', '#ffffff', '#7ef2a6'], 26, 1.1);
-        }
-      }
-      if (state.finaleTriggered) {
-        state.finaleTime += dt;
-        if (Math.random() < dt * 1.4 && state.finaleTime < 6) {
-          spawnFirework(120 + Math.random() * 400, 38 + Math.random() * 56);
-        }
-      }
-    } else {
-      // 方案一：雪球追小熊
-      state.snowballRot += dt * (4.5 + p * 6.5);
-      if (p > 0.02 && !state.snowballCrashed && Math.random() < 0.65) {
-        const ballX = TRACK_X + p * (TRACK_W - 62);
-        state.particles.push({
-          x: ballX - 8 - p * 10,
-          y: TRACK_Y - 3,
-          vx: -24 - Math.random() * 28,
-          vy: -16 - Math.random() * 28,
-          life: 0.45,
-          maxLife: 0.45,
-          size: 2,
-          color: '#eef6ff',
-          gravity: 85,
-        });
-      }
-
-      if (p >= 0.999 && !state.finaleTriggered) {
-        state.finaleTriggered = true;
+      if (!state.bearFinaleDone) {
+        state.bearFinaleDone = true;
         state.snowballCrashed = true;
         state.bearInCabin = true;
         state.treeLit = true;
-        state.shake = 7.5;
-        SFX.crash();
-        spawnBurst(TRACK_END_X - 48, TRACK_Y - 26, ['#ffffff', '#dceeff', '#ffd15c', '#7ef2a6'], 36, 1.35);
-        if (state.sceneReady) {
-          showEnterReady();
-          scheduleAutoDismissIfNeeded();
+        if (effFace === 2) {
+          state.shake = 7.5;
+          SFX.crash();
+          spawnBurst(TRACK_END_X - 48, TRACK_Y - 26, ['#ffffff', '#dceeff', '#ffd15c', '#7ef2a6'], 36, 1.35);
         }
+      }
+      if (state.sceneReady) {
+        showEnterReady();
+        scheduleAutoDismissIfNeeded();
+      }
+    }
+    if (state.finaleTriggered) {
+      state.finaleTime += dt;
+      if (effFace === 1 && Math.random() < dt * 1.4 && state.finaleTime < 6) {
+        spawnFirework(120 + Math.random() * 400, 38 + Math.random() * 56);
       }
     }
   }
 
-  function render() {
+  function renderPaperBookLoader(p, t) {
     ctx.save();
-    if (state.shake > 0.1) {
+    ctx.scale(BOOK_SCALE, BOOK_SCALE);
+
+    // 1. 深蓝冬夜基底（印刷感星点 + 极轻冷雾）
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0a162b');
+    bg.addColorStop(0.62, '#10213d');
+    bg.addColorStop(1, '#081223');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 柔和极光纸面晕染
+    const aurora = ctx.createRadialGradient(320, 56, 12, 320, 62, 270);
+    aurora.addColorStop(0, 'rgba(130, 178, 212, 0.14)');
+    aurora.addColorStop(0.55, 'rgba(92, 138, 178, 0.06)');
+    aurora.addColorStop(1, 'rgba(10, 22, 43, 0)');
+    ctx.fillStyle = aurora;
+    ctx.fillRect(0, 0, W, 170);
+
+    // 印刷感星点（大小克制、不闪烁噪点）
+    for (const st of paperStars) {
+      ctx.fillStyle = `rgba(243, 234, 216, ${st.a.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. 摊开的旧装帧米白立体书
+    const bx = 94;
+    const by = 44;
+    const bw = 452;
+    const bh = 186;
+    const midX = bx + bw * 0.5;
+
+    // 书底阴影
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.52)';
+    ctx.fillRect(bx - 6, by + 10, bw + 12, bh + 8);
+
+    // 深胡桃棕硬布封壳
+    ctx.fillStyle = '#3b2c22';
+    ctx.fillRect(bx - 10, by - 4, bw + 20, bh + 16);
+    ctx.strokeStyle = 'rgba(243, 234, 216, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx - 9.5, by - 3.5, bw + 19, bh + 15);
+
+    // 左右叠层纸页侧边厚度
+    for (let i = 3; i >= 1; i--) {
+      ctx.fillStyle = i % 2 === 0 ? '#dfd2b8' : '#e8dcc4';
+      ctx.fillRect(bx - i * 2, by + i * 2, bw + i * 4, bh + 4);
+    }
+
+    // 主书页米白纸面 (#F3EAD8)
+    const pageGrad = ctx.createLinearGradient(bx, by, bx + bw, by);
+    pageGrad.addColorStop(0, '#eee2cb');
+    pageGrad.addColorStop(0.45, '#f5ecd9');
+    pageGrad.addColorStop(0.5, '#d7c8ac');
+    pageGrad.addColorStop(0.55, '#f6eedc');
+    pageGrad.addColorStop(1, '#ebe0c8');
+    ctx.fillStyle = pageGrad;
+    ctx.fillRect(bx, by, bw, bh);
+
+    // 书页细墨线双边框
+    ctx.strokeStyle = 'rgba(46, 42, 38, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 10.5, by + 10.5, bw * 0.5 - 18, bh - 21);
+    ctx.strokeRect(midX + 7.5, by + 10.5, bw * 0.5 - 18, bh - 21);
+
+    // 中缝装订竖线
+    ctx.strokeStyle = 'rgba(46, 42, 38, 0.26)';
+    ctx.beginPath();
+    ctx.moveTo(midX, by);
+    ctx.lineTo(midX, by + bh);
+    ctx.stroke();
+
+    // 左页：层叠纸片远山 + 拱桥微墨剪影
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx + 12, by + 12, bw * 0.5 - 21, bh - 24);
+    ctx.clip();
+
+    ctx.fillStyle = 'rgba(46, 56, 74, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(bx + 10, by + 138);
+    ctx.lineTo(bx + 68, by + 84);
+    ctx.lineTo(bx + 124, by + 114);
+    ctx.lineTo(bx + 178, by + 76);
+    ctx.lineTo(midX - 6, by + 126);
+    ctx.lineTo(midX - 6, by + bh);
+    ctx.lineTo(bx + 10, by + bh);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(46, 42, 38, 0.58)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(bx + 36, by + 140);
+    ctx.quadraticCurveTo(bx + 112, by + 116, bx + 190, by + 140);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bx + 54, by + 145);
+    ctx.quadraticCurveTo(bx + 112, by + 126, bx + 172, by + 145);
+    ctx.stroke();
+
+    ctx.fillStyle = '#2E2A26';
+    ctx.font = '500 18.5px "FSV-Serif", "Songti SC", Georgia, serif';
+    ctx.fillText('初 雪 山 谷', bx + 34, by + 50);
+    ctx.fillStyle = '#4A4138';
+    ctx.font = '500 12.5px "FSV-Hand", "STKaiti", Georgia, serif';
+    ctx.fillText('致一夜后的你 · 冬夜立体书', bx + 34, by + 72);
+    ctx.restore();
+
+    // 右页：木屋、松林与随进度点亮的暖黄灯火
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(midX + 9, by + 12, bw * 0.5 - 21, bh - 24);
+    ctx.clip();
+
+    ctx.fillStyle = 'rgba(46, 56, 74, 0.13)';
+    ctx.beginPath();
+    ctx.moveTo(midX + 6, by + 132);
+    ctx.lineTo(midX + 62, by + 92);
+    ctx.lineTo(midX + 128, by + 120);
+    ctx.lineTo(midX + 192, by + 84);
+    ctx.lineTo(bx + bw, by + 136);
+    ctx.lineTo(bx + bw, by + bh);
+    ctx.lineTo(midX + 6, by + bh);
+    ctx.closePath();
+    ctx.fill();
+
+    const drawPine = (px0, py0, s) => {
+      ctx.fillStyle = 'rgba(46, 42, 38, 0.62)';
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.moveTo(px0, py0 - s * (1.25 - k * 0.28));
+        ctx.lineTo(px0 - s * (0.34 + k * 0.12), py0 - s * (0.55 - k * 0.24));
+        ctx.lineTo(px0 + s * (0.34 + k * 0.12), py0 - s * (0.55 - k * 0.24));
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+    drawPine(midX + 54, by + 148, 34);
+    drawPine(midX + 80, by + 150, 26);
+    drawPine(midX + 178, by + 148, 30);
+
+    const cx0 = midX + 128;
+    const cy0 = by + 146;
+    ctx.fillStyle = '#2E2A26';
+    ctx.fillRect(cx0 - 24, cy0 - 26, 48, 26);
+    ctx.beginPath();
+    ctx.moveTo(cx0 - 31, cy0 - 24);
+    ctx.lineTo(cx0, cy0 - 46);
+    ctx.lineTo(cx0 + 31, cy0 - 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(cx0 + 11, cy0 - 44, 6, 14);
+
+    const lampAlpha = Math.max(0.18, Math.min(1, p * 1.15));
+    const lampGlow = ctx.createRadialGradient(cx0, cy0 - 13, 2, cx0, cy0 - 13, 34);
+    lampGlow.addColorStop(0, `rgba(244, 188, 96, ${(0.52 * lampAlpha).toFixed(2)})`);
+    lampGlow.addColorStop(1, 'rgba(244, 188, 96, 0)');
+    ctx.fillStyle = lampGlow;
+    ctx.beginPath();
+    ctx.arc(cx0, cy0 - 13, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(252, 214, 128, ${lampAlpha.toFixed(2)})`;
+    ctx.fillRect(cx0 - 14, cy0 - 19, 10, 10);
+    ctx.fillRect(cx0 + 4, cy0 - 19, 10, 10);
+    ctx.restore();
+
+    // 3. 正在轻翻的一页纸角弧线
+    const curl = Math.sin(t * 1.35) * 3.5 + paperFlipPulse * 14;
+    const flipSpan = 16 + (1 - Math.abs(p - 0.5) * 2) * 18 + Math.max(0, curl);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(bx + bw - flipSpan, by);
+    ctx.quadraticCurveTo(bx + bw - flipSpan * 0.35, by + 16, bx + bw, by + flipSpan * 0.92);
+    ctx.lineTo(bx + bw, by);
+    ctx.closePath();
+    ctx.fillStyle = '#d4c3a3';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(bx + bw - flipSpan, by);
+    ctx.quadraticCurveTo(bx + bw - flipSpan * 0.45, by + flipSpan * 0.58, bx + bw, by + flipSpan * 0.92);
+    ctx.lineTo(bx + bw - flipSpan * 0.88, by + flipSpan * 0.86);
+    ctx.closePath();
+    ctx.fillStyle = '#faf3e4';
+    ctx.fill();
+    ctx.restore();
+
+    // 4. 红线装订进度缝线 (#A63A2E)
+    const lineY = by + bh + 34;
+    const lineX0 = bx + 4;
+    const lineW = bw - 8;
+
+    ctx.strokeStyle = 'rgba(243, 234, 216, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(lineX0, lineY);
+    ctx.lineTo(lineX0 + lineW, lineY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const curX = lineX0 + lineW * Math.max(0.02, Math.min(1, p));
+    ctx.strokeStyle = '#A63A2E';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(lineX0, lineY);
+    ctx.lineTo(curX, lineY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#F3EAD8';
+    for (let sx = lineX0; sx < curX - 6; sx += 18) {
+      ctx.fillRect(sx, lineY - 0.8, 3, 1.6);
+    }
+    ctx.fillStyle = '#A63A2E';
+    ctx.beginPath();
+    ctx.arc(curX, lineY, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. 右下书页火漆蜡印（随进度渐显并压印雪花）
+    const sealX = bx + bw - 36;
+    const sealY = by + bh - 30;
+    const sealAlpha = Math.max(0.14, Math.min(1, 0.14 + p * 0.86));
+    const sealScale = 0.86 + Math.min(1, p) * 0.14 + (p >= 0.995 ? Math.sin(t * 3.2) * 0.02 : 0);
+    ctx.save();
+    ctx.translate(sealX, sealY);
+    ctx.scale(sealScale, sealScale);
+    ctx.globalAlpha = sealAlpha;
+
+    ctx.fillStyle = 'rgba(46, 20, 16, 0.30)';
+    ctx.beginPath();
+    ctx.arc(1.5, 2.2, 16.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#A63A2E';
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = 15.2 + Math.sin(a * 5 + 0.4) * 1.1 + Math.cos(a * 3) * 0.8;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(243, 234, 216, 0.48)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(243, 234, 216, 0.82)';
+    ctx.lineWidth = 1.15;
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * -6.5, Math.sin(a) * -6.5);
+      ctx.lineTo(Math.cos(a) * 6.5, Math.sin(a) * 6.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 6. 前景极细纸屑飘雪
+    ctx.fillStyle = 'rgba(243, 234, 216, 0.62)';
+    for (const fl of paperSnow) {
+      ctx.save();
+      ctx.translate(fl.x, fl.y);
+      ctx.rotate(fl.rot);
+      ctx.fillRect(-fl.w * 0.5, -fl.h * 0.5, fl.w, fl.h);
+      ctx.restore();
+    }
+
+    // 7. 页码角标（1 / 3）与右上轻卷提示
+    drawPageCornerHint(0, t);
+
+    ctx.restore();
+  }
+
+  function drawPageCornerHint(faceIdx, t) {
+    const hoverLift = state.hoverCorner ? 8 : 0;
+    const curl = 24 + Math.sin(t * 2.1) * 2.4 + hoverLift;
+    // 右上角立体书翻页折角（三面统一语言）
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(W - curl, 0);
+    ctx.lineTo(W, 0);
+    ctx.lineTo(W, curl);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(5, 11, 22, 0.55)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(W - curl, 0);
+    ctx.quadraticCurveTo(W - curl * 0.42, curl * 0.56, W, curl);
+    ctx.lineTo(W - curl * 0.88, curl * 0.88);
+    ctx.closePath();
+    ctx.fillStyle = state.hoverCorner ? '#fbf3e2' : '#efe3cc';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(46, 42, 38, 0.28)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    // 底部安静页码与轻提示
+    ctx.font = '500 10.5px "FSV-Serif", "Songti SC", Georgia, serif';
+    ctx.fillStyle = 'rgba(243, 234, 216, 0.68)';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${faceIdx + 1} / 3 · 点击翻页`, W - 14, H - 10);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  function drawPixelBookOverlay(faceIdx, t) {
+    ctx.save();
+    ctx.scale(BOOK_SCALE, BOOK_SCALE);
+    // 淡淡的立体书中缝折痕阴影，让像素页同样像摊开的立体书一页
+    const midX = W * 0.5;
+    const crease = ctx.createLinearGradient(midX - 18, 0, midX + 18, 0);
+    crease.addColorStop(0, 'rgba(2, 6, 14, 0)');
+    crease.addColorStop(0.46, 'rgba(2, 6, 14, 0.24)');
+    crease.addColorStop(0.5, 'rgba(255, 248, 232, 0.10)');
+    crease.addColorStop(0.54, 'rgba(2, 6, 14, 0.20)');
+    crease.addColorStop(1, 'rgba(2, 6, 14, 0)');
+    ctx.fillStyle = crease;
+    ctx.fillRect(midX - 18, 0, 36, H);
+
+    // 极细内框书边
+    ctx.strokeStyle = 'rgba(243, 234, 216, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+
+    drawPageCornerHint(faceIdx, t);
+    ctx.restore();
+  }
+
+  function renderPixelFace(pixelMode, p) {
+    ctx.save();
+    if (state.shake > 0.1 && pixelMode === 1) {
       ctx.translate(
         Math.round((Math.random() - 0.5) * state.shake),
         Math.round((Math.random() - 0.5) * state.shake)
@@ -1281,16 +1863,14 @@
 
     drawBackground(state.time);
 
-    const p = state.displayProgress;
-
-    if (state.mode === 2) {
-      // 沿进度条远侧雪坡的 6 栋温馨雪村小屋（略微后移，让进度条上的 6 个无文字像素礼物极其醒目）
+    if (pixelMode === 2) {
+      // 沿进度条远侧雪坡的 6 栋温馨雪村小屋
       for (const g of state.gifts) {
         drawVillageHouse(g.x, 214, g.dropped);
       }
 
       // 进度条轨道
-      drawProgressTrack(p);
+      drawProgressTrack(p, 2);
 
       // 星尘尾迹
       for (const st of state.sleighTrail) {
@@ -1332,12 +1912,11 @@
 
       // 终幕送给小熊的专属大礼盒
       if (state.bigGift.active) {
-        const t = state.bigGift.t;
-        const bx = 542 + (570 - 542) * t;
-        const by = 132 + (236 - 132) * (t * t) - Math.sin(t * Math.PI) * 14;
+        const bt = state.bigGift.t;
+        const bx = 542 + (570 - 542) * bt;
+        const by = 132 + (236 - 132) * (bt * bt) - Math.sin(bt * Math.PI) * 14;
         drawGiftBox(bx, by, BOX_THEMES[0], 1.15, true, 0);
         if (state.bigGift.landed) {
-          // 小熊头顶爱心
           const hy = 186 - Math.sin(state.time * 5) * 4;
           px(591, hy, 2, 2, '#ff5c7a');
           px(595, hy, 2, 2, '#ff5c7a');
@@ -1347,8 +1926,7 @@
         }
       }
     } else {
-      // 方案一：左侧雪坡 + 进度条 + 高大圣诞树 + 温暖木屋 + 滚雪球追小熊
-      // 左雪山斜坡
+      // 面 3：雪球追小熊
       ctx.fillStyle = '#e5f1ff';
       ctx.beginPath();
       ctx.moveTo(0, 128);
@@ -1366,9 +1944,8 @@
 
       drawTallChristmasTree(526, 232, state.treeLit, state.time);
       drawCozyCabin(584, 234, state.bearInCabin, state.time);
-      drawProgressTrack(p);
+      drawProgressTrack(p, 1);
 
-      // 小熊沿着进度条奔跑，100% 时躲进木屋
       if (!state.bearInCabin) {
         const bearX = TRACK_X + 52 + p * (TRACK_W - 92);
         drawTeddyBear(bearX, TRACK_Y - 1, {
@@ -1378,14 +1955,12 @@
         });
       }
 
-      // 越来越大的大雪球（撞到圣诞树后碎裂）
       if (!state.snowballCrashed) {
         const ballR = 8 + p * 22;
         const ballX = TRACK_X + p * (TRACK_W - 64);
         const ballY = p < 0.08 ? 168 + (p / 0.08) * (TRACK_Y - 168) : TRACK_Y;
         drawRollingSnowball(ballX, ballY, ballR, state.snowballRot);
       } else {
-        // 树脚撞碎后的雪堆
         px(506, 226, 28, 8, '#f0f7ff');
         px(512, 221, 18, 6, '#ffffff');
       }
@@ -1405,6 +1980,132 @@
     }
 
     ctx.restore();
+  }
+
+  function renderFaceTo(faceIdx, targetCtx, p, t) {
+    const prevCtx = ctx;
+    if (faceIdx === 0) {
+      ctx = targetCtx;
+      ctx.imageSmoothingEnabled = true;
+      renderPaperBookLoader(p, t);
+    } else if (pixelCtx) {
+      ctx = pixelCtx;
+      pixelCtx.clearRect(0, 0, W, H);
+      renderPixelFace(faceIdx === 1 ? 2 : 1, p);
+      ctx = targetCtx;
+      targetCtx.imageSmoothingEnabled = false;
+      targetCtx.drawImage(pixelCanvas, 0, 0, W * BOOK_SCALE, H * BOOK_SCALE);
+      targetCtx.imageSmoothingEnabled = true;
+      drawPixelBookOverlay(faceIdx, t);
+    }
+    ctx = prevCtx;
+  }
+
+  function renderBookFlip(fromCanvas, toCanvas, rawProgress, dir) {
+    const t = Math.max(0, Math.min(1, rawProgress));
+    const u = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const fw = W * BOOK_SCALE;
+    const fh = H * BOOK_SCALE;
+    const hw = fw * 0.5;
+
+    mainCtx.save();
+    mainCtx.imageSmoothingEnabled = true;
+    mainCtx.clearRect(0, 0, fw, fh);
+
+    if (dir >= 0) {
+      // 向前翻页（右页向左翻起落至左侧）
+      mainCtx.drawImage(fromCanvas, 0, 0, hw, fh, 0, 0, hw, fh);
+      mainCtx.drawImage(toCanvas, hw, 0, hw, fh, hw, 0, hw, fh);
+
+      // 翻开过程中在下方新页上投射的书页软影
+      const underShadowAlpha = (1 - u) * 0.44;
+      if (underShadowAlpha > 0.01) {
+        const sg = mainCtx.createLinearGradient(hw, 0, hw + hw * 0.42, 0);
+        sg.addColorStop(0, `rgba(2, 6, 16, ${underShadowAlpha.toFixed(3)})`);
+        sg.addColorStop(1, 'rgba(2, 6, 16, 0)');
+        mainCtx.fillStyle = sg;
+        mainCtx.fillRect(hw, 0, hw * 0.42, fh);
+      }
+
+      if (u < 0.5) {
+        const ang = u * Math.PI;
+        const sx = Math.max(0.008, Math.cos(ang));
+        const leafW = hw * sx;
+        const lift = Math.sin(ang) * 7 * BOOK_SCALE;
+        mainCtx.drawImage(fromCanvas, hw, 0, hw, fh, hw, -lift * 0.35, leafW, fh + lift * 0.7);
+        // 翻起页的纸面明暗与纸边厚线
+        const shade = mainCtx.createLinearGradient(hw, 0, hw + leafW, 0);
+        shade.addColorStop(0, 'rgba(2, 6, 16, 0.24)');
+        shade.addColorStop(0.75, 'rgba(255, 248, 232, 0.08)');
+        shade.addColorStop(1, 'rgba(2, 6, 16, 0.18)');
+        mainCtx.fillStyle = shade;
+        mainCtx.fillRect(hw, -lift * 0.35, leafW, fh + lift * 0.7);
+        mainCtx.fillStyle = 'rgba(243, 234, 216, 0.72)';
+        mainCtx.fillRect(hw + leafW - 2, -lift * 0.35, 2.5, fh + lift * 0.7);
+      } else {
+        const ang = (1 - u) * Math.PI;
+        const sx = Math.max(0.008, Math.cos(ang));
+        const leafW = hw * sx;
+        const lift = Math.sin(ang) * 7 * BOOK_SCALE;
+        const leftShadowAlpha = (1 - sx) * 0.38;
+        if (leftShadowAlpha > 0.01) {
+          const lsg = mainCtx.createLinearGradient(hw - hw * 0.45, 0, hw, 0);
+          lsg.addColorStop(0, 'rgba(2, 6, 16, 0)');
+          lsg.addColorStop(1, `rgba(2, 6, 16, ${leftShadowAlpha.toFixed(3)})`);
+          mainCtx.fillStyle = lsg;
+          mainCtx.fillRect(hw - hw * 0.45, 0, hw * 0.45, fh);
+        }
+        const lx = hw - leafW;
+        mainCtx.drawImage(toCanvas, 0, 0, hw, fh, lx, -lift * 0.35, leafW, fh + lift * 0.7);
+        const shade = mainCtx.createLinearGradient(lx, 0, hw, 0);
+        shade.addColorStop(0, 'rgba(255, 248, 232, 0.12)');
+        shade.addColorStop(0.78, 'rgba(2, 6, 16, 0.04)');
+        shade.addColorStop(1, 'rgba(2, 6, 16, 0.24)');
+        mainCtx.fillStyle = shade;
+        mainCtx.fillRect(lx, -lift * 0.35, leafW, fh + lift * 0.7);
+        mainCtx.fillStyle = 'rgba(243, 234, 216, 0.72)';
+        mainCtx.fillRect(lx, -lift * 0.35, 2.5, fh + lift * 0.7);
+      }
+    } else {
+      // 向后翻页（左页向右翻起落至右侧）
+      mainCtx.drawImage(toCanvas, 0, 0, hw, fh, 0, 0, hw, fh);
+      mainCtx.drawImage(fromCanvas, hw, 0, hw, fh, hw, 0, hw, fh);
+      if (u < 0.5) {
+        const ang = u * Math.PI;
+        const sx = Math.max(0.008, Math.cos(ang));
+        const leafW = hw * sx;
+        const lift = Math.sin(ang) * 7 * BOOK_SCALE;
+        mainCtx.drawImage(fromCanvas, 0, 0, hw, fh, hw - leafW, -lift * 0.35, leafW, fh + lift * 0.7);
+      } else {
+        const ang = (1 - u) * Math.PI;
+        const sx = Math.max(0.008, Math.cos(ang));
+        const leafW = hw * sx;
+        const lift = Math.sin(ang) * 7 * BOOK_SCALE;
+        mainCtx.drawImage(toCanvas, hw, 0, hw, fh, hw, -lift * 0.35, leafW, fh + lift * 0.7);
+      }
+    }
+
+    // 书脊中缝立体线
+    const spineG = mainCtx.createLinearGradient(hw - 12, 0, hw + 12, 0);
+    spineG.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    spineG.addColorStop(0.5, 'rgba(0, 0, 0, 0.34)');
+    spineG.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    mainCtx.fillStyle = spineG;
+    mainCtx.fillRect(hw - 12, 0, 24, fh);
+
+    mainCtx.restore();
+  }
+
+  function render() {
+    const p = state.displayProgress;
+    const t = state.time;
+    if (state.flip.active && faceCtxA && faceCtxB) {
+      renderFaceTo(state.flip.fromFace, faceCtxA, p, t);
+      renderFaceTo(state.flip.toFace, faceCtxB, p, t);
+      renderBookFlip(faceCanvasA, faceCanvasB, state.flip.t, state.flip.dir);
+      return;
+    }
+    renderFaceTo(state.activeFace, mainCtx, p, t);
   }
 
   function loop(ts) {
@@ -1442,7 +2143,7 @@
   }
 
   function findGiftAt(mx, my) {
-    if (state.mode !== 2) return -1;
+    if (currentEffectiveFace() !== 1) return -1;
     const padX = deviceProfile.isMobile ? 34 : 24;
     const padY = deviceProfile.isMobile ? 34 : 26;
     let bestIdx = -1;
@@ -1474,9 +2175,10 @@
 
   function onCanvasMove(ev) {
     const { x, y } = getCanvasCoords(ev);
+    state.hoverCorner = x >= W - 84 && y <= 76;
     const idx = findGiftAt(x, y);
     state.hoverGiftIdx = idx;
-    canvas.style.cursor = idx >= 0 || state.mode === 1 ? 'pointer' : 'default';
+    canvas.style.cursor = 'pointer';
   }
 
   let lastCanvasTapAt = 0;
@@ -1486,27 +2188,42 @@
     if (fromPointer) lastCanvasTapAt = now;
     ensureAudio();
     const { x, y } = getCanvasCoords(ev);
-    if (state.mode === 2) {
+    markUserInteracted();
+
+    // 点击右上角翻页卷角：三面一律翻至下一页
+    if (x >= W - 84 && y <= 76) {
+      flipNext({ manual: true });
+      return;
+    }
+
+    const face = currentEffectiveFace();
+    if (face === 0) {
+      flipNext({ manual: true });
+      return;
+    }
+    if (face === 1) {
       const idx = findGiftAt(x, y);
       if (idx >= 0) {
-        markUserInteracted();
         openGift(idx, false);
         return;
       }
-      // 点击小熊也可互动跳一下
-      if (Math.abs(x - 594) < 34 && Math.abs(y - 220) < 38) {
-        markUserInteracted();
+      if (Math.abs(x - 594) < 30 && Math.abs(y - 220) < 34) {
         state.bearHop = 12;
         SFX.hop();
+        return;
       }
-    } else {
-      markUserInteracted();
-      if (!state.bearInCabin) {
-        state.bearHop = 13;
-        SFX.hop();
-      }
-      spawnBurst(x, y, ['#ffffff', '#dceeff', '#a6d2ff'], 10, 0.6);
+      flipNext({ manual: true });
+      return;
     }
+    // face === 2（雪球追小熊）：点中奔跑小熊可跳跃，点其余区域翻回第 1 面纸艺立体书
+    const bearX = TRACK_X + 52 + state.displayProgress * (TRACK_W - 92);
+    if (!state.bearInCabin && Math.hypot(x - bearX, y - (TRACK_Y - 14)) < 28) {
+      state.bearHop = 13;
+      SFX.hop();
+      spawnBurst(x, y, ['#ffffff', '#dceeff', '#a6d2ff'], 10, 0.6);
+      return;
+    }
+    flipNext({ manual: true });
   }
 
   function onCanvasPointerDown(ev) {
@@ -1521,15 +2238,10 @@
   canvas.addEventListener('pointerdown', onCanvasPointerDown);
   canvas.addEventListener('click', onCanvasClick);
 
-  // ── 模式切换 & 进入按钮 ────────────────────────────────────────────────────
+  // ── 模式切换 & 进入按钮（翻面绝不重置加载进度） ────────────────────────────
   function setMode(m) {
-    const next = m === 1 ? 1 : 2;
-    state.mode = next;
-    if (btnMode1) btnMode1.classList.toggle('is-active', next === 1);
-    if (btnMode2) btnMode2.classList.toggle('is-active', next === 2);
-    resetGifts();
-    state.displayProgress = 0;
-    state.targetProgress = state.sceneReady ? 1.0 : Math.max(0.06, state.targetProgress);
+    const face = m === 0 ? 0 : (m === 1 ? 2 : 1);
+    flipToFace(face, { manual: true, dir: 1 });
   }
 
   function showEnterReady() {
@@ -1606,24 +2318,30 @@
         try { cb(); } catch (_) {}
       }
     };
-    // 1) 立即停止 2D 动画并启动纯 GPU 淡出合成（底层已有预热好的 3D 画面，淡出全程零争抢满帧丝滑）
+    // 1) 立即停止 2D 动画并触发第三幕左侧书脊 3D 翻页（650ms，prefers-reduced-motion 下柔和淡出）
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
+    loadEl.dataset.loaderAct = '3';
     loadEl.classList.add('is-exiting');
     loadEl.style.pointerEvents = 'none';
 
     if (INSTANT_EXIT) {
       destroyLoader();
       if (loadEl.parentNode) loadEl.remove();
+      document.body?.classList?.remove('is-loading');
       triggerWake();
       return;
     }
 
-    // 2) 淡出完成并移除遮罩后，延后 1 帧同拍销毁加载器并唤醒 3D 主渲染循环（点击零阻塞、淡出零掉帧）
+    const reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const exitMs = reducedMotion ? 270 : 680;
+
+    // 2) 翻页完成并彻底移除加载层合成层后，恢复底层 HUD 并唤醒 3D 主渲染循环
     setTimeout(() => {
       if (loadEl.parentNode) loadEl.remove();
+      document.body?.classList?.remove('is-loading');
       const finishWake = () => {
         destroyLoader();
         triggerWake();
@@ -1633,7 +2351,7 @@
       } else {
         finishWake();
       }
-    }, 530);
+    }, exitMs);
   }
 
   function destroyLoader() {
@@ -1649,18 +2367,32 @@
     } catch (_) {}
   }
 
+  if (btnMode0) {
+    btnMode0.addEventListener('click', () => {
+      ensureAudio();
+      markUserInteracted();
+      flipToFace(0, { manual: true, dir: 1 });
+    });
+  }
   if (btnMode2) {
     btnMode2.addEventListener('click', () => {
       ensureAudio();
       markUserInteracted();
-      setMode(2);
+      flipToFace(1, { manual: true, dir: 1 });
     });
   }
   if (btnMode1) {
     btnMode1.addEventListener('click', () => {
       ensureAudio();
       markUserInteracted();
-      setMode(1);
+      flipToFace(2, { manual: true, dir: 1 });
+    });
+  }
+  if (btnFlipNext) {
+    btnFlipNext.addEventListener('click', () => {
+      ensureAudio();
+      markUserInteracted();
+      flipNext({ manual: true });
     });
   }
   if (btnSound) {
@@ -1732,11 +2464,23 @@
     setMode(m) {
       setMode(m);
     },
+    flipNext() {
+      return flipNext({ manual: true });
+    },
+    flipTo(faceIndex) {
+      return flipToFace(faceIndex, { manual: true, dir: 1 });
+    },
     openAllGifts() {
       openAllGifts();
     },
     replay() {
       resetGifts();
+      state.activeFace = 0;
+      state.manualFlipped = false;
+      state.autoFlipStage = 0;
+      state.lastAutoFlipAt = 0;
+      state.flip.active = false;
+      syncFaceButtons();
       state.displayProgress = 0;
       state.creepCap = 0;
       state.targetProgress = 1.0;
@@ -1745,15 +2489,48 @@
       state.sceneReady = true;
       state.targetProgress = 1.0;
       state.displayProgress = 1.0;
-      state.stageLabel = '圣诞书已就绪，点击翻开冬夜之旅';
+      state.stageLabel = '棉纸书页已就绪，点击揭开腊印翻开山谷';
       syncStatusDOM();
       if (INSTANT_EXIT) {
         dismissLoader();
         return;
       }
-      showEnterReady();
-      if (state.finaleTriggered) {
-        scheduleAutoDismissIfNeeded();
+      // 确认 Three.js 3D 首帧已真正完成绘制后再允许揭页，杜绝黑屏期提前翻开
+      const readyNow = () => {
+        showEnterReady();
+        if (state.finaleTriggered) {
+          scheduleAutoDismissIfNeeded();
+        }
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => requestAnimationFrame(readyNow));
+      } else {
+        readyNow();
+      }
+    },
+    setAct(act) {
+      if (act === 1 || act === '1') {
+        state.flip.active = false;
+        state.manualFlipped = true;
+        if (state.autoDismissTimer) {
+          clearTimeout(state.autoDismissTimer);
+          state.autoDismissTimer = null;
+        }
+        state.activeFace = 0;
+        syncLoaderActAttr(0);
+        syncFaceButtons();
+      } else if (act === 2 || act === '2') {
+        state.flip.active = false;
+        state.manualFlipped = true;
+        if (state.autoDismissTimer) {
+          clearTimeout(state.autoDismissTimer);
+          state.autoDismissTimer = null;
+        }
+        state.activeFace = 1;
+        syncLoaderActAttr(1);
+        syncFaceButtons();
+      } else if (act === 3 || act === '3') {
+        dismissLoader();
       }
     },
     dismiss() {
@@ -1770,8 +2547,16 @@
     getState() {
       const counted = Math.max(0, state.frameCount - 2);
       const avgMs = counted > 0 ? state.frameTimeSumMs / counted : 16.7;
+      const effFace = currentEffectiveFace();
       return {
         mode: state.mode,
+        activeFace: effFace,
+        faceName: FACE_NAMES[effFace] || 'paper',
+        isFlipping: !!state.flip.active,
+        flipProgress: state.flip.active ? +state.flip.t.toFixed(3) : 0,
+        flipCount: state.flipCount,
+        autoFlipStage: state.autoFlipStage,
+        manualFlipped: state.manualFlipped,
         targetProgress: +state.targetProgress.toFixed(3),
         displayProgress: +state.displayProgress.toFixed(3),
         stageLabel: state.stageLabel,
@@ -1780,6 +2565,7 @@
         sceneReady: state.sceneReady,
         finaleTriggered: state.finaleTriggered,
         openedGifts: state.gifts.filter((g) => g.opened).length,
+        recoveryVisible: !!(recoveryBarEl && recoveryBarEl.isConnected),
         dismissed: state.dismissed,
         loaderPerf: {
           frames: state.frameCount,

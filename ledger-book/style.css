@@ -1,12 +1,13 @@
 :root {
-  --ink: #2a2018;
-  --ink-soft: #5b4634;
-  --paper: #ebe0ca;
-  --paper-bright: #f4ecdb;
-  --paper-edge: rgba(92, 68, 46, 0.48);
-  --amber: #c98642;
-  --wine: #8f2d36;
+  --ink: #2b221b;
+  --ink-soft: #5a4b3e;
+  --paper: #f3ece0;
+  --paper-bright: #f8f3e8;
+  --paper-edge: #d4c5ac;
+  --amber: #c28d4b;
+  --wine: #b33a32;
   --cloth: #686d75;
+  --ease-paper-out: cubic-bezier(0.22, 1, 0.36, 1);
   --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   --font-ui: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
@@ -123,8 +124,8 @@ html, body {
 .ledger-turn-corner.is-prev { left: 18px; }
 .ledger-turn-corner.is-next { right: 18px; }
 .ledger-turn-corner.is-glow {
-  border-color: rgba(186, 122, 48, 0.86);
-  box-shadow: 0 6px 20px rgba(12, 8, 5, 0.44), 0 0 16px rgba(229, 167, 82, 0.34);
+  border-color: var(--wine);
+  box-shadow: 0 6px 18px rgba(43, 34, 27, 0.44), inset 0 1px 0 rgba(255, 250, 238, 0.8);
 }
 .ledger-turn-corner.is-stitched {
   opacity: 0.72;
@@ -240,13 +241,13 @@ html, body {
   color: #fcf4e4;
 }
 .mech-chip.is-breath {
-  border-color: rgba(184, 118, 44, 0.85);
-  animation: breathGlow 2.4s ease-in-out infinite;
+  border-color: var(--wine);
+  animation: breathGlow 2.4s var(--ease-paper-out) infinite;
 }
 
 @keyframes breathGlow {
-  0%, 100% { box-shadow: 0 2px 6px rgba(42, 30, 20, 0.16), 0 0 0 rgba(196, 132, 56, 0.12); }
-  50% { box-shadow: 0 2px 8px rgba(42, 30, 20, 0.22), 0 0 14px rgba(196, 132, 56, 0.46); }
+  0%, 100% { box-shadow: 0 2px 6px rgba(43, 34, 27, 0.16); transform: translateY(0); }
+  50% { box-shadow: 0 4px 12px rgba(43, 34, 27, 0.30); transform: translateY(-1px); }
 }
 
 /* 第五页描名画板浮层（仅在点击描名时弹出，任意轨迹或一键自动描完） */
@@ -257,8 +258,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(12, 9, 7, 0.68);
-  backdrop-filter: blur(5px);
+  background: rgba(29, 24, 20, 0.78);
 }
 .sig-overlay[hidden] { display: none; }
 .sig-card {
@@ -324,7 +324,7 @@ html, body {
   font-size: 14.5px;
   letter-spacing: 0.1em;
   color: rgba(248, 240, 224, 0.95);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95), 0 0 20px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 2px 12px rgba(29, 24, 20, 0.92);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.45s ease;
@@ -348,4 +348,16 @@ html, body {
   .ledger-turn-corner { bottom: 54px; min-width: 48px; min-height: 44px; padding: 0 10px; }
   .mech-slider { width: 140px; }
   .ledger-subtitle { bottom: 10px; font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mech-chip.is-breath {
+    animation: none;
+  }
+  .ledger-btn,
+  .ledger-turn-corner,
+  .mech-chip,
+  .ledger-subtitle {
+    transition-duration: 0.01ms !important;
+  }
 }
