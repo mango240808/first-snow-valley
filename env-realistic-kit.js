@@ -11,7 +11,7 @@ import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261218r17';
+const ENV_VER = '20261221r25';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);
@@ -401,7 +401,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     }
   }
 
-  async function loadSingleProp(id, lodNames) {
+  async function loadSingleProp(id, lodNames, { isFoliageCard = false } = {}) {
     try {
       const gltf = await fetchGltf(id);
       const scene = gltf?.scene;
@@ -435,9 +435,10 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       const lods = lodNames.map((ln) => foundGeos[ln] || foundGeos._first).filter(Boolean);
       if (!lods.length) return null;
       const bb = lods[0].boundingBox;
-      const height = bb ? Math.max(0.5, bb.max.y - bb.min.y) : 1.5;
+      const height = bb ? Math.max(0.25, bb.max.y - bb.min.y) : 1.5;
       return {
         id,
+        isFoliageCard,
         lods,
         map: map || fallbackAlb,
         normalMap: normalMap || fallbackNrm,
@@ -451,20 +452,40 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     }
   }
 
-  const [spruceTall, firBroad, islandChristmasPine, snowBoulder, shoreDriftwood] = await Promise.all([
+  const [
+    spruceTall,
+    firBroad,
+    snowBoulder,
+    shoreDriftwood,
+    saplingLean,
+    snowShrub,
+    fallenBranch,
+    winterTuft,
+  ] = await Promise.all([
     loadDualTree('nordic_spruce_tall', ['LOD0', 'LOD1', 'LOD2']),
     loadDualTree('nordic_fir_broad', ['LOD0', 'LOD1', 'LOD2']),
-    loadIslandPineRoot('island_christmas_pine'),
     loadSingleProp('nordic_snow_boulder', ['LOD0', 'LOD1']),
     loadSingleProp('nordic_shore_driftwood', ['LOD0', 'LOD1']),
+    loadDualTree('nordic_sapling_lean', ['LOD0', 'LOD1', 'LOD2']),
+    loadSingleProp('nordic_snow_shrub', ['LOD0', 'LOD1', 'LOD2'], { isFoliageCard: true }),
+    loadSingleProp('nordic_fallen_branch', ['LOD0', 'LOD1']),
+    loadSingleProp('nordic_winter_tuft', ['LOD0', 'LOD1'], { isFoliageCard: true }),
   ]);
 
+  const allLoaded = [
+    spruceTall, firBroad, snowBoulder, shoreDriftwood,
+    saplingLean, snowShrub, fallenBranch, winterTuft,
+  ];
   return {
     spruceTall,
     firBroad,
-    islandChristmasPine,
+    islandChristmasPine: null,
     snowBoulder,
     shoreDriftwood,
-    loadedCount: [spruceTall, firBroad, islandChristmasPine, snowBoulder, shoreDriftwood].filter(Boolean).length,
+    saplingLean,
+    snowShrub,
+    fallenBranch,
+    winterTuft,
+    loadedCount: allLoaded.filter(Boolean).length,
   };
 }

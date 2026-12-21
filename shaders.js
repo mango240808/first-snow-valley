@@ -2196,6 +2196,7 @@ uniform sampler2D uMap;
 uniform sampler2D uNormalMap;
 uniform sampler2D uOrmMap;
 uniform float uIsFoliageCard;
+uniform float uCrownHeightScale;
 varying vec3 vWp;
 varying vec3 vN;
 varying vec2 vUv;
@@ -2232,8 +2233,9 @@ void main(){
     snowMask = smoothstep(0.32, 0.62, lum);
     vec3 needleTint = mix(vec3(0.84, 0.96, 0.88), vec3(1.04, 0.98, 0.88), h1);
     alb = mix(alb * needleTint * (0.82 + 0.24 * h2), alb * vec3(0.90, 0.94, 1.0), snowMask);
-    // 树冠内侧靠近树干暗部自然加深立体层次
-    ao *= mix(0.68, 1.04, clamp(vLocalY * 0.18 + 0.35, 0.0, 1.0));
+    // 树冠内侧靠近树干暗部自然加深立体层次（按资产高度自适应缩放，避免低矮雪灌木被 8m 大树高度公式压灰）
+    float hScale = max(uCrownHeightScale, 0.05);
+    ao *= mix(0.68, 1.04, clamp(vLocalY * hScale + 0.35, 0.0, 1.0));
   } else {
     // ── 3A 无缝平铺扫描树皮树干：PolyHaven bark_brown_02 超清竖向裂纹 + 根部雪裙 ──
     alb *= (0.82 + 0.22 * h2);

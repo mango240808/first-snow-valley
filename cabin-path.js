@@ -67,6 +67,30 @@ function makeSignboardTexture(text, arrow = 'left') {
   return tex;
 }
 
+export function computeCabinPathControl2D(bridgeStart, cabinRootPos, cabinDoorWorld) {
+  const frontDir = new THREE.Vector2(
+    cabinDoorWorld.x - cabinRootPos.x,
+    cabinDoorWorld.z - cabinRootPos.z,
+  );
+  if (frontDir.lengthSq() < 1e-4) frontDir.set(1, 0);
+  frontDir.normalize();
+  const cabinEntry = new THREE.Vector2(
+    cabinDoorWorld.x + frontDir.x * 3.55,
+    cabinDoorWorld.z + frontDir.y * 3.55,
+  );
+  const start2 = new THREE.Vector2(bridgeStart.x, bridgeStart.z);
+  const dVec = cabinEntry.clone().sub(start2);
+  const perp = new THREE.Vector2(-dVec.y, dVec.x).normalize();
+  const ctrl2D = [
+    start2.clone(),
+    start2.clone().lerp(cabinEntry, 0.24).addScaledVector(perp, 2.2),
+    start2.clone().lerp(cabinEntry, 0.56).addScaledVector(perp, -2.8),
+    start2.clone().lerp(cabinEntry, 0.84).addScaledVector(perp, -0.8),
+    cabinEntry.clone(),
+  ];
+  return { frontDir, cabinEntry, start2, ctrl2D };
+}
+
 export function buildBridgeToCabinPath({
   scene,
   bridgeStart,
@@ -82,29 +106,12 @@ export function buildBridgeToCabinPath({
   root.name = 'bridge-to-cabin-path';
   scene.add(root);
 
-  // 计算木屋正门外延 3.6m 的阶梯落点，避免小路直穿进门廊甲板
-  const frontDir = new THREE.Vector2(
-    cabinDoorWorld.x - cabinRootPos.x,
-    cabinDoorWorld.z - cabinRootPos.z,
+  // 复用共享 S 弯控制点函数，确保小路与主场景植被距离场严丝合缝
+  const { frontDir, cabinEntry, start2, ctrl2D } = computeCabinPathControl2D(
+    bridgeStart,
+    cabinRootPos,
+    cabinDoorWorld,
   );
-  if (frontDir.lengthSq() < 1e-4) frontDir.set(1, 0);
-  frontDir.normalize();
-  const cabinEntry = new THREE.Vector2(
-    cabinDoorWorld.x + frontDir.x * 3.55,
-    cabinDoorWorld.z + frontDir.y * 3.55,
-  );
-  const start2 = new THREE.Vector2(bridgeStart.x, bridgeStart.z);
-
-  // 沿桥头 → 出生点附近林间空地 → 木屋正门阶梯构造优雅 S 弯小径（全程位于已清障走廊内）
-  const dVec = cabinEntry.clone().sub(start2);
-  const perp = new THREE.Vector2(-dVec.y, dVec.x).normalize();
-  const ctrl2D = [
-    start2.clone(),
-    start2.clone().lerp(cabinEntry, 0.24).addScaledVector(perp, 2.2),
-    start2.clone().lerp(cabinEntry, 0.56).addScaledVector(perp, -2.8),
-    start2.clone().lerp(cabinEntry, 0.84).addScaledVector(perp, -0.8),
-    cabinEntry.clone(),
-  ];
 
   const ctrl3D = ctrl2D.map((p) => new THREE.Vector3(p.x, sampleGround(p.x, p.y), p.y));
   const curve = new THREE.CatmullRomCurve3(ctrl3D, false, 'catmullrom', 0.45);

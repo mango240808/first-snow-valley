@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261220r21';
+import * as SH from './shaders.js?v=20261221r25';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261220r22p1';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261221r25';
 import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
 import { buildCabin } from './cabin.js?v=20261219r20';
 import { createIslandTree } from './island-tree.js?v=20261219r20';
@@ -10,7 +10,7 @@ import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261217p';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261219r20';
-import { buildBridgeToCabinPath } from './cabin-path.js?v=20261220r22p2';
+import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261221r24';
 import { createSnowballGame } from './snowball-game.js?v=20261219r20';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261219r20';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
@@ -79,6 +79,9 @@ function mulberry32(seed){ let a = seed>>>0; return function(){ a|=0; a = a+0x6D
 
 const qs = new URLSearchParams(location.search);
 const FAST_INIT_YIELD = qs.has('shot') || qs.has('norender');
+// 植被重摆 V2 与第 5 年稀疏化双回滚开关（?vegV2=0 可一键回滚原版散布；?vegY5=0 可关闭第 5 年稀疏化）
+const VEG_LAYOUT_V2 = qs.get('vegV2') !== '0';
+const VEG_YEAR5_SPARSE = qs.get('vegY5') !== '0';
 
 const loadMsg = document.getElementById('loadmsg');
 const loadBar = document.getElementById('loadbar');
@@ -657,30 +660,141 @@ async function init(){
     ? { x: bakedTerrain.meta.islandSite.x, z: bakedTerrain.meta.islandSite.z, R: 9.5, H: 2.74 }
     : { x: CAM.x + HEAD.x*(crossD+33), z: CAM.z + HEAD.z*(crossD+33), R: 9.5, H: 2.74 };
 
+  // ── 共享主路线距离场（木屋门廊 S 弯雪径 → 桥头 → 跨河木桥 → 河心圣诞树 ISL）与非对称木屋净空 ──
+  const approxBridgeStart = {
+    x: CAM.x + HEAD.x * Math.max(2.0, crossD - 5.2),
+    z: CAM.z + HEAD.z * Math.max(2.0, crossD - 5.2),
+  };
+  const cabToCamDx = CAM.x - CABIN_SITE.x;
+  const cabToCamDz = CAM.z - CABIN_SITE.z;
+  const cabToCamLen = Math.hypot(cabToCamDx, cabToCamDz) || 1;
+  const cabFrontDir = { x: cabToCamDx / cabToCamLen, z: cabToCamDz / cabToCamLen };
+  const approxCabinDoor = {
+    x: CABIN_SITE.x + cabFrontDir.x * 3.8,
+    z: CABIN_SITE.z + cabFrontDir.z * 3.8,
+  };
+  const sharedPathInfo = computeCabinPathControl2D(approxBridgeStart, CABIN_SITE, approxCabinDoor);
+  const sharedCurve3D = new THREE.CatmullRomCurve3(
+    sharedPathInfo.ctrl2D.map((p) => new THREE.Vector3(p.x, 0, p.y)),
+    false,
+    'catmullrom',
+    0.45,
+  );
+  const cabinTrailSamples = [];
+  for (let i = 0; i <= 48; i++) {
+    const pt = sharedCurve3D.getPointAt(i / 48);
+    cabinTrailSamples.push({ x: pt.x, z: pt.z, u: i / 48 });
+  }
+  const bridgeRouteSamples = [];
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24;
+    bridgeRouteSamples.push({
+      x: lerp(approxBridgeStart.x, ISL.x, u),
+      z: lerp(approxBridgeStart.z, ISL.z, u),
+      u,
+    });
+  }
+  const segDist2D = (px, pz, ax, az, bx, bz) => {
+    const dx = bx - ax, dz = bz - az;
+    const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz + 1e-6), 0, 1);
+    return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+  };
+  const distToMainRoutes = (x, z) => {
+    let minD = Infinity;
+    for (let i = 0; i < cabinTrailSamples.length - 1; i++) {
+      const a = cabinTrailSamples[i], b = cabinTrailSamples[i + 1];
+      const d = segDist2D(x, z, a.x, a.z, b.x, b.z);
+      if (d < minD) minD = d;
+    }
+    const dBridge = segDist2D(x, z, approxBridgeStart.x, approxBridgeStart.z, ISL.x, ISL.z);
+    if (dBridge < minD) minD = dBridge;
+    return minD;
+  };
+  // 非对称木屋净空：保留正门前院与望向桥头/圣诞树的视线走廊（26m），背侧与侧后方收进至 14.5–18m 阶梯环抱
+  const isInsideCabinClearing = (x, z, extraPad = 0) => {
+    const dx = x - CABIN_SITE.x, dz = z - CABIN_SITE.z;
+    const d = Math.hypot(dx, dz);
+    if (!VEG_LAYOUT_V2) return d < (28 + extraPad);
+    if (d < 14.5 + extraPad) return true;
+    if (d > 27.5 + extraPad) return false;
+    const fwd = (dx * cabFrontDir.x + dz * cabFrontDir.z) / Math.max(1e-4, d);
+    // fwd=+1 (正门方向) -> 26.5m; fwd=0 (侧向) -> 18.0m; fwd=-1 (背侧) -> 14.8m
+    const rad = fwd > 0
+      ? lerp(18.0, 26.5, Math.pow(fwd, 0.85))
+      : lerp(18.0, 14.8, Math.pow(-fwd, 0.85));
+    return d < (rad + extraPad);
+  };
+  // 远山与中远坡宏观群落噪声遮罩（Macro Patch Mask）：整片均匀密林中留出呼吸感雪坡
+  const macroForestMask = (x, z) => {
+    const n1 = Math.sin(x * 0.0072 + 1.3) * Math.cos(z * 0.0065 - 0.8);
+    const n2 = Math.sin((x * 0.0115 - z * 0.0092) + 2.1) * 0.55;
+    const n3 = Math.cos((x * 0.0041 + z * 0.0053) - 0.4) * 0.45;
+    return clamp(0.54 + (n1 + n2 + n3) * 0.34, 0.0, 1.0);
+  };
+
   const rng = mulberry32(1337);
   const boulders = [];
-  let guard = 0;
-  while (boulders.length < BOULDER_COUNT && guard++ < 6000){
-    const ang = rng()*Math.PI*2;
-    const r = 16 + Math.pow(rng(), 1.6)*360;
-    const x = CAM.x + Math.cos(ang)*r;
-    const z = CAM.z + Math.sin(ang)*r*0.7 - 30;
-    if (Math.abs(x) > FINE_HALF-40 || Math.abs(z-60) > FINE_HALF-40) continue;
-    // Keep hero footprints (cabin pad, cabin-to-spawn corridor, bridge & island) 100% obstacle-free
-    if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
-    if (Math.hypot(x - CAM.x, z - CAM.z) < 16) continue;
-    if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 7.5) continue;
-    const dxW = CAM.x - CABIN_SITE.x, dzW = CAM.z - CABIN_SITE.z;
-    const tW = clamp(((x - CABIN_SITE.x)*dxW + (z - CABIN_SITE.z)*dzW) / (dxW*dxW + dzW*dzW + 1e-6), 0, 1);
-    if (Math.hypot(x - (CABIN_SITE.x + dxW*tW), z - (CABIN_SITE.z + dzW*tW)) < 13) continue;
-    const dxB = ISL.x - CAM.x, dzB = ISL.z - CAM.z;
-    const tB = clamp(((x - CAM.x)*dxB + (z - CAM.z)*dzB) / (dxB*dxB + dzB*dzB + 1e-6), 0, 1);
-    if (Math.hypot(x - (CAM.x + dxB*tB), z - (CAM.z + dzB*tB)) < 11) continue;
-    const y = bakedTerrain.sampleHeight(x, z);
-    if (y < -0.6 || y > 9) continue;
-    const s = 0.35 + Math.pow(rng(), 2.2)*2.6;
-    if (r < 28 && s > 1.4) continue;
-    boulders.push({ x, z, y, s, yaw: rng()*Math.PI*2, seed: rng()*100, flat: 0.55+rng()*0.5 });
+  if (VEG_LAYOUT_V2) {
+    // V2 岩石群落化：80 块巨石重组为 22 组「1 大带 2~3 中小」自然石簇，落位河道弯道、坡脚与林缘锚点，腾出干净雪坡留白
+    const clusterTarget = 22;
+    const anchors = [];
+    let guardC = 0;
+    while (anchors.length < clusterTarget && guardC++ < 5000) {
+      const ang = rng() * Math.PI * 2;
+      const r = 18 + Math.pow(rng(), 1.45) * 320;
+      const x = CAM.x + Math.cos(ang) * r;
+      const z = CAM.z + Math.sin(ang) * r * 0.72 - 26;
+      if (Math.abs(x) > FINE_HALF - 45 || Math.abs(z - 60) > FINE_HALF - 45) continue;
+      if (isInsideCabinClearing(x, z, 1.5)) continue;
+      if (Math.hypot(x - CAM.x, z - CAM.z) < 15) continue;
+      if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 7.5) continue;
+      if (distToMainRoutes(x, z) < 5.6) continue;
+      if (anchors.some((a) => Math.hypot(a.x - x, a.z - z) < 18)) continue;
+      const y = bakedTerrain.sampleHeight(x, z);
+      if (y < -0.35 || y > 10.5) continue;
+      anchors.push({ x, z, y, r });
+    }
+    for (const anc of anchors) {
+      if (boulders.length >= BOULDER_COUNT) break;
+      const heroS = (anc.r < 34 ? 0.95 : 1.35) + rng() * (anc.r < 34 ? 0.55 : 1.35);
+      boulders.push({ x: anc.x, z: anc.z, y: anc.y, s: heroS, yaw: rng() * Math.PI * 2, seed: rng() * 100, flat: 0.58 + rng() * 0.36, isClusterHero: true });
+      const companions = 2 + (rng() < 0.65 ? 1 : 0);
+      for (let ci = 0; ci < companions && boulders.length < BOULDER_COUNT; ci++) {
+        const ca = rng() * Math.PI * 2;
+        const cd = heroS * 1.15 + 0.9 + rng() * 2.4;
+        const cx = anc.x + Math.cos(ca) * cd;
+        const cz = anc.z + Math.sin(ca) * cd;
+        if (distToMainRoutes(cx, cz) < 5.0 || isInsideCabinClearing(cx, cz, 0.5)) continue;
+        const cy = bakedTerrain.sampleHeight(cx, cz);
+        if (cy < -0.5 || cy > 11.0) continue;
+        const cs = heroS * (0.36 + rng() * 0.38);
+        boulders.push({ x: cx, z: cz, y: cy, s: cs, yaw: rng() * Math.PI * 2, seed: rng() * 100, flat: 0.55 + rng() * 0.45, isClusterHero: false });
+      }
+    }
+  } else {
+    let guard = 0;
+    while (boulders.length < BOULDER_COUNT && guard++ < 6000){
+      const ang = rng()*Math.PI*2;
+      const r = 16 + Math.pow(rng(), 1.6)*360;
+      const x = CAM.x + Math.cos(ang)*r;
+      const z = CAM.z + Math.sin(ang)*r*0.7 - 30;
+      if (Math.abs(x) > FINE_HALF-40 || Math.abs(z-60) > FINE_HALF-40) continue;
+      // Keep hero footprints (cabin pad, cabin-to-spawn corridor, bridge & island) 100% obstacle-free
+      if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
+      if (Math.hypot(x - CAM.x, z - CAM.z) < 16) continue;
+      if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 7.5) continue;
+      const dxW = CAM.x - CABIN_SITE.x, dzW = CAM.z - CABIN_SITE.z;
+      const tW = clamp(((x - CABIN_SITE.x)*dxW + (z - CABIN_SITE.z)*dzW) / (dxW*dxW + dzW*dzW + 1e-6), 0, 1);
+      if (Math.hypot(x - (CABIN_SITE.x + dxW*tW), z - (CABIN_SITE.z + dzW*tW)) < 13) continue;
+      const dxB = ISL.x - CAM.x, dzB = ISL.z - CAM.z;
+      const tB = clamp(((x - CAM.x)*dxB + (z - CAM.z)*dzB) / (dxB*dxB + dzB*dzB + 1e-6), 0, 1);
+      if (Math.hypot(x - (CAM.x + dxB*tB), z - (CAM.z + dzB*tB)) < 11) continue;
+      const y = bakedTerrain.sampleHeight(x, z);
+      if (y < -0.6 || y > 9) continue;
+      const s = 0.35 + Math.pow(rng(), 2.2)*2.6;
+      if (r < 28 && s > 1.4) continue;
+      boulders.push({ x, z, y, s, yaw: rng()*Math.PI*2, seed: rng()*100, flat: 0.55+rng()*0.5 });
+    }
   }
 
   let coarseVisM, fineVisM, coarseVisE, fineVisE;
@@ -1343,24 +1457,29 @@ async function init(){
         fragmentShader: SH.envBoulderFrag(COMMON),
       });
       const drng = mulberry32(99104);
+      const driftTarget = VEG_LAYOUT_V2 ? 7 : 4;
       const spots = [];
-      for (let k = 0; k < 220 && spots.length < 4; k++) {
-        const dx = CAM.x - 85 + drng() * 195;
+      for (let k = 0; k < 420 && spots.length < driftTarget; k++) {
+        const dx = CAM.x - 105 + drng() * 235;
         const m = meanderC(dx);
         const side = drng() < 0.5 ? -1 : 1;
         for (let d = 10; d < 75; d += 2.0) {
           const dz = m + side * d;
           const dy = fine.sample(dx, dz);
           if (dy >= WATER_Y + 0.14 && dy <= WATER_Y + 1.35) {
-            if (Math.hypot(dx - CAM.x, dz - CAM.z) > 26 && Math.hypot(dx - CABIN_SITE.x, dz - CABIN_SITE.z) > 28 && Math.hypot(dx - ISL.x, dz - ISL.z) > ISL.R + 14) {
-              if (spots.every((s) => Math.hypot(s.x - dx, s.z - dz) > 32)) {
-                spots.push({ x: dx, y: dy - 0.05, z: dz, s: 0.62 + drng() * 0.30, yaw: drng() * Math.PI * 2, seed: drng() * 100 });
+            const clearCabin = VEG_LAYOUT_V2 ? !isInsideCabinClearing(dx, dz, 1.0) : (Math.hypot(dx - CABIN_SITE.x, dz - CABIN_SITE.z) > 28);
+            const clearRoute = VEG_LAYOUT_V2 ? (distToMainRoutes(dx, dz) > 5.2) : true;
+            if (Math.hypot(dx - CAM.x, dz - CAM.z) > 22 && clearCabin && clearRoute && Math.hypot(dx - ISL.x, dz - ISL.z) > ISL.R + 12) {
+              if (spots.every((s) => Math.hypot(s.x - dx, s.z - dz) > (VEG_LAYOUT_V2 ? 22 : 32))) {
+                spots.push({ x: dx, y: dy - 0.08, z: dz, s: 0.62 + drng() * 0.30, yaw: drng() * Math.PI * 2, seed: drng() * 100 });
               }
             }
             break;
           }
         }
       }
+      window.__dbg = window.__dbg || {};
+      window.__dbg._shoreDriftwoodCount = spots.length;
       if (spots.length) {
         const { mesh, offsets, params } = instanced(geo, spots.length, mat);
         spots.forEach((sp, i) => {
@@ -1582,68 +1701,377 @@ async function init(){
     }
   }
 
-  // ── trees: 3-tier LOD + spatial chunk frustum culling (114.6M -> ~1.4M scene tris, -99% GPU load) ──
+  // ── trees & V2 understory: 3-tier LOD + spatial chunk frustum culling + Year 5 sparse linkage ──
+  const year5VegChunks = [];
+  let year5DeadfallMesh = null;
+  let activeVegYear = 1;
+  const applyVegetationYear = (year) => {
+    activeVegYear = Number(year) || 1;
+    const isY5 = VEG_LAYOUT_V2 && VEG_YEAR5_SPARSE && activeVegYear >= 5;
+    for (let i = 0; i < year5VegChunks.length; i++) {
+      const ch = year5VegChunks[i];
+      if (ch.mesh?.geometry) {
+        ch.mesh.geometry.instanceCount = isY5 ? ch.year5Count : ch.fullCount;
+      }
+    }
+    if (year5DeadfallMesh) {
+      year5DeadfallMesh.visible = isY5;
+    }
+    if (window.__dbg?.vegV2Stats) {
+      window.__dbg.vegV2Stats.activeYear = activeVegYear;
+      window.__dbg.vegV2Stats.year5SparseActive = isY5;
+    }
+  };
+
   await tick('正在种植初雪针叶松林…', 0.71);
   {
     const trng = mulberry32(4242);
     const arch = ARCHETYPES.map(A => ({ lods: makeTreeLODGeometries(A.seed, A.P), A, list: [] }));
     const [SPRUCE, FIR, PINE, SAPLING] = [0, 1, 2, 3];
+    const shrubList = [];
+    const fallenBranchList = [];
+    const year5DeadfallList = [];
+    const winterTuftList = [];
+    const heroNearTrees = [];
 
-    // 基于烘焙 splatmap.a 的物理概率密度拒绝采样（Rejection Sampling）+ 树线海拔衰减 + 坡度截断
-    // 让针叶松林顺着水力侵蚀冲沟与山麓台地自然成片攀升，安全区与河面严格零穿插
-    let placed = 0, tries = 0;
-    while (placed < 2250 && tries++ < 130000){
-      if ((tries & 4095) === 0 && (performance.now() - _lastYieldTs) >= 12) {
-        await tick('正在种植初雪针叶松林…', lerp(0.71, 0.75, placed / 2250));
-      }
-      const farPick = trng() < 0.34;
-      const spanX = farPick ? 1380 : 720;
-      const spanZ = farPick ? 1220 : 680;
-      const x = (trng()*2 - 1) * spanX;
-      const z = 50 + (trng()*2 - 1) * spanZ;
-      if (Math.hypot(x - CAM.x, z - CAM.z) < 19) continue;
-      if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
-      if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 9) continue;
-      const density = bakedTerrain.sampleForestDensity(x, z);
-      if (density < 0.06 || trng() > density) continue;
-      const y = bakedTerrain.sampleHeight(x, z);
-      const relAlt = y - WATER_Y;
-      if (relAlt < 0.58 || relAlt > 165) continue;
-      if (slopeAt(x, z) > 0.48) continue;
-      // 随海拔升高自然稀疏，形成阿尔卑斯树线过渡
-      if (relAlt > 55 && trng() > Math.max(0.12, 1.0 - (relAlt - 55) / 118)) continue;
-      const k = relAlt < 3.0 ? (trng() < 0.6 ? PINE : FIR)               // valley floor
-              : relAlt > 22 ? (trng() < 0.68 ? SPRUCE : FIR)             // subalpine slopes
-              : (trng() < 0.45 ? PINE : SPRUCE);                         // mid elevation
-      const altScale = relAlt > 56 ? (0.66 + (1.0 - Math.min(1, (relAlt - 56) / 115)) * 0.38) : 1.0;
-      arch[k].list.push({ x, y, z, s: (0.68 + Math.pow(trng(), 1.25) * 0.98) * altScale,
-        yaw: trng()*Math.PI*2, seed: trng()*100, dly: trng() });
-      placed++;
-    }
-    // sapling understory driven by the same splatmap.a PDF (集中布置在核心漫游区 220m 内，杜绝远山不可见矮树苗空耗 50 万面)
-    tries = 0;
-    const saplingTarget = initialResolvedTier === 'cinematic' ? 560 : 420;
-    while (arch[SAPLING].list.length < saplingTarget && tries++ < 42000){
-      const x = -6 + (trng()*2 - 1)*235;
-      const z = 124 + (trng()*2 - 1)*215;
-      if (Math.hypot(x - CAM.x, z - CAM.z) < 10) continue;
-      if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
-      if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 8) continue;
-      const density = bakedTerrain.sampleForestDensity(x, z);
-      if (density < 0.12 || trng() > density * 1.15) continue;
-      const y = bakedTerrain.sampleHeight(x, z);
-      if (y < WATER_Y + 0.5 || y > WATER_Y + 48) continue;
-      if (slopeAt(x, z) > 0.44) continue;
-      arch[SAPLING].list.push({ x, y, z, s: 0.62 + trng()*0.95,
-        yaw: trng()*Math.PI*2, seed: trng()*100, dly: trng() });
-    }
-
-    // 按距核心漫游区（出生点 / 木屋 / 河心岛）的距离分级 4 档 LOD0/LOD1/LOD2/LOD3，并按空间网格分块启用视锥体裁剪
     const distToCore = (x, z) => Math.min(
       Math.hypot(x - CAM.x, z - CAM.z),
       Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z),
       Math.hypot(x - ISL.x, z - ISL.z),
     );
+
+    if (VEG_LAYOUT_V2) {
+      // ── V2 方法论 1：主路线两侧非等距簇团锚点（路心 < 4.5m 100% 留空，两侧 5.2–15.5m 成簇围合，簇距 13–24m 留 6–12m 透气缺口）──
+      const routeAnchors = [];
+      const collectRouteAnchors = (samples, minU, maxU) => {
+        let accum = 4.0 + trng() * 5.0;
+        let nextGap = 13.0 + trng() * 11.0;
+        for (let i = 1; i < samples.length; i++) {
+          const prev = samples[i - 1], cur = samples[i];
+          const segL = Math.hypot(cur.x - prev.x, cur.z - prev.z);
+          accum += segL;
+          if (cur.u < minU || cur.u > maxU) continue;
+          if (accum >= nextGap) {
+            accum = 0;
+            nextGap = 13.0 + trng() * 11.0; // 非等距 13–24m 间距
+            const tx = (cur.x - prev.x) / Math.max(1e-4, segL);
+            const tz = (cur.z - prev.z) / Math.max(1e-4, segL);
+            const nx = -tz, nz = tx;
+            // 每处随机放在单侧或错位双侧，绝不对等排树
+            const sides = trng() < 0.35 ? [-1, 1] : [trng() < 0.5 ? -1 : 1];
+            for (const side of sides) {
+              const off = 6.4 + trng() * 8.2;
+              const ax = cur.x + nx * side * off + (trng() - 0.5) * 2.2;
+              const az = cur.z + nz * side * off + (trng() - 0.5) * 2.2;
+              if (distToMainRoutes(ax, az) < 5.2) continue;
+              if (isInsideCabinClearing(ax, az, 0.5)) continue;
+              if (Math.hypot(ax - ISL.x, az - ISL.z) < ISL.R + 9.0) continue;
+              if (Math.hypot(ax - CAM.x, az - CAM.z) < 9.5) continue;
+              const ay = bakedTerrain.sampleHeight(ax, az);
+              if (ay < WATER_Y + 0.55 || ay > WATER_Y + 32 || slopeAt(ax, az) > 0.42) continue;
+              routeAnchors.push({ x: ax, y: ay, z: az });
+            }
+          }
+        }
+      };
+      collectRouteAnchors(cabinTrailSamples, 0.08, 0.90);
+      collectRouteAnchors(bridgeRouteSamples, 0.06, 0.42);
+
+      // 额外在木屋背侧与侧后方（15–24m 环带）布置阶梯林缘锚点，把木屋自然抱进雪谷
+      for (let ci = 0; ci < 9; ci++) {
+        const backBase = Math.atan2(-cabFrontDir.z, -cabFrontDir.x);
+        const ang = backBase + (ci / 8 - 0.5) * Math.PI * 1.18 + (trng() - 0.5) * 0.22;
+        const r = 16.5 + trng() * 7.5;
+        const ax = CABIN_SITE.x + Math.cos(ang) * r;
+        const az = CABIN_SITE.z + Math.sin(ang) * r;
+        if (distToMainRoutes(ax, az) < 5.0 || isInsideCabinClearing(ax, az, 0.2)) continue;
+        const ay = bakedTerrain.sampleHeight(ax, az);
+        if (ay < WATER_Y + 0.55 || ay > WATER_Y + 35 || slopeAt(ax, az) > 0.44) continue;
+        routeAnchors.push({ x: ax, y: ay, z: az, isCabinHug: true });
+      }
+
+      // 为每个簇团锚点组合：1~2 棵大树 + 1~2 株微倾幼冷杉 + 2~3 丛雪灌木 + 0~1 根倒木 + 2~3 簇枯草落针
+      for (const anc of routeAnchors) {
+        const bigN = anc.isCabinHug ? (1 + (trng() < 0.65 ? 1 : 0)) : (1 + (trng() < 0.45 ? 1 : 0));
+        for (let bi = 0; bi < bigN; bi++) {
+          const ba = trng() * Math.PI * 2;
+          const bd = bi === 0 ? 0 : (2.6 + trng() * 2.8);
+          const bx = anc.x + Math.cos(ba) * bd;
+          const bz = anc.z + Math.sin(ba) * bd;
+          if (distToMainRoutes(bx, bz) < 5.0 || isInsideCabinClearing(bx, bz, 0.2)) continue;
+          const by = bakedTerrain.sampleHeight(bx, bz);
+          if (by < WATER_Y + 0.55 || slopeAt(bx, bz) > 0.45) continue;
+          const k = trng() < 0.52 ? FIR : SPRUCE;
+          const item = {
+            x: bx, y: by, z: bz,
+            s: 0.78 + trng() * 0.48,
+            yaw: trng() * Math.PI * 2,
+            seed: trng() * 100,
+            dly: trng(),
+            sink: 0.10 + trng() * 0.16,
+            retireY5: trng() < 0.24,
+          };
+          arch[k].list.push(item);
+          heroNearTrees.push(item);
+        }
+        const sapN = 1 + (trng() < 0.55 ? 1 : 0);
+        for (let si = 0; si < sapN; si++) {
+          const sa = trng() * Math.PI * 2;
+          const sd = 2.0 + trng() * 3.4;
+          const sx = anc.x + Math.cos(sa) * sd;
+          const sz = anc.z + Math.sin(sa) * sd;
+          if (distToMainRoutes(sx, sz) < 4.7 || isInsideCabinClearing(sx, sz, 0)) continue;
+          const sy = bakedTerrain.sampleHeight(sx, sz);
+          if (sy < WATER_Y + 0.50 || slopeAt(sx, sz) > 0.44) continue;
+          arch[SAPLING].list.push({
+            x: sx, y: sy, z: sz,
+            s: 0.84 + trng() * 0.36,
+            yaw: trng() * Math.PI * 2,
+            seed: trng() * 100,
+            dly: trng(),
+            sink: 0.08 + trng() * 0.14,
+            retireY5: trng() < 0.24,
+          });
+        }
+        const shN = 2 + (trng() < 0.55 ? 1 : 0);
+        for (let qi = 0; qi < shN; qi++) {
+          const qa = trng() * Math.PI * 2;
+          const qd = 1.6 + trng() * 3.8;
+          const qx = anc.x + Math.cos(qa) * qd;
+          const qz = anc.z + Math.sin(qa) * qd;
+          if (distToMainRoutes(qx, qz) < 4.55 || isInsideCabinClearing(qx, qz, -0.4)) continue;
+          const qy = bakedTerrain.sampleHeight(qx, qz);
+          if (qy < WATER_Y + 0.42 || slopeAt(qx, qz) > 0.44) continue;
+          shrubList.push({
+            x: qx, y: qy, z: qz,
+            s: 0.78 + trng() * 0.38,
+            yaw: trng() * Math.PI * 2,
+            seed: trng() * 100,
+            dly: trng(),
+            sink: 0.08 + trng() * 0.10,
+            retireY5: trng() < 0.24,
+          });
+        }
+        if (trng() < 0.42 && fallenBranchList.length < 18) {
+          const fa = trng() * Math.PI * 2;
+          const fd = 2.0 + trng() * 3.5;
+          const fx = anc.x + Math.cos(fa) * fd;
+          const fz = anc.z + Math.sin(fa) * fd;
+          if (distToMainRoutes(fx, fz) >= 4.7 && !isInsideCabinClearing(fx, fz, -0.3)) {
+            const fy = bakedTerrain.sampleHeight(fx, fz);
+            if (fy >= WATER_Y + 0.42 && slopeAt(fx, fz) <= 0.36) {
+              fallenBranchList.push({ x: fx, y: fy - 0.06, z: fz, s: 0.78 + trng() * 0.34, yaw: trng() * Math.PI * 2, seed: trng() * 100 });
+            }
+          }
+        }
+        const tuftN = 2 + (trng() < 0.5 ? 1 : 0);
+        for (let ti = 0; ti < tuftN; ti++) {
+          const ta = trng() * Math.PI * 2;
+          const td = 1.2 + trng() * 3.6;
+          const tx = anc.x + Math.cos(ta) * td;
+          const tz = anc.z + Math.sin(ta) * td;
+          if (distToMainRoutes(tx, tz) < 4.2 || isInsideCabinClearing(tx, tz, -1.2)) continue;
+          const ty = bakedTerrain.sampleHeight(tx, tz);
+          if (ty < WATER_Y + 0.38 || slopeAt(tx, tz) > 0.44) continue;
+          winterTuftList.push({ x: tx, y: ty, z: tz, s: 0.76 + trng() * 0.46, yaw: trng() * Math.PI * 2, seed: trng() * 100, dly: trng(), sink: 0.03 });
+        }
+      }
+
+      // ── V2 方法论 3：上层大树总数由 2250 净减至 1780（-20.9%），远山/中远坡引入低频 Macro Patch Mask 留白雪坡呼吸感 ──
+      const BIG_TREE_TARGET = 1780;
+      let placed = arch[SPRUCE].list.length + arch[FIR].list.length + arch[PINE].list.length;
+      let tries = 0;
+      while (placed < BIG_TREE_TARGET && tries++ < 150000) {
+        if ((tries & 4095) === 0 && (performance.now() - _lastYieldTs) >= 12) {
+          await tick('正在种植初雪针叶松林…', lerp(0.71, 0.75, placed / BIG_TREE_TARGET));
+        }
+        const farPick = trng() < 0.30;
+        const spanX = farPick ? 1360 : 700;
+        const spanZ = farPick ? 1200 : 660;
+        const x = (trng() * 2 - 1) * spanX;
+        const z = 50 + (trng() * 2 - 1) * spanZ;
+        if (Math.hypot(x - CAM.x, z - CAM.z) < 16) continue;
+        if (isInsideCabinClearing(x, z, 0)) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 9) continue;
+        if (distToMainRoutes(x, z) < 4.8) continue;
+        const dCore = distToCore(x, z);
+        // 远山与中远坡宏观块面遮罩：大面积均质坡面直接整组留白
+        if (dCore > 58) {
+          const mMask = macroForestMask(x, z);
+          if (mMask < 0.34 || trng() > mMask) continue;
+        }
+        const density = bakedTerrain.sampleForestDensity(x, z);
+        if (density < 0.06 || trng() > density) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        const relAlt = y - WATER_Y;
+        if (relAlt < 0.58 || relAlt > 165) continue;
+        if (slopeAt(x, z) > 0.48) continue;
+        if (relAlt > 55 && trng() > Math.max(0.12, 1.0 - (relAlt - 55) / 118)) continue;
+        const k = relAlt < 3.0 ? (trng() < 0.6 ? PINE : FIR)
+                : relAlt > 22 ? (trng() < 0.68 ? SPRUCE : FIR)
+                : (trng() < 0.45 ? PINE : SPRUCE);
+        const altScale = relAlt > 56 ? (0.66 + (1.0 - Math.min(1, (relAlt - 56) / 115)) * 0.38) : 1.0;
+        const item = {
+          x, y, z,
+          s: (0.68 + Math.pow(trng(), 1.25) * 0.96) * altScale,
+          yaw: trng() * Math.PI * 2,
+          seed: trng() * 100,
+          dly: trng(),
+          sink: 0.08 + trng() * 0.20,
+          retireY5: dCore < 185 && trng() < 0.24,
+        };
+        arch[k].list.push(item);
+        if (dCore < 125) heroNearTrees.push(item);
+        placed++;
+      }
+
+      // ── V2 中层：微倾幼冷杉（nordic_sapling_lean）核心区补植至 ~225 株 ──
+      tries = 0;
+      const saplingTarget = initialResolvedTier === 'cinematic' ? 250 : 220;
+      while (arch[SAPLING].list.length < saplingTarget && tries++ < 36000) {
+        const x = -12 + (trng() * 2 - 1) * 200;
+        const z = 118 + (trng() * 2 - 1) * 185;
+        if (Math.hypot(x - CAM.x, z - CAM.z) < 11) continue;
+        if (isInsideCabinClearing(x, z, 0)) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 8.5) continue;
+        if (distToMainRoutes(x, z) < 4.7) continue;
+        const density = bakedTerrain.sampleForestDensity(x, z);
+        if (density < 0.12 || trng() > density * 1.15) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        if (y < WATER_Y + 0.5 || y > WATER_Y + 42) continue;
+        if (slopeAt(x, z) > 0.44) continue;
+        arch[SAPLING].list.push({
+          x, y, z,
+          s: 0.80 + trng() * 0.42,
+          yaw: trng() * Math.PI * 2,
+          seed: trng() * 100,
+          dly: trng(),
+          sink: 0.08 + trng() * 0.16,
+          retireY5: trng() < 0.24,
+        });
+      }
+
+      // ── V2 中下层：覆雪针叶雪灌木（nordic_snow_shrub）林缘补植至 ~195 丛 ──
+      tries = 0;
+      const shrubTarget = initialResolvedTier === 'cinematic' ? 220 : 190;
+      while (shrubList.length < shrubTarget && tries++ < 32000) {
+        const x = -12 + (trng() * 2 - 1) * 185;
+        const z = 118 + (trng() * 2 - 1) * 165;
+        if (Math.hypot(x - CAM.x, z - CAM.z) < 9.5) continue;
+        if (isInsideCabinClearing(x, z, -0.4)) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 7.5) continue;
+        if (distToMainRoutes(x, z) < 4.55) continue;
+        const density = bakedTerrain.sampleForestDensity(x, z);
+        if (density < 0.10 || trng() > density * 1.2) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        if (y < WATER_Y + 0.42 || y > WATER_Y + 34) continue;
+        if (slopeAt(x, z) > 0.44) continue;
+        shrubList.push({
+          x, y, z,
+          s: 0.76 + trng() * 0.44,
+          yaw: trng() * Math.PI * 2,
+          seed: trng() * 100,
+          dly: trng(),
+          sink: 0.08 + trng() * 0.12,
+          retireY5: trng() < 0.24,
+        });
+      }
+
+      // ── V2 林间枯枝倒木（补足至 18 根，合河岸浮木共 24-25 处）+ 第 5 年专属额外 12 根倒木 ──
+      tries = 0;
+      while (fallenBranchList.length < 18 && tries++ < 8000) {
+        const x = -14 + (trng() * 2 - 1) * 135;
+        const z = 116 + (trng() * 2 - 1) * 115;
+        if (distToMainRoutes(x, z) < 4.8 || isInsideCabinClearing(x, z, 0)) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 8.5) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        if (y < WATER_Y + 0.45 || y > WATER_Y + 24 || slopeAt(x, z) > 0.34) continue;
+        fallenBranchList.push({ x, y: y - 0.06, z, s: 0.78 + trng() * 0.38, yaw: trng() * Math.PI * 2, seed: trng() * 100 });
+      }
+      tries = 0;
+      while (year5DeadfallList.length < 12 && tries++ < 6000) {
+        const x = -18 + (trng() * 2 - 1) * 105;
+        const z = 116 + (trng() * 2 - 1) * 85;
+        if (distToMainRoutes(x, z) < 4.8 || isInsideCabinClearing(x, z, 0.2)) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 8.5) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        if (y < WATER_Y + 0.45 || y > WATER_Y + 18 || slopeAt(x, z) > 0.32) continue;
+        year5DeadfallList.push({ x, y: y - 0.06, z, s: 0.82 + trng() * 0.36, yaw: trng() * Math.PI * 2, seed: trng() * 100 });
+      }
+
+      // ── V2 地表接地：约 40% 近景重点大树单侧 + 巨石脚下 + 路缘转角非对称散布冬日霜苇枯草簇（总计 ~320 簇，严禁每棵树套圈）──
+      for (let i = 0; i < heroNearTrees.length && winterTuftList.length < 235; i++) {
+        if (trng() > 0.40) continue; // 仅 ~40% 重点大树单侧点缀
+        const tr = heroNearTrees[i];
+        const a = trng() * Math.PI * 2;
+        const rad = 0.85 + trng() * 1.15;
+        const tx = tr.x + Math.cos(a) * rad;
+        const tz = tr.z + Math.sin(a) * rad;
+        if (distToMainRoutes(tx, tz) < 4.1) continue;
+        const ty = bakedTerrain.sampleHeight(tx, tz);
+        if (ty < WATER_Y + 0.38 || slopeAt(tx, tz) > 0.44) continue;
+        winterTuftList.push({ x: tx, y: ty, z: tz, s: 0.78 + trng() * 0.46, yaw: trng() * Math.PI * 2, seed: trng() * 100, dly: trng(), sink: 0.03 });
+      }
+      for (let i = 0; i < boulders.length && winterTuftList.length < 325; i++) {
+        const b = boulders[i];
+        if (distToCore(b.x, b.z) > 135 || trng() > 0.72) continue;
+        const a = trng() * Math.PI * 2;
+        const rad = b.s * 0.85 + 0.45 + trng() * 0.65;
+        const tx = b.x + Math.cos(a) * rad;
+        const tz = b.z + Math.sin(a) * rad;
+        if (distToMainRoutes(tx, tz) < 4.1) continue;
+        const ty = bakedTerrain.sampleHeight(tx, tz);
+        if (ty < WATER_Y + 0.35 || slopeAt(tx, tz) > 0.44) continue;
+        winterTuftList.push({ x: tx, y: ty, z: tz, s: 0.74 + trng() * 0.44, yaw: trng() * Math.PI * 2, seed: trng() * 100, dly: trng(), sink: 0.03 });
+      }
+    } else {
+      // ── V1 原版散布逻辑（?vegV2=0 一键回滚基线）──
+      let placed = 0, tries = 0;
+      while (placed < 2250 && tries++ < 130000){
+        if ((tries & 4095) === 0 && (performance.now() - _lastYieldTs) >= 12) {
+          await tick('正在种植初雪针叶松林…', lerp(0.71, 0.75, placed / 2250));
+        }
+        const farPick = trng() < 0.34;
+        const spanX = farPick ? 1380 : 720;
+        const spanZ = farPick ? 1220 : 680;
+        const x = (trng()*2 - 1) * spanX;
+        const z = 50 + (trng()*2 - 1) * spanZ;
+        if (Math.hypot(x - CAM.x, z - CAM.z) < 19) continue;
+        if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 9) continue;
+        const density = bakedTerrain.sampleForestDensity(x, z);
+        if (density < 0.06 || trng() > density) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        const relAlt = y - WATER_Y;
+        if (relAlt < 0.58 || relAlt > 165) continue;
+        if (slopeAt(x, z) > 0.48) continue;
+        if (relAlt > 55 && trng() > Math.max(0.12, 1.0 - (relAlt - 55) / 118)) continue;
+        const k = relAlt < 3.0 ? (trng() < 0.6 ? PINE : FIR)
+                : relAlt > 22 ? (trng() < 0.68 ? SPRUCE : FIR)
+                : (trng() < 0.45 ? PINE : SPRUCE);
+        const altScale = relAlt > 56 ? (0.66 + (1.0 - Math.min(1, (relAlt - 56) / 115)) * 0.38) : 1.0;
+        arch[k].list.push({ x, y, z, s: (0.68 + Math.pow(trng(), 1.25) * 0.98) * altScale,
+          yaw: trng()*Math.PI*2, seed: trng()*100, dly: trng(), sink: 0.06 });
+        placed++;
+      }
+      tries = 0;
+      const saplingTarget = initialResolvedTier === 'cinematic' ? 560 : 420;
+      while (arch[SAPLING].list.length < saplingTarget && tries++ < 42000){
+        const x = -6 + (trng()*2 - 1)*235;
+        const z = 124 + (trng()*2 - 1)*215;
+        if (Math.hypot(x - CAM.x, z - CAM.z) < 10) continue;
+        if (Math.hypot(x - CABIN_SITE.x, z - CABIN_SITE.z) < 28) continue;
+        if (Math.hypot(x - ISL.x, z - ISL.z) < ISL.R + 8) continue;
+        const density = bakedTerrain.sampleForestDensity(x, z);
+        if (density < 0.12 || trng() > density * 1.15) continue;
+        const y = bakedTerrain.sampleHeight(x, z);
+        if (y < WATER_Y + 0.5 || y > WATER_Y + 48) continue;
+        if (slopeAt(x, z) > 0.44) continue;
+        arch[SAPLING].list.push({ x, y, z, s: 0.62 + trng()*0.95,
+          yaw: trng()*Math.PI*2, seed: trng()*100, dly: trng(), sink: 0.06 });
+      }
+    }
+
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
       ? (initialResolvedTier === 'performance' ? 65 : (initialResolvedTier === 'high' ? 90 : 175))
@@ -1686,6 +2114,18 @@ async function init(){
       mesh.frustumCulled = true;
     };
 
+    // 将第 5 年退场的 ~24% 实例排到数组末尾，实现零卡顿 geometry.instanceCount 切换
+    const partitionYear5 = (list) => {
+      if (!VEG_LAYOUT_V2) return { ordered: list, fullCount: list.length, year5Count: list.length };
+      const keep = [];
+      const retire = [];
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].retireY5) retire.push(list[i]);
+        else keep.push(list[i]);
+      }
+      return { ordered: keep.concat(retire), fullCount: list.length, year5Count: keep.length };
+    };
+
     const forestLodStats = {
       lodRadii: [LOD0_R, LOD1_R, LOD2_R],
       lodCounts: [0, 0, 0, 0],
@@ -1694,37 +2134,43 @@ async function init(){
       shadowProxyTrees: 0,
     };
 
+    const makeEnvTreeShaderMat = (texPack, isFoliageCard, crownHeightScale = 0.18) => new THREE.ShaderMaterial({
+      uniforms: withU({
+        uMap: { value: texPack.map },
+        uNormalMap: { value: texPack.normalMap },
+        uOrmMap: { value: texPack.ormMap },
+        uIsFoliageCard: { value: isFoliageCard ? 1.0 : 0.0 },
+        uCrownHeightScale: { value: crownHeightScale },
+      }),
+      vertexShader: SH.envTreeVert(COMMON),
+      fragmentShader: SH.envTreeFrag(COMMON),
+      side: isFoliageCard ? THREE.DoubleSide : THREE.FrontSide,
+    });
+
     for (let archIdx = 0; archIdx < arch.length; archIdx++){
       const a = arch[archIdx];
       if (!a.list.length) continue;
 
-      // 优先用 Hyper3D + Blender 写实压雪北欧云杉/老冷杉 3 档 LOD 替换圆锥树（保留空间分块视锥裁剪与风动 CSM 阴影代理）
-      const kitForArch = (archIdx === SPRUCE || archIdx === PINE)
-        ? (envKit?.spruceTall || envKit?.firBroad || null)
-        : (envKit?.firBroad || envKit?.spruceTall || null);
+      const useNewSapling = VEG_LAYOUT_V2 && archIdx === SAPLING && !!(envKit?.saplingLean && envKit.saplingLean.lods?.length);
+      const kitForArch = useNewSapling
+        ? envKit.saplingLean
+        : ((archIdx === SPRUCE || archIdx === PINE)
+          ? (envKit?.spruceTall || envKit?.firBroad || null)
+          : (envKit?.firBroad || envKit?.spruceTall || null));
       const useRealTree = !!(kitForArch && kitForArch.lods?.length >= 1);
-      const realScaleMul = archIdx === SAPLING
-        ? (2.25 / Math.max(1.0, kitForArch?.height || 7.4))
-        : (archIdx === PINE ? 1.08 : 1.0);
+      const realScaleMul = useNewSapling
+        ? 1.0
+        : (archIdx === SAPLING
+          ? (2.25 / Math.max(1.0, kitForArch?.height || 7.4))
+          : (archIdx === PINE ? 1.08 : 1.0));
 
-      const makeEnvTreeShaderMat = (texPack, isFoliageCard) => new THREE.ShaderMaterial({
-        uniforms: withU({
-          uMap: { value: texPack.map },
-          uNormalMap: { value: texPack.normalMap },
-          uOrmMap: { value: texPack.ormMap },
-          uIsFoliageCard: { value: isFoliageCard ? 1.0 : 0.0 },
-        }),
-        vertexShader: SH.envTreeVert(COMMON),
-        fragmentShader: SH.envTreeFrag(COMMON),
-        side: isFoliageCard ? THREE.DoubleSide : THREE.FrontSide,
-      });
-
+      const archCrownHScale = useNewSapling ? 0.42 : 0.18;
       const envTrunkMat = (useRealTree && kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch.trunk, false) : null;
+        ? makeEnvTreeShaderMat(kitForArch.trunk, false, archCrownHScale) : null;
       const envFoliageMat = (useRealTree && kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch.foliage, true) : null;
+        ? makeEnvTreeShaderMat(kitForArch.foliage, true, archCrownHScale) : null;
       const envTreeMat = (useRealTree && !kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch, false) : null;
+        ? makeEnvTreeShaderMat(kitForArch, false, archCrownHScale) : null;
 
       const woodMat = !useRealTree ? new THREE.ShaderMaterial({
         uniforms: withU({
@@ -1758,13 +2204,14 @@ async function init(){
         if (d <= SHADOW_MAX_R && archIdx !== SAPLING) shadowList.push(tr);
       }
 
-      for (const { lod, list } of chunkMap.values()) {
+      for (const { lod, list: rawList } of chunkMap.values()) {
+        const { ordered: list, fullCount, year5Count } = partitionYear5(rawList);
         if (useRealTree && kitForArch.isDualPartTree) {
           const useCineTreeLods = initialResolvedTier === 'cinematic' && Array.isArray(kitForArch.cinematicFoliageLods);
           const fLods = useCineTreeLods ? kitForArch.cinematicFoliageLods : kitForArch.foliageLods;
           const tLods = useCineTreeLods ? kitForArch.cinematicTrunkLods : kitForArch.trunkLods;
           const maxLodIdx = fLods.length - 1;
-          const effLod = archIdx === SAPLING ? Math.min(maxLodIdx, lod + 1) : Math.min(maxLodIdx, lod);
+          const effLod = (archIdx === SAPLING && !useNewSapling) ? Math.min(maxLodIdx, lod + 1) : Math.min(maxLodIdx, lod);
           const trunkGeo = tLods[Math.min(effLod, tLods.length - 1)];
           const foliageGeo = fLods[effLod];
           const parts = trunkGeo
@@ -1777,13 +2224,14 @@ async function init(){
             const { mesh, offsets, params } = instanced(part.geo, list.length, part.mat);
             for (let i = 0; i < list.length; i++) {
               const tr = list[i];
-              offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.06; offsets[i*3+2]=tr.z;
+              offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - (tr.sink ?? 0.06); offsets[i*3+2]=tr.z;
               params[i*4]=tr.s * realScaleMul; params[i*4+1]=tr.yaw; params[i*4+2]=tr.seed; params[i*4+3]=tr.dly;
             }
             setChunkBounds(mesh, list, treeH);
             mesh.castShadow = false;
             mesh.userData.noRefr = true;
             scene.add(mesh);
+            if (year5Count < fullCount) year5VegChunks.push({ mesh, fullCount, year5Count });
             forestLodStats.chunkMeshes += 1;
           }
         } else if (useRealTree) {
@@ -1795,13 +2243,14 @@ async function init(){
           const { mesh, offsets, params } = instanced(geo, list.length, envTreeMat);
           for (let i = 0; i < list.length; i++) {
             const tr = list[i];
-            offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - 0.06; offsets[i*3+2]=tr.z;
+            offsets[i*3]=tr.x; offsets[i*3+1]=tr.y - (tr.sink ?? 0.06); offsets[i*3+2]=tr.z;
             params[i*4]=tr.s * realScaleMul; params[i*4+1]=tr.yaw; params[i*4+2]=tr.seed; params[i*4+3]=tr.dly;
           }
           setChunkBounds(mesh, list, treeH);
           mesh.castShadow = false;
           mesh.userData.noRefr = true;
           scene.add(mesh);
+          if (year5Count < fullCount) year5VegChunks.push({ mesh, fullCount, year5Count });
           forestLodStats.chunkMeshes += 1;
         } else {
           const gPack = a.lods[Math.min(a.lods.length - 1, lod)];
@@ -1820,13 +2269,14 @@ async function init(){
             mesh.castShadow = false;
             mesh.userData.noRefr = true;
             scene.add(mesh);
+            if (year5Count < fullCount) year5VegChunks.push({ mesh, fullCount, year5Count });
             forestLodStats.chunkMeshes += 1;
           }
         }
       }
 
-      // 3A 级性能优化：每棵近中景松树用轻量化锥体+树干（~48 三角形/棵）作为风动 CSM 阴影代理，仅覆盖有效阴影范围
       if (shadowList.length > 0) {
+        const { ordered: sOrd, fullCount: sFull, year5Count: sY5 } = partitionYear5(shadowList);
         const hT = treeH;
         const rT = Math.max(1.2, hT * 0.24);
         const pGeos = [
@@ -1839,24 +2289,147 @@ async function init(){
         pGeos.forEach((g) => g.dispose());
         if (proxyGeo) {
           const proxyVisMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-          const { mesh: shProxy, offsets: spOff, params: spPar } = instanced(proxyGeo, shadowList.length, proxyVisMat);
-          for (let i = 0; i < shadowList.length; i++) {
-            const tr = shadowList[i];
+          const { mesh: shProxy, offsets: spOff, params: spPar } = instanced(proxyGeo, sOrd.length, proxyVisMat);
+          for (let i = 0; i < sOrd.length; i++) {
+            const tr = sOrd[i];
             spOff[i*3]=tr.x; spOff[i*3+1]=tr.y - 0.04; spOff[i*3+2]=tr.z;
             spPar[i*4]=tr.s; spPar[i*4+1]=tr.yaw; spPar[i*4+2]=tr.seed; spPar[i*4+3]=tr.dly;
           }
-          setChunkBounds(shProxy, shadowList, treeH);
+          setChunkBounds(shProxy, sOrd, treeH);
           shProxy.castShadow = true;
           shProxy.receiveShadow = false;
           shProxy.customDepthMaterial = woodDepthMat;
           shProxy.userData.noRefr = true;
           scene.add(shProxy);
-          forestLodStats.shadowProxyTrees += shadowList.length;
+          if (sY5 < sFull) year5VegChunks.push({ mesh: shProxy, fullCount: sFull, year5Count: sY5 });
+          forestLodStats.shadowProxyTrees += sOrd.length;
         }
       }
     }
+
+    // ── V2 新中下层实体渲染：覆雪针叶雪灌木（nordic_snow_shrub）+ 冬日霜苇枯草簇（nordic_winter_tuft）+ 林间覆雪倒木（nordic_fallen_branch）──
+    const mountChunkedFoliageLayer = (kit, items, lod0R, lod1R, allowYear5 = false, crownHeightScale = 1.05) => {
+      if (!kit || !kit.lods?.length || !items.length) return 0;
+      const mat = makeEnvTreeShaderMat(kit, true, crownHeightScale);
+      const chunks = new Map();
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const d = distToCore(it.x, it.z);
+        const lod = Math.min(kit.lods.length - 1, d < lod0R ? 0 : (d < lod1R ? 1 : 2));
+        const cell = lod === 0 ? 110 : 220;
+        const key = `${lod}|${Math.floor(it.x / cell)}|${Math.floor(it.z / cell)}`;
+        let b = chunks.get(key);
+        if (!b) { b = { lod, list: [] }; chunks.set(key, b); }
+        b.list.push(it);
+      }
+      let addedTris = 0;
+      for (const { lod, list: rawL } of chunks.values()) {
+        const { ordered: list, fullCount, year5Count } = allowYear5 ? partitionYear5(rawL) : { ordered: rawL, fullCount: rawL.length, year5Count: rawL.length };
+        const geo = kit.lods[lod];
+        const tCount = geo.index ? (geo.index.count / 3) : ((geo.attributes.position?.count || 0) / 3);
+        addedTris += Math.round(tCount * list.length);
+        const { mesh, offsets, params } = instanced(geo, list.length, mat);
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i];
+          offsets[i*3] = it.x; offsets[i*3+1] = it.y - (it.sink ?? 0.06); offsets[i*3+2] = it.z;
+          params[i*4] = it.s; params[i*4+1] = it.yaw; params[i*4+2] = it.seed; params[i*4+3] = it.dly;
+        }
+        setChunkBounds(mesh, list, kit.height || 1.0);
+        mesh.castShadow = false;
+        mesh.userData.noRefr = true;
+        scene.add(mesh);
+        if (allowYear5 && year5Count < fullCount) year5VegChunks.push({ mesh, fullCount, year5Count });
+        forestLodStats.chunkMeshes += 1;
+      }
+      forestLodStats.totalForestTris += addedTris;
+      return addedTris;
+    };
+
+    if (VEG_LAYOUT_V2) {
+      mountChunkedFoliageLayer(envKit?.snowShrub, shrubList, 60, 125, true, 1.05);
+      mountChunkedFoliageLayer(envKit?.winterTuft, winterTuftList, 48, 105, false, 1.25);
+
+      const fbKit = envKit?.fallenBranch;
+      if (fbKit && fbKit.lods?.length) {
+        const fbGeo = initialResolvedTier === 'performance' ? (fbKit.lods[1] || fbKit.lods[0]) : fbKit.lods[0];
+        const fbMat = new THREE.ShaderMaterial({
+          uniforms: withU({
+            uMap: { value: fbKit.map },
+            uNormalMap: { value: fbKit.normalMap },
+            uOrmMap: { value: fbKit.ormMap },
+          }),
+          vertexShader: SH.envBoulderVert(COMMON),
+          fragmentShader: SH.envBoulderFrag(COMMON),
+        });
+        const buildDeadfallMesh = (list, visibleInit) => {
+          if (!list.length) return null;
+          const { mesh, offsets, params } = instanced(fbGeo, list.length, fbMat);
+          for (let i = 0; i < list.length; i++) {
+            const sp = list[i];
+            offsets[i*3] = sp.x; offsets[i*3+1] = sp.y; offsets[i*3+2] = sp.z;
+            params[i*4] = sp.s; params[i*4+1] = sp.yaw; params[i*4+2] = sp.seed; params[i*4+3] = 0.92;
+          }
+          setChunkBounds(mesh, list, fbKit.height || 0.6);
+          mesh.visible = visibleInit;
+          mesh.castShadow = false;
+          mesh.userData.noRefr = true;
+          scene.add(mesh);
+          const tCount = fbGeo.index ? (fbGeo.index.count / 3) : ((fbGeo.attributes.position?.count || 0) / 3);
+          forestLodStats.totalForestTris += Math.round(tCount * list.length);
+          forestLodStats.chunkMeshes += 1;
+          return mesh;
+        };
+        buildDeadfallMesh(fallenBranchList, true);
+        year5DeadfallMesh = buildDeadfallMesh(year5DeadfallList, false);
+      }
+    }
+
+    // 路心清障与贴地自检统计
+    let routeBlockedCount = 0;
+    let floatingCount = 0;
+    const allCheck = [
+      ...arch[SPRUCE].list, ...arch[FIR].list, ...arch[PINE].list, ...arch[SAPLING].list,
+      ...shrubList, ...fallenBranchList, ...winterTuftList,
+    ];
+    for (let i = 0; i < allCheck.length; i++) {
+      const it = allCheck[i];
+      if (distToMainRoutes(it.x, it.z) < 3.8) routeBlockedCount++;
+      const gH = bakedTerrain.sampleHeight(it.x, it.z);
+      if ((it.y - (it.sink ?? 0.06)) - gH > 0.05) floatingCount++;
+    }
+
     window.__dbg = window.__dbg || {};
     window.__dbg.forestLodStats = forestLodStats;
+    window.__dbg.applyVegetationYear = applyVegetationYear;
+    window.__dbg.vegV2Stats = {
+      VEG_LAYOUT_V2,
+      VEG_YEAR5_SPARSE,
+      activeYear: activeVegYear,
+      year5SparseActive: false,
+      counts: {
+        bigTrees: arch[SPRUCE].list.length + arch[FIR].list.length + arch[PINE].list.length,
+        saplings: arch[SAPLING].list.length,
+        snowShrubs: shrubList.length,
+        fallenBranches: fallenBranchList.length,
+        shoreDriftwood: window.__dbg._shoreDriftwoodCount || 0,
+        year5ExtraDeadfall: year5DeadfallList.length,
+        winterTufts: winterTuftList.length,
+        boulders: boulders.length,
+      },
+      envKitLoaded: {
+        spruceTall: !!envKit?.spruceTall,
+        firBroad: !!envKit?.firBroad,
+        saplingLean: !!envKit?.saplingLean,
+        snowShrub: !!envKit?.snowShrub,
+        fallenBranch: !!envKit?.fallenBranch,
+        winterTuft: !!envKit?.winterTuft,
+      },
+      year5ChunksCount: year5VegChunks.length,
+      routeBlockedCount,
+      floatingCount,
+      totalForestTris: forestLodStats.totalForestTris,
+      chunkMeshes: forestLodStats.chunkMeshes,
+    };
 
     // evergreen conifers: no autumn leaf-fall — needles persist through winter
   }
@@ -4218,14 +4791,7 @@ float deckNoise(vec2 p){
   });
   scene.add(islandTree.root);
   outdoorNodes.push(islandTree.root);
-  // 挂载 3A 实体真松针插片圣诞树芯（聚拢时与璀璨星光粒子/彩球完美融合，散开成星云时随 form 丝滑隐退）
-  let islandPineCore = null;
-  if (envKit?.islandChristmasPine?.root) {
-    islandPineCore = envKit.islandChristmasPine.root.clone(true);
-    islandPineCore.name = 'island-christmas-pine-aaa-core';
-    islandPineCore.position.set(0, 1.05, 0);
-    islandTree.root.add(islandPineCore);
-  }
+  // 河心平台圣诞树保持纯粒子树冠 + 彩灯/彩球/礼盒，不叠加实体插片树叶模型避免近看边缘穿帮
   U.uTreePos.value.set(ISL.x, islandDeckInfo.deckY, ISL.z);
 
   // 轻量室外 WebAudio 烟花音效回退（优先复用室内 Audio，否则独立极简合成不报错）
@@ -4922,6 +5488,7 @@ float deckNoise(vec2 p){
     onYearChanged: (year, _cfg, meta = {}) => {
       const prevYear = Number(meta?.prevYear) || Math.max(1, year - 1);
       story3D.applyYearAging(year);
+      applyVegetationYear(year);
       ambientAudio.onYearAdvanced?.(year);
       snowValley.setNarrativeState?.({ year });
       if (year >= 2 && year <= 5) {
@@ -5816,15 +6383,6 @@ float deckNoise(vec2 p){
     // 获取当前昼夜光照系数（雪夜 0 → 正午 1）防正午爆白
     const dayF = clamp((U.uSunDir.value.y - 0.02) * 3.2, 0, 1);
     islandTree.update(dt, t, camera, dayF);
-    if (islandPineCore) {
-      const fForm = islandTree.getNebulaState?.().form ?? 1.0;
-      const visW = THREE.MathUtils.smoothstep(fForm, 0.35, 0.88);
-      islandPineCore.visible = visW > 0.02;
-      if (islandPineCore.visible) {
-        const sc = 0.25 + 0.75 * visW;
-        islandPineCore.scale.set(sc, sc, sc);
-      }
-    }
 
     if (fwShow.on && !isIn) {
       fwShow.next -= dt;

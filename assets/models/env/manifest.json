@@ -1,15 +1,16 @@
 {
-  "version": "20261217f",
+  "version": "20261221r25",
   "assets": [
     {
       "id": "nordic_spruce_tall",
+      "file": "nordic_spruce_tall.glb",
       "rawTris": 500000,
       "lods": {
         "LOD0": 9000,
         "LOD1": 2600,
         "LOD2": 680
       },
-      "sizeKB": 1776.5,
+      "sizeKB": 1575.5,
       "norm": {
         "scale": 4.3483,
         "size_xyz_blender": [
@@ -21,13 +22,14 @@
     },
     {
       "id": "nordic_fir_broad",
+      "file": "nordic_fir_broad.glb",
       "rawTris": 500000,
       "lods": {
         "LOD0": 23180,
         "LOD1": 22666,
         "LOD2": 22666
       },
-      "sizeKB": 4821.8,
+      "sizeKB": 1562.9,
       "norm": {
         "scale": 3.9053,
         "size_xyz_blender": [
@@ -39,6 +41,7 @@
     },
     {
       "id": "nordic_snow_boulder",
+      "file": "nordic_snow_boulder.glb",
       "rawTris": 500000,
       "lods": {
         "LOD0": 2400,
@@ -56,11 +59,78 @@
     },
     {
       "id": "nordic_shore_driftwood",
+      "file": "nordic_shore_driftwood.glb",
       "lods": {
         "LOD0": 2797,
         "LOD1": 959
       },
       "sizeKB": 746.7
+    },
+    {
+      "id": "nordic_snow_shrub",
+      "file": "nordic_snow_shrub.glb",
+      "lods": {
+        "LOD0": 448,
+        "LOD1": 164,
+        "LOD2": 78
+      },
+      "sizeKB": 485.2,
+      "bbox": {
+        "widthX": 1.844,
+        "depthY": 1.48,
+        "heightZ": 0.961,
+        "minZ": -0.09,
+        "maxZ": 0.871
+      }
+    },
+    {
+      "id": "nordic_sapling_lean",
+      "file": "nordic_sapling_lean.glb",
+      "lods": {
+        "LOD0": 1796,
+        "LOD1": 616,
+        "LOD2": 220
+      },
+      "sizeKB": 752.6,
+      "bbox": {
+        "widthX": 2.842,
+        "depthY": 3.077,
+        "heightZ": 3.552,
+        "minZ": -0.561,
+        "maxZ": 2.99
+      }
+    },
+    {
+      "id": "nordic_fallen_branch",
+      "file": "nordic_fallen_branch.glb",
+      "lods": {
+        "LOD0": 474,
+        "LOD1": 208
+      },
+      "sizeKB": 256.8,
+      "bbox": {
+        "widthX": 2.394,
+        "depthY": 1.127,
+        "heightZ": 0.608,
+        "minZ": -0.078,
+        "maxZ": 0.53
+      }
+    },
+    {
+      "id": "nordic_winter_tuft",
+      "file": "nordic_winter_tuft.glb",
+      "lods": {
+        "LOD0": 120,
+        "LOD1": 46
+      },
+      "sizeKB": 100.8,
+      "bbox": {
+        "widthX": 0.974,
+        "depthY": 0.948,
+        "heightZ": 0.489,
+        "minZ": -0.05,
+        "maxZ": 0.439
+      }
     }
   ]
 }
