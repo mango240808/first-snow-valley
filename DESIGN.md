@@ -31,12 +31,17 @@ First Snow Valley is an interactive 3D winter pop-up storybook. The 3D WebGL val
 | `--paper-edge` | `#D4C5AC` | Paper thickness edge, hairline crease, subtle rule (`1px`) |
 | `--paper-shadow` | `rgba(43, 34, 27, 0.14)` | Warm umber contact shadow (never cold pure black) |
 
-### Vellum Overlay Ramp (In-World 3D HUD & Night/Indoor States)
+### Vellum & Feathered Gradient-Transparent Overlay Ramp (In-World 3D HUD & Night/Indoor States)
 | Token | Hex / RGBA | Role |
 |---|---|---|
-| `--vellum-dark` | `rgba(29, 24, 20, 0.78)` | Smoked warm-umber scrim for subtitles & night prompts |
-| `--vellum-dark-border` | `rgba(243, 236, 224, 0.18)` | Delicate parchment hairline edge on dark overlays |
+| `--vellum-dark` | `rgba(29, 24, 20, 0.78)` | Smoked warm-umber scrim base |
+| `--vellum-dark-border` | `rgba(243, 236, 224, 0.18)` | Delicate parchment hairline accent |
 | `--vellum-light` | `rgba(243, 236, 224, 0.88)` | Frosted cotton-paper tag over bright snow scenes |
+| `--hud-fade-dark-core` | `rgba(26, 21, 18, 0.76)` | Solid-core center of feathered gradient-transparent subtitles & prompts (`>= 10:1` contrast with `#F5EFE4`) |
+| `--hud-fade-dark-mid` | `rgba(26, 21, 18, 0.54)` | Mid-shoulder decay stop of dark feathered HUD strips |
+| `--hud-fade-dark-edge` | `rgba(26, 21, 18, 0)` | Fully transparent feathered outer edge (zero hard box outline) |
+| `--hud-fade-paper-core` | `rgba(243, 236, 224, 0.86)` | Solid-core cotton paper gradient center for bookmark ears, tool popover, control dock & vinyl tag |
+| `--hud-edge-hairline` | `rgba(212, 197, 172, 0.42)` | Softened single-side directional hairline (replaces rigid 4-sided borders) |
 
 ### Ink & Typography Roles
 | Token | Hex | Contrast on `#F3ECE0` | Role |
@@ -92,11 +97,11 @@ First Snow Valley is an interactive 3D winter pop-up storybook. The 3D WebGL val
 Replace generic rounded rectangles and cards with **physical bookbinding metaphors**:
 
 ### 1. Bookmark Ears (书签耳 — Year / Chapter / Mode Switchers)
-- Anchored flush to a viewport edge (top or side), appearing as die-cut paper tabs protruding from the book edge (`border-radius: 0 0 4px 4px` or subtle ribbon notch), **never floating rounded pill clusters** in mid-air.
-- Active state slides outward by `4px–6px`, shifts to `--paper-elevated`, and reveals a `2px` dashed or solid `--thread-red` stitch line along the inner edge.
+- Anchored flush to a viewport edge (top or side), rendered with **feathered gradient-transparent cotton paper** (`rgba(248, 243, 232, 0.88)` at the edge decaying smoothly to `rgba(243, 236, 224, 0.24)` toward the sky) and a single soft bottom hairline (`--hud-edge-hairline`) instead of rigid 4-sided box borders.
+- Active state slides outward by `4px–6px` and reveals a `2px` `--thread-red` stitch line along the inner edge.
 
-### 2. Paper Slip Panels & Record Labels (纸签与记录卡)
-- Flat cotton paper (`--paper-base`) with a crisp `1px solid var(--paper-edge)` hairline border, tight corners (`border-radius: 2px` to `4px`), and an asymmetric physical drop shadow (`0 4px 14px var(--paper-shadow), 0 1px 0 rgba(255,255,255,0.6) inset`).
+### 2. Feathered Gradient-Transparent Panels & Record Labels (渐变透明纸签与控制栏)
+- Tool popovers (`.hud-tools-popover`), bottom control docks (`.control-dock`), and vinyl tags (`.vinyl-now-playing`) use multi-stop `linear-gradient` warm cotton paper (`--hud-fade-paper-core` fading gently toward outer/trailing edges), zero `backdrop-filter: blur()`, zero zero-offset `dark-glow`, and pure CSS `--ease-paper-out` transitions.
 - Texture grain must come from a **pre-baked static low-opacity tile/data-URI texture** (or subtle CSS radial/linear gradient paper fibers)—**never real-time SVG `<feTurbulence>` filters** that tank GPU frame time.
 
 ### 3. Red Cotton Thread Progress (红棉线缝线进度)
@@ -105,9 +110,8 @@ Replace generic rounded rectangles and cards with **physical bookbinding metapho
 ### 4. Wax Seal Primary Action (火漆蜡印主按钮)
 - Used strictly for singular high-ceremony actions (e.g., entering the valley / opening the book): organic irregular circular silhouette or embossed stamp ring in `--thread-red` with subtle inner deboss (`inset 0 1px 2px rgba(255,235,220,0.35)`), subtle scale-down on press (`0.97`).
 
-### 5. Subtitles & Interaction Prompts (字幕与交互提示)
-- Subtitles sit in the lower center safe zone on a lightweight smoked vellum strip (`--vellum-dark`) with soft horizontal edge fade or thin hairline border—no heavy opaque black boxes.
-- Interaction prompts (`[E]` / tap cue) use compact die-cut paper tags with an unobtrusive keycap outline; never overlap subtitle lines or bookmark controls.
+### 5. Subtitles & Interaction Prompts (渐变透明字幕与交互提示)
+- Subtitles (`.fsv-subtitle`) and interaction prompts (`.interact-prompt`) sit on a **horizontal feathered gradient-transparent smoked-vellum scrim** (`rgba(26, 21, 18, 0)` -> `rgba(26, 21, 18, 0.56)` -> `rgba(26, 21, 18, 0.76)` -> `0`) with zero rigid perimeter box borders and zero `backdrop-filter: blur()`, guaranteeing `>= 4.5:1` text contrast over bright snow while melting cleanly into the 3D valley.
 
 ---
 
@@ -159,22 +163,20 @@ All UI motion is **pure native CSS** (adapted from `transitions.dev` tokens—**
 
 ---
 
-## 7. Loading Screen — 3-Act Paper Flipbook Spec
+## 7. Loading Screen — Direct Pixel Santa Stage + Flip-to-Bear-Escape
 
-The cold-load sequence is a physical 3-act paper flipbook staged directly on `--paper-base` with a central spine shadow and visible right-edge page stack:
+The cold-load sequence opens **directly** into the original deep winter-night stage (`#07152d` radial night sky + `#09162d` framed card) with **no pre-cover sheet**:
 
-1. **Act 1 — Embossed Paper Cover & Red Thread Stitch:** Warm cotton paper cover, serif title debossed in `--ink-primary`, stitched `--thread-red` progress seam advancing deterministically with real preload progress.
-2. **Act 2 — Pixel Santa Vignette (复古像素圣诞老人插画页):**
-  - Rendered inside a matte framed paper cutout window (like a tipped-in printed plate), **not** floating directly on a dark screen.
-  - **Strict Vintage Low-Saturation Palette (Lospec-inspired):**
-    - Coat Red: `#A83B33` (shadow `#73241F`)
-    - Beard & Trim Cream: `#EFE6D5` (shadow `#CFC0A8`)
-    - Pine / Mittens: `#3B5946`
-    - Lantern Warm Ochre: `#D9A45B`
-    - Deep Ink Outline: `#2E241E` (never pure `#000000` or neon `#FF0000`)
-  - **Crisp Pixel Rendering:** Enforce `image-rendering: pixelated; image-rendering: crisp-edges;`, integer scaling, and pre-cleaned alpha edges (zero semi-transparent white/gray halo fringes). Subtle 2-frame breathing/lantern flicker at `600ms–800ms` steps.
-3. **Act 3 — Physical Page Turn Reveal:** Once the 3D scene first frame is ready (zero black-screen flash), the front paper leaf folds smoothly (`rotateY`, `--dur-page`, `--ease-paper-in-out`) with dynamic crease shading to unveil the live 3D First Snow Valley canvas.
-
+1. **Front Face (Default First Paint) — Original Pixel Santa Delivering Gifts (`mode = 2`):**
+   - Full `640×300` pixel-art canvas (`image-rendering: pixelated; image-rendering: crisp-edges;`) depicting Santa's sleigh, 6 clickable pixel gift boxes, waiting Teddy Bear, and celebratory finale fireworks.
+2. **Back Face (User-Triggered Page Flip) — Bear Escape (`mode = 1`, 小熊逃跑):**
+   - Triggered via the top flip control (`#xl-flip-toggle`) or stage bottom-right corner cue (`#xl-corner-flip`), allowing free flipping back and forth between Santa and Bear Escape (rolling snowball chasing Teddy Bear toward the cozy cabin).
+   - **Pure CSS 3D `rotateY` Flip:** Uses `cubic-bezier(0.45, 0, 0.2, 1)` with zero bounce and zero external animation libraries; degrades to a soft opacity crossfade under `@media (prefers-reduced-motion: reduce)`.
+   - **Decoupled Progress:** Flipping faces never interrupts or resets real asset preload progress or the `#xl-enter` unlock button.
+3. **Legibility, Zero-Overlap & Anti-Black-Screen Exit Gate:**
+   - All visible loader text must remain `>= 12px` with `>= 4.5:1` contrast against the deep navy surface, zero `dark-glow`, zero `backdrop-filter`, and zero `side-tab` chrome.
+   - While `body.is-loading` is active, underlying `.hud-tools-wrap` and `.fsv-journal-fab-group` remain hidden with `pointer-events: none`.
+   - `complete()` waits 2 `requestAnimationFrame` frames after 3D first-frame readiness before unlocking `#xl-enter` and removing `#load` / `body.is-loading`.
 ---
 
 ## 8. Anti-Patterns & Guardrails (Do's & Don'ts)

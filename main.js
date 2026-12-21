@@ -1001,8 +1001,8 @@ async function init(){
   });
   let water;
   {
-    const NX = initialResolvedTier === 'performance' ? 320 : 640;
-    const NZ = initialResolvedTier === 'performance' ? 18 : 28;
+    const NX = initialResolvedTier === 'performance' ? 360 : 680;
+    const NZ = initialResolvedTier === 'performance' ? 26 : 40;
     const V = (NX+1)*(NZ+1);
     const pos = new Float32Array(V*3);
     let k = 0;
@@ -1010,7 +1010,8 @@ async function init(){
       const x = CAM.x + grade(i/NX*2-1);
       const m = meanderC(x);
       for (let j=0;j<=NZ;j++){
-        pos[k++] = x; pos[k++] = WATER_Y; pos[k++] = m + (j/NZ*2-1)*170;
+        // 扩大弯道横向余量至 ±240m 并加密横向分段，确保水面网格始终完整伸入两岸雪坡下方、杜绝弯道边缘缺口
+        pos[k++] = x; pos[k++] = WATER_Y; pos[k++] = m + (j/NZ*2-1)*240;
       }
     }
     const idx = new Uint32Array(NX*NZ*6);
@@ -1024,6 +1025,7 @@ async function init(){
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
     water = new THREE.Mesh(geo, waterMat);
+    water.name = 'GlacialRiverWater';
     water.frustumCulled = false;
     scene.add(water);
   }
@@ -1233,20 +1235,21 @@ async function init(){
     scene.add(mesh);
   }
 
-  // ice shelves along shorelines（Phase 2：扩大至桥头与河心岛水岸，形成剔透冻冰与白霜岸线）
+  // ice shelves along shorelines（严格落位在水侧近岸并配合片元水体掩码与径向羽化，彻底杜绝跨岸多边形穿帮）
   {
-    const base = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI/2);
+    const base = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI/2);
     const posAttr = base.getAttribute('position');
     const irng = mulberry32(31415);
     for (let i=0;i<posAttr.count;i++){
       const px = posAttr.getX(i), pz = posAttr.getZ(i);
       const rr = Math.hypot(px, pz);
-      if (rr > 0.5){ const j = 0.7 + irng()*0.5; posAttr.setX(i, px*j); posAttr.setZ(i, pz*j); }
+      if (rr > 0.5){ const j = 0.86 + irng()*0.24; posAttr.setX(i, px*j); posAttr.setZ(i, pz*j); }
     }
     base.computeVertexNormals();
     const mat = new THREE.ShaderMaterial({
       uniforms: withU({}), vertexShader: SH.iceVert(COMMON), fragmentShader: SH.iceFrag(COMMON),
-      transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const MAX_ICE = 360;
     const { mesh, offsets, params } = instanced(base, MAX_ICE, mat);
     let n = 0;
@@ -1257,20 +1260,27 @@ async function init(){
           const z = m + side*d;
           const y = fine.sample(x, z);
           if (y > WATER_Y - 0.02){
-            if (y < WATER_Y + 0.45){
+            // 向水体侧退回 1.6m 采样，确保冰缘浮片中心与外缘主体位于水面之上而非骑跨干雪岸坡
+            const wz = z - side * 1.8;
+            const wy = fine.sample(x, wz);
+            if (wy <= WATER_Y - 0.05 && wy >= WATER_Y - 0.72){
               const visHere = (() => {
                 const fx = clamp((x-(fine.cx-fine.half))/fine.step, 0, fine.res-1.01);
-                const fz = clamp((z-(fine.cz-fine.half))/fine.step, 0, fine.res-1.01);
+                const fz = clamp((wz-(fine.cz-fine.half))/fine.step, 0, fine.res-1.01);
                 return fineVisM[(fz|0)*fine.res + (fx|0)];
               })();
-              const nearCore = Math.hypot(x - CAM.x, z - CAM.z) < 95;
-              if ((visHere < 0.78 || nearCore) && irng() < (nearCore ? 0.72 : 0.55) && n < MAX_ICE){
-                offsets[n*3]=x + (irng()-0.5)*2.4;
-                offsets[n*3+1]=WATER_Y + 0.028;
-                offsets[n*3+2]=z + (irng()-0.5)*2.4;
-                params[n*4]=0.85+irng()*2.6; params[n*4+1]=irng()*Math.PI*2;
-                params[n*4+2]=irng()*40; params[n*4+3]=(irng()-0.5)*0.05;
-                n++;
+              const nearCore = Math.hypot(x - CAM.x, wz - CAM.z) < 95;
+              if ((visHere < 0.78 || nearCore) && irng() < (nearCore ? 0.65 : 0.48) && n < MAX_ICE){
+                const ix = x + (irng()-0.5)*1.2;
+                const iz = wz + (irng()-0.5)*0.9;
+                if (fine.sample(ix, iz) <= WATER_Y - 0.04) {
+                  offsets[n*3]=ix;
+                  offsets[n*3+1]=WATER_Y + 0.012;
+                  offsets[n*3+2]=iz;
+                  params[n*4]=0.65+irng()*1.15; params[n*4+1]=irng()*Math.PI*2;
+                  params[n*4+2]=irng()*40; params[n*4+3]=(irng()-0.5)*0.025;
+                  n++;
+                }
               }
             }
             break;
@@ -1278,6 +1288,7 @@ async function init(){
         }
       }
     }
+    mesh.name = 'ShoreIceShelves';
     mesh.geometry.instanceCount = n;
     mesh.renderOrder = 1;
     mesh.userData.noRefr = true;

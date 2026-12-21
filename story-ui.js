@@ -87,27 +87,34 @@ body.fsv-mode-mobile .fsv-selftalk {
   font-size: 12px;
 }
 
-/* 电影原片字幕：避开底部漫游提示与「进入木屋」按钮，绝不裁切、绝不拦截点击 */
+/* 电影原片字幕：两端羽化渐变透明熏纸底，避开底部漫游提示与「进入木屋」按钮，绝不裁切、绝不拦截点击 */
 .fsv-subtitle {
   position: fixed;
   left: 50%;
   bottom: 54px;
   transform: translateX(-50%) translateY(6px);
   z-index: 62;
-  width: min(680px, calc(100vw - 64px));
+  width: min(720px, calc(100vw - 48px));
   max-height: calc(100vh - 150px);
   overflow-y: auto;
-  padding: 12px 22px 11px;
-  background: var(--vellum-dark, rgba(29, 24, 20, 0.78));
-  border: 1px solid var(--vellum-dark-border, rgba(243, 236, 224, 0.18));
-  border-radius: 4px;
+  padding: 12px 36px 11px;
+  background: linear-gradient(
+    90deg,
+    var(--hud-fade-dark-edge, rgba(26, 21, 18, 0)) 0%,
+    var(--hud-fade-dark-mid, rgba(26, 21, 18, 0.56)) 14%,
+    var(--hud-fade-dark-core, rgba(26, 21, 18, 0.76)) 50%,
+    var(--hud-fade-dark-mid, rgba(26, 21, 18, 0.56)) 86%,
+    var(--hud-fade-dark-edge, rgba(26, 21, 18, 0)) 100%
+  );
+  border: none;
+  border-radius: 3px;
   color: var(--ink-on-dark, #F5EFE4);
   font-family: var(--font-serif, "Songti SC", Georgia, serif);
   font-size: 15.5px;
   line-height: 1.65;
   letter-spacing: 0.05em;
   text-align: center;
-  text-shadow: 0 1px 6px rgba(29, 24, 20, 0.72);
+  text-shadow: 0 1px 5px rgba(26, 21, 18, 0.78);
   white-space: pre-line;
   opacity: 0;
   pointer-events: none;
@@ -180,9 +187,16 @@ body.fsv-mode-mobile .fsv-subtitle {
   width: min(440px, calc(100vw - 248px));
   max-height: 58px;
   overflow: hidden;
-  padding: 7px 14px;
-  background: var(--vellum-dark, rgba(29, 24, 20, 0.78));
-  border: 1px solid var(--vellum-dark-border, rgba(243, 236, 224, 0.18));
+  padding: 7px 20px;
+  background: linear-gradient(
+    90deg,
+    var(--hud-fade-dark-edge, rgba(26, 21, 18, 0)) 0%,
+    var(--hud-fade-dark-mid, rgba(26, 21, 18, 0.56)) 12%,
+    var(--hud-fade-dark-core, rgba(26, 21, 18, 0.76)) 50%,
+    var(--hud-fade-dark-mid, rgba(26, 21, 18, 0.56)) 88%,
+    var(--hud-fade-dark-edge, rgba(26, 21, 18, 0)) 100%
+  );
+  border: none;
   border-radius: 4px;
   font-size: 13px;
   line-height: 1.5;

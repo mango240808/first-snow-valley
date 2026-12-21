@@ -568,7 +568,7 @@ void main(){
 
   // 2) 提前计算雪/岩/湿岸权重：纯雪谷底跳过全部 9 次陡崖三平面采样，大幅降低片元带宽！
   float shoreKeep = uWinter > 0.5
-    ? smoothstep(0.02, 0.20, relH + (microN0.r - 0.5) * 0.08)
+    ? smoothstep(-0.02, 0.11, relH + (microN0.r - 0.5) * 0.05)
     : smoothstep(0.08, 0.36, relH + (microN0.r - 0.5) * 0.14);
   float valleyFlat = shoreKeep * (1.0 - smoothstep(18.0, 62.0, relH)) * smoothstep(0.26, 0.12, slope);
   float rockWarp = texture2D(uProcNoise, vec2((vWp.x - vWp.z) * 0.0022 + vWp.y * 0.0032, (vWp.x + vWp.z) * 0.0020)).r;
@@ -638,9 +638,9 @@ void main(){
   snowM *= 1.0 - smoothstep(0.66, 0.44, baseN.y) * 0.78;
   snowM *= shoreKeep;
 
-  float wetEdge = uWinter > 0.5 ? (0.08 + 0.08 * microN0.r) : (0.28 + 0.28 * microN0.r);
-  float splatWetEff = uWinter > 0.5 ? (splatWet * (1.0 - smoothstep(0.03, 0.18, relH)) * 0.72) : (splatWet * 0.88);
-  float wetM = clamp(max(splatWetEff, 1.0 - smoothstep(0.01, wetEdge + 0.08, relH)), 0.0, 1.0);
+  float wetEdge = uWinter > 0.5 ? (0.045 + 0.045 * microN0.r) : (0.28 + 0.28 * microN0.r);
+  float splatWetEff = uWinter > 0.5 ? (splatWet * (1.0 - smoothstep(-0.01, 0.10, relH)) * 0.58) : (splatWet * 0.88);
+  float wetM = clamp(max(splatWetEff, 1.0 - smoothstep(-0.02, wetEdge + 0.05, relH)), 0.0, 1.0);
   float rockM = clamp(max(splatRock, steepW) * (1.0 - snowM * 0.84), 0.0, 1.0);
 
   // 3) 扫描雪面 PBR 按距离跳过近景层（远山 85% 像素省去 3 次纹理读取）
@@ -1309,12 +1309,14 @@ attribute vec4 aParam;   // scale, yaw, seed, tilt
 varying vec3 vWp;
 varying vec3 vNrm;
 varying float vSeed;
+varying float vRad;
 void main(){
   float scale = aParam.x, yaw = aParam.y, seed = aParam.z, tilt = aParam.w;
   vSeed = seed;
+  vRad = length(position.xz);
   float cy = cos(yaw), sy = sin(yaw);
   vec3 lp = position;
-  lp.y += (vnoise(lp.xz*3.0 + seed)*0.5 - 0.25)*0.06;
+  lp.y += (vnoise(lp.xz*3.0 + seed)*0.5 - 0.25)*0.035;
   vec3 rp = vec3(lp.x*cy + lp.z*sy, lp.y + lp.x*tilt, -lp.x*sy + lp.z*cy);
   vec3 wp = aOffset + rp*scale;
   vWp = wp;
@@ -1327,30 +1329,39 @@ ${common}
 varying vec3 vWp;
 varying vec3 vNrm;
 varying float vSeed;
+varying float vRad;
 void main(){
+  // 严格水体掩码：任何覆盖到干雪岸坡（groundH > uWaterY）上的片元平滑羽化剔除，彻底消除跨岸多边形穿帮
+  float hBed = groundH(vWp.xz);
+  float waterMask = smoothstep(0.015, -0.08, hBed - uWaterY);
+  if (waterMask < 0.01) discard;
+
   vec3 toP = vWp - cameraPosition;
   float dist = length(toP);
   vec3 vd = toP / max(dist, 0.001);
   vec3 N = normalize(vNrm);
-  vec2 p = vWp.xz*3.0 + vSeed;
-  float crack = 1.0 - smoothstep(0.0, 0.09, vorEdge(p*1.4));
-  float bub = smoothstep(0.75, 0.95, vnoise(p*9.0));
+  vec4 proc = texture2D(uProcNoise, vWp.xz * 0.34 + vec2(vSeed * 0.017, -vSeed * 0.013));
+  float frostEdge = smoothstep(0.32, 0.84, proc.r);
+  float edgeFade = smoothstep(1.0, 0.36, vRad + (frostEdge - 0.5) * 0.24);
+  if (edgeFade < 0.01) discard;
+
+  float crack = smoothstep(0.74, 0.96, 1.0 - proc.a) * 0.65;
+  float bub = smoothstep(0.76, 0.95, proc.g);
   float fres = pow(1.0 - max(dot(N, -vd), 0.0), 3.0);
   float sv = sunVis(vWp.xz) * cloudShadow(vWp.xz);
 
   vec3 base = uSkyZenith*1.15 + uSunColor*0.06*sv;
-  vec3 col = base * vec3(0.72, 0.87, 1.0) * 0.56;
-  // 细密霜花 + 冻冰裂隙冷白反光 + 圣诞树/灯火暖橙折光
-  float frostEdge = smoothstep(0.35, 0.85, texture2D(uProcNoise, vWp.xz * 0.65).r);
-  col += vec3(0.88, 0.95, 1.0) * (crack * 1.15 + frostEdge * 0.18) * (uSkyZenith*0.85 + uSunColor*0.12*sv);
-  col += vec3(1.0) * bub * uSkyZenith * 0.45;
+  vec3 col = base * vec3(0.74, 0.88, 1.0) * 0.58;
+  col += vec3(0.88, 0.95, 1.0) * (crack * 0.72 + frostEdge * 0.24) * (uSkyZenith*0.85 + uSunColor*0.12*sv);
+  col += vec3(1.0) * bub * uSkyZenith * 0.35;
   float nearTree = exp(-length(vWp.xz - uTreePos.xz) * 0.065) * uTreeGlow;
-  col += uTreeGlowColor * (0.28 + 0.55 * fres + 0.45 * crack) * nearTree;
-  col += skyRadiance(reflect(vd, N)) * (0.06 + 0.58*fres);
+  col += uTreeGlowColor * (0.24 + 0.48 * fres + 0.35 * crack) * nearTree;
+  col += skyRadiance(reflect(vd, N)) * (0.06 + 0.52*fres);
   vec3 hv = normalize(uSunDir - vd);
-  col += uSunColor * sv * pow(max(dot(N, hv), 0.0), 420.0) * 2.4;
+  col += uSunColor * sv * pow(max(dot(N, hv), 0.0), 420.0) * 2.1;
 
-  float alpha = clamp(0.46 + 0.36*fres + 0.28*crack + 0.12*frostEdge, 0.0, 0.94);
+  float alpha = clamp((0.36 + 0.32*fres + 0.22*crack + 0.14*frostEdge) * edgeFade * waterMask, 0.0, 0.82);
+  if (alpha < 0.01) discard;
   col = applyAtmo(col, vWp);
   gl_FragColor = vec4(col, alpha);
 }

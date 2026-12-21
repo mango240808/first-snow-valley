@@ -66,7 +66,7 @@ const SKY_CURL_VERT = /* glsl */ `
     float r = length(diff);
     float env = exp(-dt * 4.2) * exp(-r * 6.5) * tap.w;
     float wave = sin(r * 46.0 - dt * 26.0);
-    disp += wave * env * 14.0;
+    disp += wave * env * (uSheetHeight * 0.016);
     vec2 dir = r > 0.0005 ? (diff / r) : vec2(0.0, 1.0);
     // 星点仅在波纹存活期内瞬时错位，衰减归零后 100% 复原
     shake += dir * wave * env * 0.016;
@@ -79,10 +79,9 @@ const SKY_CURL_VERT = /* glsl */ `
     vRippleDisp = 0.0;
     vStarShake = vec2(0.0);
 
-    // 1) 基础弧形纸页（贴合天幕上半球，转头不穿山）
+    // 1) 相机视锥体 100% 全屏铺满纸页（1.07x 过扫描，0% 帧四边零漏底，未翻开侧始终紧锁视口边缘）
     vec2 p = vec2((uv.x - 0.5) * uSheetWidth, (uv.y - 0.5) * uSheetHeight);
-    float domeCurve = -((uv.x - 0.5) * (uv.x - 0.5) * 185.0 + (uv.y - 0.5) * (uv.y - 0.5) * 110.0);
-    vec3 pos = vec3(p.x, p.y, domeCurve);
+    vec3 pos = vec3(p.x, p.y, 0.0);
 
     // 2) 敲纸 / 预备轻点涟漪
     float rippleZ = 0.0;
@@ -91,7 +90,7 @@ const SKY_CURL_VERT = /* glsl */ `
     evalTap(uTap1, uv, rippleZ, starShake);
     evalTap(uTap2, uv, rippleZ, starShake);
     pos.z += rippleZ;
-    vRippleDisp = rippleZ;
+    vRippleDisp = rippleZ / max(0.01, uSheetHeight * 0.016);
     vStarShake = starShake;
 
     // 3) 捏角折痕（动作 1 第 2 拍：右上角被拇食指捏出折痕，星点随折痕弯曲）
@@ -102,9 +101,9 @@ const SKY_CURL_VERT = /* glsl */ `
       // 沿 45° 折痕线微微翘起
       float foldAxis = (uv.x - (uPinchUV.x - 0.16)) + (uv.y - (uPinchUV.y - 0.16));
       float creaseBand = exp(-pow(foldAxis * 9.5, 2.0)) * smoothstep(0.50, 0.05, distP);
-      pos.z += (cornerMask * 48.0 + creaseBand * 16.0) * uPinchWeight;
-      pos.x -= cornerMask * 22.0 * uPinchWeight;
-      pos.y -= cornerMask * 16.0 * uPinchWeight;
+      pos.z += (cornerMask * 0.052 + creaseBand * 0.018) * uSheetHeight * uPinchWeight;
+      pos.x -= cornerMask * 0.022 * uSheetWidth * uPinchWeight;
+      pos.y -= cornerMask * 0.018 * uSheetHeight * uPinchWeight;
       vCrease = creaseBand * uPinchWeight;
       vStarShake += vec2(-0.018, -0.012) * cornerMask * uPinchWeight;
     }
@@ -143,9 +142,10 @@ const SKY_CURL_VERT = /* glsl */ `
         vec2 uvDelta = axisDir * deltaS;
         pos.x += uvDelta.x * uSheetWidth;
         pos.y += uvDelta.y * uSheetHeight;
-        pos.z += liftZ * uSheetWidth * 0.48;
+        // 卷曲抬起严格保持在莉娜 3D 手掌后方，避免穿模与近裁剪面裁切
+        pos.z += min(liftZ * uSheetHeight * 0.22, 0.46);
       } else {
-        // 卷轴线前方紧邻处受卷页投影微暗
+        // 卷轴线前方紧邻处受卷页投影微暗；未翻开区域保持原位锁死四边
         float distAhead = s - sLine;
         vCurlShade = -exp(-distAhead * 11.0) * 0.42 * smoothstep(0.0, 0.12, prog);
       }
@@ -264,10 +264,8 @@ const SKY_CURL_FRAG = /* glsl */ `
     // 合书时缓慢压向厚重温暖的书脊暗幕
     col = mix(col, vec3(0.055, 0.042, 0.034), clamp(uCloseDarken, 0.0, 0.94));
 
-    // 底边柔和淡出与远山天际自然衔接，绝不出现生硬矩形下边
-    float bottomFeather = smoothstep(0.0, 0.18, vUv.y);
-    float sideFeather = smoothstep(0.0, 0.07, vUv.x) * smoothstep(0.0, 0.07, 1.0 - vUv.x);
-    float alpha = clamp(uOpacity * mix(bottomFeather * sideFeather, 1.0, clamp(uCloseDarken * 1.15, 0.0, 1.0)), 0.0, 1.0);
+    // 全幅实色纸页覆盖：禁止四边透明羽化漏出背后山谷，确保 0% 帧四边 100% 满屏覆盖
+    float alpha = clamp(uOpacity, 0.0, 1.0);
     if (alpha < 0.005) discard;
 
     gl_FragColor = vec4(col, alpha);
@@ -319,11 +317,20 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
   const root = new THREE.Group();
   root.name = 'R17SkyPageCurlRoot';
   root.visible = false;
-  if (scene) scene.add(root);
+  // 挂载到相机局部空间（z = -SHEET_DIST，位于莉娜 3D 手掌 z = -2.24 正后方），实现 100% 视锥体满屏贴合与实时自适应缩放
+  const SHEET_DIST = 2.95;
+  const OVERSCAN = 1.07;
+  if (camera) {
+    camera.add(root);
+    root.position.set(0, 0, -SHEET_DIST);
+    root.rotation.set(0, 0, 0);
+  } else if (scene) {
+    scene.add(root);
+  }
 
-  const SHEET_W = 1480;
-  const SHEET_H = 820;
-  const geo = new THREE.PlaneGeometry(SHEET_W, SHEET_H, 32, 18);
+  let sheetW = 6.2;
+  let sheetH = 3.5;
+  const geo = new THREE.PlaneGeometry(1, 1, 40, 24);
 
   const uniforms = {
     uCurlProgress:  { value: 0.0 },
@@ -335,8 +342,8 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
     uTap0:          { value: new THREE.Vector4(0.82, 0.82, -1.0, 0.0) },
     uTap1:          { value: new THREE.Vector4(0.82, 0.82, -1.0, 0.0) },
     uTap2:          { value: new THREE.Vector4(0.82, 0.82, -1.0, 0.0) },
-    uSheetWidth:    { value: SHEET_W },
-    uSheetHeight:   { value: SHEET_H },
+    uSheetWidth:    { value: sheetW },
+    uSheetHeight:   { value: sheetH },
     uYearFrom:      { value: 1.0 },
     uYearTo:        { value: 2.0 },
     uOpacity:       { value: 0.0 },
@@ -351,13 +358,13 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
     side: THREE.DoubleSide,
     transparent: true,
     depthWrite: false,
-    depthTest: true,
+    depthTest: false,
   });
 
   const sheetMesh = new THREE.Mesh(geo, sheetMat);
-  sheetMesh.name = 'R17SkyPageSheet_32x18';
+  sheetMesh.name = 'R17SkyPageSheet_40x24';
   sheetMesh.frustumCulled = false;
-  sheetMesh.renderOrder = 4;
+  sheetMesh.renderOrder = 95;
   root.add(sheetMesh);
 
   // 天幕右上纸边裂缝（书外暖台灯透光）
@@ -376,27 +383,49 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
     depthTest: false,
     blending: THREE.AdditiveBlending,
   });
-  const riftMesh = new THREE.Mesh(new THREE.PlaneGeometry(460, 145, 8, 2), riftMat);
+  const riftMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 8, 2), riftMat);
   riftMesh.name = 'R17SkyTopRightRift';
-  riftMesh.position.set(390, 290, -18);
   riftMesh.rotation.z = -0.24;
   riftMesh.frustumCulled = false;
-  riftMesh.renderOrder = 6;
+  riftMesh.renderOrder = 96;
   root.add(riftMesh);
 
   const tapSlots = [uniforms.uTap0.value, uniforms.uTap1.value, uniforms.uTap2.value];
   let tapCursor = 0;
 
-  let lockedYaw = 0;
-  let yawAnchored = false;
   let shadowSweep = { active: false, progress: 0, darkness: 0 };
 
+  function syncFrustumSize(cam = camera) {
+    if (!cam) return { width: sheetW, height: sheetH, dist: SHEET_DIST, overscan: OVERSCAN };
+    let visW;
+    let visH;
+    if (cam.isOrthographicCamera) {
+      visW = Math.abs((cam.right ?? 1) - (cam.left ?? -1));
+      visH = Math.abs((cam.top ?? 1) - (cam.bottom ?? -1));
+    } else {
+      const fovRad = THREE.MathUtils.degToRad(cam.fov || 52);
+      const aspect = cam.aspect || (typeof window !== 'undefined' ? (window.innerWidth / Math.max(1, window.innerHeight)) : (1280 / 720));
+      visH = 2.0 * Math.tan(fovRad * 0.5) * SHEET_DIST;
+      visW = visH * aspect;
+    }
+    sheetW = Math.max(0.5, visW * OVERSCAN);
+    sheetH = Math.max(0.5, visH * OVERSCAN);
+    uniforms.uSheetWidth.value = sheetW;
+    uniforms.uSheetHeight.value = sheetH;
+    root.position.set(0, 0, -SHEET_DIST);
+    root.rotation.set(0, 0, 0);
+    riftMesh.scale.set(sheetW * 0.34, sheetH * 0.20, 1);
+    riftMesh.position.set(sheetW * 0.28, sheetH * 0.34, 0.02);
+    return { width: sheetW, height: sheetH, dist: SHEET_DIST, overscan: OVERSCAN };
+  }
+
+  syncFrustumSize(camera);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => syncFrustumSize(camera), { passive: true });
+  }
+
   function anchorToCamera(cam) {
-    if (!cam) return;
-    const fwd = new THREE.Vector3();
-    cam.getWorldDirection(fwd);
-    lockedYaw = Math.atan2(fwd.x, fwd.z);
-    yawAnchored = true;
+    syncFrustumSize(cam || camera);
   }
 
   function triggerTapRipple(uvX = 0.80, uvY = 0.80, strength = 1.0) {
@@ -428,7 +457,15 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
       anchorToCamera(camera);
     }
     root.visible = !!visible;
-    uniforms.uOpacity.value = Math.max(0, Math.min(1, opacity));
+    const clampedOp = Math.max(0, Math.min(1, opacity));
+    uniforms.uOpacity.value = clampedOp;
+    // 全幅实色阶段（opacity >= 0.98）切换为不透明写入深度，彻底阻断 N8AO / SSR / Volumetric 透出背后 3D 地形轮廓
+    const wantOpaque = clampedOp >= 0.98;
+    if (sheetMat.transparent === wantOpaque || sheetMat.depthWrite !== wantOpaque) {
+      sheetMat.transparent = !wantOpaque;
+      sheetMat.depthWrite = wantOpaque;
+      sheetMat.needsUpdate = true;
+    }
     uniforms.uYearFrom.value = yearFrom;
     uniforms.uYearTo.value = yearTo;
     uniforms.uCurlProgress.value = Math.max(0, Math.min(1.15, curlProgress));
@@ -470,25 +507,7 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
     }
 
     if (!root.visible || !camera) return;
-    if (!yawAnchored) anchorToCamera(camera);
-
-    // 锚定在玩家周围远天穹（距离 820m，确保前景山峰/木屋自然遮挡下缘，同时平缓跟随水平转向不露边）
-    const fwd = new THREE.Vector3();
-    camera.getWorldDirection(fwd);
-    const curYaw = Math.atan2(fwd.x, fwd.z);
-    let diff = curYaw - lockedYaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    lockedYaw += diff * Math.min(1, dt * 3.8);
-
-    const dist = 820;
-    const elevY = 235;
-    root.position.set(
-      camera.position.x + Math.sin(lockedYaw) * dist,
-      camera.position.y + elevY,
-      camera.position.z + Math.cos(lockedYaw) * dist,
-    );
-    root.rotation.set(0.24, lockedYaw + Math.PI, 0, 'YXZ');
+    syncFrustumSize(camera);
 
     // 保护：如果外部只触发了涟漪且主可见度为 0，确保仍能轻微显现纸面与星点震颤
     if (anyTapAlive && uniforms.uOpacity.value < 0.02) {
@@ -499,7 +518,11 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
   function getDebugState() {
     return {
       visible: root.visible,
-      segments: '32x18',
+      segments: '40x24',
+      sheetWidth: +sheetW.toFixed(3),
+      sheetHeight: +sheetH.toFixed(3),
+      sheetDist: SHEET_DIST,
+      overscan: OVERSCAN,
       opacity: +uniforms.uOpacity.value.toFixed(3),
       curlProgress: +uniforms.uCurlProgress.value.toFixed(3),
       curlAmplitude: +uniforms.uCurlAmplitude.value.toFixed(2),
@@ -521,6 +544,7 @@ export function createSkyPageCurlSystem({ scene, camera } = {}) {
   return {
     root,
     setState,
+    syncFrustumSize,
     triggerTapRipple,
     clearTaps,
     update,

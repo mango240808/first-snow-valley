@@ -518,12 +518,15 @@ export function createStory3DWorld({
   function computeHandAnchor(out) {
     const aspect = Math.max(
       1.0,
-      Math.min(2.2, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
+      Math.min(2.6, camera?.aspect || ((typeof window !== 'undefined' ? window.innerWidth : 1280) / Math.max(1, typeof window !== 'undefined' ? window.innerHeight : 720))),
     );
-    // Round 17 构图规范：仅露指尖到半掌从右上天幕纸边裂缝入画，灰蓝针织袖筒严格留在视口右上缘外（0截断面）
-    const baseX = THREE.MathUtils.clamp(1.36 + (aspect - 1.33) * 0.94, 1.12, 2.08);
-    const baseY = 0.79;
     const baseZ = -2.24;
+    const fovRad = THREE.MathUtils.degToRad(camera?.fov || 52);
+    const visH = 2.0 * Math.tan(fovRad * 0.5) * Math.abs(baseZ);
+    const visW = visH * aspect;
+    // 与 100% 满屏翻页纸张的右上边角锚点精确同步：指尖落在视口右上纸角，针织袖口严守视口外（适配 16:9 与 2.16:1 横屏）
+    const baseX = THREE.MathUtils.clamp(visW * 0.455, 1.12, 2.38);
+    const baseY = THREE.MathUtils.clamp(visH * 0.365, 0.68, 0.92);
     return out.set(baseX, baseY, baseZ);
   }
 
@@ -692,6 +695,11 @@ export function createStory3DWorld({
     while (handRoot.children.length > 0) {
       handRoot.remove(handRoot.children[0]);
     }
+    entry.rig.traverse((o) => {
+      if (o.isMesh) {
+        o.renderOrder = 98;
+      }
+    });
     handRoot.add(entry.rig);
     handRoot.visible = prevVisible;
 
@@ -1414,13 +1422,13 @@ export function createStory3DWorld({
             : (1.0 - THREE.MathUtils.smoothstep(tNorm, 2.0, 2.45)));
       const rawCurl = THREE.MathUtils.clamp((tNorm - 2.0) / 3.0, 0, 1);
       const curlProg = easePageTurn(rawCurl);
-      const fadeIn = THREE.MathUtils.smoothstep(tNorm, 0.0, 0.45);
-      const fadeOut = 1.0 - THREE.MathUtils.smoothstep(tNorm, 5.75, 6.5);
+      const fadeIn = THREE.MathUtils.smoothstep(tNorm, 0.0, 0.28);
+      const fadeOut = 1.0 - THREE.MathUtils.smoothstep(tNorm, 5.85, 6.5);
       const riftOpen = tNorm < 5.0 ? (0.32 + 0.42 * Math.sin(Math.min(1, rawCurl) * Math.PI)) : (0.32 * fadeOut);
 
       skyPageCurl.setState({
         visible: true,
-        opacity: 0.90 * fadeIn * fadeOut,
+        opacity: 1.0 * fadeIn * fadeOut,
         yearFrom: r17Seq.fromYear,
         yearTo: r17Seq.toYear,
         curlProgress: curlProg,
@@ -1431,11 +1439,12 @@ export function createStory3DWorld({
         riftWarmth: 0.75 * fadeIn * fadeOut,
       });
 
-      // 手部跟随翻卷弧线掠过天幕右上 -> 中上 -> 退回右上裂缝外
+      // 手部跟随满屏纸张翻卷弧线掠过视口右上 -> 左中 -> 退回右上（按视锥体宽度动态缩放，双视口零漂移穿模）
       const sweep = Math.sin(curlProg * Math.PI);
-      dPos.x = -curlProg * 0.68 + (1 - fadeIn) * 0.85 + (1 - fadeOut) * 0.95;
-      dPos.y = sweep * 0.14 + (1 - fadeIn) * 0.45 + (1 - fadeOut) * 0.55;
-      dPos.z = -sweep * 0.12;
+      const handSpanX = Math.max(0.68, computeHandAnchor(_handAnchor).x * 0.56);
+      dPos.x = -curlProg * handSpanX + (1 - fadeIn) * 0.85 + (1 - fadeOut) * 0.95;
+      dPos.y = sweep * 0.12 - curlProg * 0.14 + (1 - fadeIn) * 0.45 + (1 - fadeOut) * 0.55;
+      dPos.z = -sweep * 0.08;
       dRot.y = curlProg * 0.28;
       dRot.z = -sweep * 0.18;
     } else if (r17Seq.kind === 'straighten_tree') {
@@ -2512,6 +2521,57 @@ export function createStory3DWorld({
       triggerAction4Close: () => playR17Finale({ phase: 'close_book' }),
       triggerAction4Turn: () => playR17Finale({ phase: 'turn_page' }),
       triggerAction5Tap: () => playR17TapPaper(),
+      setPageCurlPreview: async ({
+        visible = true,
+        curlProgress = 0,
+        opacity = 1.0,
+        yearFrom = 1,
+        yearTo = 2,
+        pinchWeight = 0,
+        showHand = true,
+      } = {}) => {
+        finishR17Sequence();
+        skyPageCurl.syncFrustumSize?.(camera);
+        skyPageCurl.setState({
+          visible,
+          opacity,
+          yearFrom,
+          yearTo,
+          curlProgress,
+          curlRadius: 0.21,
+          curlAmplitude: 1.0,
+          pinchWeight,
+          riftOpen: visible ? (0.18 + 0.35 * Math.sin(Math.min(1, curlProgress) * Math.PI)) : 0,
+          riftWarmth: visible ? 0.55 : 0,
+          reanchor: true,
+        });
+        if (showHand && visible) {
+          const ok = await ensureHandMounted();
+          if (ok && handRoot) {
+            applyHandAgingTier(yearFrom);
+            handRoot.visible = true;
+            handPhase = 'holding';
+            handPhaseT = 1;
+            handVisibleTimer = 999;
+            const anchor = computeHandAnchor(_handAnchor);
+            const sweep = Math.sin(Math.min(1, curlProgress) * Math.PI);
+            const handSpanX = Math.max(0.68, anchor.x * 0.56);
+            handRoot.position.set(
+              anchor.x - curlProgress * handSpanX,
+              anchor.y + sweep * 0.12 - curlProgress * 0.14,
+              anchor.z - sweep * 0.08,
+            );
+            handRoot.rotation.set(
+              HAND_BASE_ROT.x,
+              HAND_BASE_ROT.y + curlProgress * 0.28,
+              HAND_BASE_ROT.z - sweep * 0.18,
+            );
+          }
+        } else if (handRoot) {
+          handRoot.visible = false;
+        }
+        return skyPageCurl.getDebugState();
+      },
       stop: () => finishR17Sequence(),
     };
   }
