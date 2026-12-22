@@ -24,6 +24,24 @@ import {
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
 const readBtn = document.getElementById('ledger-read-btn');
+const slipBtn = document.getElementById('ledger-slip-btn');
+slipBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const def = pageDefsByIndex.get(currentIndex);
+  const payload = {
+    title: def ? `夹页折笺 · ${def.title}` : '边角账 · 夹页折笺',
+    kicker: '边角账 · 折起的便条',
+    body: def?.lines?.summary || '这一页缝线旁边夹着一张反复折过的旧纸条。写到一半的字被雪水微微晕开了，翻到后面或许还能读清。',
+    note: '不要丢掉这张折笺，它记着第一次推开木屋门时的温度。',
+    footer: '轻点纸面可重新揉皱 · 收好继续翻阅《边角账》',
+    seed: 91 + Math.max(0, currentIndex) * 19,
+  };
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'fsv:open-paper-note', payload }, '*');
+  } else if (window.__fsvPaperNote?.open) {
+    window.__fsvPaperNote.open(payload);
+  }
+});
 const readCard = document.getElementById('ledger-read-card');
 const readTitleEl = document.getElementById('ledger-read-title');
 const readBodyEl = document.getElementById('ledger-read-body');

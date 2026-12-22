@@ -1,0 +1,704 @@
+/* ==========================================================================
+ * 初雪山谷 · LeiBox 灵感第一批纸艺交互样式 (leibox-paper-craft.css)
+ * 原生 CSS/SVG 重写（MIT + Commons Clause 合规，零外部依赖，零毛玻璃）
+ * ========================================================================== */
+
+/* ── 1. 齿孔邮票卡片（通用可复用类）────────────────────────────────────────── */
+.fsv-stamp-card {
+  --stamp-bg: #f6f0e3;
+  --stamp-ink: #36281c;
+  --stamp-hole: 7px;
+  --stamp-pitch: 22px;
+  position: relative;
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 252, 245, 0.72), transparent 48%),
+    radial-gradient(circle at 84% 78%, rgba(188, 162, 128, 0.18), transparent 54%),
+    var(--stamp-bg);
+  color: var(--stamp-ink);
+  padding: 20px 22px;
+  box-sizing: border-box;
+  filter: drop-shadow(0 12px 26px rgba(18, 12, 8, 0.34));
+  /* 真实透明半圆齿孔四边裁切（零玻璃拟态） */
+  -webkit-mask-image:
+    radial-gradient(circle var(--stamp-hole) at 0 50%, transparent 96%, #000 100%),
+    radial-gradient(circle var(--stamp-hole) at 100% 50%, transparent 96%, #000 100%),
+    radial-gradient(circle var(--stamp-hole) at 50% 0, transparent 96%, #000 100%),
+    radial-gradient(circle var(--stamp-hole) at 50% 100%, transparent 96%, #000 100%);
+  -webkit-mask-size:
+    51% var(--stamp-pitch),
+    51% var(--stamp-pitch),
+    var(--stamp-pitch) 51%,
+    var(--stamp-pitch) 51%;
+  -webkit-mask-position:
+    left center,
+    right center,
+    center top,
+    center bottom;
+  -webkit-mask-repeat: repeat-y, repeat-y, repeat-x, repeat-x;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle var(--stamp-hole) at 0 50%, transparent 96%, #000 100%),
+    radial-gradient(circle var(--stamp-hole) at 100% 50%, transparent 96%, #000 100%),
+    radial-gradient(circle var(--stamp-hole) at 50% 0, transparent 96%, #000 100%),
+    radial-gradient(circle var(--stamp-hole) at 50% 100%, transparent 96%, #000 100%);
+  mask-size:
+    51% var(--stamp-pitch),
+    51% var(--stamp-pitch),
+    var(--stamp-pitch) 51%,
+    var(--stamp-pitch) 51%;
+  mask-position:
+    left center,
+    right center,
+    center top,
+    center bottom;
+  mask-repeat: repeat-y, repeat-y, repeat-x, repeat-x;
+  mask-composite: intersect;
+}
+
+.fsv-stamp-card::before {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  border: 1px dashed rgba(94, 68, 44, 0.34);
+  pointer-events: none;
+}
+
+.fsv-stamp-tilt-a { transform: rotate(-1.4deg); }
+.fsv-stamp-tilt-b { transform: rotate(1.6deg); }
+
+.fsv-postmark {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(154, 48, 38, 0.52);
+  color: rgba(154, 48, 38, 0.70);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 9px;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  transform: rotate(-12deg);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 3px rgba(246, 240, 227, 0.0), inset 0 0 0 4px rgba(154, 48, 38, 0.32);
+}
+
+.fsv-postmark strong {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* 升级圣诞引导/加载页卡片为轻齿孔邮票卡边框（严守不裁字、不挡按钮） */
+.xmas-loading .xmas-loader-card {
+  position: relative;
+  filter: drop-shadow(0 18px 40px rgba(8, 6, 4, 0.42));
+  border-radius: 4px;
+}
+
+.xmas-loading .xmas-loader-card::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  pointer-events: none;
+  border: 2px dotted rgba(244, 232, 206, 0.72);
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(120, 88, 56, 0.25);
+}
+
+.xmas-loading .xmas-loader-card .fsv-loader-postmark {
+  position: absolute;
+  top: -18px;
+  right: 18px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(176, 52, 42, 0.62);
+  background: rgba(248, 240, 226, 0.90);
+  color: rgba(152, 42, 34, 0.88);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 8.5px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  transform: rotate(10deg);
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 0 3px 10px rgba(24, 14, 10, 0.22);
+}
+
+/* ── 2. 揉皱纸张展开弹窗（3D Three.js 纸面舞台）─────────────────────────── */
+.fsv-crumple-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 980;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(14, 10, 8, 0.82);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  color: #f4ead8;
+  box-sizing: border-box;
+}
+
+.fsv-crumple-modal:not(.is-visible),
+.fsv-crumple-modal:not(.is-visible) * {
+  pointer-events: none !important;
+}
+
+.fsv-crumple-modal.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.fsv-crumple-shell {
+  position: relative;
+  width: min(760px, 100%);
+  height: min(560px, calc(100vh - 36px));
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(160deg, #2a2018 0%, #1d1510 100%);
+  border: 1px solid rgba(214, 182, 130, 0.34);
+  border-radius: 10px;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.62);
+  overflow: hidden;
+}
+
+.fsv-crumple-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(214, 182, 130, 0.18);
+  background: #231a13;
+}
+
+.fsv-crumple-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fsv-crumple-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #f6ebd6;
+  white-space: nowrap;
+}
+
+.fsv-crumple-kicker {
+  font-size: 11.5px;
+  color: rgba(230, 198, 148, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsv-crumple-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fsv-paper-btn {
+  appearance: none;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 6px;
+  border: 1px solid rgba(214, 182, 130, 0.38);
+  background: #35271c;
+  color: #f5ebd8;
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.fsv-paper-btn:hover {
+  background: #473526;
+  border-color: rgba(238, 206, 152, 0.65);
+}
+
+.fsv-paper-btn.is-primary {
+  background: #8c2f24;
+  border-color: rgba(238, 198, 138, 0.68);
+  color: #fff6e6;
+}
+
+.fsv-paper-btn.is-primary:hover {
+  background: #a33a2d;
+}
+
+.fsv-crumple-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(112, 82, 54, 0.24), transparent 62%),
+    linear-gradient(180deg, #1b140e 0%, #241b14 100%);
+  cursor: pointer;
+}
+
+.fsv-crumple-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fsv-crumple-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(28, 20, 14, 0.88);
+  border: 1px solid rgba(214, 182, 130, 0.26);
+  color: rgba(242, 226, 196, 0.88);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* ── 3. 黑胶唱片抽取书架（牛皮纸封套 + 滑出旋转黑胶盘）───────────────── */
+.fsv-vinyl-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 970;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(12, 9, 7, 0.82);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  color: #f3e8d4;
+  box-sizing: border-box;
+}
+
+.fsv-vinyl-modal:not(.is-visible),
+.fsv-vinyl-modal:not(.is-visible) * {
+  pointer-events: none !important;
+}
+
+.fsv-vinyl-modal.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.fsv-vinyl-shell {
+  width: min(980px, 100%);
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(124, 86, 52, 0.18), transparent 60%),
+    linear-gradient(165deg, #2e2016 0%, #1c130d 100%);
+  border: 1px solid rgba(206, 170, 118, 0.36);
+  border-radius: 10px;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.66);
+  overflow: hidden;
+}
+
+.fsv-vinyl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(214, 182, 130, 0.20);
+  background: #241810;
+}
+
+.fsv-vinyl-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fsv-vinyl-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #f6ead4;
+  white-space: nowrap;
+}
+
+.fsv-vinyl-sub {
+  font-size: 12px;
+  color: rgba(226, 196, 148, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fsv-vinyl-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fsv-vinyl-shelf-wrap {
+  position: relative;
+  padding: 36px 26px 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fsv-vinyl-rail {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 28px;
+  min-width: max-content;
+  padding: 16px 24px 22px;
+  border-bottom: 10px solid #4a311e;
+  box-shadow: inset 0 -2px 0 rgba(255, 224, 178, 0.14), 0 12px 24px rgba(0, 0, 0, 0.42);
+}
+
+.fsv-vinyl-slot {
+  position: relative;
+  width: 178px;
+  height: 210px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+}
+
+.fsv-vinyl-disc {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  width: 152px;
+  height: 152px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #141210 0 18%, transparent 18.5%),
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      #141414 0px,
+      #141414 2px,
+      #242220 2.5px,
+      #141414 4px
+    );
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.56);
+  transform: translate(0px, 0px) rotate(0deg);
+  transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.fsv-vinyl-disc::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 28deg,
+    transparent 0deg 34deg,
+    rgba(255, 240, 212, 0.18) 46deg,
+    transparent 62deg 208deg,
+    rgba(255, 240, 212, 0.14) 224deg,
+    transparent 242deg 360deg
+  );
+  pointer-events: none;
+}
+
+.fsv-vinyl-label {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--disc-label, #a82828);
+  border: 2px solid rgba(250, 238, 214, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 5px rgba(24, 14, 10, 0.18);
+  position: relative;
+}
+
+.fsv-vinyl-label::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #17120e;
+}
+
+.fsv-vinyl-sleeve {
+  position: relative;
+  width: 162px;
+  height: 174px;
+  border-radius: 3px;
+  background: #e8dcc4;
+  border: 1px solid rgba(72, 50, 32, 0.42);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.48), inset 0 0 0 1px rgba(255, 250, 240, 0.55);
+  transform-origin: bottom center;
+  transform: translateY(0px) rotate(var(--tilt, 0deg));
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.36s ease;
+  z-index: 2;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10px 11px;
+  box-sizing: border-box;
+  color: #2f2318;
+}
+
+.fsv-vinyl-sleeve-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fsv-vinyl-sleeve-top,
+.fsv-vinyl-sleeve-bottom {
+  position: relative;
+  z-index: 1;
+}
+
+.fsv-vinyl-cat {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px solid rgba(68, 46, 28, 0.38);
+  background: rgba(248, 240, 224, 0.88);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: #4f3a26;
+}
+
+.fsv-vinyl-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #261b12;
+  text-shadow: 0 1px 0 rgba(255, 248, 236, 0.72);
+}
+
+.fsv-vinyl-artist {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #543e2a;
+}
+
+.fsv-vinyl-playing-tag {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #8c2b22;
+  color: #fff3df;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  display: none;
+}
+
+.fsv-vinyl-slot.is-playing .fsv-vinyl-playing-tag {
+  display: inline-block;
+}
+
+.fsv-vinyl-slot:hover .fsv-vinyl-sleeve,
+.fsv-vinyl-slot:focus-visible .fsv-vinyl-sleeve,
+.fsv-vinyl-slot.is-drawn .fsv-vinyl-sleeve {
+  transform: translateY(-22px) rotate(-2.8deg);
+  box-shadow: 0 22px 36px rgba(0, 0, 0, 0.58), 0 0 0 1.5px rgba(232, 192, 128, 0.72);
+}
+
+.fsv-vinyl-slot:hover .fsv-vinyl-disc,
+.fsv-vinyl-slot:focus-visible .fsv-vinyl-disc,
+.fsv-vinyl-slot.is-drawn .fsv-vinyl-disc {
+  transform: translate(42px, -38px) rotate(24deg);
+}
+
+.fsv-vinyl-slot.is-drawn .fsv-vinyl-disc {
+  animation: fsvVinylSpin 9s linear infinite;
+}
+
+@keyframes fsvVinylSpin {
+  from { transform: translate(42px, -38px) rotate(0deg); }
+  to   { transform: translate(42px, -38px) rotate(360deg); }
+}
+
+.fsv-vinyl-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px 15px;
+  border-top: 1px solid rgba(214, 182, 130, 0.16);
+  background: #21160f;
+}
+
+.fsv-vinyl-selected-info {
+  font-size: 13px;
+  color: rgba(244, 232, 208, 0.90);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fsv-vinyl-foot-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ── 记忆袋内展开折叠便笺按钮 ─────────────────────────────────────────────── */
+.fsv-pouch-unfold-btn {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px dashed rgba(124, 84, 48, 0.56);
+  background: rgba(248, 240, 222, 0.92);
+  color: #5c3a20;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.fsv-pouch-unfold-btn:hover {
+  background: #f5e6c8;
+  border-style: solid;
+}
+
+/* ── 移动端横屏 844×390 精细适配 ──────────────────────────────────────────── */
+@media (max-height: 460px), (max-width: 900px) {
+  .fsv-crumple-modal,
+  .fsv-vinyl-modal {
+    padding: 8px;
+  }
+  .fsv-crumple-shell {
+    height: calc(100vh - 16px);
+  }
+  .fsv-crumple-head {
+    padding: 7px 12px;
+  }
+  .fsv-crumple-title {
+    font-size: 14.5px;
+  }
+  .fsv-crumple-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .fsv-crumple-canvas {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+  }
+  .fsv-crumple-hint {
+    position: static;
+    transform: none;
+    flex: 0 0 auto;
+    margin: 3px 0 6px;
+    padding: 2px 10px;
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+  .fsv-vinyl-shell {
+    max-height: calc(100vh - 16px);
+  }
+  .fsv-vinyl-head {
+    padding: 9px 14px;
+  }
+  .fsv-vinyl-title {
+    font-size: 15px;
+  }
+  .fsv-vinyl-shelf-wrap {
+    padding: 20px 14px 10px;
+  }
+  .fsv-vinyl-rail {
+    gap: 22px;
+    padding: 12px 18px 16px;
+    justify-content: flex-start;
+  }
+  .fsv-vinyl-slot {
+    width: 146px;
+    height: 162px;
+  }
+  .fsv-vinyl-sleeve {
+    width: 132px;
+    height: 140px;
+    padding: 8px 9px;
+  }
+  .fsv-vinyl-disc {
+    width: 122px;
+    height: 122px;
+    left: 12px;
+    bottom: 10px;
+  }
+  .fsv-vinyl-label {
+    width: 42px;
+    height: 42px;
+  }
+  .fsv-vinyl-name {
+    font-size: 13px;
+  }
+  .fsv-vinyl-slot.is-drawn .fsv-vinyl-sleeve {
+    transform: translateY(-16px) rotate(-2.4deg);
+  }
+  @keyframes fsvVinylSpin {
+    from { transform: translate(34px, -28px) rotate(0deg); }
+    to   { transform: translate(34px, -28px) rotate(360deg); }
+  }
+  .fsv-vinyl-foot {
+    padding: 8px 14px 10px;
+  }
+  .fsv-paper-btn {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+  .xmas-loading .xmas-loader-card .fsv-loader-postmark {
+    width: 44px;
+    height: 44px;
+    top: -12px;
+    right: 10px;
+    font-size: 7px;
+  }
+}

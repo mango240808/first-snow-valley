@@ -265,6 +265,40 @@ export function createPolaroidCamera({
     ctx.font = '18px Georgia, sans-serif';
     ctx.fillText(`POLAROID MEMORIES · ${stamp}`, out.width * 0.5, 844);
 
+    // 右下角冬日手盖邮戳 + 齿孔邮票纸边细节
+    ctx.save();
+    ctx.translate(out.width - 98, 814);
+    ctx.rotate(-0.18);
+    ctx.strokeStyle = 'rgba(156, 46, 36, 0.56)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, 36, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(156, 46, 36, 0.72)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 13px "Noto Serif SC", Georgia, serif';
+    ctx.fillText('初雪山谷', 0, -6);
+    ctx.font = '500 10px Georgia, serif';
+    ctx.fillText('冬日邮戳', 0, 11);
+    ctx.restore();
+
+    // 真实透明半圆齿孔外边（拍立得分享卡支持齿孔邮票边）
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = '#000';
+    const holeR = 6;
+    const pitch = 20;
+    for (let x = 10; x < out.width; x += pitch) {
+      ctx.beginPath(); ctx.arc(x, 0, holeR, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, out.height, holeR, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let y = 10; y < out.height; y += pitch) {
+      ctx.beginPath(); ctx.arc(0, y, holeR, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(out.width, y, holeR, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
     return out.toDataURL('image/png');
   }
 

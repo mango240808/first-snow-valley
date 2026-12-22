@@ -1,8 +1,10 @@
 const VINYL_AUDIO_VERSION = "v20261218r16";
 
-const TRACKS = [
+// 纯数据驱动黑胶曲目配置：4 张实体黑胶（冬空 / Bird / 星が瞬くこんな夜に / EGO）
+export const VINYL_TRACK_CONFIG = [
   {
     id: "vinyl_01_fuyuzora",
+    enabled: true,
     name: "冬空",
     subtitle: "松下優也 · 绯红冬夜盘",
     hasFile: true,
@@ -18,6 +20,7 @@ const TRACKS = [
   },
   {
     id: "vinyl_02_bird",
+    enabled: true,
     name: "Bird",
     subtitle: "松下優也 · 松绿盘",
     hasFile: true,
@@ -33,6 +36,7 @@ const TRACKS = [
   },
   {
     id: "vinyl_03_hoshi",
+    enabled: true,
     name: "星が瞬くこんな夜に",
     subtitle: "supercell · 午夜星蓝盘",
     hasFile: true,
@@ -48,6 +52,7 @@ const TRACKS = [
   },
   {
     id: "vinyl_04_ego",
+    enabled: true,
     name: "EGO",
     subtitle: "小林未郁 · 暖金盘",
     hasFile: true,
@@ -62,6 +67,8 @@ const TRACKS = [
     ],
   },
 ];
+
+const TRACKS = VINYL_TRACK_CONFIG.filter((t) => t.enabled !== false);
 
 function detectVinylExt() {
   try {

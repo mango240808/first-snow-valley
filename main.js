@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261221r25';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261222r32';
 import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
-import { buildCabin } from './cabin.js?v=20261219r20';
+import { buildCabin } from './cabin.js?v=20261222r33';
 import { createIslandTree } from './island-tree.js?v=20261219r20';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -16,10 +16,10 @@ import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261222r32'
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261222r32';
 import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261219r20';
-import { createPolaroidCamera } from './polaroid-camera.js';
+import { createPolaroidCamera } from './polaroid-camera.js?v=20261222r33';
 import { createMobileControls } from './mobile-controls.js?v=20261220r22p1';
 import { createStoryEngine } from './story-engine.js?v=20261222r27';
-import { createStoryUI } from './story-ui.js?v=20261218r16';
+import { createStoryUI } from './story-ui.js?v=20261222r33';
 import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261222r27';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
@@ -4173,6 +4173,8 @@ float deckNoise(vec2 p){
       window.__ledgerBookOpen ||
       window.__papercraftBookOpen ||
       window.__bouquetModalOpen ||
+      window.__fsvVinylShelfOpen ||
+      window.__fsvPaperNoteOpen ||
       window.__snowglobeModalOpen ||
       window.__wordFadeActive ||
       window.__wordFadeChoreo?.isActive?.()
@@ -4761,7 +4763,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r32';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r33';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -7021,6 +7023,17 @@ float deckNoise(vec2 p){
   // 按持久化或默认画质档位初始化渲染管线（默认 high）
   qualityManager.init();
 
+  // 提前初始化遥测状态变量（外层作用域），避免 await tick 期间调用 getQualityTelemetry() 触发 TDZ ReferenceError
+  const FRAME_RING_LEN = 120;
+  const frameMsRing = new Float32Array(FRAME_RING_LEN);
+  const frameMsSorted = new Float32Array(FRAME_RING_LEN);
+  let frameRingIdx = 0;
+  let frameRingFilled = 0;
+  let lastFrameStats = { p50: 16.7, p95: 16.7, p99: 16.7 };
+  const longTaskStats = { count: 0, maxMs: 0 };
+  let isIdleThrottled = false;
+  let contextLostCount = 0;
+
   // 挂载三档画质 API 至 window.__merged（供 HUD 与自动化压测调用）
   if (window.__merged) {
     // Module A：河心小岛星云 7 态变形与比心害羞公开 API
@@ -7698,14 +7711,7 @@ float deckNoise(vec2 p){
   }
   window.__fsvBgmActions?.syncUI?.();
 
-  // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测 ───────────
-  const FRAME_RING_LEN = 120;
-  const frameMsRing = new Float32Array(FRAME_RING_LEN);
-  const frameMsSorted = new Float32Array(FRAME_RING_LEN);
-  let frameRingIdx = 0;
-  let frameRingFilled = 0;
-  let lastFrameStats = { p50: 16.7, p95: 16.7, p99: 16.7 };
-  const longTaskStats = { count: 0, maxMs: 0 };
+  // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测（状态变量已在 getQualityTelemetry 前提前声明）─
   if (typeof PerformanceObserver !== 'undefined') {
     try {
       const ltObs = new PerformanceObserver((list) => {
@@ -7734,10 +7740,8 @@ float deckNoise(vec2 p){
 
   // ── 静止节能降频（低配无操作 > 3s 平滑降 30fps 控温防降频）+ WebGL 上下文丢失自救 ──
   let lastUserInputAt = performance.now();
-  let isIdleThrottled = false;
   let idleFrameToggle = false;
   let prevFrameIdleSkipped = false;
-  let contextLostCount = 0;
   const markUserActive = () => {
     lastUserInputAt = performance.now();
     isIdleThrottled = false;

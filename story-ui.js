@@ -1325,7 +1325,21 @@ export function createStoryUI(engine) {
         <div style="font-size:12px;color:${has ? '#4e3a27' : 'rgba(220,206,184,0.52)'};line-height:1.6;">${has ? def.descByYear[yIdx] : '尚未收入布袋'}</div>
         ${has && customNote ? `<div style="margin-top:6px;font-family:var(--font-script,serif);font-size:12.5px;color:#8b3328;">「${customNote}」</div>` : ''}
         ${showLenaLine ? `<div style="margin-top:5px;font-size:11.5px;color:#5a4634;font-style:italic;line-height:1.5;">莉娜：${def.lenaLine}</div>` : ''}
+        ${has ? `<button type="button" class="fsv-pouch-unfold-btn" data-mem-id="${def.id}">展开折笺</button>` : ''}
       `;
+      if (has) {
+        card.querySelector('.fsv-pouch-unfold-btn')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          window.__fsvPaperNote?.open({
+            title: def.name,
+            kicker: `记忆袋 · ${st.yearConfig?.title || '第一年'}旧笺`,
+            body: def.descByYear[yIdx] || '',
+            note: customNote || (showLenaLine ? `莉娜：${def.lenaLine}` : ''),
+            footer: '轻点纸面可重新揉皱 · 收好回到布袋',
+            seed: 41 + def.id.length * 17 + yIdx * 13,
+          });
+        });
+      }
       grid.appendChild(card);
     }
 

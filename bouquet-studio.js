@@ -1087,17 +1087,63 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
 
     ctx.drawImage(threeCanvas, 0, 0, outW, outH);
 
+    // 内缩细墨线框（齿孔邮票卡片版式）
+    ctx.save();
+    ctx.strokeStyle = "rgba(104, 76, 50, 0.34)";
+    ctx.lineWidth = Math.max(2, Math.round(outW * 0.002));
+    ctx.setLineDash([10, 7]);
+    const inset = Math.round(outW * 0.024);
+    ctx.strokeRect(inset, inset, outW - inset * 2, outH - inset * 2);
+    ctx.restore();
+
+    // 手盖冬日邮戳（右上角）
+    const now = new Date();
+    ctx.save();
+    const pmX = outW - Math.round(outW * 0.095);
+    const pmY = Math.round(outH * 0.115);
+    const pmR = Math.round(Math.min(outW, outH) * 0.068);
+    ctx.translate(pmX, pmY);
+    ctx.rotate(-0.19);
+    ctx.strokeStyle = "rgba(156, 46, 36, 0.58)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, pmR, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(0, 0, pmR * 0.82, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "rgba(156, 46, 36, 0.72)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${Math.round(pmR * 0.30)}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillText("初雪山谷", 0, -pmR * 0.14);
+    ctx.font = `500 ${Math.round(pmR * 0.22)}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillText(`${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`, 0, pmR * 0.22);
+    ctx.restore();
+
     // 角落细雅款识
     ctx.save();
     ctx.font = `500 ${Math.max(16, Math.round(outW * 0.015))}px "Noto Serif SC", Georgia, serif`;
-    ctx.fillStyle = "rgba(104, 82, 58, 0.58)";
+    ctx.fillStyle = "rgba(104, 82, 58, 0.62)";
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    ctx.fillText(`初雪山谷 · 雪夜花束 (${stems.length} 枝)`, outW - Math.round(outW * 0.028), outH - Math.round(outH * 0.026));
+    ctx.fillText(`初雪山谷 · 雪夜花束 (${stems.length} 枝)`, outW - Math.round(outW * 0.036), outH - Math.round(outH * 0.034));
+    ctx.restore();
+
+    // 真实透明半圆齿孔裁切（destination-out 四边均匀打孔）
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000";
+    const holeR = Math.round(Math.min(outW, outH) * 0.0105);
+    const pitch = Math.round(holeR * 3.15);
+    for (let x = Math.round(pitch * 0.5); x < outW; x += pitch) {
+      ctx.beginPath(); ctx.arc(x, 0, holeR, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, outH, holeR, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let y = Math.round(pitch * 0.5); y < outH; y += pitch) {
+      ctx.beginPath(); ctx.arc(0, y, holeR, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(outW, y, holeR, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 
     const dataUrl = outCanvas.toDataURL("image/png");
-    const now = new Date();
     const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
     const filename = `first-snow-valley-bouquet-${stamp}.png`;
 
@@ -1120,6 +1166,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       width: outW,
       height: outH,
       dataUrlLength: dataUrl.length,
+      dataUrl,
       filename,
     };
   }

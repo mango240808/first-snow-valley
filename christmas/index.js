@@ -4,14 +4,16 @@ import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261219r20";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
 import { createRoom } from "./scene/room.js?v=20261222r31";
-import { createBouquetStudio } from "../bouquet-studio.js?v=20261222r32";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261222r33";
+import { createVinylShelf } from "../vinyl-shelf.js?v=20261222r33";
+import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261222r31";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
 import { createTable } from "./scene/table.js?v=20261222r26";
 import { createOutside } from "./outside.js";
 import { createLighting } from "./lighting.js";
-import { AudioEngine } from "./audio.js?v=20261219r20";
+import { AudioEngine } from "./audio.js?v=20261222r33";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
 import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
 
@@ -28,11 +30,11 @@ const INTERACTION_PROMPTS = {
   "add-firewood": "左键 / E · 往壁炉添柴拨火",
   "window-frost": "按住左键 / 拖动 · 擦拭窗上的冰霜",
   "toggle-curtains": "左键 / E · 拉合深红丝绒窗帘",
-  "gramophone": "左键 / E · 留声机切换/暂停黑胶唱片（按需播放）",
-  "vinyl-record-0": "左键 / E · 播放红盘 · 松下優也《冬空》🔴",
-  "vinyl-record-1": "左键 / E · 播放绿盘 · 松下優也《Bird》🟢",
-  "vinyl-record-2": "左键 / E · 播放蓝盘 · supercell《星が瞬くこんな夜に》🔵",
-  "vinyl-record-3": "左键 / E · 播放金盘 · 小林未郁《EGO》🟡",
+  "gramophone": "左键 / E · 打开黑胶唱片架抽取选碟",
+  "vinyl-record-0": "左键 / E · 播放红盘 · 松下優也《冬空》",
+  "vinyl-record-1": "左键 / E · 播放绿盘 · 松下優也《Bird》",
+  "vinyl-record-2": "左键 / E · 播放蓝盘 · supercell《星が瞬くこんな夜に》",
+  "vinyl-record-3": "左键 / E · 播放暖金盘 · 小林未郁《EGO》",
   "carousel": "左键 / E · 启停迷你旋转木马音乐盒",
   "jack-in-box": "左键 / E · 摇动发条惊喜弹跳盒",
   "pet-cat": "左键 / E · 轻抚壁炉前酣睡的小橘猫",
@@ -939,7 +941,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r32";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r33";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }
@@ -1293,6 +1295,21 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     return idx;
   }
 
+  const vinylShelf = createVinylShelf({
+    getTracks: () => audio.getTrackMetadata(),
+    getCurrentTrackIndex: () => (state.musicBox ? sharedState.gramophoneTrack : -1),
+    onSelectTrack: (idx) => selectGramophoneTrack(idx, { toggleIfSame: false }),
+    onStopTrack: () => stopGramophone(false),
+  });
+  const paperNote = createCrumpledPaperNote();
+  if (typeof window !== "undefined") {
+    window.addEventListener("message", (ev) => {
+      if (ev?.data?.type === "fsv:open-paper-note") {
+        paperNote?.open(ev.data.payload || {});
+      }
+    });
+  }
+
   function cycleGramophone() {
     const metas = audio.getTrackMetadata();
     const next = sharedState.gramophoneTrack + 1;
@@ -1416,7 +1433,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         setCurtainsOpen(!sharedState.curtainsOpen);
         break;
       case "gramophone":
-        cycleGramophone();
+        if (vinylShelf) {
+          vinylShelf.open();
+        } else {
+          cycleGramophone();
+        }
         break;
       case "vinyl-record-0":
         selectGramophoneTrack(0);
@@ -2164,7 +2185,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       crate: invoke(room, "getVinylCrateState"),
     }),
     getTelescopeState: () => telescopeState,
-    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active || sharedState.bouquetOpen),
+    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active || sharedState.bouquetOpen || vinylShelf?.isOpen?.() || paperNote?.isOpen?.()),
+    openVinylShelf: () => vinylShelf?.open?.(),
+    closeVinylShelf: () => vinylShelf?.close?.(),
+    openPaperNote: (opts) => paperNote?.open?.(opts),
+    closePaperNote: () => paperNote?.close?.(),
     setSnowglobeOpen,
     setBouquetOpen,
     getBouquetPropAudit,
