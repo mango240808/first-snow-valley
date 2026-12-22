@@ -859,10 +859,10 @@ export function createStarsMoonRiverFX({ samplePageArchY }) {
   const group = new THREE.Group();
   group.name = 'fx_spread5_stars_moon_river';
 
-  // 放在右页夜空开阔走廊（z = -0.70，位于后景雪丘之前、前景人形框之后，彻底无遮挡且不挡左页与底部文字）
-  const PLANE_Z = -0.70;
-  const RIBBON_Y = 2.12;
-  const MOON_X = 3.68;
+  // 放在右页夜空开阔走廊（z = -0.62，位于后景雪丘之前、前景人形框之后，彻底无遮挡且不挡左页与底部文字）
+  const PLANE_Z = -0.62;
+  const RIBBON_Y = 2.02;
+  const MOON_X = 3.32;
 
   // (A) 斜向流星雨（LineSegments 28 条细长流星，1 Draw Call）
   const METEOR_N = 28;
@@ -929,17 +929,18 @@ export function createStarsMoonRiverFX({ samplePageArchY }) {
   });
   if (starMesh.instanceColor) starMesh.instanceColor.needsUpdate = true;
 
-  // (C) 暖金银新月（1 Draw Call）
+  // (C) 暖金银新月（1 Draw Call，depthTest:false 确保在极光/山脊前清晰浮现）
   const moonMat = new THREE.MeshBasicMaterial({
     map: makeCrescentMoonTexture(256),
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    depthTest: false,
     side: THREE.DoubleSide,
   });
-  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 1.16), moonMat);
-  moonMesh.position.set(MOON_X, 3.45, PLANE_Z + 0.05);
-  moonMesh.renderOrder = 6;
+  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.42), moonMat);
+  moonMesh.position.set(MOON_X, 2.85, PLANE_Z + 0.12);
+  moonMesh.renderOrder = 12;
   group.add(moonMesh);
 
   // (D) 沉河微星泡光点（28 粒 Points，1 Draw Call）
@@ -1047,19 +1048,19 @@ export function createStarsMoonRiverFX({ samplePageArchY }) {
     meteorGeo.attributes.position.needsUpdate = true;
     meteorMat.opacity = (mActive > 0 ? 0.78 : 0) * masterOpacity;
 
-    // 2) 新月缓降（2.1s 现身 -> 穿过星带施加径向斥力拨开星粒 -> 5.2s 沉入河底微漾，星带弹簧回弹合拢）
-    let moonY = 3.35;
+    // 2) 新月缓降（0.35s 现身 -> 穿过星带施加径向斥力拨开星粒 -> 沉入河底微漾，星带弹簧回弹合拢）
+    let moonY = 2.85;
     let moonAlpha = 0;
     let moonActive = false;
-    if (seqTime >= 2.1) {
+    if (seqTime >= 0.35) {
       moonActive = true;
-      const mu = Math.min(1, (seqTime - 2.1) / 3.1);
+      const mu = Math.min(1, (seqTime - 0.35) / 3.1);
       const ease = 1 - Math.pow(1 - mu, 2.35);
-      const riverRestY = samplePageArchY(MOON_X) + 1.12;
-      moonY = THREE.MathUtils.lerp(3.45, riverRestY, ease) + Math.sin(t * 1.4) * 0.035 * ease;
-      moonAlpha = Math.min(1, (seqTime - 2.1) / 0.65) * 0.96;
+      const riverRestY = samplePageArchY(MOON_X) + 1.18;
+      moonY = THREE.MathUtils.lerp(2.85, riverRestY, ease) + Math.sin(t * 1.4) * 0.035 * ease;
+      moonAlpha = Math.min(1, (seqTime - 0.35) / 0.55) * 0.98;
     }
-    moonMesh.position.set(MOON_X, moonY, PLANE_Z + 0.05);
+    moonMesh.position.set(MOON_X, moonY, PLANE_Z + 0.12);
     moonMesh.rotation.z = -0.18 + Math.sin(t * 0.85) * 0.04;
     moonMat.opacity = moonAlpha * masterOpacity;
 
@@ -1113,8 +1114,8 @@ export function createStarsMoonRiverFX({ samplePageArchY }) {
     }
     starMesh.instanceMatrix.needsUpdate = true;
 
-    // 4) 新月沉河后的微星泡上浮（seqTime >= 4.2s）
-    const bubbleFade = THREE.MathUtils.clamp((seqTime - 4.2) / 1.1, 0, 1);
+    // 4) 新月沉河后的微星泡上浮（seqTime >= 2.6s）
+    const bubbleFade = THREE.MathUtils.clamp((seqTime - 2.6) / 1.1, 0, 1);
     bMat.opacity = bubbleFade * 0.72 * masterOpacity;
     if (bubbleFade > 0) {
       for (let i = 0; i < BUBBLE_N; i++) {

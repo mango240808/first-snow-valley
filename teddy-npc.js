@@ -956,6 +956,8 @@ export function createTeddyNPC({
       renderOptions();
       triggerMood('greet');
       playTeddyVoice('greet');
+    } else {
+      window.__fsvReleaseOverlayInteraction?.();
     }
   }
 

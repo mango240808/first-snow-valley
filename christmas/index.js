@@ -4,7 +4,7 @@ import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261219r20";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
 import { createRoom } from "./scene/room.js?v=20261222r31";
-import { createBouquetStudio } from "../bouquet-studio.js?v=20261222r31";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261222r32";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261222r31";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
@@ -432,6 +432,18 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   const papercraftHintEl = getEl("papercraft-hint");
   const papercraftCloseBtn = getEl("papercraft-modal-close");
   const snowglobeModalEl = getEl("snowglobe-modal");
+  function finishOverlayClose(iframeEl = null) {
+    downPos = null;
+    isWipingFrost = false;
+    if (typeof window !== "undefined") window.__cabinWipingFrost = false;
+    clearHoverHighlight();
+    try { iframeEl?.contentWindow?.blur?.(); } catch (_) {}
+    try { iframeEl?.blur?.(); } catch (_) {}
+    if (typeof window !== "undefined") {
+      window.__fsvReleaseOverlayInteraction?.({ iframeEl });
+    }
+  }
+
   const snowglobeIframeEl = getEl("snowglobe-iframe");
   const snowglobeCloseBtn = getEl("snowglobe-modal-close");
   sharedState.snowglobeOpen = false;
@@ -462,8 +474,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
       }
-    } else if (snowglobeIframeEl) {
-      try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: false }, "*"); } catch (_) {}
+    } else {
+      if (snowglobeIframeEl) {
+        try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: false }, "*"); } catch (_) {}
+      }
+      finishOverlayClose(snowglobeIframeEl);
     }
   }
   snowglobeCloseBtn?.addEventListener("click", (e) => {
@@ -494,6 +509,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           try { document.exitPointerLock?.(); } catch (_) {}
         }
         clearHoverHighlight();
+      } else {
+        finishOverlayClose(null);
       }
     },
     onPlaceInVase(recipe) {
@@ -922,7 +939,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r28";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r32";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }
@@ -947,6 +964,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     } else if (wasOpen) {
       ledgerPendingOpenPage = null;
       window.__story?.onLedgerClosed?.();
+      finishOverlayClose(ledgerIframeEl);
     }
   }
 
@@ -1010,6 +1028,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       try { papercraftIframeEl?.contentWindow?.postMessage({ type: "papercraft-visibility", visible: false }, "*"); } catch (_) {}
       invoke(table, "flipDiaryPage");
       window.__story?.onPapercraftClosed?.();
+      finishOverlayClose(papercraftIframeEl);
     }
   }
 
@@ -1817,7 +1836,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       return;
     }
-    if (sharedState.diaryOpen || sharedState.snowglobeOpen) {
+    if (sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.bouquetOpen) {
       clearHoverHighlight();
       return;
     }
@@ -1875,7 +1894,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       downPos = null;
       return;
     }
-    if (!root.visible || sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
+    if (!root.visible || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.bouquetOpen || event.button !== 0) return;
     const desktopLocked = isDesktopPointerLocked();
     if (!desktopLocked) {
       if (!downPos || event.target?.closest?.(CABIN_UI_BLOCK_SEL)) {

@@ -10,15 +10,22 @@
   padding: 20px;
   background: rgba(14, 11, 9, 0.78);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.28s ease;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
   font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
   color: #2f2419;
   box-sizing: border-box;
 }
 
+.bouquet-modal:not(.is-visible),
+.bouquet-modal:not(.is-visible) * {
+  pointer-events: none !important;
+}
+
 .bouquet-modal.is-visible {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -340,27 +347,45 @@
   text-shadow: 0 1px 6px rgba(4, 15, 28, 0.72);
 }
 
-/* 右上角极克制「蓝晒」轻签 */
-.bouquet-cyanotype-pill {
+/* 右上角极克制「暂停自转 / 蓝晒」轻签组 */
+.bouquet-stage-pills {
   position: absolute;
   top: 14px;
   right: 16px;
   z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bouquet-cyanotype-pill,
+.bouquet-spin-pill {
   appearance: none;
   border: 1px solid rgba(112, 89, 66, 0.34);
-  background: rgba(246, 241, 231, 0.90);
+  background: rgba(246, 241, 231, 0.92);
   color: #36291d;
   font-family: inherit;
   font-size: 12px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   padding: 5px 12px;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
 
-.bouquet-cyanotype-pill:hover {
+.bouquet-cyanotype-pill:hover,
+.bouquet-spin-pill:hover {
   background: #e8decb;
+}
+
+.bouquet-spin-pill.is-paused {
+  background: #7c333b;
+  color: #fcf7ee;
+  border-color: #6b2931;
+}
+
+.bouquet-spin-pill.is-hidden {
+  display: none;
 }
 
 .bouquet-cyanotype-pill.is-cyanotype-active {
@@ -393,7 +418,8 @@
   flex-wrap: wrap;
 }
 
-.bouquet-controls-left {
+.bouquet-controls-left,
+.bouquet-controls-right {
   display: flex;
   align-items: center;
   gap: 8px;

@@ -16,10 +16,10 @@ import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
   buildCoverScene, buildPrologueSpread, buildSpread1Sample,
   buildSpread2Curtain, buildSpread3Lantern,
-} from './ledger-pages-a.js?v=20261222r28';
+} from './ledger-pages-a.js?v=20261222r32';
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
-} from './ledger-pages-b.js?v=20261222r28';
+} from './ledger-pages-b.js?v=20261222r32';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -78,7 +78,8 @@ renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#19130e');
+scene.background = new THREE.Color('#1c140f');
+scene.fog = new THREE.FogExp2('#1c140f', 0.022);
 
 // 35mm 等效、略俯视 30° 固定面对木屋茶几上的立体书（书占画面 ~85%，窄窗/4:3 时按水平视野守恒自适应拉高 FOV 防左右书页裁切）
 const BASE_ASPECT = 1.78;
@@ -165,24 +166,105 @@ const textures = {
 // papercraft 程序化卡纸共享纹理上下文
 const paper = paperTextures(renderer, { color: '#efe7d6', seed: 17, size: 512, unitsPerTile: 5, normalStrength: 2.2 });
 
-// ── 深色木桌背景（哑光木纹 + 边缘柔和虚化暗角）──────────────────────────────────
+// ── 深色胡桃木书桌背景（程序化木板拼缝 + 曲线木纹 + 木结节 + 柔和桌缘暗角）─────────
 const deskCanvas = document.createElement('canvas');
-deskCanvas.width = 512; deskCanvas.height = 512;
+deskCanvas.width = 1024; deskCanvas.height = 1024;
 const dg = deskCanvas.getContext('2d');
-dg.fillStyle = '#312116';
-dg.fillRect(0, 0, 512, 512);
-for (let y = 0; y < 512; y += 3) {
-  const shade = Math.sin(y * 0.08) * 9 + (Math.random() - 0.5) * 8;
-  dg.fillStyle = `rgb(${Math.round(52 + shade)},${Math.round(35 + shade * 0.7)},${Math.round(23 + shade * 0.5)})`;
-  dg.fillRect(0, y, 512, 3);
+dg.fillStyle = '#2d1e14';
+dg.fillRect(0, 0, 1024, 1024);
+
+// 6 块宽幅胡桃木拼板，带微色调差与细腻曲线木纤维
+const plankCount = 6;
+const plankH = 1024 / plankCount;
+let deskSeed = 4219;
+const deskRand = () => {
+  deskSeed = (deskSeed * 1664525 + 1013904223) >>> 0;
+  return deskSeed / 4294967296;
+};
+for (let p = 0; p < plankCount; p++) {
+  const y0 = Math.round(p * plankH);
+  const y1 = Math.round((p + 1) * plankH);
+  const toneShift = (deskRand() - 0.5) * 14;
+  const r0 = Math.round(52 + toneShift);
+  const g0 = Math.round(35 + toneShift * 0.72);
+  const b0 = Math.round(23 + toneShift * 0.52);
+  const pGrad = dg.createLinearGradient(0, y0, 0, y1);
+  pGrad.addColorStop(0, `rgb(${r0 - 6},${g0 - 4},${b0 - 3})`);
+  pGrad.addColorStop(0.5, `rgb(${r0 + 3},${g0 + 2},${b0 + 1})`);
+  pGrad.addColorStop(1, `rgb(${r0 - 7},${g0 - 5},${b0 - 3})`);
+  dg.fillStyle = pGrad;
+  dg.fillRect(0, y0, 1024, y1 - y0);
+
+  // 曲线木纤维（非机械水平条纹）
+  const waveFreq = 0.004 + deskRand() * 0.004;
+  const wavePhase = deskRand() * Math.PI * 2;
+  for (let i = 0; i < 42; i++) {
+    const fy = y0 + 4 + deskRand() * (y1 - y0 - 8);
+    const amp = 1.6 + deskRand() * 3.8;
+    const dark = deskRand() > 0.42;
+    dg.strokeStyle = dark
+      ? `rgba(22, 13, 8, ${(0.12 + deskRand() * 0.16).toFixed(2)})`
+      : `rgba(116, 82, 52, ${(0.07 + deskRand() * 0.09).toFixed(2)})`;
+    dg.lineWidth = 0.8 + deskRand() * 2.2;
+    dg.beginPath();
+    for (let x = 0; x <= 1024; x += 32) {
+      const yy = fy + Math.sin(x * waveFreq + wavePhase + i * 0.3) * amp;
+      if (x === 0) dg.moveTo(x, yy);
+      else dg.lineTo(x, yy);
+    }
+    dg.stroke();
+  }
+
+  // 每块板 1 个自然椭圆木结节（同心深色年轮）
+  const kx = 120 + deskRand() * 780;
+  const ky = y0 + 32 + deskRand() * (plankH - 64);
+  const krx = 22 + deskRand() * 26;
+  const kry = 7 + deskRand() * 8;
+  for (let ring = 4; ring >= 1; ring--) {
+    dg.save();
+    dg.translate(kx, ky);
+    dg.scale(1, kry / krx);
+    dg.beginPath();
+    dg.arc(0, 0, krx * (ring / 4), 0, Math.PI * 2);
+    dg.strokeStyle = `rgba(20, 11, 6, ${(0.24 + (5 - ring) * 0.08).toFixed(2)})`;
+    dg.lineWidth = 2.0;
+    dg.stroke();
+    if (ring === 1) {
+      dg.fillStyle = 'rgba(24, 14, 8, 0.55)';
+      dg.fill();
+    }
+    dg.restore();
+  }
+
+  // 拼板暗缝 + 微倒角暖光边
+  dg.fillStyle = 'rgba(12, 7, 4, 0.62)';
+  dg.fillRect(0, y0, 1024, 2);
+  dg.fillStyle = 'rgba(130, 96, 62, 0.14)';
+  dg.fillRect(0, y0 + 2, 1024, 1.5);
 }
+
+// 柔和桌面边缘暗角与微细木孔噪点
+const deskVig = dg.createRadialGradient(512, 512, 160, 512, 512, 680);
+deskVig.addColorStop(0, 'rgba(255, 224, 178, 0.05)');
+deskVig.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
+deskVig.addColorStop(1, 'rgba(10, 6, 4, 0.38)');
+dg.fillStyle = deskVig;
+dg.fillRect(0, 0, 1024, 1024);
+
 const deskTex = new THREE.CanvasTexture(deskCanvas);
 deskTex.colorSpace = THREE.SRGBColorSpace;
 deskTex.wrapS = deskTex.wrapT = THREE.RepeatWrapping;
-deskTex.repeat.set(3, 2);
+deskTex.repeat.set(2.4, 1.8);
+deskTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 const deskMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(36, 26),
-  new THREE.MeshStandardMaterial({ map: deskTex, roughness: 0.92, metalness: 0 })
+  new THREE.MeshStandardMaterial({
+    map: deskTex,
+    normalMap: textures.grey_cloth_cover_normal,
+    normalScale: new THREE.Vector2(0.16, 0.16),
+    roughness: 0.88,
+    metalness: 0.04,
+  })
 );
 deskMesh.rotation.x = -Math.PI / 2;
 deskMesh.position.y = -0.02;
@@ -282,20 +364,145 @@ for (let i = -2; i <= 2; i++) {
   openBookShell.add(st);
 }
 
-// 实体翻页活页（同源微拱曲面，用于正常翻页与未解锁页被线扯回动画）
+// 柔性双面书脊卷曲翻页活页（28×8 高细分双面真页纹理 + 动态折痕明暗）
+const LEAF_SEG_X = 28;
+const LEAF_SEG_Z = 8;
+function buildFlexibleLeafGeometry(isBack = false) {
+  const cols = LEAF_SEG_X + 1;
+  const rows = LEAF_SEG_Z + 1;
+  const vCount = cols * rows;
+  const positions = new Float32Array(vCount * 3);
+  const colors = new Float32Array(vCount * 3);
+  const uvs = new Float32Array(vCount * 2);
+  const indices = [];
+  for (let iz = 0; iz < rows; iz++) {
+    const v = iz / LEAF_SEG_Z;
+    const zLocal = (v - 0.5) * BOOK_H;
+    for (let ix = 0; ix < cols; ix++) {
+      const s = ix / LEAF_SEG_X;
+      const idx = iz * cols + ix;
+      positions[idx * 3] = s * BOOK_HALF_W;
+      positions[idx * 3 + 1] = samplePageArchY(s * BOOK_HALF_W);
+      positions[idx * 3 + 2] = zLocal;
+      colors[idx * 3] = colors[idx * 3 + 1] = colors[idx * 3 + 2] = 1.0;
+      uvs[idx * 2] = isBack ? (1 - s) : s;
+      uvs[idx * 2 + 1] = 1 - v;
+    }
+  }
+  for (let iz = 0; iz < LEAF_SEG_Z; iz++) {
+    for (let ix = 0; ix < LEAF_SEG_X; ix++) {
+      const a = iz * cols + ix;
+      const b = (iz + 1) * cols + ix;
+      const c = (iz + 1) * cols + (ix + 1);
+      const d = iz * cols + (ix + 1);
+      if (!isBack) {
+        indices.push(a, b, c, a, c, d);
+      } else {
+        indices.push(a, c, b, a, d, c);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 const turnLeafPivot = new THREE.Group();
-turnLeafPivot.position.set(0, 0.462, 0);
-const turnLeafMat = new THREE.MeshStandardMaterial({
-  color: '#e5dac4', roughness: 0.94, metalness: 0, side: THREE.DoubleSide,
-  normalMap: textures.ledger_page_cream_normal, normalScale: new THREE.Vector2(0.25, 0.25),
+turnLeafPivot.position.set(0, 0.464, 0);
+const turnLeafFrontGeo = buildFlexibleLeafGeometry(false);
+const turnLeafBackGeo = buildFlexibleLeafGeometry(true);
+const turnLeafFrontMat = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  vertexColors: true,
+  roughness: 0.93,
+  metalness: 0,
+  normalMap: textures.ledger_page_cream_normal,
+  normalScale: new THREE.Vector2(0.24, 0.24),
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+  polygonOffsetUnits: -1,
 });
-const turnLeafMesh = new THREE.Mesh(buildArchedPageGeo(BOOK_HALF_W / 2), turnLeafMat);
-turnLeafMesh.rotation.x = -Math.PI / 2;
-turnLeafMesh.position.x = BOOK_HALF_W / 2;
-turnLeafMesh.castShadow = true;
-turnLeafPivot.add(turnLeafMesh);
+const turnLeafBackMat = new THREE.MeshStandardMaterial({
+  color: '#ffffff',
+  vertexColors: true,
+  roughness: 0.93,
+  metalness: 0,
+  normalMap: textures.ledger_page_cream_normal,
+  normalScale: new THREE.Vector2(0.24, 0.24),
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
+});
+const turnLeafFrontMesh = new THREE.Mesh(turnLeafFrontGeo, turnLeafFrontMat);
+turnLeafFrontMesh.castShadow = true;
+turnLeafFrontMesh.receiveShadow = true;
+const turnLeafBackMesh = new THREE.Mesh(turnLeafBackGeo, turnLeafBackMat);
+turnLeafBackMesh.castShadow = true;
+turnLeafBackMesh.receiveShadow = true;
+turnLeafPivot.add(turnLeafFrontMesh, turnLeafBackMesh);
 turnLeafPivot.visible = false;
 openBookShell.add(turnLeafPivot);
+
+function updateFlexibleTurnLeaf(p, bendStrength = 1.0, turnDir = 1) {
+  const clampedP = THREE.MathUtils.clamp(p, 0, 1);
+  const midBell = Math.sin(clampedP * Math.PI);
+  const baseTheta = clampedP * Math.PI;
+  const cols = LEAF_SEG_X + 1;
+  const rows = LEAF_SEG_Z + 1;
+  const fPos = turnLeafFrontGeo.attributes.position;
+  const bPos = turnLeafBackGeo.attributes.position;
+  const fCol = turnLeafFrontGeo.attributes.color;
+  const bCol = turnLeafBackGeo.attributes.color;
+
+  for (let iz = 0; iz < rows; iz++) {
+    const v = iz / LEAF_SEG_Z;
+    const zLocal = (v - 0.5) * BOOK_H;
+    // 书页下角（靠近拇指翻页处）略微超前卷起，形成自然对角线翻卷
+    const cornerLead = 0.28 * midBell * (0.5 + 0.5 * (zLocal / (BOOK_H * 0.5))) * bendStrength;
+    for (let ix = 0; ix < cols; ix++) {
+      const s = ix / LEAF_SEG_X;
+      const idx = iz * cols + ix;
+      const sinS = Math.sin(s * Math.PI);
+      // 保持纸张卷曲时的弧长观感，避免中段过度拉长
+      const r = s * BOOK_HALF_W * (1 - 0.14 * midBell * sinS * bendStrength);
+      // 增强外缘翻角滞后弯曲（s^2 + s^3）并按翻页方向对称
+      const lag = (s * s * 0.92 + s * s * s * 0.24) * midBell * bendStrength;
+      const rawTheta = baseTheta - turnDir * lag + turnDir * cornerLead * s;
+      const theta = THREE.MathUtils.clamp(rawTheta, 0, Math.PI);
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      const arch = samplePageArchY(cosT * r) * (1 - midBell * 0.62);
+      // 明显的中段拱起与法向滚卷弧度
+      const billowY = sinS * midBell * 0.52 * bendStrength;
+      const rollN = sinS * midBell * 0.34 * bendStrength;
+      const nx = -sinT;
+      const ny = cosT;
+      const px = cosT * r + nx * turnDir * rollN;
+      const py = sinT * r + arch + billowY + Math.abs(ny) * rollN * 0.45;
+      const thickHalf = 0.0045;
+
+      fPos.setXYZ(idx, px + nx * thickHalf, py + ny * thickHalf, zLocal);
+      bPos.setXYZ(idx, px - nx * thickHalf, py - ny * thickHalf, zLocal);
+
+      // 动态书脊折痕明暗：翻页中段书脊暗影加深 + 卷曲峰部暖纸微亮
+      const creaseShade = 1.0 - (1.0 - Math.min(1, s * 2.8)) * 0.25 * midBell;
+      const crestGlow = 1.0 + sinS * 0.08 * midBell;
+      const shade = THREE.MathUtils.clamp(creaseShade * crestGlow, 0.68, 1.08);
+      fCol.setXYZ(idx, shade, shade * 0.99, shade * 0.97);
+      bCol.setXYZ(idx, shade, shade * 0.99, shade * 0.97);
+    }
+  }
+  fPos.needsUpdate = true;
+  bPos.needsUpdate = true;
+  fCol.needsUpdate = true;
+  bCol.needsUpdate = true;
+  turnLeafFrontGeo.computeVertexNormals();
+  turnLeafBackGeo.computeVertexNormals();
+}
 
 // 未解锁页红线扯回示意线
 const pullBackThread = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.03, 0.045), spineThreadMat);
@@ -312,32 +519,92 @@ scene.add(openBookShell);
 // ── 懒加载手绘透明切图库（ready=false 时静默回退程序化卡纸，0 报错）──────────────
 const cutouts = await loadLedgerCutouts();
 
-// ── 书桌四角微虚化氛围造景（复古铜灯 / 挂霜松枝剪刀与酒红线轴 / 右上深蓝原书一角）───
+// ── 书桌四角微虚化氛围造景（复古拉丝铜灯 / 挂霜松枝剪刀与木纹线轴 / 右上烫金深蓝原书一角）───
+function makeSoftContactShadow(radius = 1.4, opacity = 0.42) {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, `rgba(10, 6, 4, ${opacity})`);
+  grad.addColorStop(0.55, `rgba(14, 8, 5, ${(opacity * 0.45).toFixed(2)})`);
+  grad.addColorStop(1, 'rgba(14, 8, 5, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(radius * 2, radius * 2),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = 0.012;
+  return m;
+}
+
+function makeBrushedBrassTex() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#5a4024');
+  grad.addColorStop(0.5, '#8a663b');
+  grad.addColorStop(1, '#4c351e');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 2) {
+    g.fillStyle = y % 4 === 0 ? 'rgba(255, 226, 174, 0.08)' : 'rgba(24, 14, 6, 0.08)';
+    g.fillRect(0, y, 256, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const deskPropsGroup = new THREE.Group();
-// 左上角 (-6.8, 0, -3.5)：复古铜座玻璃暖灯 + 柔和暖晕投在木桌与书页左上角
+// 左上角 (-6.8, 0, -3.5)：复古拉丝铜座玻璃暖灯 + 灯芯光晕 + 接触暗影
 const lampGroup = new THREE.Group();
 lampGroup.position.set(-6.8, 0.0, -3.5);
-const brassMat = new THREE.MeshStandardMaterial({ color: '#6b4f30', roughness: 0.62, metalness: 0.35 });
-const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.72, 0.34, 16), brassMat);
+const brassMat = new THREE.MeshStandardMaterial({
+  map: makeBrushedBrassTex(),
+  roughness: 0.42,
+  metalness: 0.58,
+});
+const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.74, 0.34, 20), brassMat);
 lampBase.position.y = 0.17;
 lampBase.castShadow = true;
 lampBase.receiveShadow = true;
-const lampNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.42, 14), brassMat);
+const lampRim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 8, 24), brassMat);
+lampRim.rotation.x = Math.PI / 2;
+lampRim.position.y = 0.32;
+const lampNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.42, 16), brassMat);
 lampNeck.position.y = 0.52;
 const lampGlass = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.36, 0.44, 0.88, 16),
-  new THREE.MeshBasicMaterial({ color: '#ffd996', transparent: true, opacity: 0.86 })
+  new THREE.CylinderGeometry(0.36, 0.44, 0.88, 20),
+  new THREE.MeshStandardMaterial({
+    color: '#ffe2ad',
+    emissive: '#ffbe62',
+    emissiveIntensity: 0.85,
+    roughness: 0.28,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.84,
+  })
 );
 lampGlass.position.y = 1.12;
-const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.32, 16), brassMat);
+const lampCore = new THREE.Mesh(
+  new THREE.SphereGeometry(0.12, 12, 12),
+  new THREE.MeshBasicMaterial({ color: '#fff3d4' })
+);
+lampCore.position.y = 1.06;
+const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.60, 0.34, 20), brassMat);
 lampCap.position.y = 1.66;
+const lampShadow = makeSoftContactShadow(1.25, 0.48);
 const deskLampHalo = makeSoftGlowHalo(3.4, 0xffd082, 0.46);
 deskLampHalo.position.set(0.15, 1.18, 0.20);
 const deskLampDecal = makeGroundWarmDecal(6.4, 0xffc46a, 0.22);
 deskLampDecal.position.set(1.45, 0.03, 1.35);
 const deskLampLight = new THREE.PointLight('#ffc370', 1.35, 10.0, 1.7);
 deskLampLight.position.set(0.3, 1.65, 0.4);
-lampGroup.add(lampBase, lampNeck, lampGlass, lampCap, deskLampHalo, deskLampDecal, deskLampLight);
+lampGroup.add(lampShadow, lampBase, lampRim, lampNeck, lampGlass, lampCore, lampCap, deskLampHalo, deskLampDecal, deskLampLight);
 deskPropsGroup.add(lampGroup);
 
 // 桌面贴片工具（使用 env_desk_props_sprig 挂霜松枝松果 + 旧黄铜剪刀）
@@ -374,29 +641,57 @@ if (sprigBL) {
 }
 const spoolGroup = new THREE.Group();
 spoolGroup.position.set(-5.85, 0.0, 3.05);
-const spoolWoodMat = paperMaterial({ color: '#846141' });
-const spoolThread = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.36, 14), spineThreadMat);
+const spoolWoodMat = new THREE.MeshStandardMaterial({
+  map: deskTex,
+  color: '#c4986a',
+  roughness: 0.78,
+  metalness: 0.02,
+});
+const spoolThreadMat = new THREE.MeshStandardMaterial({
+  color: '#8f2d36',
+  normalMap: textures.grey_cloth_cover_normal,
+  normalScale: new THREE.Vector2(0.55, 0.55),
+  roughness: 0.90,
+  metalness: 0,
+});
+const spoolThread = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.36, 18), spoolThreadMat);
 spoolThread.position.y = 0.22;
 spoolThread.castShadow = true;
-const spoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 14), spoolWoodMat);
+const spoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 18), spoolWoodMat);
 spoolTop.position.y = 0.42;
-const spoolBot = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 14), spoolWoodMat);
+spoolTop.castShadow = true;
+const spoolBot = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 18), spoolWoodMat);
 spoolBot.position.y = 0.03;
-spoolGroup.add(spoolThread, spoolTop, spoolBot);
+const spoolShadow = makeSoftContactShadow(0.52, 0.44);
+spoolGroup.add(spoolShadow, spoolThread, spoolTop, spoolBot);
 deskPropsGroup.add(spoolGroup);
 
-// 右上角 (6.8, 0.05, -2.9)：虚化深蓝立体书一角 + 镜像松枝剪刀（呼应同在木屋茶几上的原书）
+// 右上角 (6.8, 0.05, -2.9)：虚化深蓝布面烫金立体书一角 + 镜像松枝剪刀（呼应同在木屋茶几上的原书）
 const blueCornerBook = new THREE.Group();
 blueCornerBook.position.set(7.45, 0.0, -3.25);
 blueCornerBook.rotation.y = -0.32;
-const blueCoverMat = paperMaterial({ color: '#223654', normalMap: textures.grey_cloth_cover_normal, normalScale: 0.4 });
+const blueCoverMat = new THREE.MeshStandardMaterial({
+  color: '#243a59',
+  map: textures.grey_cloth_cover_albedo,
+  normalMap: textures.grey_cloth_cover_normal,
+  normalScale: new THREE.Vector2(0.55, 0.55),
+  roughness: 0.88,
+  metalness: 0.04,
+});
 const bCover = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.44, 3.8), blueCoverMat);
 bCover.position.y = 0.22;
 bCover.castShadow = true;
 bCover.receiveShadow = true;
 const bPages = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.34, 3.62), pageStackMat);
 bPages.position.set(-0.08, 0.21, 0);
-blueCornerBook.add(bCover, bPages);
+const goldBandMat = new THREE.MeshStandardMaterial({ color: '#c79f59', roughness: 0.38, metalness: 0.62 });
+const bGold1 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.015, 0.08), goldBandMat);
+bGold1.position.set(0.05, 0.446, -1.45);
+const bGold2 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.015, 0.08), goldBandMat);
+bGold2.position.set(0.05, 0.446, 1.45);
+const blueBookShadow = makeSoftContactShadow(2.55, 0.46);
+blueBookShadow.scale.set(1.0, 1.15, 1.0);
+blueCornerBook.add(blueBookShadow, bCover, bPages, bGold1, bGold2);
 deskPropsGroup.add(blueCornerBook);
 
 const sprigTR = makeDeskSprigPlane({ width: 2.05, flipX: true });
@@ -665,12 +960,18 @@ const STITCHED_HINTS = {
 
 function playStitchedPullbackAnim(targetIdx = 1) {
   audio.playStitchedPullback();
+  const curTypo = typographies.get(Math.max(0, Math.min(5, currentIndex)));
+  turnLeafFrontMat.map = curTypo?.rightTex || null;
+  turnLeafBackMat.map = curTypo?.leftTex || null;
+  turnLeafFrontMat.needsUpdate = true;
+  turnLeafBackMat.needsUpdate = true;
+  updateFlexibleTurnLeaf(0, 0.85);
   turnLeafPivot.visible = true;
   pullBackThread.visible = true;
   turnAnim = {
     type: 'pullback',
     t: 0,
-    dur: 0.58,
+    dur: 0.62,
   };
   const hint = STITCHED_HINTS[targetIdx] || '这一页的红线还缝着，先回山谷继续今年的故事吧。';
   showLine({ text: hint, spatial: 'through_paper' }, 4400);
@@ -680,6 +981,15 @@ function goToPage(nextIdx, { skipAnim = false } = {}) {
   const target = Math.max(-1, Math.min(6, nextIdx));
   if (target === currentIndex && !skipAnim) return;
 
+  // 若上一次翻页动画尚未结束，先立刻收尾落位再开启新翻页，防止底页纹理残留
+  if (turnAnim && turnAnim.type !== 'pullback') {
+    commitPageSwitch(turnAnim.target);
+    turnLeafPivot.visible = false;
+    spreadMount.scale.y = 1;
+    turnAnim = null;
+    if (target === currentIndex && !skipAnim) return;
+  }
+
   // 未解锁页：线缝状态，翻到一半被线扯回，配纸声与页底轻提示（不弹硬提示框）
   if (target > currentIndex && !store.isPageUnlocked(target)) {
     playStitchedPullbackAnim(target);
@@ -687,19 +997,64 @@ function goToPage(nextIdx, { skipAnim = false } = {}) {
   }
 
   const heavyTurn = target === 4;
-  if (!skipAnim && currentIndex >= 0 && target >= 0 && target <= 5) {
+  if (!skipAnim && currentIndex >= 0 && currentIndex <= 5 && target >= 0 && target <= 5) {
+    const isForward = target > currentIndex;
+    const fromTypo = typographies.get(currentIndex);
+    const toTypo = typographies.get(target);
+    const toAged = target === 4 || target === 5;
+    const toNormalMap = toAged ? textures.ledger_page_aged_normal : textures.ledger_page_cream_normal;
     audio.playTurn({ heavy: heavyTurn, seed: 20 + target * 7 });
+    if (isForward) {
+      // 向后翻（旧页 A -> 新页 B，右向左翻）：
+      // u=0：底层左页保持 A 左页，底层右页立即切换为 B 右页；活页正面=A 右页，背面=B 左页
+      // u=1：底层左页切换为 B 左页并隐藏活页
+      if (fromTypo?.leftTex) {
+        leftPageMat.map = fromTypo.leftTex;
+        leftPageMat.needsUpdate = true;
+      }
+      if (toTypo?.rightTex) {
+        rightPageMat.map = toTypo.rightTex;
+        rightPageMat.normalMap = toNormalMap;
+        rightPageMat.needsUpdate = true;
+      }
+      turnLeafFrontMat.map = fromTypo?.rightTex || null;
+      turnLeafBackMat.map = toTypo?.leftTex || null;
+      updateFlexibleTurnLeaf(0, heavyTurn ? 0.85 : 1.0, 1);
+    } else {
+      // 向前翻（旧页 A -> 新页 B，左向右翻）：
+      // u=0：底层右页保持 A 右页，底层左页立即切换为 B 左页；活页正面=B 右页，背面=A 左页
+      // u=1：底层右页切换为 B 右页并隐藏活页
+      if (fromTypo?.rightTex) {
+        rightPageMat.map = fromTypo.rightTex;
+        rightPageMat.needsUpdate = true;
+      }
+      if (toTypo?.leftTex) {
+        leftPageMat.map = toTypo.leftTex;
+        leftPageMat.normalMap = toNormalMap;
+        leftPageMat.needsUpdate = true;
+      }
+      turnLeafFrontMat.map = toTypo?.rightTex || null;
+      turnLeafBackMat.map = fromTypo?.leftTex || null;
+      updateFlexibleTurnLeaf(1, heavyTurn ? 0.85 : 1.0, -1);
+    }
+    turnLeafFrontMat.needsUpdate = true;
+    turnLeafBackMat.needsUpdate = true;
     turnLeafPivot.visible = true;
     pullBackThread.visible = false;
     turnAnim = {
-      type: target > currentIndex ? 'forward' : 'backward',
+      type: isForward ? 'forward' : 'backward',
       t: 0,
-      dur: heavyTurn ? 0.77 : 0.48,
+      dur: heavyTurn ? 0.95 : 0.68,
+      bend: heavyTurn ? 0.85 : 1.0,
       switched: false,
       target,
+      finalLeftTex: toTypo?.leftTex || null,
+      finalRightTex: toTypo?.rightTex || null,
+      finalNormalMap: toNormalMap,
     };
     return;
   }
+  spreadMount.scale.y = 1;
   commitPageSwitch(target);
 }
 
@@ -712,7 +1067,7 @@ function postAudioCue(cue, extra = {}) {
   } catch (_) {}
 }
 
-function commitPageSwitch(idx) {
+function commitPageSwitch(idx, { keepLeftTex = false, keepRightTex = false } = {}) {
   stopAccompany(false);
   clearLine();
   clickAssistCount = 0;
@@ -741,12 +1096,17 @@ function commitPageSwitch(idx) {
     currentWasSeen = store.markSeen(idx);
     const typo = typographies.get(idx);
     const aged = idx === 4 || idx === 5;
-    leftPageMat.normalMap = aged ? textures.ledger_page_aged_normal : textures.ledger_page_cream_normal;
-    rightPageMat.normalMap = leftPageMat.normalMap;
-    leftPageMat.map = typo.leftTex;
-    rightPageMat.map = typo.rightTex;
-    leftPageMat.needsUpdate = true;
-    rightPageMat.needsUpdate = true;
+    const targetNormal = aged ? textures.ledger_page_aged_normal : textures.ledger_page_cream_normal;
+    if (!keepLeftTex) {
+      leftPageMat.normalMap = targetNormal;
+      leftPageMat.map = typo.leftTex;
+      leftPageMat.needsUpdate = true;
+    }
+    if (!keepRightTex) {
+      rightPageMat.normalMap = targetNormal;
+      rightPageMat.map = typo.rightTex;
+      rightPageMat.needsUpdate = true;
+    }
   } else {
     currentWasSeen = !!st.cover_opened_once;
   }
@@ -1675,27 +2035,52 @@ function animate(now) {
     showLine(pageDefsByIndex.get(-1).lines.idle5s);
   }
 
-  // 实体翻页与未解锁页红线扯回动画
+  // 柔性双面书脊卷曲翻页与未解锁页红线扯回动画（含立体纸艺折起/立起无缝衔接）
   if (turnAnim) {
     turnAnim.t += dt;
     const u = Math.min(1, turnAnim.t / turnAnim.dur);
     if (turnAnim.type === 'pullback') {
-      // 翻到一半（~38%）被红线猛地扯回
-      const arc = u < 0.45 ? (u / 0.45) * 0.38 : 0.38 * (1 - ((u - 0.45) / 0.55));
-      turnLeafPivot.rotation.z = arc * Math.PI;
+      // 翻到一半（~38%）被红线柔韧扯回
+      const arc = u < 0.45 ? (u / 0.45) * 0.36 : 0.36 * (1 - ((u - 0.45) / 0.55));
+      updateFlexibleTurnLeaf(arc, 0.9);
       if (u >= 1) {
         turnLeafPivot.visible = false;
         pullBackThread.visible = false;
         turnAnim = null;
       }
     } else {
-      const angle = turnAnim.type === 'forward' ? u * Math.PI : (1 - u) * Math.PI;
-      turnLeafPivot.rotation.z = angle;
-      if (!turnAnim.switched && u >= 0.5) {
-        turnAnim.switched = true;
-        commitPageSwitch(turnAnim.target);
+      // easeInOutCubic 缓动曲线
+      const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      const isForward = turnAnim.type === 'forward';
+      const leafP = isForward ? eased : (1 - eased);
+      updateFlexibleTurnLeaf(leafP, turnAnim.bend ?? 1.0, isForward ? 1 : -1);
+
+      // 立体纸艺与翻页同步折起 -> 隐藏切页 -> 顺滑立起（中段保持被活页盖住一侧的旧底页，杜绝重字穿模）
+      if (u < 0.46) {
+        const foldU = u / 0.46;
+        spreadMount.scale.y = Math.max(0.03, 1 - foldU * foldU * 0.97);
+      } else {
+        if (!turnAnim.switched) {
+          turnAnim.switched = true;
+          commitPageSwitch(turnAnim.target, isForward ? { keepLeftTex: true } : { keepRightTex: true });
+        }
+        const unfoldU = (u - 0.46) / 0.54;
+        const smoothUnfold = 1 - Math.pow(1 - Math.min(1, unfoldU), 2.4);
+        spreadMount.scale.y = 0.03 + smoothUnfold * 0.97;
       }
+
       if (u >= 1) {
+        // u=1 落页瞬间切换最终底页并隐藏活页，全程任意时刻不出现两层相同文字重叠
+        if (isForward && turnAnim.finalLeftTex) {
+          leftPageMat.map = turnAnim.finalLeftTex;
+          if (turnAnim.finalNormalMap) leftPageMat.normalMap = turnAnim.finalNormalMap;
+          leftPageMat.needsUpdate = true;
+        } else if (!isForward && turnAnim.finalRightTex) {
+          rightPageMat.map = turnAnim.finalRightTex;
+          if (turnAnim.finalNormalMap) rightPageMat.normalMap = turnAnim.finalNormalMap;
+          rightPageMat.needsUpdate = true;
+        }
+        spreadMount.scale.y = 1;
         turnLeafPivot.visible = false;
         turnAnim = null;
       }
@@ -1777,5 +2162,11 @@ window.__ledgerDebug = {
     return pageScenes.get(idx)?.getFxStats?.() || null;
   },
   getRenderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+  getTurnAnimState: () => (turnAnim ? {
+    type: turnAnim.type,
+    u: Number((turnAnim.t / turnAnim.dur).toFixed(3)),
+    dur: turnAnim.dur,
+    leafVisible: turnLeafPivot.visible,
+  } : null),
   getCutoutStatus: () => ({ ready: cutouts.ready, count: cutouts.count, manifest: cutouts.manifest }),
 };

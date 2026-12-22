@@ -10,7 +10,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal } from './ledger-cutouts.js';
-import { createCurtainPetalsFX, createBranchSnowRipplesFX } from './ledger-poetic-fx.js?v=20261222r28';
+import { createCurtainPetalsFX, createBranchSnowRipplesFX } from './ledger-poetic-fx.js?v=20261222r32';
 
 export const BOOK_HALF_W = 5.4;
 export const BOOK_H = 6.2;
@@ -147,6 +147,35 @@ function buildCutoutCard(pts, paper, {
     contact: { amount: 0.12, height: 0.30 },
     paint(P) {
       P.fill(base);
+      if (P.g && P.box) {
+        const g = P.g;
+        const { x0, y0, x1, y1 } = P.box;
+        const h = Math.max(0.01, y1 - y0);
+        const w = Math.max(0.01, x1 - x0);
+        P.clip();
+        // 水彩顶暖底深渐变晕染
+        const wash = g.createLinearGradient(0, y1, 0, y0);
+        wash.addColorStop(0, 'rgba(255, 246, 228, 0.22)');
+        wash.addColorStop(0.55, 'rgba(255, 240, 215, 0.04)');
+        wash.addColorStop(1, 'rgba(42, 28, 18, 0.24)');
+        g.fillStyle = wash;
+        g.fillRect(x0, y0, w, h);
+        // 细腻冷压纸纤维微痕
+        const rng = P.r || Math.random;
+        g.strokeStyle = 'rgba(255, 248, 232, 0.09)';
+        g.lineWidth = Math.max(0.008, h * 0.004);
+        for (let i = 0; i < 18; i++) {
+          const fx = x0 + rng() * w;
+          const fy = y0 + rng() * h;
+          const len = (0.04 + rng() * 0.12) * w;
+          const ang = (rng() - 0.5) * 0.55;
+          g.beginPath();
+          g.moveTo(fx, fy);
+          g.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+          g.stroke();
+        }
+        g.restore();
+      }
       if (accent) {
         P.layer(pts.map(([x, y]) => [x * 0.86, y * 0.88 + 0.08]), accent, {
           shadow: 0.45,

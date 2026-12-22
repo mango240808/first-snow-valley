@@ -10,8 +10,8 @@ import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { createBackCoverNoteTexture } from './ledger-typography.js?v=20261222r26';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
-import { samplePageArchY, makeCurvedGroundPatch } from './ledger-pages-a.js?v=20261222r28';
-import { createStarsMoonRiverFX } from './ledger-poetic-fx.js?v=20261222r28';
+import { samplePageArchY, makeCurvedGroundPatch, tagInteractive } from './ledger-pages-a.js?v=20261222r32';
+import { createStarsMoonRiverFX } from './ledger-poetic-fx.js?v=20261222r32';
 
 function matteMat(color, opts = {}) {
   return paperMaterial({
@@ -41,6 +41,33 @@ function buildCutoutCard(pts, paper, { base = '#2c3b3e', accent = null, thicknes
     paper, thickness, pxPerUnit, seed, back: 'kraft', ink: '#261e19', edgeWidth: 0.045, contact: { amount: 0.16, height: 0.35 },
     paint(P) {
       P.fill(base);
+      if (P.g && P.box) {
+        const g = P.g;
+        const { x0, y0, x1, y1 } = P.box;
+        const h = Math.max(0.01, y1 - y0);
+        const w = Math.max(0.01, x1 - x0);
+        P.clip();
+        const wash = g.createLinearGradient(0, y1, 0, y0);
+        wash.addColorStop(0, 'rgba(255, 245, 224, 0.20)');
+        wash.addColorStop(0.55, 'rgba(240, 226, 200, 0.04)');
+        wash.addColorStop(1, 'rgba(34, 22, 14, 0.26)');
+        g.fillStyle = wash;
+        g.fillRect(x0, y0, w, h);
+        const rng = P.r || Math.random;
+        g.strokeStyle = 'rgba(255, 248, 232, 0.09)';
+        g.lineWidth = Math.max(0.008, h * 0.004);
+        for (let i = 0; i < 16; i++) {
+          const fx = x0 + rng() * w;
+          const fy = y0 + rng() * h;
+          const len = (0.04 + rng() * 0.12) * w;
+          const ang = (rng() - 0.5) * 0.55;
+          g.beginPath();
+          g.moveTo(fx, fy);
+          g.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+          g.stroke();
+        }
+        g.restore();
+      }
       if (accent) P.layer(pts.map(([x, y]) => [x * 0.88, y * 0.90 + 0.06]), accent, { shadow: 0.45, lip: 0.6 });
       if (drawDetail) drawDetail(P);
     },
@@ -646,15 +673,16 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
   newSnowHinge.group.visible = false;
   popGroup.add(newSnowHinge.group);
 
-  // 诗意特效 3：流星汇星带、新月带径向斥力场沉入深靛河水（落笔签名 / 20s 陪伴 / 轻点夜空触发，合书平滑淡隐）
+  // 诗意特效 3：流星汇星带、新月带径向斥力场沉入深靛河水（翻入即温柔显现，落笔签名 / 20s 陪伴 / 轻点夜空可重播完整序列，合书平滑淡隐）
   const starsMoonFX = createStarsMoonRiverFX({ samplePageArchY });
   root.add(starsMoonFX.group);
   const skyHitPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.2, 2.55),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.PlaneGeometry(5.4, 3.1),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
   );
-  skyHitPlane.position.set(2.05, 2.25, -1.56);
-  skyHitPlane.userData.interactive = { type: 'night_sky', pageIndex: 5 };
+  // 置于远山雪丘与极光之前（z = -0.55），覆盖整个右页夜空区，避免被前景山体遮挡射线命中
+  skyHitPlane.position.set(2.45, 2.35, -0.55);
+  tagInteractive(skyHitPlane, { type: 'night_sky', pageIndex: 5 });
   root.add(skyHitPlane);
 
   let flattenMode = null;
@@ -690,6 +718,7 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
       newSnowHinge.reset(0);
       newSnowHinge.group.visible = false;
       starsMoonFX.reset();
+      starsMoonFX.trigger();
       hinges.forEach((h) => { h.reset(0); h.set(1, h.delay); });
       this.syncPlaced(placedItems);
       drawSignature(signed);

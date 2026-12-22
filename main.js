@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261221r25';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261221r25';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261222r32';
 import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
 import { buildCabin } from './cabin.js?v=20261219r20';
 import { createIslandTree } from './island-tree.js?v=20261219r20';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
-import { createTeddyNPC } from './teddy-npc.js?v=20261217p';
+import { createTeddyNPC } from './teddy-npc.js?v=20261222r32';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261219r20';
 import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261221r24';
 import { createSnowballGame } from './snowball-game.js?v=20261219r20';
-import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261219r20';
-import { createChristmasPostbox } from './christmas-postbox.js?v=20261217g';
+import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261222r32';
+import { createChristmasPostbox } from './christmas-postbox.js?v=20261222r32';
 import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261219r20';
 import { createPolaroidCamera } from './polaroid-camera.js';
@@ -4162,10 +4162,29 @@ float deckNoise(vec2 p){
   document.querySelector('.htp-sliders')?.addEventListener('pointerdown', (e) => e.stopPropagation());
   document.querySelector('.htp-sliders')?.addEventListener('click', (e) => e.stopPropagation());
 
-  function canLockPointer() {
-    if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen) return false;
+  function isAnyOverlayOpen() {
+    if (
+      ridgeOrbit.active ||
+      window.__wishDialogOpen ||
+      window.__teddyDialogOpen ||
+      window.__postboxDialogOpen ||
+      window.__fireworkDialogOpen ||
+      window.__polaroidDialogOpen ||
+      window.__ledgerBookOpen ||
+      window.__papercraftBookOpen ||
+      window.__bouquetModalOpen ||
+      window.__snowglobeModalOpen ||
+      window.__wordFadeActive ||
+      window.__wordFadeChoreo?.isActive?.()
+    ) return true;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) return false;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) return true;
+    return false;
+  }
+
+  function canLockPointer() {
+    if (isAnyOverlayOpen()) return false;
+    if (performance.now() - (window.__lastOverlayClosedAt || 0) < 400) return false;
     return true;
   }
 
@@ -4205,6 +4224,23 @@ float deckNoise(vec2 p){
     dragLook.pointerId = null;
   }
 
+  function releaseOverlayInteraction({ iframeEl = null } = {}) {
+    window.__lastOverlayClosedAt = performance.now();
+    clearDragLook();
+    exitLookLock();
+    try { iframeEl?.contentWindow?.blur?.(); } catch (_) {}
+    try { iframeEl?.blur?.(); } catch (_) {}
+    try {
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'IFRAME' || ae === iframeEl || ae.closest?.('[aria-hidden="true"]'))) {
+        ae.blur?.();
+      }
+    } catch (_) {}
+    try { window.focus?.(); } catch (_) {}
+  }
+  window.__fsvReleaseOverlayInteraction = releaseOverlayInteraction;
+  window.__fsvClearDragLook = clearDragLook;
+
   document.addEventListener('pointerlockchange', () => {
     const next = document.pointerLockElement === renderer.domElement;
     if (pointerLocked && !next) lockReleasedAt = performance.now();
@@ -4226,9 +4262,7 @@ float deckNoise(vec2 p){
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (window.__mobileControls?.getState?.().enabled && (e.pointerType === 'touch' || qs.get('mobile') === '1')) return;
     if (ridgeOrbit.active || e.button !== 0) return;
-    if (pointerLocked) return;
-    const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) return;
+    if (pointerLocked || isAnyOverlayOpen()) return;
     dragLook.active = true;
     dragLook.pointerId = e.pointerId;
     dragLook.downX = dragLook.lastX = e.clientX;
@@ -4305,8 +4339,10 @@ float deckNoise(vec2 p){
     if (dragLook.pointerId != null && e.pointerId !== dragLook.pointerId) return;
     const wasClick = dragLook.moved < 6;
     clearDragLook();
-    const justToggledDoor = performance.now() - (window.__lastClickEnteredCabin || 0) < 400;
-    if (wasClick && !justToggledDoor && e.button === 0 && e.target === renderer.domElement && canLockPointer()) {
+    const nowMs = performance.now();
+    const justToggledDoor = nowMs - (window.__lastClickEnteredCabin || 0) < 400;
+    const justClosedOverlay = nowMs - (window.__lastOverlayClosedAt || 0) < 400;
+    if (wasClick && !justToggledDoor && !justClosedOverlay && e.button === 0 && e.target === renderer.domElement && canLockPointer()) {
       requestLookLock();
     }
   });
@@ -4725,7 +4761,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r28';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r32';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -6186,7 +6222,17 @@ float deckNoise(vec2 p){
     }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (window.__isTypingTarget?.(e)) return;
-    if (e.code === 'KeyK' && !window.__wishDialogOpen && !window.__postboxDialogOpen && !window.__fireworkDialogOpen && !window.__teddyDialogOpen) {
+    if (
+      e.code === 'KeyK' &&
+      !window.__wishDialogOpen &&
+      !window.__postboxDialogOpen &&
+      !window.__fireworkDialogOpen &&
+      !window.__teddyDialogOpen &&
+      !window.__bouquetModalOpen &&
+      !window.__papercraftBookOpen &&
+      !window.__ledgerBookOpen &&
+      !window.__snowglobeModalOpen
+    ) {
       e.preventDefault();
       e.stopPropagation();
       polaroidCamera.toggle();

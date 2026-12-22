@@ -411,7 +411,7 @@ export function createChristmasPostbox({
   const modalEl = document.createElement('div');
   modalEl.id = 'christmas-postbox-modal';
   modalEl.style.cssText = [
-    'position:fixed', 'inset:0', 'z-index:46', 'display:none', 'align-items:center', 'justify-content:center',
+    'position:fixed', 'inset:0', 'z-index:960', 'display:none', 'align-items:center', 'justify-content:center',
     'background:rgba(6,12,24,0.62)', 'backdrop-filter:blur(7px)', 'padding:14px',
   ].join(';');
   const pbCardStyle = isMobilePostbox
@@ -855,6 +855,8 @@ export function createChristmasPostbox({
       if (window.__story?.isEnabled?.()) {
         window.__story.trigger('mailbox_open', { keyPoint: 'mailbox' });
       }
+    } else {
+      window.__fsvReleaseOverlayInteraction?.();
     }
   }
 

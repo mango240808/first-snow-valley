@@ -217,6 +217,8 @@ export function createPolaroidCamera({
     previewModal.style.display = previewOpen ? 'flex' : 'none';
     if (previewOpen && document.pointerLockElement) {
       try { document.exitPointerLock?.(); } catch (_) {}
+    } else if (!previewOpen) {
+      window.__fsvReleaseOverlayInteraction?.();
     }
   }
 

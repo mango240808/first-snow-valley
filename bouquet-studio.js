@@ -172,8 +172,11 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         </section>
         <section class="bouquet-stage-pane" aria-label="3D 螺旋花束舞台">
           <div class="bouquet-stage-viewport" id="bouquet-stage-viewport">
-            <span class="bouquet-stage-drag-hint" id="bouquet-drag-hint">拖拽 360° 旋转花束</span>
-            <button type="button" class="bouquet-cyanotype-pill" id="bouquet-cyanotype-pill">蓝晒</button>
+            <span class="bouquet-stage-drag-hint" id="bouquet-drag-hint">拖拽旋转/俯仰 · 滚轮缩放 · 轻点花枝微调</span>
+            <div class="bouquet-stage-pills">
+              <button type="button" class="bouquet-spin-pill is-hidden" id="bouquet-spin-pill">暂停自转</button>
+              <button type="button" class="bouquet-cyanotype-pill" id="bouquet-cyanotype-pill">蓝晒</button>
+            </div>
             <canvas class="bouquet-three-canvas" id="bouquet-three-canvas"></canvas>
             <div class="bouquet-cyanotype-layer" id="bouquet-cyanotype-layer" title="点击画布或枯枝再次绽放">
               <canvas class="bouquet-cyanotype-canvas" id="bouquet-cyanotype-canvas"></canvas>
@@ -186,7 +189,10 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
               <button type="button" class="bouquet-btn" id="bouquet-clear-btn">清空重扎</button>
               <button type="button" class="bouquet-btn" id="bouquet-wrap-btn">包扎花纸：裸束扎</button>
             </div>
-            <button type="button" class="bouquet-btn bouquet-btn-primary" id="bouquet-place-btn">插进窗台花瓶</button>
+            <div class="bouquet-controls-right">
+              <button type="button" class="bouquet-btn" id="bouquet-save-btn">保存花束图</button>
+              <button type="button" class="bouquet-btn bouquet-btn-primary" id="bouquet-place-btn">插进窗台花瓶</button>
+            </div>
           </footer>
         </section>
       </div>
@@ -214,10 +220,12 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   const cyanoLayer = modal.querySelector("#bouquet-cyanotype-layer");
   const cyanoCanvas = modal.querySelector("#bouquet-cyanotype-canvas");
   const cyanoPill = modal.querySelector("#bouquet-cyanotype-pill");
+  const spinPill = modal.querySelector("#bouquet-spin-pill");
   const dragHint = modal.querySelector("#bouquet-drag-hint");
   const undoBtn = modal.querySelector("#bouquet-undo-btn");
   const clearBtn = modal.querySelector("#bouquet-clear-btn");
   const wrapBtn = modal.querySelector("#bouquet-wrap-btn");
+  const saveBtn = modal.querySelector("#bouquet-save-btn");
   const placeBtn = modal.querySelector("#bouquet-place-btn");
 
   // ── 蓝晒扉页引擎 ──
@@ -240,12 +248,25 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   let threeElapsed = 0;
 
   // 每枝花的独立阻尼二阶弹簧状态
-  // { flowerId, pivot, uniforms, dispose, angleX, angleZ, velX, velZ, popScale }
+  // { flowerId, pivot, uniforms, dispose, angleX, angleZ, velX, velZ, nudgeX, nudgeZ, popScale }
   const stemEntries = [];
   let rotY = 0;
   let rotVelY = 0;
+  let rotX = 0;
+  let rotVelX = 0;
+  let autoRotate = true;
+  let userZoom = 1.0;
   let dragging = false;
   let lastPtrX = 0;
+  let lastPtrY = 0;
+  let ptrDownX = 0;
+  let ptrDownY = 0;
+  let ptrMoved = 0;
+  let lastPinchDist = 0;
+  let lastNudgedStemIndex = -1;
+  const activePointers = new Map();
+  const stageRaycaster = new THREE.Raycaster();
+  const stageNdc = new THREE.Vector2();
   const camPosTarget = new THREE.Vector3(0, 0.34, 2.75);
   const camLookCurrent = new THREE.Vector3(0, 0.32, 0);
   const camLookTarget = new THREE.Vector3(0, 0.32, 0);
@@ -299,12 +320,13 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       // 目标高度占视口 ~69%（半高占 0.69），宽度 360° 旋转占视口 <= 78%
       const distV = (h * 0.5) / (tanHalfV * 0.69);
       const distH = rotRadius / (tanHalfH * 0.78);
-      // 加上适度前景深度余量，确保 360° 旋转透视近端永不溢出四边
-      const dist = Math.max(distV, distH) + rotRadius * 0.42;
+      // 加上适度前景深度余量，确保 360° 旋转与俯仰透视近端永不溢出四边
+      const baseDist = Math.max(1.45, Math.max(distV, distH) + rotRadius * 0.46);
+      const finalDist = THREE.MathUtils.clamp(baseDist / userZoom, 1.15, baseDist * 1.55);
       // 略微下移 lookAt.y 让花束视觉微上浮，留足底部工具栏呼吸间距
       const lookY = center.y - h * 0.035;
       camLookTarget.set(0, lookY, 0);
-      camPosTarget.set(0, lookY + h * 0.04, Math.max(1.45, dist));
+      camPosTarget.set(0, lookY + h * 0.04, finalDist);
     }
 
     if (immediate) {
@@ -452,6 +474,8 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         angleZ: isNew ? 0.24 : 0,
         velX: isNew ? (Math.random() - 0.5) * 1.4 : (impulseIndex >= 0 ? (Math.random() - 0.5) * 0.65 : 0),
         velZ: isNew ? -2.2 : (impulseIndex >= 0 ? (Math.random() - 0.5) * 0.65 : 0),
+        nudgeX: 0,
+        nudgeZ: 0,
         popScale: isNew ? 0.35 : 1.0,
       });
     });
@@ -494,20 +518,23 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
 
     const showCyanotype = manualCyanotype || stems.length === 0;
     if (!showCyanotype && renderer && scene && camera) {
-      // 自由松手后轻缓呼吸自转
+      // 自由松手后轻缓呼吸自转（可暂停）与俯仰阻尼
       if (!dragging) {
         rotVelY *= Math.exp(-5.2 * dt);
-        rotY += (rotVelY + 0.14) * dt;
+        rotVelX *= Math.exp(-6.5 * dt);
+        rotY += (rotVelY + (autoRotate ? 0.14 : 0)) * dt;
+        rotX = THREE.MathUtils.clamp(rotX + rotVelX * dt, -0.45, 0.45);
       }
       bouquetPivot.rotation.y = rotY;
+      bouquetPivot.rotation.x = rotX;
       bouquetPivot.position.y = Math.sin(threeElapsed * 1.35) * 0.012;
 
-      // 阻尼二阶弹簧积分（胡克定律 + 阻尼，每枝独立更新）
+      // 阻尼二阶弹簧积分（胡克定律 + 阻尼，每枝独立更新并围绕轻拨微调角平衡）
       const inertia = THREE.MathUtils.clamp(rotVelY * 0.16, -0.32, 0.32);
       for (let i = 0; i < stemEntries.length; i++) {
         const e = stemEntries[i];
-        const accX = -SPRING_K * e.angleX - SPRING_DAMP * e.velX + inertia * 14.0;
-        const accZ = -SPRING_K * e.angleZ - SPRING_DAMP * e.velZ;
+        const accX = -SPRING_K * (e.angleX - e.nudgeX) - SPRING_DAMP * e.velX + inertia * 14.0;
+        const accZ = -SPRING_K * (e.angleZ - e.nudgeZ) - SPRING_DAMP * e.velZ;
         e.velX = THREE.MathUtils.clamp(e.velX + accX * dt, -6.5, 6.5);
         e.velZ = THREE.MathUtils.clamp(e.velZ + accZ * dt, -6.5, 6.5);
         e.angleX = THREE.MathUtils.clamp(e.angleX + e.velX * dt, -0.45, 0.45);
@@ -551,6 +578,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       cyanoLayer.classList.remove("is-hidden");
       cyanoPill.classList.add("is-cyanotype-active");
       cyanoPill.textContent = stems.length > 0 ? "返回花束" : "蓝晒";
+      spinPill?.classList.add("is-hidden");
       dragHint.style.opacity = "0";
       if (open) {
         cyanotype.resize();
@@ -560,6 +588,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       cyanoLayer.classList.add("is-hidden");
       cyanoPill.classList.remove("is-cyanotype-active");
       cyanoPill.textContent = "蓝晒";
+      spinPill?.classList.remove("is-hidden");
       dragHint.style.opacity = "1";
       // 淡出 450ms 期间立即或淡出结束即彻底休眠蓝晒动画循环（零 CPU/GPU 浪费）
       cyanotype.pause();
@@ -571,7 +600,12 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     undoBtn.disabled = stems.length === 0;
     clearBtn.disabled = stems.length === 0;
     wrapBtn.disabled = stems.length === 0;
+    if (saveBtn) saveBtn.disabled = stems.length === 0;
     placeBtn.disabled = stems.length === 0;
+    if (spinPill) {
+      spinPill.textContent = autoRotate ? "暂停自转" : "恢复自转";
+      spinPill.classList.toggle("is-paused", !autoRotate);
+    }
     const style = WRAP_STYLES[wrapStyleIndex] || WRAP_STYLES[0];
     wrapBtn.textContent = `包扎花纸：${style.label}`;
 
@@ -944,6 +978,152 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     return true;
   }
 
+  function releaseAllPointerCaptures() {
+    for (const pid of activePointers.keys()) {
+      try {
+        if (threeCanvas.hasPointerCapture?.(pid)) {
+          threeCanvas.releasePointerCapture(pid);
+        }
+      } catch (_) {}
+    }
+    activePointers.clear();
+    dragging = false;
+    lastPinchDist = 0;
+  }
+
+  function setAutoRotate(next) {
+    autoRotate = !!next;
+    if (!autoRotate) {
+      rotVelY = 0;
+      rotVelX = 0;
+    }
+    syncUi();
+  }
+
+  function nudgeStem(index, dirX = 1, dirZ = 1) {
+    const e = stemEntries[index];
+    if (!e) return false;
+    const stepX = (dirX >= 0 ? 1 : -1) * 0.085;
+    const stepZ = (dirZ >= 0 ? 1 : -1) * 0.07;
+    e.nudgeX = THREE.MathUtils.clamp(e.nudgeX + stepX, -0.22, 0.22);
+    e.nudgeZ = THREE.MathUtils.clamp(e.nudgeZ + stepZ, -0.22, 0.22);
+    e.velX = THREE.MathUtils.clamp(e.velX + stepX * 16.0, -5.0, 5.0);
+    e.velZ = THREE.MathUtils.clamp(e.velZ + stepZ * 14.0, -5.0, 5.0);
+    lastNudgedStemIndex = index;
+    sfx.playPaperRustle();
+    return true;
+  }
+
+  function nudgeStemAtClient(clientX, clientY) {
+    if (!camera || stemEntries.length === 0) return false;
+    const rect = threeCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    stageNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    stageNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    stageRaycaster.setFromCamera(stageNdc, camera);
+    const pivots = stemEntries.map((e) => e.pivot);
+    const hits = stageRaycaster.intersectObjects(pivots, true);
+    if (!hits || hits.length === 0) return false;
+    let obj = hits[0].object;
+    while (obj && obj.parent && obj.parent !== bouquetPivot) {
+      obj = obj.parent;
+    }
+    const idx = stemEntries.findIndex((e) => e.pivot === obj);
+    if (idx < 0) return false;
+    const dirX = stageNdc.x >= 0 ? 1 : -1;
+    const dirZ = stageNdc.y >= 0 ? -1 : 1;
+    return nudgeStem(idx, dirX, dirZ);
+  }
+
+  function exportBouquetPng({ triggerDownload = true } = {}) {
+    if (stems.length === 0 || !renderer || !scene || !camera) return null;
+    const prevAuto = autoRotate;
+    autoRotate = false;
+    rotVelY = 0;
+    rotVelX = 0;
+    bouquetPivot.rotation.y = rotY;
+    bouquetPivot.rotation.x = rotX;
+    camera.lookAt(camLookCurrent);
+    renderer.render(scene, camera);
+
+    const srcW = Math.max(1, threeCanvas.width || 640);
+    const srcH = Math.max(1, threeCanvas.height || 540);
+    const outW = Math.max(1200, srcW);
+    const outH = Math.round((outW * srcH) / srcW);
+
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const ctx = outCanvas.getContext("2d");
+
+    // 暖棉纸渐变底图
+    const bg = ctx.createRadialGradient(
+      outW * 0.5,
+      outH * 0.42,
+      outW * 0.06,
+      outW * 0.5,
+      outH * 0.5,
+      Math.max(outW, outH) * 0.72,
+    );
+    bg.addColorStop(0, "#faf5ec");
+    bg.addColorStop(0.58, "#efe5d3");
+    bg.addColorStop(1, "#e2d4bc");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, outW, outH);
+
+    // 柔和棉纸四角暗晕
+    const vig = ctx.createRadialGradient(
+      outW * 0.5,
+      outH * 0.5,
+      outW * 0.32,
+      outW * 0.5,
+      outH * 0.5,
+      Math.max(outW, outH) * 0.72,
+    );
+    vig.addColorStop(0, "rgba(110, 86, 62, 0)");
+    vig.addColorStop(1, "rgba(92, 68, 46, 0.14)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, outW, outH);
+
+    ctx.drawImage(threeCanvas, 0, 0, outW, outH);
+
+    // 角落细雅款识
+    ctx.save();
+    ctx.font = `500 ${Math.max(16, Math.round(outW * 0.015))}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillStyle = "rgba(104, 82, 58, 0.58)";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`初雪山谷 · 雪夜花束 (${stems.length} 枝)`, outW - Math.round(outW * 0.028), outH - Math.round(outH * 0.026));
+    ctx.restore();
+
+    const dataUrl = outCanvas.toDataURL("image/png");
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+    const filename = `first-snow-valley-bouquet-${stamp}.png`;
+
+    if (triggerDownload) {
+      try {
+        const a = document.createElement("a");
+        a.download = filename;
+        a.href = dataUrl;
+        a.rel = "noopener";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch (_) {}
+      onToast?.("已保存高清花束图");
+    }
+
+    autoRotate = prevAuto;
+    return {
+      ok: true,
+      width: outW,
+      height: outH,
+      dataUrlLength: dataUrl.length,
+      filename,
+    };
+  }
+
   function setOpen(next) {
     const target = !!next;
     if (target === open) return;
@@ -968,7 +1148,8 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         window.cancelAnimationFrame(threeRafId);
         threeRafId = 0;
       }
-      dragging = false;
+      releaseAllPointerCaptures();
+      window.__fsvReleaseOverlayInteraction?.();
     }
     onOpenChange?.(open);
   }
@@ -1053,28 +1234,96 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     syncDualStage({ autoBloom: manualCyanotype });
   });
 
+  spinPill?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setAutoRotate(!autoRotate);
+  });
+
   undoBtn.addEventListener("click", undoLast);
   clearBtn.addEventListener("click", clearAll);
   wrapBtn.addEventListener("click", cycleWrapStyle);
+  saveBtn?.addEventListener("click", () => exportBouquetPng({ triggerDownload: true }));
   placeBtn.addEventListener("click", placeInVase);
 
-  // 360° 指针/单指拖拽旋转观察
+  // 360° 水平旋转 + 上下俯仰 (±0.45 rad) + 双指/滚轮缩放 + 单枝轻点微调
   threeCanvas.addEventListener("pointerdown", (e) => {
     if (manualCyanotype || stems.length === 0) return;
-    dragging = true;
-    lastPtrX = e.clientX;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { threeCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    if (activePointers.size === 1) {
+      dragging = true;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+      ptrDownX = e.clientX;
+      ptrDownY = e.clientY;
+      ptrMoved = 0;
+      lastPinchDist = 0;
+    } else if (activePointers.size === 2) {
+      dragging = false;
+      const pts = Array.from(activePointers.values());
+      lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
   });
   threeCanvas.addEventListener("pointermove", (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2) {
+      const pts = Array.from(activePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (lastPinchDist > 8 && dist > 8) {
+        const ratio = dist / lastPinchDist;
+        userZoom = THREE.MathUtils.clamp(userZoom * ratio, 0.72, 1.48);
+        fitBouquetCamera({ immediate: false });
+      }
+      lastPinchDist = dist;
+      return;
+    }
     if (!dragging) return;
     const dx = e.clientX - lastPtrX;
+    const dy = e.clientY - lastPtrY;
     lastPtrX = e.clientX;
+    lastPtrY = e.clientY;
+    ptrMoved += Math.hypot(dx, dy);
     rotY += dx * 0.011;
     rotVelY = THREE.MathUtils.clamp(dx * 0.28, -9.5, 9.5);
+    rotX = THREE.MathUtils.clamp(rotX + dy * 0.008, -0.45, 0.45);
+    rotVelX = THREE.MathUtils.clamp(dy * 0.14, -4.0, 4.0);
   });
-  const endDrag = () => { dragging = false; };
+  const endDrag = (e) => {
+    const wasTap = dragging && activePointers.size === 1 && ptrMoved < 7 && e?.type === "pointerup";
+    const tapX = e?.clientX ?? ptrDownX;
+    const tapY = e?.clientY ?? ptrDownY;
+    if (e && activePointers.has(e.pointerId)) {
+      try {
+        if (threeCanvas.hasPointerCapture?.(e.pointerId)) {
+          threeCanvas.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+      activePointers.delete(e.pointerId);
+    }
+    if (activePointers.size === 0) {
+      dragging = false;
+      lastPinchDist = 0;
+    } else if (activePointers.size === 1) {
+      const only = Array.from(activePointers.values())[0];
+      lastPtrX = only.x;
+      lastPtrY = only.y;
+      dragging = true;
+      lastPinchDist = 0;
+    }
+    if (wasTap) {
+      nudgeStemAtClient(tapX, tapY);
+    }
+  };
   threeCanvas.addEventListener("pointerup", endDrag);
   threeCanvas.addEventListener("pointercancel", endDrag);
+  threeCanvas.addEventListener("wheel", (e) => {
+    if (manualCyanotype || stems.length === 0) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.07 : 0.935;
+    userZoom = THREE.MathUtils.clamp(userZoom * factor, 0.72, 1.48);
+    fitBouquetCamera({ immediate: false });
+  }, { passive: false });
 
   window.addEventListener("resize", () => {
     if (!open) return;
@@ -1109,6 +1358,18 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       rotY += deltaRad;
       rotVelY = velocity;
     },
+    setAutoRotate,
+    toggleAutoRotate: () => setAutoRotate(!autoRotate),
+    setTilt: (rad) => {
+      rotX = THREE.MathUtils.clamp(Number(rad) || 0, -0.45, 0.45);
+      rotVelX = 0;
+    },
+    setZoom: (z) => {
+      userZoom = THREE.MathUtils.clamp(Number(z) || 1.0, 0.72, 1.48);
+      fitBouquetCamera({ immediate: false });
+    },
+    nudgeStem,
+    exportBouquetPng,
     getState: () => ({
       open,
       stemCount: stems.length,
@@ -1117,7 +1378,11 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       manualCyanotype,
       showingCyanotype: manualCyanotype || stems.length === 0,
       cyanotypeRunning: cyanotype.isRunning(),
+      autoRotate,
       rotY: Number(rotY.toFixed(3)),
+      rotX: Number(rotX.toFixed(3)),
+      userZoom: Number(userZoom.toFixed(3)),
+      lastNudgedStemIndex,
     }),
     getCyanotypeState: () => cyanotype.getState(),
     getSpringTelemetry: () => {

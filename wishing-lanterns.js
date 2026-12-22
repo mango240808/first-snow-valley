@@ -665,6 +665,8 @@ export function createWishingLanternSystem({
         }
         setTimeout(() => { wishInputEl.focus(); wishInputEl.select(); }, 30);
       }
+    } else {
+      window.__fsvReleaseOverlayInteraction?.();
     }
     if (typeof onDialogToggle === 'function') onDialogToggle(dialogOpen);
   }
