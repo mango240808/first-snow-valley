@@ -4165,7 +4165,7 @@ float deckNoise(vec2 p){
   function canLockPointer() {
     if (ridgeOrbit.active || window.__wishDialogOpen || window.__teddyDialogOpen || window.__postboxDialogOpen || window.__fireworkDialogOpen || window.__polaroidDialogOpen) return false;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return false;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) return false;
     return true;
   }
 
@@ -4228,7 +4228,7 @@ float deckNoise(vec2 p){
     if (ridgeOrbit.active || e.button !== 0) return;
     if (pointerLocked) return;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) return;
     dragLook.active = true;
     dragLook.pointerId = e.pointerId;
     dragLook.downX = dragLook.lastX = e.clientX;
@@ -4244,7 +4244,7 @@ float deckNoise(vec2 p){
   addEventListener('mousemove', (e) => {
     if (!pointerLocked || ridgeOrbit.active) return;
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) return;
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) return;
     if (pointerLockSkipFrames > 0) {
       pointerLockSkipFrames -= 1;
       return;
@@ -4276,7 +4276,7 @@ float deckNoise(vec2 p){
       return;
     }
     const sh = window.__christmas?.getSharedState?.();
-    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive)) {
+    if (sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen)) {
       clearDragLook();
       return;
     }
@@ -4725,7 +4725,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r27';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r28';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -7615,7 +7615,7 @@ float deckNoise(vec2 p){
     isOverlayActive: () => {
       const sh = window.__christmas?.getSharedState?.();
       return !!(
-        sh?.diaryOpen || sh?.snowglobeOpen || sh?.shredTreeActive
+        sh?.diaryOpen || sh?.snowglobeOpen || sh?.shredTreeActive || sh?.bouquetOpen
         || window.__teddyDialogOpen || window.__wishDialogOpen
         || window.__postboxDialogOpen || window.__fireworkDialogOpen
         || window.__polaroidDialogOpen || photoPreviewOpen
@@ -7726,7 +7726,7 @@ float deckNoise(vec2 p){
   function syncCrosshairAndAim(nowMs) {
     const shUI = window.__christmas?.getSharedState?.();
     const modalActive = !!(
-      (shUI && (shUI.diaryOpen || shUI.snowglobeOpen || shUI.telescopeActive || shUI.shredTreeActive))
+      (shUI && (shUI.diaryOpen || shUI.snowglobeOpen || shUI.telescopeActive || shUI.shredTreeActive || shUI.bouquetOpen))
       || window.__teddyDialogOpen || window.__wishDialogOpen
       || window.__postboxDialogOpen || window.__fireworkDialogOpen
       || window.__polaroidDialogOpen || window.__polaroidActive
@@ -7757,7 +7757,7 @@ float deckNoise(vec2 p){
     mobileControls?.update?.();
     const { modalActive: modalActiveTop, shUI } = syncCrosshairAndAim(nowLoopTop);
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
-    if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || document.hidden) && !shotOnce) {
+    if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || window.__bouquetModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();
       return;
     }
@@ -7969,7 +7969,7 @@ float deckNoise(vec2 p){
     syncIndoorCulling(useIndoorRender);
     if (!useIndoorRender) outdoorLightPool.update(camera.position, fwd, dt);
     cabin.root.visible = !scopeActive;
-    if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen){
+    if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen && !window.__bouquetModalOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
         // P0 错峰调度：流畅档彻底跳过折射 Pass；高画质档折射落奇数帧（% 2 === 1），与 CSM 阴影偶数帧（% 2 === 0）完全错开消除锯齿尖峰
@@ -8259,7 +8259,7 @@ float deckNoise(vec2 p){
   window.__dbg.setCrosshairPreview = (on) => {
     crosshairPreview = !!on;
     const sh = window.__christmas?.getSharedState?.();
-    const modal = !!(sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive));
+    const modal = !!(sh && (sh.diaryOpen || sh.snowglobeOpen || sh.telescopeActive || sh.shredTreeActive || sh.bouquetOpen));
     if (crosshairEl) crosshairEl.classList.toggle('is-visible', (pointerLocked || crosshairPreview) && !ridgeOrbit.active && !modal);
     if (lockHintEl) lockHintEl.classList.toggle('is-visible', !pointerLocked && !crosshairPreview && !ridgeOrbit.active && !modal);
   };

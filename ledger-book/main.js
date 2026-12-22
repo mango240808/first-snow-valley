@@ -16,10 +16,10 @@ import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
   buildCoverScene, buildPrologueSpread, buildSpread1Sample,
   buildSpread2Curtain, buildSpread3Lantern,
-} from './ledger-pages-a.js';
+} from './ledger-pages-a.js?v=20261222r28';
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
-} from './ledger-pages-b.js?v=20261222r26';
+} from './ledger-pages-b.js?v=20261222r28';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -1082,6 +1082,7 @@ function completeSignature() {
   sigOverlay.hidden = true;
   store.setSignatureDone(true);
   pageScenes.get(5).setSigned(true);
+  pageScenes.get(5).triggerStarsMoon?.();
   audio.playSlotClick();
   showLine(pageDefsByIndex.get(5).lines.afterSignature);
   renderMechDock();
@@ -1112,8 +1113,9 @@ function stopAccompany(completed) {
   accompanyBanner.hidden = true;
   if (completed) {
     store.setAccompanied(true);
-    // 条件满足：左页末行墨迹未干浮现「今年，他问我了。」
+    // 条件满足：左页末行墨迹未干浮现「今年，他问我了。」并演绎星月沉河
     typographies.get(5).render({ showConditionalFinalLine: true });
+    pageScenes.get(5).triggerStarsMoon?.();
     audio.playSlotClick();
     renderMechDock();
   }
@@ -1132,9 +1134,10 @@ function triggerEnding(choice) {
   if (endingChoreoInFlight) return;
   stopAccompany(false);
 
-  // 合书结局：先平滑收起细读卡片并还原视角、隐藏下三分之一 HUD 并禁用按钮，通知主窗口播放顶层「remember → me」
+  // 合书结局：先平滑收起细读卡片并还原视角、隐藏下三分之一 HUD 并禁用按钮，同步淡隐星月层，通知主窗口播放顶层「remember → me」
   if (choice === 'close') {
     endingChoreoInFlight = true;
+    pageScenes.get(5)?.fadeOutStarsMoon?.();
     if (closeReadMode) setCloseReadMode(false);
     clearLine();
     setWordFadeChoreoUiLocked(true);
@@ -1260,6 +1263,11 @@ canvas.addEventListener('pointerdown', (e) => {
       canvas.style.cursor = 'grabbing';
     } else if (hit.type === 'lantern' && currentIndex === 3) {
       pg?.attemptHang?.();
+    } else if (hit.type === 'curtain' && currentIndex === 2) {
+      pg?.triggerPetalGust?.(145, 1.04);
+      audio.playSlotClick();
+    } else if (hit.type === 'night_sky' && currentIndex === 5) {
+      pg?.triggerStarsMoon?.();
     }
   }
 });
@@ -1301,9 +1309,9 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
 
-  if (currentIndex >= 0 && currentIndex <= 3) {
+  if ((currentIndex >= 0 && currentIndex <= 3) || currentIndex === 5) {
     const hover = hitInteractive3D(e);
-    canvas.style.cursor = hover ? (hover.type === 'lantern' ? 'pointer' : 'grab') : 'default';
+    canvas.style.cursor = hover ? ((hover.type === 'lantern' || hover.type === 'curtain' || hover.type === 'night_sky') ? 'pointer' : 'grab') : 'default';
   } else {
     canvas.style.cursor = currentIndex === -1 ? 'pointer' : 'default';
   }
@@ -1755,5 +1763,19 @@ window.__ledgerDebug = {
       generateMipmaps: t.leftTex.generateMipmaps,
     } : null;
   },
+  triggerPoeticFx: (pageIdx) => {
+    const idx = typeof pageIdx === 'number' ? pageIdx : currentIndex;
+    const pg = pageScenes.get(idx);
+    if (!pg) return false;
+    if (idx === 2) { pg.triggerPetalGust?.(185, 1.08); return true; }
+    if (idx === 3) { pg.triggerSnowGust?.(); return true; }
+    if (idx === 5) { pg.triggerStarsMoon?.(); return true; }
+    return false;
+  },
+  getPoeticFxStats: (pageIdx) => {
+    const idx = typeof pageIdx === 'number' ? pageIdx : currentIndex;
+    return pageScenes.get(idx)?.getFxStats?.() || null;
+  },
+  getRenderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
   getCutoutStatus: () => ({ ready: cutouts.ready, count: cutouts.count, manifest: cutouts.manifest }),
 };

@@ -1,4 +1,5 @@
 import * as THREE from "../../vendor/three.module.min.js";
+import { buildCabinVaseBouquet, loadSavedBouquetRecipe, VASE_PROFILE } from "../../bouquet-flowers.js?v=20261222r31";
 import {
   box,
   bevelBox,
@@ -61,12 +62,16 @@ function makeContourMapTexture() {
   return tex;
 }
 
-function createDeepWindow(materials, w = 0.96, h = 1.18) {
+function createDeepWindow(materials, w = 0.96, h = 1.18, extraSillDepth = 0) {
   const win = group("deep-window");
   const depth = 0.18;
   const frameT = 0.065;
   win.add(bevelBox(w + frameT * 2.2, frameT, depth, 0.008, materials.darkOak, 0, h / 2 + frameT / 2, 0));
-  win.add(bevelBox(w + frameT * 2.8, 0.06, depth + 0.08, 0.008, materials.darkOak, 0, -h / 2 - 0.03, 0.03));
+  const sillD = depth + 0.08 + extraSillDepth;
+  const sillZ = 0.03 + extraSillDepth * 0.5;
+  const sillMesh = bevelBox(w + frameT * 2.8, 0.06, sillD, 0.008, materials.darkOak, 0, -h / 2 - 0.03, sillZ);
+  sillMesh.name = "window-sill";
+  win.add(sillMesh);
   win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, -w / 2 - frameT / 2, 0, 0));
   win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, w / 2 + frameT / 2, 0, 0));
   win.add(box(0.028, h, 0.035, materials.darkOak, 0, 0, -0.02));
@@ -987,10 +992,119 @@ export function createRoom(materials, textures, heroAssets = null) {
     fw.rotation.y = Math.PI;
     room.add(fw);
   }
-  const sideWin = createDeepWindow(materials, 0.96, 1.18);
+  const sideWin = createDeepWindow(materials, 0.96, 1.18, 0.09);
+  sideWin.name = "right-side-window";
   sideWin.position.set(hw - 0.03, 1.50, 0.35);
   sideWin.rotation.y = -Math.PI / 2;
   room.add(sideWin);
+
+  // ── 窗台独立治愈交互组：复古窄口通透玻璃花瓶（含 bouquetSlotGroup）+ 微摊开布面《雪谷花影相册》──
+  sideWin.updateMatrixWorld(true);
+  const sillMeshObj = sideWin.getObjectByName("window-sill");
+  const SILL_TOP_Y = sillMeshObj ? new THREE.Box3().setFromObject(sillMeshObj).max.y : 0.910;
+  const bouquetSet = group("windowsill-bouquet-set");
+  bouquetSet.userData.noBatch = true;
+  bouquetSet.userData.noLightmap = true;
+
+  // 1) 复古窄口通透玻璃花瓶（LatheGeometry + 清水液面 + bouquetSlotGroup 挂点）
+  const vaseGroup = group("windowsill-glass-vase");
+  vaseGroup.position.set(2.742, SILL_TOP_Y, 0.14);
+  const vaseGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6f1f6,
+    roughness: 0.08,
+    metalness: 0.02,
+    transmission: 0.72,
+    transparent: true,
+    opacity: 0.62,
+    thickness: 0.015,
+    ior: 1.48,
+    clearcoat: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const vaseProfile = VASE_PROFILE;
+  const vaseMesh = lathe(vaseProfile, vaseGlassMat, 24, { cast: false, receive: false });
+  vaseMesh.renderOrder = 4;
+  vaseMesh.userData.noBatch = true;
+  vaseGroup.add(vaseMesh);
+
+  // 瓶底微青清水液面
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0xb9d6e4,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+  const waterCyl = cylinder(0.046, 0.040, 0.072, waterMat, 0, 0.042, 0, 18, { cast: false, receive: false });
+  waterCyl.renderOrder = 3;
+  waterCyl.userData.noBatch = true;
+  vaseGroup.add(waterCyl);
+
+  // 瓶口微细黄铜束口装饰环（提升近景精致感与可识别度）
+  const neckRing = torus(0.0245, 0.0028, materials.brass, 0, 0.194, 0, 8, 20, { cast: false });
+  neckRing.rotation.x = Math.PI / 2;
+  vaseGroup.add(neckRing);
+
+  // 预留挂点（与瓶底 y=0 对齐，确保花茎样条 1:1 遵循瓶腹/瓶颈/瓶口硬收束约束）
+  const bouquetSlotGroup = group("bouquetSlotGroup");
+  bouquetSlotGroup.position.set(0, 0, 0);
+  bouquetSlotGroup.userData.noBatch = true;
+  vaseGroup.add(bouquetSlotGroup);
+  // 花瓶严格贴地校准 + 瓶底接触暗影
+  vaseGroup.updateMatrixWorld(true);
+  const vaseSnapBox = new THREE.Box3().setFromObject(vaseMesh);
+  vaseGroup.position.y += SILL_TOP_Y - vaseSnapBox.min.y - 0.0004;
+  bouquetSet.add(vaseGroup);
+  bouquetSet.add(contactShadowDecal(0.145, 0.145, materials.contactShadow, 2.742, 0.14, SILL_TOP_Y + 0.0008, 0.56));
+
+  // 2) 旁置微摊开的布面《雪谷花影相册》（蓝晒亚麻布封面 + 棉纸内页 + 压花小画页）
+  const albumGroup = group("windowsill-flower-album");
+  albumGroup.position.set(2.742, SILL_TOP_Y, 0.50);
+  albumGroup.rotation.y = -Math.PI / 2 + 0.12;
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0x223e5c, roughness: 0.86, metalness: 0.02 });
+  const albumCoverL = bevelBox(0.088, 0.008, 0.116, 0.002, clothMat, -0.046, 0.005, 0, { cast: false });
+  albumCoverL.rotation.z = 0.055;
+  const albumCoverR = bevelBox(0.088, 0.008, 0.116, 0.002, clothMat, 0.046, 0.005, 0, { cast: false });
+  albumCoverR.rotation.z = -0.055;
+  const albumSpine = box(0.014, 0.011, 0.116, clothMat, 0, 0.0055, 0, { cast: false });
+  const pageMat = new THREE.MeshStandardMaterial({ color: 0xc7b89c, roughness: 0.93 });
+  const pageL = box(0.078, 0.006, 0.104, pageMat, -0.043, 0.0115, 0, { cast: false });
+  pageL.rotation.z = 0.06;
+  const pageR = box(0.078, 0.006, 0.104, pageMat, 0.043, 0.0115, 0, { cast: false });
+  pageR.rotation.z = -0.06;
+  // 右页蓝晒压花小相片贴片
+  const photoPlateMat = new THREE.MeshStandardMaterial({ color: 0x163c63, roughness: 0.72 });
+  const photoPlate = box(0.052, 0.002, 0.072, photoPlateMat, 0.044, 0.0155, 0, { cast: false });
+  photoPlate.rotation.z = -0.06;
+  albumGroup.add(albumCoverL, albumCoverR, albumSpine, pageL, pageR, photoPlate);
+  // 最终旋转/缩放设定完毕后，用世界包围盒最低点（Box3.min.y）强制贴合窗台顶面，确保缝隙 <= 0.5mm
+  albumGroup.updateMatrixWorld(true);
+  const albumSnapBox = new THREE.Box3().setFromObject(albumGroup);
+  albumGroup.position.y += SILL_TOP_Y - albumSnapBox.min.y - 0.0005;
+  bouquetSet.add(albumGroup);
+  // 紧贴窗台顶面的柔和接触阴影贴花，彻底消除视觉悬浮感
+  bouquetSet.add(contactShadowDecal(0.165, 0.225, materials.contactShadow, 2.742, 0.50, SILL_TOP_Y + 0.0008, 0.64));
+
+  setInteractive(bouquetSet, "open-bouquet-studio");
+  room.add(bouquetSet);
+
+  let currentVaseBouquet = null;
+  function setVaseBouquet(recipe) {
+    if (currentVaseBouquet) {
+      bouquetSlotGroup.remove(currentVaseBouquet.group);
+      currentVaseBouquet.dispose();
+      currentVaseBouquet = null;
+    }
+    if (recipe && Array.isArray(recipe.stems) && recipe.stems.length > 0) {
+      currentVaseBouquet = buildCabinVaseBouquet(THREE, recipe);
+      bouquetSlotGroup.add(currentVaseBouquet.group);
+    }
+  }
+  const initialSavedBouquet = loadSavedBouquetRecipe();
+  if (initialSavedBouquet && initialSavedBouquet.stems.length > 0) {
+    setVaseBouquet(initialSavedBouquet);
+  }
 
   // 右墙前段挂复古木框「雪谷等高线地图」
   const mapFrame = group("valley-map");
@@ -1075,6 +1189,18 @@ export function createRoom(materials, textures, heroAssets = null) {
 
   return {
     group: room,
+    bouquetSlotGroup,
+    setVaseBouquet,
+    getBouquetPropRefs: () => ({
+      bouquetSet,
+      vaseGroup,
+      albumGroup,
+      bouquetSlotGroup,
+      sideWin,
+      sillMeshObj,
+      sillTopY: SILL_TOP_Y,
+      mapFrame,
+    }),
     anchors: {
       chandelier: new THREE.Vector3(0.05, 2.58, 0.0),
       sconceL: new THREE.Vector3(-1.38, 1.85, -hd + 0.24),

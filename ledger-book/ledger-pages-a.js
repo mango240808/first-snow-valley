@@ -10,6 +10,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal } from './ledger-cutouts.js';
+import { createCurtainPetalsFX, createBranchSnowRipplesFX } from './ledger-poetic-fx.js?v=20261222r28';
 
 export const BOOK_HALF_W = 5.4;
 export const BOOK_H = 6.2;
@@ -839,11 +840,13 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
 
     curtainLeftCut.position.set(0.80, winY + 0.02, -1.12);
     curtainLeft = curtainLeftCut;
+    tagInteractive(curtainLeftCut, { type: 'curtain', pageIndex: 2 });
     cabinStage.add(curtainLeftCut);
 
     if (curtainRightCut) {
       curtainRightCut.position.set(1.50, winY + 0.02, -1.06);
       curtainRight = curtainRightCut;
+      tagInteractive(curtainRightCut, { type: 'curtain', pageIndex: 2 });
       curtainRightCut.traverse((o) => { if (o.isMesh && o.material) curtainRightMats.push(...(Array.isArray(o.material) ? o.material : [o.material])); });
       cabinStage.add(curtainRightCut);
     }
@@ -902,12 +905,18 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
   const cHinge = hinge(cabinStage, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.72, spring: sp });
   root.add(cHinge.group);
 
+  // 诗意特效 1：婚纱蕾丝窗帘拉开时涌出漫天 3D 翻飞花瓣雨（InstancedMesh 240 片，零 GC）
+  const curtainPetalsFX = createCurtainPetalsFX({ samplePageArchY });
+  root.add(curtainPetalsFX.group);
+
   let progress = 0;
+  let lastBurstProgress = 0;
   let overlapTimer = 0;
   let overlapTriggered = false;
   let fullOpenTriggered = false;
 
-  function applyCurtain(p) {
+  function applyCurtain(p, { allowBurst = true } = {}) {
+    const prevP = progress;
     progress = Math.max(0, Math.min(1, p));
     wheelGroup.rotation.y = -progress * Math.PI * 1.15;
 
@@ -925,6 +934,23 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
       curtainRightMats.forEach((m) => { m.opacity = THREE.MathUtils.lerp(0.90, 0.50, progress); });
     }
 
+    // 越过 0.40 婚纱重影区、完全拉开或再次大幅拨动窗帘时，从窗帘缝隙喷涌立体花瓣雨
+    if (allowBurst) {
+      const crossedOverlap = prevP < 0.40 && progress >= 0.40;
+      const crossedFull = prevP < 0.88 && progress >= 0.88;
+      const reStirred = progress >= 0.35 && Math.abs(progress - lastBurstProgress) >= 0.16;
+      if (crossedFull) {
+        lastBurstProgress = progress;
+        curtainPetalsFX.burst(185, 1.12);
+      } else if (crossedOverlap) {
+        lastBurstProgress = progress;
+        curtainPetalsFX.burst(130, 0.96);
+      } else if (reStirred) {
+        lastBurstProgress = progress;
+        curtainPetalsFX.burst(85, 0.88);
+      }
+    }
+
     // 婚纱剪影只在 32%–68% 区间伴随半开窗帘蕾丝弧边柔和浮现重合一瞬，全闭/全开时隐去，绝不刺眼过曝
     const distFromMid = Math.abs(progress - 0.5);
     const overlapFactor = Math.max(0, 1 - distFromMid / 0.20);
@@ -938,7 +964,7 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
     interiorLamp.intensity = 1.15 + progress * 0.55;
     warmSilHalo.material.opacity = 0.16 + progress * 0.12;
   }
-  applyCurtain(0);
+  applyCurtain(0, { allowBurst: false });
 
   return {
     root,
@@ -948,18 +974,30 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
       overlapTimer = 0;
       overlapTriggered = !!doneBefore;
       fullOpenTriggered = !!doneBefore;
-      applyCurtain(doneBefore ? 1 : 0);
+      curtainPetalsFX.reset();
+      lastBurstProgress = doneBefore ? 1 : 0;
+      applyCurtain(doneBefore ? 1 : 0, { allowBurst: false });
+      if (doneBefore) curtainPetalsFX.burst(110, 0.92);
     },
     setProgress(p) {
-      applyCurtain(p);
+      applyCurtain(p, { allowBurst: true });
       if (progress >= 0.94 && !fullOpenTriggered) {
         fullOpenTriggered = true;
         callbacks.onFullyOpen?.();
       }
     },
+    triggerPetalGust(count = 140, strength = 1.0) {
+      curtainPetalsFX.burst(count, strength);
+    },
+    getFxStats: () => curtainPetalsFX.getStats(),
     getProgress: () => progress,
-    update(dt) {
+    update(dt, t = 0) {
       cHinge.update(dt);
+      // 蕾丝窗帘随微风轻柔布褶摆动（幅度克制，不穿模）
+      const breeze = 0.014 + progress * 0.022;
+      if (curtainLeft) curtainLeft.rotation.z = Math.sin(t * 1.85) * breeze;
+      if (curtainRight) curtainRight.rotation.z = -Math.sin(t * 1.92 + 0.7) * breeze;
+      curtainPetalsFX.update(dt, t);
       if (!overlapTriggered && progress >= 0.40 && progress <= 0.60) {
         overlapTimer += dt;
         if (overlapTimer >= 1.0) {
@@ -1179,6 +1217,10 @@ export function buildSpread3Lantern({ paper, textures, cutouts, callbacks }) {
   const bHinge = hinge(bridgeRoot, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.78, spring: sp });
   root.add(bHinge.group);
 
+  // 诗意特效 2：寒枝轻颤飞雪 + 六角雪花坠河荡开同心圆涟漪
+  const snowRipplesFX = createBranchSnowRipplesFX({ samplePageArchY });
+  root.add(snowRipplesFX.group);
+
   let mode = 'idle';
   let phaseTimer = 0;
   let idleTimer = 0;
@@ -1210,7 +1252,13 @@ export function buildSpread3Lantern({ paper, textures, cutouts, callbacks }) {
       mode = doneBefore ? 'locked' : 'idle';
       unlitLantern.position.copy(homePos);
       unlitLantern.rotation.set(0, 0, 0);
+      snowRipplesFX.reset();
+      snowRipplesFX.startRound();
     },
+    triggerSnowGust() {
+      snowRipplesFX.triggerLanternGust();
+    },
+    getFxStats: () => snowRipplesFX.getStats(),
     attemptHang() {
       if (mode === 'hanging' || mode === 'falling') return;
       if (mode === 'locked') { swayTimer = 0.7; return; }
@@ -1257,6 +1305,7 @@ export function buildSpread3Lantern({ paper, textures, cutouts, callbacks }) {
         if (unlitLantern.position.y <= 0.25) {
           failCount++;
           if (failCount === 1) triggerWhitePaperFlakes();
+          snowRipplesFX.triggerLanternGust();
           callbacks.onDropped?.(failCount);
           mode = 'idle';
           idleTimer = 0;
@@ -1283,6 +1332,7 @@ export function buildSpread3Lantern({ paper, textures, cutouts, callbacks }) {
           c.m.rotation.z += c.vr * dt;
         }
       }
+      snowRipplesFX.update(dt, t);
     },
   };
 }

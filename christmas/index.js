@@ -3,7 +3,9 @@ import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261219r20";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
-import { createRoom } from "./scene/room.js?v=20261218r16";
+import { createRoom } from "./scene/room.js?v=20261222r31";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261222r31";
+import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261222r31";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
 import { createTable } from "./scene/table.js?v=20261222r26";
@@ -55,6 +57,7 @@ const INTERACTION_PROMPTS = {
   "candle": "左键 / E · 轻拨烛火",
   "nutcracker": "左键 / E · 让胡桃夹子士兵行军礼踏步",
   "shredded-photo-tree": "左键 / E · 观赏「碎纸照片树手办」",
+  "open-bouquet-studio": "左键 / E · 采几枝冬日花，扎一束不会谢的花束",
 };
 
 const DIARY_PAGES = [
@@ -173,6 +176,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     "wall-sconce",
     "window-center-wreath",
     "vinyl-record-crate",
+    "windowsill-bouquet-set",
   ]);
   function pruneIndoorSmallShadows(rootObj) {
     let disabledCount = 0;
@@ -474,6 +478,167 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     });
   }
 
+  // ── Module C：雪夜电子插花 · 3D 花束工坊（蓝晒扉页 + 窗台花瓶双向同步）──
+  sharedState.bouquetOpen = false;
+  const bouquetStudio = createBouquetStudio({
+    audio,
+    onOpenChange(isOpen) {
+      sharedState.bouquetOpen = !!isOpen;
+      if (typeof window !== "undefined") window.__bouquetModalOpen = !!isOpen;
+      if (isOpen) {
+        if (sharedState.diaryOpen) setDiaryOpen(false);
+        if (sharedState.snowglobeOpen) setSnowglobeOpen(false);
+        if (sharedState.shredTreeActive) setShredTreeInspect(false);
+        if (telescopeState.active) setTelescopeActive(false);
+        if (typeof document !== "undefined" && document.pointerLockElement) {
+          try { document.exitPointerLock?.(); } catch (_) {}
+        }
+        clearHoverHighlight();
+      }
+    },
+    onPlaceInVase(recipe) {
+      invoke(room, "setVaseBouquet", recipe);
+    },
+    onToast(msg) {
+      showToast(msg);
+    },
+  });
+  function setBouquetOpen(open) {
+    const next = !!open;
+    if (next) bouquetStudio.open();
+    else bouquetStudio.close();
+  }
+  function getBouquetPropAudit() {
+    const refs = invoke(room, "getBouquetPropRefs");
+    if (!refs || !refs.vaseGroup || !refs.albumGroup) return null;
+    root.updateMatrixWorld(true);
+    const boxOf = (obj) => {
+      const b = new T.Box3().setFromObject(obj);
+      return {
+        box: b,
+        min: [b.min.x, b.min.y, b.min.z],
+        max: [b.max.x, b.max.y, b.max.z],
+      };
+    };
+    const gapBetween = (a, b) => {
+      const dx = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x);
+      const dy = Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y);
+      const dz = Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z);
+      const dist = Math.hypot(dx, dy, dz);
+      const intersects = a.intersectsBox(b);
+      return { intersects, distCm: +(dist * 100).toFixed(2) };
+    };
+    // 仅以花瓶本体（排除可能插入的花束）与相册计算静置净空，同时报告含花束包围盒
+    const vaseBodyBox = new T.Box3();
+    refs.vaseGroup.traverse((n) => {
+      if (!n.isMesh) return;
+      let p = n;
+      while (p) {
+        if (p === refs.bouquetSlotGroup) return;
+        p = p.parent;
+      }
+      vaseBodyBox.expandByObject(n);
+    });
+    const albumBox = new T.Box3().setFromObject(refs.albumGroup);
+    const vaseWithBouquetBox = new T.Box3().setFromObject(refs.vaseGroup);
+    const mapBox = refs.mapFrame ? new T.Box3().setFromObject(refs.mapFrame) : null;
+    const chairRailBox = new T.Box3(
+      new T.Vector3(2.8675, root.position.y + 0.9175, -2.1),
+      new T.Vector3(2.9225, root.position.y + 0.9625, 2.1),
+    );
+    const glassPaneBox = new T.Box3(
+      new T.Vector3(2.86, root.position.y + 0.91, -0.15),
+      new T.Vector3(2.96, root.position.y + 2.09, 0.85),
+    );
+    const pairs = [
+      { pair: "vase_vs_album", ...gapBetween(vaseBodyBox, albumBox) },
+      { pair: "vase_vs_chairRail", ...gapBetween(vaseBodyBox, chairRailBox) },
+      { pair: "album_vs_chairRail", ...gapBetween(albumBox, chairRailBox) },
+      { pair: "vase_vs_windowGlass", ...gapBetween(vaseBodyBox, glassPaneBox) },
+      { pair: "album_vs_windowGlass", ...gapBetween(albumBox, glassPaneBox) },
+    ];
+    if (mapBox) {
+      pairs.push({ pair: "vase_vs_valleyMap", ...gapBetween(vaseBodyBox, mapBox) });
+      pairs.push({ pair: "album_vs_valleyMap", ...gapBetween(albumBox, mapBox) });
+    }
+    const minClearanceCm = Math.min(...pairs.map((p) => p.distCm));
+    const anyIntersection = pairs.some((p) => p.intersects);
+
+    // 硬几何断言 1：相册底面与窗台顶面实际世界 Y 缝隙（mm；因 sideWin 会参与静态合批，直接由 root.localToWorld 还原窗台顶面世界坐标）
+    const sillTopWorldY = root.localToWorld(new T.Vector3(2.742, refs.sillTopY ?? 0.910, 0.50)).y;
+    const albumSillGapMm = +(Math.max(0, albumBox.min.y - sillTopWorldY) * 1000).toFixed(3);
+    const albumSillSignedMm = +((albumBox.min.y - sillTopWorldY) * 1000).toFixed(3);
+
+    // 硬几何断言 2：逐根遍历窗台花瓶内所有花枝茎顶点，确认 y ∈ [0.006, 0.215] 内 0 顶点越出玻璃内壁且无花纸入瓶
+    let outOfVaseStemCount = 0;
+    let totalCheckedStemVerts = 0;
+    let maxStemRatioInNeck = 0;
+    let hasWrapPaperInVase = false;
+    let hasNeckRibbon = false;
+    if (refs.bouquetSlotGroup) {
+      refs.bouquetSlotGroup.traverse((n) => {
+        if (n.name === "bouquet-wrap-group") hasWrapPaperInVase = true;
+        if (n.name === "vase-neck-ribbon") hasNeckRibbon = true;
+        if (!n.isMesh || !n.userData?.isVaseStem || !n.geometry?.attributes?.position) return;
+        const pos = n.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i);
+          const vy = pos.getY(i);
+          const vz = pos.getZ(i);
+          if (vy >= 0.006 && vy <= 0.215) {
+            totalCheckedStemVerts++;
+            const innerR = getVaseInnerRadius(vy);
+            const r = Math.hypot(vx, vz);
+            if (vy >= 0.148 && vy <= 0.215) {
+              const ratio = r / Math.max(1e-5, innerR);
+              if (ratio > maxStemRatioInNeck) maxStemRatioInNeck = ratio;
+            }
+            if (r > innerR) outOfVaseStemCount++;
+          }
+        }
+      });
+    }
+
+    const vaseHeight = Math.max(0.05, vaseBodyBox.max.y - vaseBodyBox.min.y);
+    const exposedHeight = Math.max(0, vaseWithBouquetBox.max.y - vaseBodyBox.max.y);
+    const cabinExposedToVaseHeightRatio = +(exposedHeight / vaseHeight).toFixed(3);
+    let hasRimFoliage = false;
+    if (refs.bouquetSlotGroup) {
+      refs.bouquetSlotGroup.traverse((o) => {
+        if (o.name === "vase-rim-foliage") hasRimFoliage = true;
+      });
+    }
+
+    return {
+      anyIntersection,
+      minClearanceCm: +minClearanceCm.toFixed(2),
+      albumSillGapMm,
+      albumSillSignedMm,
+      outOfVaseStemCount,
+      totalCheckedStemVerts,
+      maxStemRatioInNeck: +maxStemRatioInNeck.toFixed(3),
+      hasWrapPaperInVase,
+      hasNeckRibbon,
+      hasRimFoliage,
+      cabinExposedToVaseHeightRatio,
+      pairs,
+      vaseBodyMin: [vaseBodyBox.min.x, vaseBodyBox.min.y, vaseBodyBox.min.z],
+      vaseBodyMax: [vaseBodyBox.max.x, vaseBodyBox.max.y, vaseBodyBox.max.z],
+      albumMin: [albumBox.min.x, albumBox.min.y, albumBox.min.z],
+      albumMax: [albumBox.max.x, albumBox.max.y, albumBox.max.z],
+      bouquetMeshCount: refs.bouquetSlotGroup ? refs.bouquetSlotGroup.children.length : 0,
+      vaseWithBouquetMaxY: +vaseWithBouquetBox.max.y.toFixed(3),
+    };
+  }
+  function getBouquetVaseCameraPose() {
+    root.updateMatrixWorld(true);
+    const fy = root.position.y;
+    return {
+      position: [1.96, fy + 1.24, 0.34],
+      target: [2.74, fy + 1.04, 0.30],
+    };
+  }
+
   // ── Module B：碎纸照片树手办微距特写浮层 UI & 背面寄语编辑器绑定 ──────────
   const shredHudEl = getEl("shred-tree-hud");
   const shredProgressEl = getEl("shred-tree-progress");
@@ -757,7 +922,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r27";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r28";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }
@@ -1444,6 +1609,9 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         audio.unlock().then((r) => r && audio.playPaperRustle?.(0.35));
         if (window.__story?.isEnabled?.()) window.__story.trigger("shredded_tree");
         break;
+      case "open-bouquet-studio":
+        setBouquetOpen(true);
+        break;
       default:
         break;
     }
@@ -1552,10 +1720,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   );
   const isMobileTouchIndoor = () => !!(typeof document !== "undefined" && document.body?.classList?.contains("is-mobile-touch"));
   const isCenterAimMode = () => isDesktopPointerLocked() || isMobileTouchIndoor();
-  const CABIN_UI_BLOCK_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, #snowglobe-modal, #mobile-hud, .mobile-hud, .vinyl-now-playing, .shred-tree-hud, .shred-msg-modal, .gesture-panel, #campfire-roast-panel, #christmas-postbox-modal, #postbox-wechat-jump-bar, .fsv-bookmark-dock, .fsv-paper-note-wrap, .fsv-record-label";
+  const CABIN_UI_BLOCK_SEL = "button, a, input, textarea, select, .control-dock, .topbar, .diary-modal, #snowglobe-modal, #bouquet-studio-modal, .bouquet-modal, #mobile-hud, .mobile-hud, .vinyl-now-playing, .shred-tree-hud, .shred-msg-modal, .gesture-panel, #campfire-roast-panel, #christmas-postbox-modal, #postbox-wechat-jump-bar, .fsv-bookmark-dock, .fsv-paper-note-wrap, .fsv-record-label";
 
   function refreshCenterHover() {
-    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive) {
+    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || sharedState.bouquetOpen) {
       clearHoverHighlight();
       return null;
     }
@@ -1566,7 +1734,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
 
   function interactCenter() {
-    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive) return null;
+    if (!root.visible || telescopeState.active || sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || sharedState.bouquetOpen) return null;
     const res = pickDetailed(0, 0, true);
     if (!res) return null;
     interactWithScene(res.action, res.hit);
@@ -1598,7 +1766,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }
       return;
     }
-    if (sharedState.diaryOpen || sharedState.snowglobeOpen || event.button !== 0) return;
+    if (sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.bouquetOpen || event.button !== 0) return;
     const desktopLocked = isDesktopPointerLocked();
     if (!desktopLocked && event.target?.closest?.(CABIN_UI_BLOCK_SEL)) {
       downPos = null;
@@ -1742,7 +1910,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   }
 
   function onKeyDown(event) {
-    const anyOverlayOpen = !!(telescopeState.active || shredMsgOpen || sharedState.shredTreeActive || sharedState.snowglobeOpen || sharedState.diaryOpen);
+    const anyOverlayOpen = !!(telescopeState.active || shredMsgOpen || sharedState.shredTreeActive || sharedState.snowglobeOpen || sharedState.diaryOpen || sharedState.bouquetOpen);
     if (!root.visible && !anyOverlayOpen) return;
     if (telescopeState.active) {
       if (event.code === "Escape") {
@@ -1778,6 +1946,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         event.preventDefault();
         event.stopPropagation();
         setShredTreeInspect(false);
+        return;
+      }
+      if (sharedState.bouquetOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setBouquetOpen(false);
         return;
       }
       if (sharedState.snowglobeOpen) {
@@ -1971,8 +2145,11 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       crate: invoke(room, "getVinylCrateState"),
     }),
     getTelescopeState: () => telescopeState,
-    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active),
+    hasActiveOverlay: () => !!(sharedState.diaryOpen || sharedState.snowglobeOpen || sharedState.shredTreeActive || shredMsgOpen || telescopeState.active || sharedState.bouquetOpen),
     setSnowglobeOpen,
+    setBouquetOpen,
+    getBouquetPropAudit,
+    getBouquetVaseCameraPose,
     setTelescopeActive,
     setTelescopeZoom,
     shreddedTree,

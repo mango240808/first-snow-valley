@@ -10,7 +10,8 @@ import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { createBackCoverNoteTexture } from './ledger-typography.js?v=20261222r26';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
-import { samplePageArchY, makeCurvedGroundPatch } from './ledger-pages-a.js';
+import { samplePageArchY, makeCurvedGroundPatch } from './ledger-pages-a.js?v=20261222r28';
+import { createStarsMoonRiverFX } from './ledger-poetic-fx.js?v=20261222r28';
 
 function matteMat(color, opts = {}) {
   return paperMaterial({
@@ -645,6 +646,17 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
   newSnowHinge.group.visible = false;
   popGroup.add(newSnowHinge.group);
 
+  // 诗意特效 3：流星汇星带、新月带径向斥力场沉入深靛河水（落笔签名 / 20s 陪伴 / 轻点夜空触发，合书平滑淡隐）
+  const starsMoonFX = createStarsMoonRiverFX({ samplePageArchY });
+  root.add(starsMoonFX.group);
+  const skyHitPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(5.2, 2.55),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  skyHitPlane.position.set(2.05, 2.25, -1.56);
+  skyHitPlane.userData.interactive = { type: 'night_sky', pageIndex: 5 };
+  root.add(skyHitPlane);
+
   let flattenMode = null;
   let flattenProgress = 0;
 
@@ -677,6 +689,7 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
       extraLamp.visible = false;
       newSnowHinge.reset(0);
       newSnowHinge.group.visible = false;
+      starsMoonFX.reset();
       hinges.forEach((h) => { h.reset(0); h.set(1, h.delay); });
       this.syncPlaced(placedItems);
       drawSignature(signed);
@@ -685,11 +698,15 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
       Object.entries(slotMeshes).forEach(([id, mesh]) => { mesh.visible = placedItems.includes(id); });
     },
     setSigned(signed) { drawSignature(signed); },
+    triggerStarsMoon() { starsMoonFX.trigger(); },
+    fadeOutStarsMoon() { starsMoonFX.fadeOutForClose(); },
+    getFxStats: () => starsMoonFX.getStats(),
     playEndingAnimation(choice) {
       flattenMode = choice;
       flattenProgress = 0;
       if (choice === 'close') {
         auroraGroup.visible = false;
+        starsMoonFX.fadeOutForClose();
         hinges.forEach((h) => { if (h !== outlineHinge) h.set(0.08, 0); });
       } else if (choice === 'turn_page') {
         extraLamp.visible = true;
@@ -701,6 +718,7 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
     update(dt, t) {
       hinges.forEach((h) => h.update(dt));
       newSnowHinge.update(dt);
+      starsMoonFX.update(dt, t);
       starHalo.material.opacity = 0.50 + Math.sin(t * 1.8) * 0.06;
       if (auroraGreenNode) {
         auroraGreenNode.position.y = samplePageArchY(2.55) + 1.74 + Math.sin(t * 0.72) * 0.045;
