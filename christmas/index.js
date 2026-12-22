@@ -6,7 +6,7 @@ import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
 import { createRoom } from "./scene/room.js?v=20261218r16";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
-import { createTable } from "./scene/table.js?v=20261219r20";
+import { createTable } from "./scene/table.js?v=20261222r26";
 import { createOutside } from "./outside.js";
 import { createLighting } from "./lighting.js";
 import { AudioEngine } from "./audio.js?v=20261219r20";
@@ -757,7 +757,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261219r20";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r27";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }

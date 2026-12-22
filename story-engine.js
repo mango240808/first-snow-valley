@@ -569,6 +569,15 @@ export function createStoryEngine(hooks = {}) {
     if (!silent) {
       presentLine(`${yCfg.title}\n${yCfg.pageTurnNote}`, { surface: 'toast' });
     }
+    // 单词消失节点 3（第五年开场）：alone → one，与中文开场提示错峰衔接不重叠，非模态不阻塞移动
+    if (state.year === 5 && typeof envHooks.playWordFade === 'function') {
+      const delayMs = silent ? 400 : 3200;
+      setTimeout(() => {
+        if (state.enabled && state.year === 5 && state.phase !== 'ending') {
+          envHooks.playWordFade('year5_opening');
+        }
+      }, delayMs);
+    }
     // 第 4 年翻年演出结束后再提示扶正圣诞树，避免抢占动作 1 完整天空翻页；第 5 年由 onYearChanged 触发动作 4 悬停
     if (state.year === 4 && !envHooks.onR17TurnYear) {
       envHooks.onLinaHandCue?.('lina_hand_straighten_tree', 5.8, { followWithIdle: true });
@@ -936,19 +945,27 @@ export function createStoryEngine(hooks = {}) {
     vibrateSoft(28);
 
     const pages = leadText ? [leadText, ...TRUTH_SEQUENCE.pages] : TRUTH_SEQUENCE.pages.slice();
-    if (envHooks.showSequenceCard) {
-      envHooks.showSequenceCard({
-        kicker: TRUTH_SEQUENCE.kicker,
-        title: TRUTH_SEQUENCE.title,
-        pages,
-        variant: 'truth',
-        onComplete: () => {
-          envHooks.onPapercraftFinale?.(source);
-          onComplete?.();
-        },
-      });
+    const openTruthCard = () => {
+      if (envHooks.showSequenceCard) {
+        envHooks.showSequenceCard({
+          kicker: TRUTH_SEQUENCE.kicker,
+          title: TRUTH_SEQUENCE.title,
+          pages,
+          variant: 'truth',
+          onComplete: () => {
+            envHooks.onPapercraftFinale?.(source);
+            onComplete?.();
+          },
+        });
+      } else {
+        onComplete?.();
+      }
+    };
+    // 单词消失节点 1（真相揭晓 BGM 停拍同瞬）：believe → lie，半透明棉纸薄纱保留底层 3D 逆升雪花
+    if (typeof envHooks.playWordFade === 'function') {
+      envHooks.playWordFade('truth_reveal', { onComplete: openTruthCard });
     } else {
-      onComplete?.();
+      openTruthCard();
     }
     return true;
   }
@@ -999,9 +1016,18 @@ export function createStoryEngine(hooks = {}) {
     return false;
   }
 
-  function applyEndingChoice(rawChoice, { linaAsked, linaAccompanied, placedItems } = {}) {
+  function applyEndingChoice(rawChoice, { linaAsked, linaAccompanied, placedItems, skipWordFade = false } = {}) {
     const choice = rawChoice === 'close' ? 'close_book' : rawChoice;
     if (choice !== 'close_book' && choice !== 'turn_page') return;
+    // 主窗口直调合书结局时同样先播「remember → me」，在 1.8s 压暗淡出起点无缝切入 8s 慢合书
+    if (choice === 'close_book' && !skipWordFade && typeof envHooks.playWordFade === 'function') {
+      envHooks.playWordFade('ending_close_book', {
+        onBeginExit: () => {
+          applyEndingChoice('close_book', { linaAsked, linaAccompanied, placedItems, skipWordFade: true });
+        },
+      });
+      return null;
+    }
     if (typeof linaAsked === 'boolean') state.linaAsked = linaAsked;
     if (typeof linaAccompanied === 'boolean') state.linaAccompanied = linaAccompanied;
     if (Array.isArray(placedItems)) {
@@ -1331,6 +1357,26 @@ export function createStoryEngine(hooks = {}) {
       if (d.kind === 'hard_pull') addDoubt('red_thread', { silent: true });
       return;
     }
+    if (d.type === 'fsv:ledger-word-fade-close') {
+      // 跨 iframe 无缝桥接：先在主窗口顶层播放「remember → me」，定格结束进入 1.8s 压暗淡出瞬间再关闭 iframe 并启动 8s 慢合书
+      const finishClose = () => {
+        postToLedgerFrames({ type: 'fsv:ledger-word-fade-done' });
+        envHooks.onCloseLedgerModal?.();
+        if (!state.enabled) return;
+        applyEndingChoice('close_book', {
+          linaAsked: !!d.lina_asked,
+          linaAccompanied: !!d.lina_accompanied,
+          placedItems: Array.isArray(d.placed_items) ? d.placed_items : null,
+          skipWordFade: true,
+        });
+      };
+      if (typeof envHooks.playWordFade === 'function') {
+        envHooks.playWordFade('ending_close_book', { onBeginExit: finishClose });
+      } else {
+        finishClose();
+      }
+      return;
+    }
     if (d.type === 'fsv:ledger-ending' && d.choice) {
       envHooks.onCloseLedgerModal?.();
       if (!state.enabled) return;
@@ -1338,6 +1384,7 @@ export function createStoryEngine(hooks = {}) {
         linaAsked: !!d.lina_asked,
         linaAccompanied: !!d.lina_accompanied,
         placedItems: Array.isArray(d.placed_items) ? d.placed_items : null,
+        skipWordFade: true,
       });
     }
   }
@@ -1369,6 +1416,7 @@ export function createStoryEngine(hooks = {}) {
     triggerCrystalBallShake,
     updateWaxSeals,
     triggerTruthReveal,
+    triggerFarewellWordFade: (opts = {}) => envHooks.playWordFade?.('traveler_or_teddy_farewell', opts),
     openEndingChoice,
     applyEndingChoice,
     getTeddyDialogData,

@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
-import { createBackCoverNoteTexture } from './ledger-typography.js?v=20261219r20';
+import { createBackCoverNoteTexture } from './ledger-typography.js?v=20261222r26';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
 import { samplePageArchY, makeCurvedGroundPatch } from './ledger-pages-a.js';
 
@@ -750,7 +750,7 @@ export function buildBackCoverScene({ textures, noteLines }) {
   addShadowMesh(topPivot, new THREE.BoxGeometry(6.8, 0.14, 5.4), clothMat, [3.4, 0, 0]);
   addShadowMesh(book, new THREE.BoxGeometry(0.24, 1.26, 5.42), clothMat, [-3.36, 0.65, 0]);
 
-  const noteTex = createBackCoverNoteTexture(noteLines);
+  const noteTex = createBackCoverNoteTexture(noteLines, { maxAnisotropy: 16 });
   const noteFlap = new THREE.Mesh(
     new THREE.PlaneGeometry(2.85, 1.82),
     new THREE.MeshStandardMaterial({ map: noteTex, roughness: 0.94, metalness: 0, side: THREE.DoubleSide })

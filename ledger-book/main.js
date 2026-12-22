@@ -10,7 +10,7 @@ import { paperTextures, PAPER_LIGHT, paperMaterial, enableSoftShadows } from './
 import { LEDGER_PAGES } from './ledger-spec-data.js';
 import { createLedgerState } from './ledger-state.js?v=20261217q';
 import { createLedgerAudio } from './ledger-audio.js';
-import { createSpreadTypographyPair } from './ledger-typography.js?v=20261219r20';
+import { createSpreadTypographyPair } from './ledger-typography.js?v=20261222r26';
 import { loadLedgerCutouts, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
 import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
@@ -19,10 +19,15 @@ import {
 } from './ledger-pages-a.js';
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
-} from './ledger-pages-b.js?v=20261219r20';
+} from './ledger-pages-b.js?v=20261222r26';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
+const readBtn = document.getElementById('ledger-read-btn');
+const readCard = document.getElementById('ledger-read-card');
+const readTitleEl = document.getElementById('ledger-read-title');
+const readBodyEl = document.getElementById('ledger-read-body');
+const readCloseBtn = document.getElementById('ledger-read-close');
 const soundBtn = document.getElementById('ledger-sound-btn');
 const closeBtn = document.getElementById('ledger-close-btn');
 const prevBtn = document.getElementById('btn-prev-page');
@@ -458,10 +463,11 @@ scene.add(warmDustPoints);
 
 // ── 构建全部 8 个面（封面 + 序页 + 第 1–5 开页 + 封底）与动态叠字对 ────────────
 const pageDefsByIndex = new Map(LEDGER_PAGES.map((p) => [p.index, p]));
+const maxAnisotropy = Math.min(16, Math.max(4, renderer.capabilities.getMaxAnisotropy?.() || 8));
 const typographies = new Map();
 for (const p of LEDGER_PAGES) {
   if (p.index >= 0 && p.index <= 5) {
-    typographies.set(p.index, createSpreadTypographyPair(p, { cutouts }));
+    typographies.set(p.index, createSpreadTypographyPair(p, { cutouts, maxAnisotropy }));
   }
 }
 
@@ -721,6 +727,14 @@ function commitPageSwitch(idx) {
 
   const def = pageDefsByIndex.get(idx);
   pageTagEl.textContent = def ? def.title : '边角账';
+  if (readBtn) {
+    readBtn.hidden = isClosed;
+  }
+  if (isClosed && closeReadMode) {
+    setCloseReadMode(false);
+  } else if (closeReadMode) {
+    renderCloseReadCard();
+  }
 
   const st = store.get();
   if (idx >= 0 && idx <= 5) {
@@ -1106,8 +1120,52 @@ function stopAccompany(completed) {
 }
 accompanySkipBtn.addEventListener('click', () => stopAccompany(false));
 
+let endingChoreoInFlight = false;
+function setWordFadeChoreoUiLocked(locked) {
+  document.body.classList.toggle('is-word-fade-choreo', !!locked);
+  if (readBtn) readBtn.disabled = !!locked;
+  if (prevBtn) prevBtn.disabled = !!locked;
+  if (nextBtn) nextBtn.disabled = !!locked;
+}
+
 function triggerEnding(choice) {
+  if (endingChoreoInFlight) return;
   stopAccompany(false);
+
+  // 合书结局：先平滑收起细读卡片并还原视角、隐藏下三分之一 HUD 并禁用按钮，通知主窗口播放顶层「remember → me」
+  if (choice === 'close') {
+    endingChoreoInFlight = true;
+    if (closeReadMode) setCloseReadMode(false);
+    clearLine();
+    setWordFadeChoreoUiLocked(true);
+    store.markMechanismDone(5);
+    const st = store.get();
+    const isEmbedded = !!(window.parent && window.parent !== window);
+    if (isEmbedded) {
+      try {
+        window.parent.postMessage({
+          type: 'fsv:ledger-word-fade-close',
+          lina_asked: !!st.lina_asked,
+          lina_accompanied: !!st.lina_accompanied,
+          placed_items: Array.isArray(st.placed_items) ? st.placed_items.slice() : [],
+        }, '*');
+        return;
+      } catch (_) {}
+    }
+    // 独立直开模式兜底（无父窗口）
+    store.setEndingChoice('close');
+    pageScenes.get(5).playEndingAnimation('close');
+    audio.playTurn({ heavy: true, seed: 901 });
+    postAudioCue('ending_close');
+    setTimeout(() => {
+      endingChoreoInFlight = false;
+      setWordFadeChoreoUiLocked(false);
+      if (currentIndex === 5) commitPageSwitch(6);
+    }, 1800);
+    return;
+  }
+
+  // 「再翻一页」结局：绝不触发 remember → me，保持既有流程
   store.setEndingChoice(choice);
   store.markMechanismDone(5);
   const st = store.get();
@@ -1115,23 +1173,15 @@ function triggerEnding(choice) {
   const askedAndAccompanied = st.lina_asked && st.lina_accompanied;
 
   pageScenes.get(5).playEndingAnimation(choice);
-  audio.playTurn({ heavy: choice === 'close', seed: 901 });
-  postAudioCue(choice === 'close' ? 'ending_close' : 'ending_turn');
+  audio.playTurn({ heavy: false, seed: 901 });
+  postAudioCue('ending_turn');
 
   if (askedAndAccompanied) {
-    showLine(choice === 'close' ? lines.closeAskedAndAccompanied : lines.turnPageAskedAndAccompanied, 6500);
+    showLine(lines.turnPageAskedAndAccompanied, 6500);
   } else {
-    // 未问直接选择：两种结局她都不说话，只有纸声
     clearLine();
   }
-
-  if (choice === 'close') {
-    setTimeout(() => {
-      if (currentIndex === 5) commitPageSwitch(6);
-    }, 1800);
-  } else {
-    refreshTurnButtons();
-  }
+  refreshTurnButtons();
 }
 
 // ── 画布指针交互（±1.6° 阻尼视差 / 3D 机关直触 / 封面打开 / 第 4 页提灯扫纸背）──
@@ -1343,7 +1393,124 @@ function updatePage4Lantern(e) {
   pageScenes.get(4).setLanternUV(nextUv);
 }
 
-// ── 顶部与翻页按钮事件 / Esc 返回木屋 ───────────────────────────────────────────
+// ── 顶部与翻页按钮事件 / 细读文字模式 / Esc 返回木屋 ────────────────────────────
+let closeReadMode = false;
+let closeReadBlend = 0; // 0 = 正常30°俯拍, 1 = 细读贴近视角
+const READ_CAM_Y = 5.65;
+const READ_CAM_Z = 7.75;
+const READ_CAM_LOOK = new THREE.Vector3(0, 0.28, 0.56);
+const camLookCur = new THREE.Vector3(0, 0.42, 0.15);
+
+function appendReadLine(container, text, { className = '', strikeToken = null } = {}) {
+  if (!text) return;
+  const p = document.createElement('p');
+  p.className = `ledger-read-line${className ? ` ${className}` : ''}`;
+  if (strikeToken && text.includes(strikeToken)) {
+    const idx = text.indexOf(strikeToken);
+    p.appendChild(document.createTextNode(text.slice(0, idx)));
+    const s = document.createElement('span');
+    s.className = 'ledger-read-strike';
+    s.textContent = strikeToken;
+    p.appendChild(s);
+    p.appendChild(document.createTextNode(text.slice(idx + strikeToken.length)));
+  } else {
+    p.textContent = text;
+  }
+  container.appendChild(p);
+}
+
+function renderCloseReadCard() {
+  if (!readCard || !readBodyEl) return;
+  const def = pageDefsByIndex.get(currentIndex);
+  if (!def || currentIndex < 0 || currentIndex > 5) {
+    readCard.hidden = true;
+    return;
+  }
+  if (readTitleEl) readTitleEl.textContent = `${def.title} · 账面细读`;
+  readBodyEl.innerHTML = '';
+  const st = store.get();
+
+  if (Array.isArray(def.ledgerLines) && def.ledgerLines.length > 0) {
+    const lbl = document.createElement('div');
+    lbl.className = 'ledger-read-sec-label';
+    lbl.textContent = '左页账面';
+    readBodyEl.appendChild(lbl);
+    for (const item of def.ledgerLines) {
+      const txt = typeof item === 'string' ? item : item?.text;
+      appendReadLine(readBodyEl, txt);
+    }
+  }
+
+  if (def.id === 'spread4_unopened' && Array.isArray(def.backsideHiddenLines)) {
+    const lbl = document.createElement('div');
+    lbl.className = 'ledger-read-sec-label';
+    lbl.textContent = '纸背透光字迹';
+    readBodyEl.appendChild(lbl);
+    const revArr = st.page4_lines_revealed || [false, false, false];
+    def.backsideHiddenLines.forEach((line, idx) => {
+      if (revArr[idx] || st.book_mechanism_done?.[4]) {
+        appendReadLine(readBodyEl, line);
+      } else {
+        appendReadLine(readBodyEl, `第 ${idx + 1} 处墨块：提灯扫过纸背即可透见字迹`, { className: 'is-muted' });
+      }
+    });
+    if (st.page4_teddy_lit && def.teddyEdgeNote) {
+      const mlbl = document.createElement('div');
+      mlbl.className = 'ledger-read-sec-label';
+      mlbl.textContent = '右页边角';
+      readBodyEl.appendChild(mlbl);
+      appendReadLine(readBodyEl, def.teddyEdgeNote, { className: 'is-margin' });
+    }
+  }
+
+  if (def.id === 'spread5_lastline') {
+    if (st.asked_in_book && st.accompanied_in_book && def.conditionalFinalLine?.text) {
+      appendReadLine(readBodyEl, def.conditionalFinalLine.text);
+    }
+    if (Array.isArray(def.rightPageLargeNote) && def.rightPageLargeNote.length > 0) {
+      const mlbl = document.createElement('div');
+      mlbl.className = 'ledger-read-sec-label';
+      mlbl.textContent = '右页手记';
+      readBodyEl.appendChild(mlbl);
+      for (const ln of def.rightPageLargeNote) {
+        appendReadLine(readBodyEl, ln, { className: 'is-margin' });
+      }
+    }
+  }
+
+  if (Array.isArray(def.marginLines) && def.marginLines.length > 0) {
+    const mlbl = document.createElement('div');
+    mlbl.className = 'ledger-read-sec-label';
+    mlbl.textContent = '右页边角批注';
+    readBodyEl.appendChild(mlbl);
+    for (const m of def.marginLines) {
+      if (typeof m === 'string') {
+        appendReadLine(readBodyEl, m, { className: 'is-margin' });
+      } else if (m && m.text) {
+        appendReadLine(readBodyEl, m.text, { className: 'is-margin', strikeToken: m.strikeToken || null });
+      }
+    }
+  }
+}
+
+function setCloseReadMode(enabled) {
+  const canOpen = currentIndex >= 0 && currentIndex <= 5;
+  closeReadMode = !!(enabled && canOpen);
+  if (readBtn) {
+    readBtn.classList.toggle('is-active', closeReadMode);
+    readBtn.setAttribute('aria-pressed', String(closeReadMode));
+    readBtn.textContent = closeReadMode ? '还原视角' : '细读文字';
+  }
+  if (readCard) {
+    if (closeReadMode) {
+      renderCloseReadCard();
+      readCard.hidden = false;
+    } else {
+      readCard.hidden = true;
+    }
+  }
+}
+
 function closeLedgerAndReturn() {
   audio.stopAmbient();
   try {
@@ -1353,6 +1520,15 @@ function closeLedgerAndReturn() {
   } catch (_) {}
 }
 
+if (readBtn) {
+  readBtn.addEventListener('click', () => {
+    audio.unlock();
+    setCloseReadMode(!closeReadMode);
+  });
+}
+if (readCloseBtn) {
+  readCloseBtn.addEventListener('click', () => setCloseReadMode(false));
+}
 closeBtn.addEventListener('click', closeLedgerAndReturn);
 soundBtn.addEventListener('click', () => {
   audio.unlock();
@@ -1380,6 +1556,7 @@ nextBtn.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (!sigOverlay.hidden) { sigOverlay.hidden = true; return; }
+    if (closeReadMode) { setCloseReadMode(false); return; }
     closeLedgerAndReturn();
   }
 });
@@ -1392,12 +1569,17 @@ window.addEventListener('message', (ev) => {
   const msg = ev?.data;
   if (!msg || typeof msg !== 'object') return;
   if (msg.type === 'fsv:ledger-open-page' && Number.isInteger(msg.pageIdx)) {
+    endingChoreoInFlight = false;
+    setWordFadeChoreoUiLocked(false);
     const targetIdx = Math.max(-1, Math.min(6, msg.pageIdx));
     if (targetIdx >= 0 && targetIdx <= 5) {
       store.unlockPage(targetIdx);
       store.get().cover_opened_once = true;
     }
     commitPageSwitch(targetIdx);
+  } else if (msg.type === 'fsv:ledger-word-fade-done') {
+    endingChoreoInFlight = false;
+    setWordFadeChoreoUiLocked(false);
   }
 });
 
@@ -1436,12 +1618,17 @@ function animate(now) {
   // 曝光平滑过渡
   renderer.toneMappingExposure = THREE.MathUtils.lerp(renderer.toneMappingExposure, targetExposure, Math.min(1, dt * 3.5));
 
-  // ±1.6° 鼠标阻尼 3D 视差（围绕基础俯拍位平滑偏移，不破坏射线拾取与自动化验收）
+  // ±1.6° 鼠标阻尼 3D 视差 + 「细读文字」平滑推进视角
   const pEase = Math.min(1, dt * 3.2);
   parallaxCurX = THREE.MathUtils.lerp(parallaxCurX, parallaxTargetX, pEase);
   parallaxCurY = THREE.MathUtils.lerp(parallaxCurY, parallaxTargetY, pEase);
-  camera.position.set(BASE_CAM_X + parallaxCurX, BASE_CAM_Y + parallaxCurY, BASE_CAM_Z);
-  camera.lookAt(CAM_LOOK);
+  closeReadBlend = THREE.MathUtils.lerp(closeReadBlend, closeReadMode ? 1 : 0, Math.min(1, dt * 5.0));
+  const camY = THREE.MathUtils.lerp(BASE_CAM_Y, READ_CAM_Y, closeReadBlend);
+  const camZ = THREE.MathUtils.lerp(BASE_CAM_Z, READ_CAM_Z, closeReadBlend);
+  const pScale = 1 - closeReadBlend * 0.55;
+  camera.position.set(BASE_CAM_X + parallaxCurX * pScale, camY + parallaxCurY * pScale, camZ);
+  camLookCur.lerpVectors(CAM_LOOK, READ_CAM_LOOK, closeReadBlend);
+  camera.lookAt(camLookCur);
 
   // 桌角复古台灯呼吸微光
   if (openBookShell.visible) {
@@ -1555,5 +1742,18 @@ window.__ledgerDebug = {
   triggerEnding,
   getSubtitle: () => subtitleEl.textContent,
   isPullbackActive: () => turnAnim?.type === 'pullback',
+  setCloseReadMode: (enabled) => setCloseReadMode(enabled),
+  isCloseReadMode: () => closeReadMode,
+  getTypographyInfo: () => {
+    const t = typographies.get(Math.max(0, Math.min(5, currentIndex)));
+    return t ? {
+      leftWidth: t.leftTex.image?.width || 0,
+      leftHeight: t.leftTex.image?.height || 0,
+      rightWidth: t.rightTex.image?.width || 0,
+      rightHeight: t.rightTex.image?.height || 0,
+      anisotropy: t.leftTex.anisotropy,
+      generateMipmaps: t.leftTex.generateMipmaps,
+    } : null;
+  },
   getCutoutStatus: () => ({ ready: cutouts.ready, count: cutouts.count, manifest: cutouts.manifest }),
 };

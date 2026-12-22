@@ -18,9 +18,10 @@ import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261219r20';
 import { createPolaroidCamera } from './polaroid-camera.js';
 import { createMobileControls } from './mobile-controls.js?v=20261220r22p1';
-import { createStoryEngine } from './story-engine.js?v=20261218r17';
+import { createStoryEngine } from './story-engine.js?v=20261222r27';
 import { createStoryUI } from './story-ui.js?v=20261218r16';
 import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
+import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261222r27';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -4651,12 +4652,22 @@ float deckNoise(vec2 p){
     initialQualityTier: initialResolvedTier,
     isMobile: isMobileMode,
   });
+  const wordFadeChoreo = createWordFadeChoreo();
   storyEngine.setHooks({
     showShortToast: storyUI.showShortToast,
     showSubtitle: storyUI.showSubtitle,
     showSequenceCard: storyUI.showSequenceCard,
     showEndingChoice: storyUI.showEndingChoice,
     showCustomChoice: storyUI.showCustomChoice,
+    playWordFade: (nodeKey, opts = {}) => wordFadeChoreo.play(nodeKey, {
+      ...opts,
+      onAudioCue: (cue) => {
+        if (cue === 'page_turn_soft') {
+          window.__fsvAudio?.playPaperRustle?.(0.32);
+        }
+        opts.onAudioCue?.(cue);
+      },
+    }),
     onOpenLedgerLastPage: ({ pageIdx = 5 } = {}) => {
       if (window.__christmas?.setLedgerOpen) {
         window.__christmas.setLedgerOpen(true, { pageIdx });
@@ -4714,7 +4725,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261219r20';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r27';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);

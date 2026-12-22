@@ -1357,19 +1357,19 @@ export function createTable(materials, textures, opts = {}) {
     onStateChange: opts.onShredTreeStateChange || null,
     onToast: opts.onToast || null,
   });
-  shreddedTree.group.position.set(0.24, TABLE_TOP_Y, -0.10);
+  shreddedTree.group.position.set(0.22, TABLE_TOP_Y, -0.15);
   shreddedTree.group.rotation.y = -0.10;
   tableGrp.add(shreddedTree.group);
 
   // 左前：姜饼曲奇金边瓷盘 & 红白吸管温牛奶杯 + 旁置热气袅袅的雪花浮雕热可可杯（P1 Hero GLB）
   const cookiesMilk = createCookiesAndMilk(materials, opts.heroAssets || null);
-  cookiesMilk.position.set(-0.47, TABLE_TOP_Y, 0.17);
+  cookiesMilk.position.set(-0.485, TABLE_TOP_Y, 0.17);
   cookiesMilk.rotation.y = 0.14;
   tableGrp.add(cookiesMilk);
 
   const { mug, liquidGroup, steamMats } = createCocoaMug(materials, opts.heroAssets || null, { cooled: false });
   // 防穿模校准：并排两杯可可——右杯冒着热气，左后偏侧那杯已经凉了（无热气 + 小铜勺）
-  mug.position.set(-0.19, TABLE_TOP_Y, -0.02);
+  mug.position.set(-0.18, TABLE_TOP_Y, -0.045);
   tableGrp.add(mug);
 
   const coldMugObj = createCocoaMug(materials, opts.heroAssets || null, { cooled: true });
@@ -1380,34 +1380,216 @@ export function createTable(materials, textures, opts = {}) {
 
   // 中前 C 位：深蓝烫金精装《初雪山谷的守灯人手记》（P2 Hero GLB，点击无缝开启 3D 纸艺立体书，0 穿模）
   const bookObj = createOpenBook(materials, opts.heroAssets || null);
-  bookObj.group.position.set(0.04, TABLE_TOP_Y, 0.17);
+  bookObj.group.position.set(-0.02, TABLE_TOP_Y, 0.20);
   bookObj.group.rotation.y = 0.04;
   tableGrp.add(bookObj.group);
 
-  // 紧邻深蓝立体书左侧：灰布面旧账本《边角账》（斜缝线 + 右下深蓝布补丁，点击打开独立 papercraft 立体书）
+  // 右前暖灯旁：灰布面旧账本《边角账》（程序化高精亚麻粗布纹理 + 压印题签 + 发黄叠页纹 + 酒红斜缝线 + 右下深蓝布补丁）
+  const createLedgerBookPbrTextures = () => {
+    const covC = document.createElement("canvas");
+    covC.width = 512;
+    covC.height = 512;
+    const ctx = covC.getContext("2d");
+
+    // 1. 粗织灰亚麻布底色 + 经纬织纹
+    ctx.fillStyle = "#6c7179";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 3) {
+      ctx.fillStyle = y % 6 === 0 ? "rgba(255,248,236,0.065)" : "rgba(24,26,30,0.085)";
+      ctx.fillRect(0, y, 512, 1.5);
+    }
+    for (let x = 0; x < 512; x += 3) {
+      ctx.fillStyle = x % 6 === 0 ? "rgba(255,248,236,0.055)" : "rgba(20,22,26,0.075)";
+      ctx.fillRect(x, 0, 1.5, 512);
+    }
+    // 细微磨边与暖灯岁月泛黄晕染
+    const edgeGrad = ctx.createRadialGradient(256, 256, 120, 256, 256, 350);
+    edgeGrad.addColorStop(0, "rgba(255,245,228,0.04)");
+    edgeGrad.addColorStop(0.75, "rgba(70,56,42,0.08)");
+    edgeGrad.addColorStop(1, "rgba(38,32,26,0.28)");
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, 512, 512);
+    // 书脊左侧压痕沟槽
+    const spineGrad = ctx.createLinearGradient(0, 0, 48, 0);
+    spineGrad.addColorStop(0, "rgba(24,22,20,0.34)");
+    spineGrad.addColorStop(0.55, "rgba(24,22,20,0.08)");
+    spineGrad.addColorStop(0.75, "rgba(255,248,236,0.09)");
+    spineGrad.addColorStop(1, "rgba(24,22,20,0)");
+    ctx.fillStyle = spineGrad;
+    ctx.fillRect(0, 0, 48, 512);
+
+    // 2. 压印题签条《边角账》（偏中上竖排旧棉纸签）
+    ctx.save();
+    ctx.fillStyle = "rgba(28,22,18,0.26)";
+    ctx.fillRect(194, 70, 128, 224);
+    ctx.fillStyle = "#ebe0ca";
+    ctx.fillRect(192, 68, 126, 222);
+    ctx.strokeStyle = "#8a7256";
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(199, 75, 112, 208);
+    ctx.strokeStyle = "rgba(138,114,86,0.52)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(205, 81, 100, 196);
+    ctx.fillStyle = "#2b2018";
+    ctx.font = '600 40px "Songti SC","STSong","Noto Serif SC",Georgia,serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const titleChars = ["边", "角", "账"];
+    titleChars.forEach((ch, idx) => {
+      ctx.fillText(ch, 255, 126 + idx * 54);
+    });
+    // 题签左下小红印
+    ctx.strokeStyle = "rgba(155,46,42,0.78)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(216, 246, 22, 22);
+    ctx.fillStyle = "rgba(155,46,42,0.78)";
+    ctx.font = '600 13px "Songti SC","STSong",serif';
+    ctx.fillText("记", 227, 258);
+    ctx.restore();
+
+    // 3. 酒红斜向手工缝线（带针孔暗影）
+    ctx.save();
+    ctx.strokeStyle = "rgba(32,12,14,0.45)";
+    ctx.lineWidth = 5;
+    ctx.setLineDash([12, 9]);
+    ctx.beginPath();
+    ctx.moveTo(116, 26);
+    ctx.lineTo(276, 488);
+    ctx.stroke();
+    ctx.strokeStyle = "#9b303a";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(114, 24);
+    ctx.lineTo(274, 486);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. 右下角深蓝斜纹布补丁 + 四周手缝锁边线
+    ctx.save();
+    ctx.fillStyle = "rgba(18,16,14,0.34)";
+    ctx.fillRect(326, 338, 152, 134);
+    ctx.fillStyle = "#263b57";
+    ctx.fillRect(322, 334, 152, 134);
+    ctx.strokeStyle = "rgba(255,250,240,0.08)";
+    ctx.lineWidth = 1.5;
+    for (let d = -140; d < 280; d += 7) {
+      ctx.beginPath();
+      ctx.moveTo(322 + Math.max(0, d), 334 + Math.max(0, -d));
+      ctx.lineTo(322 + Math.min(152, d + 134), 334 + Math.min(134, 134 - Math.max(0, d + 134 - 152)));
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(228,214,190,0.68)";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([7, 6]);
+    ctx.strokeRect(328, 340, 140, 122);
+    ctx.restore();
+
+    // 封面凹凸贴图（亚麻织纹 + 题签凹边 + 补丁台阶）
+    const bumpC = document.createElement("canvas");
+    bumpC.width = 512;
+    bumpC.height = 512;
+    const bctx = bumpC.getContext("2d");
+    bctx.fillStyle = "#808080";
+    bctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 3) {
+      bctx.fillStyle = y % 6 === 0 ? "#969696" : "#6c6c6c";
+      bctx.fillRect(0, y, 512, 1.5);
+    }
+    for (let x = 0; x < 512; x += 3) {
+      bctx.fillStyle = x % 6 === 0 ? "rgba(220,220,220,0.35)" : "rgba(50,50,50,0.35)";
+      bctx.fillRect(x, 0, 1.5, 512);
+    }
+    bctx.fillStyle = "#626262";
+    bctx.fillRect(192, 68, 126, 222);
+    bctx.fillStyle = "#a8a8a8";
+    bctx.fillRect(322, 334, 152, 134);
+
+    // 叠页侧边发黄纹理 + 凹凸
+    const pageC = document.createElement("canvas");
+    pageC.width = 256;
+    pageC.height = 256;
+    const pctx = pageC.getContext("2d");
+    pctx.fillStyle = "#e2d5bc";
+    pctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 4) {
+      const shade = y % 8 === 0 ? "rgba(116,92,62,0.32)" : "rgba(255,248,232,0.28)";
+      pctx.fillStyle = shade;
+      pctx.fillRect(0, y, 256, 1.6);
+    }
+    const pageEdgeGrad = pctx.createLinearGradient(0, 0, 0, 256);
+    pageEdgeGrad.addColorStop(0, "rgba(92,70,46,0.22)");
+    pageEdgeGrad.addColorStop(0.5, "rgba(255,246,226,0.06)");
+    pageEdgeGrad.addColorStop(1, "rgba(84,62,40,0.24)");
+    pctx.fillStyle = pageEdgeGrad;
+    pctx.fillRect(0, 0, 256, 256);
+
+    const coverMap = new THREE.CanvasTexture(covC);
+    coverMap.colorSpace = THREE.SRGBColorSpace;
+    coverMap.anisotropy = 8;
+    const coverBump = new THREE.CanvasTexture(bumpC);
+    coverBump.anisotropy = 4;
+    const pagesMap = new THREE.CanvasTexture(pageC);
+    pagesMap.colorSpace = THREE.SRGBColorSpace;
+    pagesMap.anisotropy = 4;
+    return { coverMap, coverBump, pagesMap };
+  };
+
+  const ledgerTex = createLedgerBookPbrTextures();
   const ledgerBook = group("ledger-cloth-book");
-  const ledgerClothMat = new THREE.MeshStandardMaterial({ color: 0x6b7078, roughness: 0.96, metalness: 0 });
-  const ledgerPagesMat = new THREE.MeshStandardMaterial({ color: 0xdfd3bc, roughness: 0.95, metalness: 0 });
-  const ledgerPatchMat = new THREE.MeshStandardMaterial({ color: 0x263b57, roughness: 0.94, metalness: 0 });
-  const ledgerThreadMat = new THREE.MeshStandardMaterial({ color: 0x8f2d36, roughness: 0.92, metalness: 0 });
-  ledgerBook.add(bevelBox(0.185, 0.024, 0.225, 0.002, ledgerPagesMat, 0.002, 0.012, 0));
-  ledgerBook.add(bevelBox(0.192, 0.005, 0.232, 0.001, ledgerClothMat, 0, 0.026, 0));
-  ledgerBook.add(bevelBox(0.192, 0.005, 0.232, 0.001, ledgerClothMat, 0, 0.0025, 0));
-  ledgerBook.add(box(0.010, 0.028, 0.232, ledgerClothMat, -0.094, 0.014, 0));
-  // 斜向手工缝线与右下深蓝布补丁
-  const seamDiag = box(0.004, 0.0025, 0.225, ledgerThreadMat, -0.024, 0.0295, 0);
-  seamDiag.rotation.y = 0.36;
+  const ledgerClothBaseMat = new THREE.MeshStandardMaterial({
+    color: 0x6b7078,
+    bumpMap: ledgerTex.coverBump,
+    bumpScale: 0.0022,
+    roughness: 0.94,
+    metalness: 0,
+  });
+  const ledgerTopCoverMat = new THREE.MeshStandardMaterial({
+    map: ledgerTex.coverMap,
+    bumpMap: ledgerTex.coverBump,
+    bumpScale: 0.0028,
+    roughness: 0.92,
+    metalness: 0,
+  });
+  const ledgerPagesMat = new THREE.MeshStandardMaterial({
+    map: ledgerTex.pagesMap,
+    bumpMap: ledgerTex.pagesMap,
+    bumpScale: 0.0018,
+    roughness: 0.95,
+    metalness: 0,
+  });
+  const ledgerPatchMat = new THREE.MeshStandardMaterial({ color: 0x263b57, roughness: 0.93, metalness: 0 });
+  const ledgerThreadMat = new THREE.MeshStandardMaterial({ color: 0x9b303a, roughness: 0.88, metalness: 0 });
+
+  // 书芯叠页 + 上下亚麻封面 + 书脊凸筋
+  ledgerBook.add(bevelBox(0.184, 0.024, 0.224, 0.0018, ledgerPagesMat, 0.002, 0.0125, 0));
+  ledgerBook.add(bevelBox(0.192, 0.0045, 0.232, 0.001, ledgerClothBaseMat, 0, 0.0024, 0));
+  ledgerBook.add(bevelBox(0.192, 0.0045, 0.232, 0.001, ledgerClothBaseMat, 0, 0.0265, 0));
+  // 顶面高精亚麻纹理与压印题签薄层（严格贴合上封面，避免侧边 UV 拉伸）
+  const ledgerCoverPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.188, 0.228), ledgerTopCoverMat);
+  ledgerCoverPlate.rotation.x = -Math.PI / 2;
+  ledgerCoverPlate.position.set(0, 0.0291, 0);
+  ledgerCoverPlate.receiveShadow = true;
+  ledgerBook.add(ledgerCoverPlate);
+  // 书脊包布 + 3 道装订凸筋
+  ledgerBook.add(box(0.010, 0.029, 0.232, ledgerClothBaseMat, -0.094, 0.0145, 0));
+  for (const rz of [-0.072, 0, 0.072]) {
+    ledgerBook.add(box(0.012, 0.030, 0.006, ledgerClothBaseMat, -0.095, 0.0145, rz, { cast: false }));
+  }
+  // 物理微凸斜向手工缝线与右下深蓝布补丁（近景受暖灯斜照可见真实立体厚度）
+  const seamDiag = box(0.0032, 0.0014, 0.218, ledgerThreadMat, -0.020, 0.0298, 0);
+  seamDiag.rotation.y = 0.34;
   ledgerBook.add(seamDiag);
-  ledgerBook.add(box(0.058, 0.0025, 0.052, ledgerPatchMat, 0.055, 0.0295, 0.068));
-  ledgerBook.position.set(-0.24, TABLE_TOP_Y, 0.23);
-  ledgerBook.rotation.y = 0.22;
+  ledgerBook.add(box(0.056, 0.0015, 0.052, ledgerPatchMat, 0.056, 0.0298, 0.068));
+
+  ledgerBook.position.set(0.355, TABLE_TOP_Y, 0.265);
+  ledgerBook.rotation.y = -0.18;
   setInteractive(ledgerBook, "open-ledger-book");
   tableGrp.add(ledgerBook);
   snapToLocalY(ledgerBook, TABLE_TOP_Y, tableGrp);
 
-  // 复古黄铜圆框眼镜 + 2 颗松果点缀（精准错开碎纸照片树底座范围）
+  // 复古黄铜圆框眼镜 + 2 颗松果点缀（精准错开碎纸照片树、台灯与右前《边角账》）
   const glasses = createBrassGlasses(materials);
-  glasses.position.set(0.32, TABLE_TOP_Y, 0.07);
+  glasses.position.set(0.42, TABLE_TOP_Y, 0.03);
   glasses.rotation.y = -0.45;
   tableGrp.add(glasses);
   snapToLocalY(glasses, TABLE_TOP_Y, tableGrp);
@@ -1423,9 +1605,9 @@ export function createTable(materials, textures, opts = {}) {
     snapToLocalY(pc, TABLE_TOP_Y, tableGrp);
   }
 
-  // 右前：复古暖光小台灯 + 桌角小礼盒
+  // 右前：复古暖光小台灯 + 桌角小礼盒（与《边角账》均保持 >= 3cm 净空）
   const deskLamp = createDeskLamp(materials, textures);
-  deskLamp.group.position.set(0.54, TABLE_TOP_Y, 0.12);
+  deskLamp.group.position.set(0.59, TABLE_TOP_Y, 0.02);
   tableGrp.add(deskLamp.group);
   snapToLocalY(deskLamp.group, TABLE_TOP_Y, tableGrp);
 
@@ -1465,7 +1647,7 @@ export function createTable(materials, textures, opts = {}) {
     giftLid.add(box(0.116, 0.018, 0.018, materials.gold, 0, 0.009, 0, { cast: false }));
     smallGift.add(giftLid);
   }
-  smallGift.position.set(0.36, TABLE_TOP_Y, 0.25);
+  smallGift.position.set(0.59, TABLE_TOP_Y, 0.27);
   smallGift.rotation.y = 0.24;
   setInteractive(smallGift, "table-gift");
   tableGrp.add(smallGift);

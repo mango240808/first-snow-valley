@@ -97,6 +97,100 @@ html, body {
   color: #fcf4e4;
   box-shadow: 0 5px 16px rgba(18, 9, 6, 0.42), inset 0 1px 0 rgba(255, 225, 210, 0.25);
 }
+.ledger-btn.is-active {
+  border-color: #7c2a32;
+  background: linear-gradient(180deg, #f8f1e2, #eadcc2);
+  color: #6d1f27;
+  box-shadow: 0 4px 12px rgba(43, 34, 27, 0.34), inset 0 1px 0 rgba(255, 250, 240, 0.85);
+}
+.ledger-btn[hidden] { display: none; }
+
+/* 细读文字棉纸抄录笺（高清晰逐字对照，绝不遮挡顶部栏与底部机关条） */
+.ledger-read-card {
+  position: fixed;
+  top: 68px;
+  right: 18px;
+  z-index: 29;
+  width: min(320px, calc(100vw - 36px));
+  max-height: calc(100vh - 200px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(246, 239, 225, 0.96), rgba(235, 224, 202, 0.95));
+  color: var(--ink);
+  border: 1px solid var(--paper-edge);
+  outline: 1px dashed rgba(112, 84, 56, 0.24);
+  outline-offset: -4px;
+  box-shadow: 0 10px 26px rgba(24, 16, 10, 0.44);
+}
+.ledger-read-card[hidden] { display: none; }
+.ledger-read-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid rgba(154, 76, 68, 0.26);
+}
+.ledger-read-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #5b1f24;
+}
+.ledger-read-close {
+  min-height: 32px;
+  padding: 2px 10px;
+  border-radius: 3px;
+  border: 1px solid var(--paper-edge);
+  background: rgba(248, 242, 230, 0.92);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.ledger-read-close:hover {
+  border-color: rgba(143, 45, 54, 0.65);
+}
+.ledger-read-body {
+  padding: 10px 14px 12px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ledger-read-sec-label {
+  font-size: 12px;
+  color: var(--ink-soft);
+  letter-spacing: 0.12em;
+  margin-top: 2px;
+}
+.ledger-read-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+.ledger-read-line.is-margin {
+  padding-left: 10px;
+  border-left: 2px solid rgba(154, 76, 68, 0.42);
+  color: #3d2c21;
+  font-size: 13px;
+}
+.ledger-read-line.is-muted {
+  color: #7b6a58;
+  font-style: italic;
+}
+.ledger-read-strike {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: #7c242b;
+  color: #6b5748;
+  padding: 0 2px;
+}
 
 /* 页角折纸签翻页热区（左右 >= 44px 触控） */
 .ledger-turn-corner {
@@ -344,10 +438,27 @@ html, body {
 @media (max-height: 460px) {
   .ledger-top { top: 8px; left: 12px; right: 12px; }
   .ledger-page-tag { padding: 4px 10px; font-size: 12px; }
+  .ledger-read-card { top: 58px; right: 12px; width: min(276px, calc(100vw - 24px)); max-height: calc(100vh - 168px); }
+  .ledger-read-body { padding: 8px 11px 10px; gap: 6px; }
+  .ledger-read-line { font-size: 13px; line-height: 1.5; }
   .ledger-mech-dock { bottom: 52px; padding: 4px 10px; gap: 6px; }
   .ledger-turn-corner { bottom: 54px; min-width: 48px; min-height: 44px; padding: 0 10px; }
   .mech-slider { width: 140px; }
   .ledger-subtitle { bottom: 10px; font-size: 13px; }
+}
+
+/* 合书结局「remember → me」演出期间防下三分之一重叠与防误触 */
+body.is-word-fade-choreo .ledger-mech-dock,
+body.is-word-fade-choreo .ledger-subtitle,
+body.is-word-fade-choreo .accompany-banner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.28s ease !important;
+}
+body.is-word-fade-choreo #ledger-read-btn,
+body.is-word-fade-choreo .ledger-turn-corner {
+  opacity: 0.32 !important;
+  pointer-events: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
