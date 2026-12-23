@@ -97,6 +97,16 @@ function prefersReducedMotion() {
   }
 }
 
+function isLeibox2Enabled() {
+  if (typeof window === 'undefined') return true;
+  try {
+    const p = new URLSearchParams(window.location.search || '').get('leibox2');
+    if (p === '0' || p === 'false' || p === 'off') return false;
+  } catch (_) {}
+  if (typeof window.__FSV_LEIBOX2_ENABLED === 'boolean') return window.__FSV_LEIBOX2_ENABLED;
+  return true;
+}
+
 export function createWordFadeChoreo() {
   readInitialEnabled();
 
@@ -104,6 +114,8 @@ export function createWordFadeChoreo() {
   let stageEl = null;
   let wordEl = null;
   let whisperEl = null;
+  let bloomCanvas = null;
+  let bloomRafId = 0;
 
   let activeRun = null;
   let runSeq = 0;
@@ -121,13 +133,17 @@ export function createWordFadeChoreo() {
     stageEl = document.createElement('div');
     stageEl.className = 'fsv-wf-stage';
 
+    bloomCanvas = document.createElement('canvas');
+    bloomCanvas.className = 'fsv-wf-bloom-canvas';
+    bloomCanvas.setAttribute('aria-hidden', 'true');
+
     wordEl = document.createElement('div');
     wordEl.className = 'fsv-wf-word';
 
     whisperEl = document.createElement('p');
     whisperEl.className = 'fsv-wf-whisper';
 
-    stageEl.append(wordEl, whisperEl);
+    stageEl.append(bloomCanvas, wordEl, whisperEl);
     rootEl.appendChild(stageEl);
     document.body.appendChild(rootEl);
 
@@ -167,10 +183,195 @@ export function createWordFadeChoreo() {
     run.doneTimer = null;
   }
 
+  function stopBloomCanvas() {
+    if (bloomRafId) {
+      cancelAnimationFrame(bloomRafId);
+      bloomRafId = 0;
+    }
+    if (bloomCanvas) {
+      const ctx = bloomCanvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+    }
+  }
+
+  // ② LeiBox 灵感 · 单词消失节点「钢笔墨线冬花开花再散」（仅作用于消失字母，保留词凝实钉死原位）
+  function startLetterBlooms(run, singleFadeDur, fadeOrderMap) {
+    stopBloomCanvas();
+    if (!bloomCanvas || !stageEl || !wordEl || run.reduced || !isLeibox2Enabled()) return;
+
+    const stageRect = stageEl.getBoundingClientRect();
+    if (stageRect.width < 10 || stageRect.height < 10) return;
+    const padX = 48;
+    const padY = 44;
+    const w = Math.round(stageRect.width + padX * 2);
+    const h = Math.round(stageRect.height + padY * 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    bloomCanvas.width = Math.round(w * dpr);
+    bloomCanvas.height = Math.round(h * dpr);
+    bloomCanvas.style.width = `${w}px`;
+    bloomCanvas.style.height = `${h}px`;
+    bloomCanvas.style.left = `${-padX}px`;
+    bloomCanvas.style.top = `${-padY}px`;
+
+    const ctx = bloomCanvas.getContext('2d');
+    if (!ctx) return;
+
+    // 收集每个消失字母的精确笔画锚点
+    const flowers = [];
+    const spans = wordEl.querySelectorAll('.fsv-wf-ch.is-fade');
+    let seed = (run.cfg.word.length * 1931 + run.id * 79) >>> 0;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    spans.forEach((sp, i) => {
+      const r = sp.getBoundingClientRect();
+      const idx = Number(sp.dataset.charIndex || 0);
+      const delay = fadeOrderMap.get(idx) || 0;
+      const cx = (r.left - stageRect.left) + padX + r.width * 0.5;
+      const cy = (r.top - stageRect.top) + padY + r.height * 0.44;
+      const dir = (i % 2 === 0 ? -1 : 1);
+      const stemH = 26 + rnd() * 20;
+      const stemCurveX = dir * (12 + rnd() * 14);
+      const petalCount = 5;
+      const petalLen = 15 + rnd() * 7.5;
+      const motes = [];
+      for (let m = 0; m < 6; m++) {
+        motes.push({
+          ang: -Math.PI * 0.5 + (rnd() - 0.5) * 2.1,
+          dist: 22 + rnd() * 40,
+          r: 1.3 + rnd() * 1.6,
+          driftX: (rnd() - 0.32) * 28,
+        });
+      }
+      flowers.push({
+        cx, cy, delay: Math.round(delay * 0.65),
+        dur: Math.max(1150, singleFadeDur * 1.05),
+        stemH, stemCurveX, petalCount, petalLen,
+        rot: (rnd() - 0.5) * 0.9,
+        leafDir: -dir,
+        motes,
+        goldCore: run.cfg.node === 'ending_close_book',
+      });
+    });
+
+    if (flowers.length === 0) return;
+    run.bloomCount = flowers.length;
+
+    const drawFrame = (now) => {
+      if (activeRun !== run || run.finalized) {
+        stopBloomCanvas();
+        return;
+      }
+      const elapsed = now - run.startedAt;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      let anyAlive = false;
+      for (const fl of flowers) {
+        const localT = (elapsed - fl.delay) / fl.dur;
+        if (localT < 0) { anyAlive = true; continue; }
+        if (localT > 1.15) continue;
+        anyAlive = true;
+
+        // 0..0.42 舒展绽放；0.42..0.68 清晰停留；0.68..1.10 随字母洇墨轻散化尘
+        const growP = Math.min(1, localT / 0.42);
+        const growEase = 1 - Math.pow(1 - growP, 3);
+        const scatterP = Math.max(0, Math.min(1, (localT - 0.62) / 0.48));
+        const alpha = (growEase * (1 - Math.pow(scatterP, 1.35))) * 0.95;
+        if (alpha <= 0.01) continue;
+
+        const riseY = -scatterP * 18;
+        const driftX = scatterP * 14;
+        const tipX = fl.cx + fl.stemCurveX * growEase + driftX;
+        const tipY = fl.cy - fl.stemH * growEase + riseY;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // 清晰铁胆墨水细茎 + 一枚侧生小叶弧
+        ctx.strokeStyle = '#312115';
+        ctx.lineWidth = 1.65;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(fl.cx + driftX * 0.35, fl.cy + 6 + riseY * 0.3);
+        ctx.quadraticCurveTo(fl.cx + fl.stemCurveX * 0.25 + driftX * 0.55, fl.cy - fl.stemH * 0.45 + riseY * 0.6, tipX, tipY);
+        ctx.stroke();
+
+        // 侧生细叶
+        const leafP = Math.max(0, Math.min(1, (growEase - 0.22) / 0.5));
+        if (leafP > 0.05) {
+          const lx = fl.cx + fl.stemCurveX * 0.42 + driftX * 0.5;
+          const ly = fl.cy - fl.stemH * 0.44 + riseY * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.quadraticCurveTo(lx + fl.leafDir * 10 * leafP, ly - 5 * leafP, lx + fl.leafDir * 14 * leafP, ly - 10 * leafP);
+          ctx.stroke();
+        }
+
+        // 钢笔描边 5 瓣冬花（暖宣纸高光填充 + 清晰铁胆墨线）
+        const bloomOpen = Math.max(0, Math.min(1, (growEase - 0.22) / 0.72));
+        if (bloomOpen > 0.02) {
+          ctx.translate(tipX, tipY);
+          ctx.rotate(fl.rot + scatterP * 0.42);
+          ctx.strokeStyle = '#28190e';
+          ctx.fillStyle = 'rgba(250, 243, 228, 0.86)';
+          ctx.lineWidth = 1.5;
+          for (let p = 0; p < fl.petalCount; p++) {
+            const pa = (p / fl.petalCount) * Math.PI * 2;
+            const sep = scatterP * (12 + (p % 2) * 6);
+            const len = fl.petalLen * bloomOpen;
+            const wid = len * 0.44;
+            ctx.save();
+            ctx.rotate(pa);
+            ctx.translate(0, -sep);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(-wid, -len * 0.35, -wid * 0.86, -len * 0.92, 0, -len);
+            ctx.bezierCurveTo(wid * 0.86, -len * 0.92, wid, -len * 0.35, 0, 0);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+          // 暖金 / 暗绛花蕊点
+          ctx.fillStyle = fl.goldCore ? '#b88538' : '#8b3b36';
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.0 * bloomOpen, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 消散期细墨与棉纸微尘飘出
+        if (scatterP > 0.05) {
+          ctx.save();
+          ctx.fillStyle = fl.goldCore ? '#9f793f' : '#5b4632';
+          for (const mt of fl.motes) {
+            const mp = Math.min(1, scatterP * 1.15);
+            const mx = tipX + Math.cos(mt.ang) * mt.dist * mp + mt.driftX * mp;
+            const my = tipY + Math.sin(mt.ang) * mt.dist * mp - mp * 12;
+            ctx.globalAlpha = Math.max(0, (1 - mp) * 0.72);
+            ctx.beginPath();
+            ctx.arc(mx, my, mt.r * (1 - mp * 0.35), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      if (anyAlive) {
+        bloomRafId = requestAnimationFrame(drawFrame);
+      } else {
+        stopBloomCanvas();
+      }
+    };
+    bloomRafId = requestAnimationFrame(drawFrame);
+  }
+
   function finalizeCleanup(run, { skipped = false } = {}) {
     if (!run || run.finalized) return;
     run.finalized = true;
     clearTimers(run);
+    stopBloomCanvas();
     if (rootEl) {
       rootEl.classList.remove('is-visible', 'is-animating', 'is-settled', 'is-exiting', 'is-whisper-visible', 'has-veil', 'is-modal', 'is-lower-third', 'is-center-upper');
       rootEl.hidden = true;
@@ -322,6 +523,7 @@ export function createWordFadeChoreo() {
       }, Math.max(900, cfg.holdMs));
     } else {
       el.classList.add('is-animating');
+      startLetterBlooms(run, singleFadeDur, fadeOrderMap);
       // 在洇散完成约 72% 时轻轻浮现底部淡墨中文余韵
       if (whisperText) {
         run.whisperTimer = setTimeout(() => {
@@ -364,6 +566,8 @@ export function createWordFadeChoreo() {
       node: activeRun?.cfg?.node || null,
       phase: rootEl?.dataset?.phase || 'idle',
       reducedMotion: prefersReducedMotion(),
+      bloomCount: activeRun?.bloomCount || 0,
+      leibox2Enabled: isLeibox2Enabled(),
       guardRemainingMs: activeRun ? Math.max(0, Math.round(activeRun.guardUntil - performance.now())) : 0,
     }),
   };

@@ -72,6 +72,18 @@
   box-shadow: 0 10px 26px rgba(24, 18, 13, 0.16);
 }
 
+.fsv-wf-bloom-canvas {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fsv-wf-word,
+.fsv-wf-whisper {
+  position: relative;
+  z-index: 1;
+}
+
 .fsv-wf-root.has-veil .fsv-wf-stage {
   background: rgba(236, 227, 206, 0.44);
   border-color: rgba(138, 120, 96, 0.18);

@@ -1,4 +1,5 @@
-import { createStoryMinigames } from './story-minigames.js?v=20261217p';
+import { createStoryMinigames } from './story-minigames.js?v=20261223r36';
+import { dissolveElementToDust } from './leibox-dust-burn.js?v=20261223r36';
 
 /**
  * 《圣诞书 · 致一夜后的你》沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
@@ -1140,6 +1141,11 @@ export function createStoryUI(engine) {
     if (cardDucking) {
       cardDucking = false;
       window.__fsvAudio?.setDialogueDuck?.(false);
+    }
+    const cardVariant = cardModal.dataset.variant || 'default';
+    if (cardVariant === 'truth' || cardVariant === 'ending-close' || cardVariant === 'ending-turn') {
+      const boxEl = cardModal.querySelector('.fsv-card-box');
+      if (boxEl) dissolveElementToDust(boxEl, { variant: cardVariant, durationMs: 920 });
     }
     syncGlobalModalFlag();
     cardModal.classList.remove('is-visible');

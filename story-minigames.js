@@ -1,5 +1,6 @@
 import { MEMORY_ARTIFACTS, KEY_CHOICES } from './story-immersion-data.js?v=20261217p';
 import { LAST_PAGE_SCRIPT } from './story-data.js?v=20261217p';
+import { attachPaperEdgeBurnHold } from './leibox-dust-burn.js?v=20261223r36';
 
 /**
  * 《圣诞书 · 致一夜后的你》沉浸交互玩法套件（零额外大资源、全触屏友好、无失败惩罚）
@@ -1008,8 +1009,20 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
       onChoose?.(choice);
     };
 
-    wrap.querySelector('#fsv-final-close').addEventListener('click', (e) => { e.stopPropagation(); finalize('close_book'); });
-    wrap.querySelector('#fsv-final-turn').addEventListener('click', (e) => { e.stopPropagation(); finalize('turn_page'); });
+    const cardBoxEl = wrap.querySelector('.fsv-mini-card') || wrap;
+    const burnClose = attachPaperEdgeBurnHold(wrap.querySelector('#fsv-final-close'), cardBoxEl, {
+      holdMs: 820,
+      accent: 'close',
+      onCommit: () => finalize('close_book'),
+    });
+    const burnTurn = attachPaperEdgeBurnHold(wrap.querySelector('#fsv-final-turn'), cardBoxEl, {
+      holdMs: 820,
+      accent: 'turn',
+      onCommit: () => finalize('turn_page'),
+    });
+    if (typeof window !== 'undefined' && window.__fsvLeibox2) {
+      window.__fsvLeibox2.previewActiveBurn = (p) => burnClose?.previewBurnProgress?.(p) ?? 0;
+    }
   }
 
   return {

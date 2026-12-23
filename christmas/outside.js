@@ -159,8 +159,11 @@ const AURORA_FRAG = /* glsl */ `
     float starCross = smoothstep(0.003, 0.0, abs(uv.x - 0.42)) * smoothstep(0.024, 0.0, abs(uv.y - 0.272))
                     + smoothstep(0.003, 0.0, abs(uv.y - 0.272)) * smoothstep(0.020, 0.0, abs(uv.x - 0.42));
     float islHalo = smoothstep(0.14, 0.0, length((uv - vec2(0.42, 0.15)) * vec2(1.0, 1.5)));
-    float iceRefl = smoothstep(0.075, 0.0, length((uv - vec2(0.42, 0.068)) * vec2(1.1, 2.2))) * (0.65 + 0.35 * sin(uv.y * 180.0 + uTime * 2.0));
-    col += vec3(1.0, 0.84, 0.48) * (starCore * 0.85 + starCross * 0.35 + islHalo * 0.20 + iceRefl * 0.26) * (0.35 + 0.65 * nightMask);
+    float iceRipple = 0.62 + 0.38 * sin(uv.y * 195.0 + uTime * 2.2 + sin(uv.x * 48.0) * 1.4);
+    float iceRefl = smoothstep(0.088, 0.0, length((uv - vec2(0.42, 0.064)) * vec2(1.05, 2.15))) * iceRipple;
+    float aurIceRefl = smoothstep(0.14, 0.0, length((uv - vec2(0.42, 0.072)) * vec2(0.85, 2.4))) * (0.55 + 0.45 * sin(uv.y * 140.0 - uTime * 1.6));
+    col += vec3(1.0, 0.84, 0.48) * (starCore * 0.88 + starCross * 0.38 + islHalo * 0.22 + iceRefl * 0.34) * (0.35 + 0.65 * nightMask);
+    col += mix(cGreen, cCyan, 0.55) * aurIceRefl * 0.16 * nightMask;
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -308,7 +311,7 @@ export function createOutside(materials, textures) {
   fg.add(winWreath);
   out.add(fg);
 
-  // 可动态擦除的边缘结霜玻璃（512² Canvas 实时擦除 + 极缓慢重新凝霜）
+  // 可动态擦除与自动再凝结的双缓冲冰晶窗霜（512² Canvas：连贯轨迹融化 + 融水冷蓝折射边 + 实时微水珠 + 晶格缓慢再凝结）
   const frostSize = 512;
   const frostCanvas = document.createElement("canvas");
   frostCanvas.width = frostSize;
@@ -319,37 +322,162 @@ export function createOutside(materials, textures) {
   baseFrostCanvas.width = frostSize;
   baseFrostCanvas.height = frostSize;
   const bfCtx = baseFrostCanvas.getContext("2d");
-  // 生成自然边缘浓霜 + 分形冰晶羽枝模板（绝不均匀灰糊）
+
+  // 独立融化掩码层（白=已融化透明区，用于精确驱动边缘冷蓝折射与沿晶格缓慢再凝结）
+  const meltMaskCanvas = document.createElement("canvas");
+  meltMaskCanvas.width = frostSize;
+  meltMaskCanvas.height = frostSize;
+  const mmCtx = meltMaskCanvas.getContext("2d");
+
+  // 生成自然边缘浓霜 + 细腻六向羽状冰花晶格模板
   const grad = bfCtx.createRadialGradient(
-    frostSize * 0.5, frostSize * 0.5, frostSize * 0.22,
-    frostSize * 0.5, frostSize * 0.5, frostSize * 0.68,
+    frostSize * 0.5, frostSize * 0.5, frostSize * 0.18,
+    frostSize * 0.5, frostSize * 0.5, frostSize * 0.70,
   );
-  grad.addColorStop(0.0, "rgba(210, 234, 250, 0.04)");
-  grad.addColorStop(0.58, "rgba(216, 238, 252, 0.24)");
-  grad.addColorStop(0.84, "rgba(228, 244, 255, 0.68)");
-  grad.addColorStop(1.0, "rgba(240, 250, 255, 0.90)");
+  grad.addColorStop(0.0, "rgba(210, 234, 250, 0.16)");
+  grad.addColorStop(0.52, "rgba(218, 240, 253, 0.38)");
+  grad.addColorStop(0.82, "rgba(230, 246, 255, 0.74)");
+  grad.addColorStop(1.0, "rgba(242, 251, 255, 0.94)");
   bfCtx.fillStyle = grad;
   bfCtx.fillRect(0, 0, frostSize, frostSize);
-  // 边缘细腻柔和云雾冰霜斑（告别生硬直线放射状白线条）
+
   let fSeed = 7731;
   const fRnd = () => ((fSeed = (fSeed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 90; i++) {
+  // 边缘柔和云雾冰霜斑
+  for (let i = 0; i < 110; i++) {
     const edge = i % 4;
     let sx, sy;
-    if (edge === 0) { sx = fRnd() * frostSize; sy = fRnd() * 44; }
-    else if (edge === 1) { sx = fRnd() * frostSize; sy = frostSize - fRnd() * 44; }
-    else if (edge === 2) { sx = fRnd() * 44; sy = fRnd() * frostSize; }
-    else { sx = frostSize - fRnd() * 44; sy = fRnd() * frostSize; }
-    const rad = 18 + fRnd() * 34;
+    if (edge === 0) { sx = fRnd() * frostSize; sy = fRnd() * 68; }
+    else if (edge === 1) { sx = fRnd() * frostSize; sy = frostSize - fRnd() * 68; }
+    else if (edge === 2) { sx = fRnd() * 68; sy = fRnd() * frostSize; }
+    else { sx = frostSize - fRnd() * 68; sy = fRnd() * frostSize; }
+    const rad = 18 + fRnd() * 38;
     const rg = bfCtx.createRadialGradient(sx, sy, 2, sx, sy, rad);
-    rg.addColorStop(0, `rgba(235, 248, 255, ${0.14 + fRnd() * 0.14})`);
-    rg.addColorStop(1, "rgba(235, 248, 255, 0)");
+    rg.addColorStop(0, `rgba(238, 250, 255, ${0.18 + fRnd() * 0.16})`);
+    rg.addColorStop(1, "rgba(238, 250, 255, 0)");
     bfCtx.fillStyle = rg;
     bfCtx.beginPath();
     bfCtx.arc(sx, sy, rad, 0, Math.PI * 2);
     bfCtx.fill();
   }
+  // 窗角细腻分形霜花羽枝（纤细半透明冰针，提升微距晶格真实感）
+  const drawFrostFern = (ox, oy, ang, len, depth) => {
+    if (depth <= 0 || len < 5) return;
+    const ex = ox + Math.cos(ang) * len;
+    const ey = oy + Math.sin(ang) * len;
+    bfCtx.strokeStyle = `rgba(242, 252, 255, ${0.14 + depth * 0.08})`;
+    bfCtx.lineWidth = Math.max(0.6, depth * 0.52);
+    bfCtx.beginPath();
+    bfCtx.moveTo(ox, oy);
+    bfCtx.lineTo(ex, ey);
+    bfCtx.stroke();
+    const mx = (ox + ex) * 0.55;
+    const my = (oy + ey) * 0.55;
+    drawFrostFern(mx, my, ang + 0.52, len * 0.56, depth - 1);
+    drawFrostFern(mx, my, ang - 0.52, len * 0.56, depth - 1);
+    drawFrostFern(ex, ey, ang + (fRnd() - 0.5) * 0.28, len * 0.66, depth - 1);
+  };
+  bfCtx.lineCap = "round";
+  for (let c = 0; c < 18; c++) {
+    const side = c % 4;
+    let cx, cy, baseA;
+    if (side === 0) { cx = fRnd() * frostSize; cy = 4; baseA = Math.PI * 0.5 + (fRnd() - 0.5) * 0.8; }
+    else if (side === 1) { cx = fRnd() * frostSize; cy = frostSize - 4; baseA = -Math.PI * 0.5 + (fRnd() - 0.5) * 0.8; }
+    else if (side === 2) { cx = 4; cy = fRnd() * frostSize; baseA = (fRnd() - 0.5) * 0.8; }
+    else { cx = frostSize - 4; cy = fRnd() * frostSize; baseA = Math.PI + (fRnd() - 0.5) * 0.8; }
+    drawFrostFern(cx, cy, baseA, 28 + fRnd() * 34, 3);
+  }
   fCtx.drawImage(baseFrostCanvas, 0, 0);
+
+  // 零 GC 实时融霜滑落微水珠池（上限 24 滴）
+  const MAX_LIVE_DROPS = 24;
+  const ldActive = new Uint8Array(MAX_LIVE_DROPS);
+  const ldX = new Float32Array(MAX_LIVE_DROPS);
+  const ldY = new Float32Array(MAX_LIVE_DROPS);
+  const ldVy = new Float32Array(MAX_LIVE_DROPS);
+  const ldR = new Float32Array(MAX_LIVE_DROPS);
+  const ldLife = new Float32Array(MAX_LIVE_DROPS);
+  let ldCursor = 0;
+  let frostDirty = false;
+  let hasActiveMelt = false;
+  let lastWipeX = -1;
+  let lastWipeY = -1;
+  let lastWipeAt = -999;
+  let sinceLastWipe = 999;
+  let refrostPulseTimer = 0;
+  let refrostEventCount = 0;
+
+  function isLeibox2On() {
+    if (typeof window === "undefined") return true;
+    try {
+      const p = new URLSearchParams(window.location.search || "").get("leibox2");
+      if (p === "0" || p === "false" || p === "off") return false;
+    } catch (_) {}
+    if (typeof window.__FSV_LEIBOX2_ENABLED === "boolean") return window.__FSV_LEIBOX2_ENABLED;
+    return true;
+  }
+
+  function spawnMeltDrop(px, py) {
+    if (!isLeibox2On()) return;
+    const idx = ldCursor % MAX_LIVE_DROPS;
+    ldCursor++;
+    ldActive[idx] = 1;
+    ldX[idx] = px + (Math.random() - 0.5) * 26;
+    ldY[idx] = py + 12 + Math.random() * 14;
+    ldVy[idx] = 18 + Math.random() * 24;
+    ldR[idx] = 2.0 + Math.random() * 2.1;
+    ldLife[idx] = 1.6 + Math.random() * 1.4;
+  }
+
+  function composeFrostCanvas() {
+    fCtx.globalCompositeOperation = "source-over";
+    fCtx.clearRect(0, 0, frostSize, frostSize);
+    fCtx.drawImage(baseFrostCanvas, 0, 0);
+    // 用融化掩码抠出清晰透窗洞口
+    fCtx.globalCompositeOperation = "destination-out";
+    fCtx.drawImage(meltMaskCanvas, 0, 0);
+    // 在洞口外缘叠加极薄冰晶融水亮边 + 实时下滑微水珠
+    fCtx.globalCompositeOperation = "source-over";
+    for (let i = 0; i < MAX_LIVE_DROPS; i++) {
+      if (!ldActive[i]) continue;
+      const x = ldX[i], y = ldY[i], r = ldR[i];
+      const alpha = Math.min(1, ldLife[i] * 0.75) * 0.78;
+      // 细微水痕尾
+      fCtx.strokeStyle = `rgba(218, 245, 255, ${alpha * 0.42})`;
+      fCtx.lineWidth = Math.max(0.8, r * 0.45);
+      fCtx.beginPath();
+      fCtx.moveTo(x, y - r * 3.8);
+      fCtx.lineTo(x, y);
+      fCtx.stroke();
+      // 水珠主体 + 亮白针尖高光
+      fCtx.fillStyle = `rgba(215, 244, 255, ${alpha * 0.65})`;
+      fCtx.beginPath();
+      fCtx.ellipse(x, y, r * 0.88, r * 1.22, 0, 0, Math.PI * 2);
+      fCtx.fill();
+      fCtx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.96})`;
+      fCtx.beginPath();
+      fCtx.arc(x - r * 0.25, y - r * 0.35, Math.max(0.7, r * 0.28), 0, Math.PI * 2);
+      fCtx.fill();
+    }
+    frostTex.needsUpdate = true;
+    frostDirty = false;
+  }
+
+  function stampMeltBrush(px, py, radius = 42, strength = 0.92) {
+    mmCtx.save();
+    mmCtx.globalCompositeOperation = "source-over";
+    const brush = mmCtx.createRadialGradient(px, py, radius * 0.14, px, py, radius);
+    brush.addColorStop(0, `rgba(255,255,255,${strength})`);
+    brush.addColorStop(0.55, `rgba(255,255,255,${strength * 0.56})`);
+    brush.addColorStop(1, "rgba(255,255,255,0)");
+    mmCtx.fillStyle = brush;
+    mmCtx.beginPath();
+    mmCtx.arc(px, py, radius, 0, Math.PI * 2);
+    mmCtx.fill();
+    mmCtx.restore();
+    hasActiveMelt = true;
+    frostDirty = true;
+  }
 
   const frostTex = new THREE.CanvasTexture(frostCanvas);
   frostTex.colorSpace = THREE.SRGBColorSpace;
@@ -546,21 +674,8 @@ export function createOutside(materials, textures) {
     meltProgress = Math.min(1.0, meltProgress + amount);
     // 从中央向外平滑消融冰霜（边缘仍保留自然浪漫霜边）
     const rad = frostSize * (0.28 + meltProgress * 0.24);
-    fCtx.save();
-    fCtx.globalCompositeOperation = "destination-out";
-    const mg = fCtx.createRadialGradient(
-      frostSize * 0.5, frostSize * 0.48, rad * 0.22,
-      frostSize * 0.5, frostSize * 0.48, rad,
-    );
-    mg.addColorStop(0.0, `rgba(0,0,0,${Math.min(0.45, amount * 2.2)})`);
-    mg.addColorStop(0.7, `rgba(0,0,0,${Math.min(0.24, amount * 1.1)})`);
-    mg.addColorStop(1.0, "rgba(0,0,0,0)");
-    fCtx.fillStyle = mg;
-    fCtx.beginPath();
-    fCtx.arc(frostSize * 0.5, frostSize * 0.48, rad, 0, Math.PI * 2);
-    fCtx.fill();
-    fCtx.restore();
-    frostTex.needsUpdate = true;
+    stampMeltBrush(frostSize * 0.5, frostSize * 0.48, rad, Math.min(0.45, amount * 2.0));
+    composeFrostCanvas();
   }
 
   return {
@@ -569,21 +684,31 @@ export function createOutside(materials, textures) {
     wipeFrost(uvX, uvY) {
       const px = Math.max(0, Math.min(frostSize, uvX * frostSize));
       const py = Math.max(0, Math.min(frostSize, (1 - uvY) * frostSize));
-      fCtx.save();
-      fCtx.globalCompositeOperation = "destination-out";
-      const brush = fCtx.createRadialGradient(px, py, 6, px, py, 44);
-      brush.addColorStop(0, "rgba(0,0,0,0.92)");
-      brush.addColorStop(0.55, "rgba(0,0,0,0.52)");
-      brush.addColorStop(1, "rgba(0,0,0,0)");
-      fCtx.fillStyle = brush;
-      fCtx.beginPath();
-      fCtx.arc(px, py, 44, 0, Math.PI * 2);
-      fCtx.fill();
-      fCtx.restore();
-      frostTex.needsUpdate = true;
+      const now = performance.now();
+      // 连贯笔刷插值：与上一落点在 240ms 内连续拖动时补点，杜绝断珠
+      if (lastWipeX >= 0 && (now - lastWipeAt) < 240) {
+        const dist = Math.hypot(px - lastWipeX, py - lastWipeY);
+        const steps = Math.min(14, Math.max(1, Math.ceil(dist / 14)));
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          stampMeltBrush(lastWipeX + (px - lastWipeX) * t, lastWipeY + (py - lastWipeY) * t, 42, 0.86);
+        }
+      } else {
+        stampMeltBrush(px, py, 44, 0.94);
+      }
+      if (wipeCount % 2 === 0) spawnMeltDrop(px, py);
+      lastWipeX = px;
+      lastWipeY = py;
+      lastWipeAt = now;
+      sinceLastWipe = 0;
+      composeFrostCanvas();
       wipeCount += 1;
-      meltProgress = Math.min(1.0, meltProgress + 0.06);
+      meltProgress = Math.min(1.0, meltProgress + 0.055);
       return wipeCount;
+    },
+    endWipeStroke() {
+      lastWipeX = -1;
+      lastWipeY = -1;
     },
     setFireHeat(level, pulse = false) {
       fireHeatLevel = Math.max(1, Math.min(3, Math.round(level)));
@@ -591,12 +716,17 @@ export function createOutside(materials, textures) {
       if (pulse) applyHeatMelt(fireHeatLevel === 3 ? 0.16 : 0.08);
     },
     getFrostMetrics() {
+      let liveDrops = 0;
+      for (let i = 0; i < MAX_LIVE_DROPS; i++) if (ldActive[i]) liveDrops++;
       return {
         fireHeatLevel,
         meltProgress: +meltProgress.toFixed(3),
         frostOpacity: +dynamicFrostMat.opacity.toFixed(3),
         condensationOpacity: +condensationMat.opacity.toFixed(3),
         wipeCount,
+        liveDrops,
+        sinceLastWipe: +sinceLastWipe.toFixed(2),
+        refrostEventCount,
       };
     },
     setCurtainsOpen(open) {
@@ -628,26 +758,56 @@ export function createOutside(materials, textures) {
       const targetOpen = curtainsOpen ? 1.0 : 0.0;
       curtainProgress += (targetOpen - curtainProgress) * Math.min(1, dt * 4.2);
 
-      // 壁炉火候与窗霜/融霜冷凝水珠实时物理联动
-      if (fireHeatLevel >= 2) {
-        meltTimer += dt;
-        const interval = fireHeatLevel === 3 ? 0.65 : 2.1;
-        if (meltTimer >= interval) {
-          meltTimer = 0;
-          applyHeatMelt(fireHeatLevel === 3 ? 0.065 : 0.022);
+      // 实时下滑融霜微水珠更新（零 GC，≤24 滴）
+      let anyDropMoved = false;
+      for (let i = 0; i < MAX_LIVE_DROPS; i++) {
+        if (!ldActive[i]) continue;
+        ldLife[i] -= dt;
+        ldY[i] += ldVy[i] * dt;
+        ldVy[i] = Math.min(82, ldVy[i] + 24 * dt);
+        anyDropMoved = true;
+        if (ldLife[i] <= 0 || ldY[i] >= frostSize - 4) {
+          ldActive[i] = 0;
         }
-      } else {
-        // 微火时窗霜极缓慢重新凝结
+      }
+      if (anyDropMoved) frostDirty = true;
+
+      // LeiBox 冰霜机制：移开指针 2.4s 后从边缘沿分形晶格缓慢重新凝结（与壁炉 1-3 档火候物理联动）
+      sinceLastWipe += dt;
+      if (hasActiveMelt && sinceLastWipe > 2.4 && isLeibox2On()) {
+        refrostPulseTimer += dt;
+        const refrostInterval = fireHeatLevel === 1 ? 0.42 : (fireHeatLevel === 2 ? 0.72 : 1.35);
+        if (refrostPulseTimer >= refrostInterval) {
+          refrostPulseTimer = 0;
+          refrostEventCount += 1;
+          const decayAlpha = fireHeatLevel === 1 ? 0.055 : (fireHeatLevel === 2 ? 0.032 : 0.016);
+          mmCtx.save();
+          mmCtx.globalCompositeOperation = "destination-out";
+          mmCtx.fillStyle = `rgba(0,0,0,${decayAlpha})`;
+          mmCtx.fillRect(0, 0, frostSize, frostSize);
+          mmCtx.restore();
+          meltProgress = Math.max(0.08, meltProgress - decayAlpha * 0.45);
+          frostDirty = true;
+        }
+      }
+
+      // 旺火壁炉慢速热融联动（与用户手擦凝结自然平衡）
+      if (fireHeatLevel >= 3) {
+        meltTimer += dt;
+        if (meltTimer >= 1.4) {
+          meltTimer = 0;
+          applyHeatMelt(0.032);
+        }
+      } else if (fireHeatLevel === 1) {
         refrostTimer += dt;
         if (refrostTimer >= 2.2) {
           refrostTimer = 0;
           meltProgress = Math.max(0.0, meltProgress - 0.02);
-          fCtx.save();
-          fCtx.globalAlpha = 0.015;
-          fCtx.drawImage(baseFrostCanvas, 0, 0);
-          fCtx.restore();
-          frostTex.needsUpdate = true;
         }
+      }
+
+      if (frostDirty) {
+        composeFrostCanvas();
       }
       const targetFrostOp = Math.max(0.42, 0.88 - meltProgress * 0.34);
       dynamicFrostMat.opacity += (targetFrostOp - dynamicFrostMat.opacity) * Math.min(1, dt * 2.4);

@@ -11,7 +11,7 @@ import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r35";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
 import { createTable } from "./scene/table.js?v=20261222r26";
-import { createOutside } from "./outside.js";
+import { createOutside } from "./outside.js?v=20261223r36";
 import { createLighting } from "./lighting.js";
 import { AudioEngine } from "./audio.js?v=20261222r33";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
@@ -1912,6 +1912,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (isWipingFrost) {
       isWipingFrost = false;
       window.__cabinWipingFrost = false;
+      invoke(outside, "endWipeStroke");
       downPos = null;
       return;
     }

@@ -702,3 +702,23 @@
     font-size: 7px;
   }
 }
+
+/* ── 4. LeiBox Batch 2 · 长按纸边微燃进度底线（零玻璃拟态）─────────────────── */
+.fsv-burn-hold-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fsv-burn-hold-btn::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  width: var(--burn-p, 0%);
+  background: linear-gradient(90deg, #b84a1e 0%, #f29d38 72%, #ffe39a 100%);
+  pointer-events: none;
+  transition: width 0.04s linear;
+}

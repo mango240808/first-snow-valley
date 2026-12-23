@@ -378,6 +378,7 @@ function createFoliage(rand, branches, pxScale, scale) {
       uForm: { value: 1 }, uTime: { value: 0 }, uPx: pxScale,
       uDensity: { value: 1.0 },
       uDaylight: { value: 0 },
+      uAuroraMix: { value: 1.0 },
       uDust: { value: new THREE.Color('#ffd28a') },
       uKeyDir: { value: new THREE.Vector3(0.55, 0.45, 0.7).normalize() },
       uMoonDir: { value: new THREE.Vector3(-0.5, 0.33, -1).normalize() },
@@ -385,7 +386,7 @@ function createFoliage(rand, branches, pxScale, scale) {
     vertexShader: /* glsl */ `
       ${MORPH_GLSL}
       attribute vec3 aColor; attribute float aSize; attribute float aGlow; attribute vec3 aNormal;
-      uniform float uPx; uniform float uDensity; uniform float uDaylight; uniform vec3 uDust; uniform vec3 uKeyDir; uniform vec3 uMoonDir;
+      uniform float uPx; uniform float uDensity; uniform float uDaylight; uniform float uAuroraMix; uniform vec3 uDust; uniform vec3 uKeyDir; uniform vec3 uMoonDir;
       varying vec3 vColor;
       varying float vStar;
       varying float vForm;
@@ -408,6 +409,16 @@ function createFoliage(rand, branches, pxScale, scale) {
         float tipGlint = smoothstep(0.65, 1.45, aGlow) * 0.42;
         vec3 lit = aColor * (0.36 + key * 1.48 + y01 * 0.22 + tipGlint) * dayMul + vec3(0.09, 0.14, 0.24) * rim * 1.05;
         lit += vec3(0.12, 0.064, 0.018) * pow(1.0 - y01, 2.8) * (1.0 - uDaylight * 0.55);
+        // ⑦ LeiBox 灵感：零增粒子冬夜极光光谱流动（青绿->冰青->微紫沿针叶梢轻拂，绝不掩盖暖金主调）
+        float nightW = (1.0 - uDaylight) * uAuroraMix;
+        if (nightW > 0.02) {
+          float ang = atan(position.z, position.x);
+          float aurWave = 0.5 + 0.5 * sin(ang * 2.0 + y01 * 6.5 - uTime * 0.85);
+          float aurBand = pow(aurWave, 2.4) * smoothstep(0.18, 0.92, y01) * (0.45 + 0.55 * rim);
+          vec3 aurSpec = mix(vec3(0.18, 0.92, 0.62), vec3(0.14, 0.72, 0.92), smoothstep(0.2, 0.72, y01));
+          aurSpec = mix(aurSpec, vec3(0.58, 0.30, 0.82), smoothstep(0.68, 1.0, y01));
+          lit += aurSpec * aurBand * 0.19 * nightW;
+        }
         // 散开星云态：克制优雅的蓝紫 / 暖金 / 星云粉柔光星尘，彻底杜绝过曝死白与硬边纸屑噪点
         float pick = fract(aDelay * 91.7);
         vec3 nebBlue = vec3(0.38, 0.62, 1.0);
@@ -2005,6 +2016,56 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
 
   group.add(trunk, foliage, nebulaMorphPoints, nebula, nebulaSparkles, ...ornaments.meshes, lights, spiral, topStar.group, gifts.group, photoGroup, innerGlow, shyRippleMesh);
 
+  // ⑦ LeiBox 灵感 · 河心圣诞树周边冰面极光与暖金星树倒影贴面（严格仅 1 Draw Call / 2 tris）
+  const auroraIceReflMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uForm: { value: 1 },
+      uDaylight: { value: 0 },
+      uEnabled: { value: 1 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uForm;
+      uniform float uDaylight;
+      uniform float uEnabled;
+      void main() {
+        if (uEnabled < 0.5) discard;
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r > 1.0 || r < 0.22) discard;
+        float ang = atan(p.y, p.x);
+        float ringEnv = smoothstep(0.22, 0.42, r) * smoothstep(1.0, 0.36, r);
+        float ripple = 0.65 + 0.35 * sin(r * 24.0 - uTime * 1.35 + sin(ang * 5.0) * 1.2);
+        float aurBand = pow(0.5 + 0.5 * sin(ang * 3.0 + r * 4.5 - uTime * 0.65), 2.2);
+        vec3 warmTreeRefl = vec3(1.0, 0.78, 0.42) * smoothstep(0.76, 0.28, r) * (0.55 + 0.45 * uForm);
+        vec3 aurCol = mix(vec3(0.18, 0.92, 0.62), vec3(0.16, 0.68, 0.92), smoothstep(0.32, 0.85, r));
+        vec3 col = (warmTreeRefl * 0.22 + aurCol * aurBand * 0.18) * ringEnv * ripple * (1.0 - uDaylight * 0.82);
+        float a = clamp(length(col) * 1.45, 0.0, 0.42);
+        if (a < 0.008) discard;
+        gl_FragColor = vec4(col, a);
+      }
+    `,
+  });
+  const auroraIceReflMesh = new THREE.Mesh(new THREE.PlaneGeometry(24.0, 24.0), auroraIceReflMat);
+  auroraIceReflMesh.name = 'island-tree-aurora-ice-reflection';
+  auroraIceReflMesh.rotation.x = -Math.PI / 2;
+  auroraIceReflMesh.position.y = 0.05;
+  auroraIceReflMesh.renderOrder = 1;
+  root.add(auroraIceReflMesh);
+
   // 隐形交互检测命中体（供准星中心射线瞄准检测）
   const hitMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(1.4, 5.2, 14.2, 12),
@@ -2250,6 +2311,24 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     for (const m of ornaments.meshes) m.visible = true;
     gifts.group.visible = true;
     photoGroup.visible = !pureNebulaStage || focusDimBlend >= 0.05 || focusedIndex >= 0;
+    const lb2On = (() => {
+      if (typeof window === 'undefined') return 1.0;
+      try {
+        const p = new URLSearchParams(window.location.search || '').get('leibox2');
+        if (p === '0' || p === 'false' || p === 'off') return 0.0;
+      } catch (_) {}
+      if (typeof window.__FSV_LEIBOX2_ENABLED === 'boolean') return window.__FSV_LEIBOX2_ENABLED ? 1.0 : 0.0;
+      return 1.0;
+    })();
+    if (foliage.material?.uniforms?.uAuroraMix) {
+      foliage.material.uniforms.uAuroraMix.value = lb2On;
+    }
+    auroraIceReflMat.uniforms.uTime.value = time;
+    auroraIceReflMat.uniforms.uForm.value = form;
+    auroraIceReflMat.uniforms.uDaylight.value = daylight;
+    auroraIceReflMat.uniforms.uEnabled.value = lb2On;
+    auroraIceReflMesh.visible = lb2On > 0.5;
+
     for (const mat of [foliage.material, nebula.material, nebulaSparkles.material, lights.material]) {
       mat.uniforms.uForm.value = form;
       mat.uniforms.uTime.value = time;
