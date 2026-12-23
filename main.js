@@ -2075,7 +2075,7 @@ async function init(){
 
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 65 : (initialResolvedTier === 'high' ? 90 : 175))
+      ? (initialResolvedTier === 'performance' ? 58 : (initialResolvedTier === 'high' ? 78 : 165))
       : (initialResolvedTier === 'performance' ? 165 : 240);
     const LOD1_R = hasRealTrees
       ? (initialResolvedTier === 'performance' ? 175 : (initialResolvedTier === 'high' ? 240 : 420))
@@ -2135,13 +2135,14 @@ async function init(){
       shadowProxyTrees: 0,
     };
 
-    const makeEnvTreeShaderMat = (texPack, isFoliageCard, crownHeightScale = 0.18) => new THREE.ShaderMaterial({
+    const makeEnvTreeShaderMat = (texPack, isFoliageCard, crownHeightScale = 0.18, hasV4Meta = false) => new THREE.ShaderMaterial({
       uniforms: withU({
         uMap: { value: texPack.map },
         uNormalMap: { value: texPack.normalMap },
         uOrmMap: { value: texPack.ormMap },
         uIsFoliageCard: { value: isFoliageCard ? 1.0 : 0.0 },
         uCrownHeightScale: { value: crownHeightScale },
+        uHasV4Meta: { value: hasV4Meta ? 1.0 : 0.0 },
       }),
       vertexShader: SH.envTreeVert(COMMON),
       fragmentShader: SH.envTreeFrag(COMMON),
@@ -2166,12 +2167,13 @@ async function init(){
           : (archIdx === PINE ? 1.08 : 1.0));
 
       const archCrownHScale = useNewSapling ? 0.42 : 0.18;
+      const archHasV4 = !!(useRealTree && kitForArch?.hasV4Meta);
       const envTrunkMat = (useRealTree && kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch.trunk, false, archCrownHScale) : null;
+        ? makeEnvTreeShaderMat(kitForArch.trunk, false, archCrownHScale, archHasV4) : null;
       const envFoliageMat = (useRealTree && kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch.foliage, true, archCrownHScale) : null;
+        ? makeEnvTreeShaderMat(kitForArch.foliage, true, archCrownHScale, archHasV4) : null;
       const envTreeMat = (useRealTree && !kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch, false, archCrownHScale) : null;
+        ? makeEnvTreeShaderMat(kitForArch, false, archCrownHScale, archHasV4) : null;
 
       const woodMat = !useRealTree ? new THREE.ShaderMaterial({
         uniforms: withU({
@@ -2279,12 +2281,12 @@ async function init(){
       if (shadowList.length > 0) {
         const { ordered: sOrd, fullCount: sFull, year5Count: sY5 } = partitionYear5(shadowList);
         const hT = treeH;
-        const rT = Math.max(1.2, hT * 0.24);
+        const rT = Math.max(1.35, hT * 0.27);
         const pGeos = [
-          new THREE.CylinderGeometry(rT * 0.08, rT * 0.14, hT * 0.45, 5, 1).translate(0, hT * 0.225, 0),
-          new THREE.ConeGeometry(rT * 1.05, hT * 0.48, 6, 1).translate(0, hT * 0.42, 0),
-          new THREE.ConeGeometry(rT * 0.80, hT * 0.44, 6, 1).translate(0, hT * 0.64, 0),
-          new THREE.ConeGeometry(rT * 0.52, hT * 0.36, 6, 1).translate(0, hT * 0.84, 0),
+          new THREE.CylinderGeometry(rT * 0.09, rT * 0.16, hT * 0.45, 5, 1).translate(0, hT * 0.225, 0),
+          new THREE.ConeGeometry(rT * 1.12, hT * 0.46, 6, 1).translate(0, hT * 0.39, 0),
+          new THREE.ConeGeometry(rT * 0.84, hT * 0.42, 6, 1).translate(0, hT * 0.62, 0),
+          new THREE.ConeGeometry(rT * 0.54, hT * 0.36, 6, 1).translate(0, hT * 0.84, 0),
         ].map((g) => g.toNonIndexed());
         const proxyGeo = mergeGeometries(pGeos, false);
         pGeos.forEach((g) => g.dispose());

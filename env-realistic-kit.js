@@ -11,7 +11,7 @@ import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261223r34';
+const ENV_VER = '20261223r37';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);
@@ -76,6 +76,34 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     if (!geo.attributes.uv) {
       geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
     }
+    // 统一提取/归一化 v4 顶点色属性 aV4Attr (R=径向内腔AO, G=枝梢风摆微颤, B=积雪承载权重)
+    const vCount = geo.attributes.position.count;
+    const v4Arr = new Float32Array(vCount * 3);
+    const colAttr = geo.attributes.color;
+    let hasV4Color = false;
+    if (colAttr && colAttr.count === vCount) {
+      hasV4Color = true;
+      const denom = colAttr.normalized
+        ? (colAttr.array instanceof Uint16Array ? 65535 : (colAttr.array instanceof Uint8Array ? 255 : 1))
+        : 1;
+      for (let i = 0; i < vCount; i++) {
+        // Blender BYTE_COLOR 导出 glTF 时经过 sRGB->Linear 转换，这里还原回 0..1 原始权重
+        const r = Math.min(1, Math.max(0, colAttr.getX(i) / denom));
+        const g = Math.min(1, Math.max(0, colAttr.getY(i) / denom));
+        const b = Math.min(1, Math.max(0, colAttr.getZ(i) / denom));
+        v4Arr[i * 3]     = Math.pow(r, 1 / 2.2);
+        v4Arr[i * 3 + 1] = Math.pow(g, 1 / 2.2);
+        v4Arr[i * 3 + 2] = Math.pow(b, 1 / 2.2);
+      }
+    } else {
+      for (let i = 0; i < vCount; i++) {
+        v4Arr[i * 3] = 1.0;
+        v4Arr[i * 3 + 1] = 0.35;
+        v4Arr[i * 3 + 2] = 1.0;
+      }
+    }
+    geo.setAttribute('aV4Attr', new THREE.BufferAttribute(v4Arr, 3));
+    geo.userData = { ...(geo.userData || {}), hasV4VertexColor: hasV4Color };
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     return geo;
@@ -97,6 +125,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     const posAttr = srcGeo.attributes.position;
     const nrmAttr = srcGeo.attributes.normal;
     const uvAttr = srcGeo.attributes.uv;
+    const v4Attr = srcGeo.attributes.aV4Attr;
     const idxAttr = srcGeo.index;
     const vCount = posAttr.count;
     const triCount = idxAttr ? Math.floor(idxAttr.count / 3) : Math.floor(vCount / 3);
@@ -196,7 +225,8 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     const newPos = [];
     const newNrm = [];
     const newUv = [];
-    const newIdx = new Uint32Array(keptTris.length * 3);
+    const newV4 = [];
+    const newIdx = [];
     let nextV = 0;
 
     for (let i = 0; i < keptTris.length; i++) {
@@ -227,8 +257,43 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
           } else {
             newUv.push(0, 0);
           }
+          if (v4Attr) {
+            newV4.push(v4Attr.getX(oldV), v4Attr.getY(oldV), v4Attr.getZ(oldV));
+          } else {
+            newV4.push(1.0, 0.35, 1.0);
+          }
         }
-        newIdx[i * 3 + k] = nv;
+        newIdx.push(nv);
+      }
+    }
+
+    // 针对 v4 远山树（LOD2/LOD3）：补 3 片纵向 60° 星形交叉锥形剪影面（仅 +6 tris），消除远山水平横杠断层！
+    if (srcGeo.userData?.hasV4VertexColor && srcGeo.boundingBox) {
+      const bb = srcGeo.boundingBox;
+      const y0 = Math.max(0.95, bb.min.y + 0.12);
+      const y1 = bb.max.y;
+      const rBase = Math.max(1.2, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.42);
+      // 映射到 Q1（云杉覆雪枝）纵向饱满区域
+      const u0 = 0.53, u1 = 0.97, v0 = 0.53, v1 = 0.97;
+      for (let b = 0; b < 3; b++) {
+        const ang = (b / 3) * Math.PI + 0.25;
+        const dx = Math.cos(ang), dz = Math.sin(ang);
+        const nx = -dz * 0.65, ny = 0.76, nz = dx * 0.65;
+        const base = nextV;
+        const verts = [
+          [-dx * rBase,        y0, -dz * rBase,        u0, v0, 0.48],
+          [ dx * rBase,        y0,  dz * rBase,        u1, v0, 0.48],
+          [ dx * rBase * 0.26, y1,  dz * rBase * 0.26, u1, v1, 0.96],
+          [-dx * rBase * 0.26, y1, -dz * rBase * 0.26, u0, v1, 0.96],
+        ];
+        for (const [vx, vy, vz, uu, vv, aoV] of verts) {
+          newPos.push(vx, vy, vz);
+          newNrm.push(nx, ny, nz);
+          newUv.push(uu, vv);
+          newV4.push(aoV, 0.45, 0.85);
+          nextV++;
+        }
+        newIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     }
 
@@ -236,7 +301,9 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     out.setAttribute('position', new THREE.Float32BufferAttribute(newPos, 3));
     out.setAttribute('normal', new THREE.Float32BufferAttribute(newNrm, 3));
     out.setAttribute('uv', new THREE.Float32BufferAttribute(newUv, 2));
-    out.setIndex(new THREE.BufferAttribute(nextV < 65535 ? new Uint16Array(newIdx) : newIdx, 1));
+    out.setAttribute('aV4Attr', new THREE.Float32BufferAttribute(newV4, 3));
+    out.userData = { ...(srcGeo.userData || {}) };
+    out.setIndex(new THREE.BufferAttribute(nextV < 65535 ? new Uint16Array(newIdx) : new Uint32Array(newIdx), 1));
     out.computeBoundingBox();
     out.computeBoundingSphere();
     return out;
@@ -283,10 +350,15 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       const rawFoliageLods = lodNames.map((ln) => foliageGeos[ln] || foliageGeos._first).filter(Boolean);
       if (!rawFoliageLods.length) return null;
 
-      // 生成 4 级轻量化 LOD（供 performance / high 保帧）；同时保留 rawTrunkLods / rawFoliageLods 供电影级满血渲染全树干与未抽稀树冠
+      // 生成 4 级轻量化 LOD：v4 远景采用饱满宽枝轮廓抽稀，彻底杜绝对岸雪山退化成细牙签
+      const hasV4Meta = !!(rawFoliageLods[0]?.userData?.hasV4VertexColor);
       const baseFarGeo = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
-      const farLod2 = buildLightweightFarFoliage(baseFarGeo, 0.25, 1.38);
-      const farLod3 = buildLightweightFarFoliage(baseFarGeo, 0.055, 1.46);
+      const farLod2 = hasV4Meta
+        ? buildLightweightFarFoliage(baseFarGeo, 0.68, 1.18)
+        : buildLightweightFarFoliage(baseFarGeo, 0.25, 1.38);
+      const farLod3 = hasV4Meta
+        ? buildLightweightFarFoliage(baseFarGeo, 0.50, 1.30)
+        : buildLightweightFarFoliage(baseFarGeo, 0.055, 1.46);
       const foliageLods = [
         rawFoliageLods[0],
         rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
@@ -296,14 +368,14 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       const trunkLods = [
         rawTrunkLods[0] || null,
         rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
-        null,
+        hasV4Meta ? (rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || null) : null,
         null,
       ];
       const cinematicFoliageLods = [
         rawFoliageLods[0],
         rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
         baseFarGeo,
-        buildLightweightFarFoliage(baseFarGeo, 0.55, 1.22),
+        buildLightweightFarFoliage(baseFarGeo, hasV4Meta ? 0.65 : 0.55, 1.22),
       ];
       const cinematicTrunkLods = [
         rawTrunkLods[0] || null,
@@ -320,6 +392,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       return {
         id,
         isDualPartTree: true,
+        hasV4Meta,
         height,
         lods: foliageLods,
         trunkLods,

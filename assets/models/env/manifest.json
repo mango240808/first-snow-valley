@@ -1,40 +1,40 @@
 {
-  "version": "20261223r34",
+  "version": "20261223r37",
   "assets": [
     {
       "id": "nordic_spruce_tall",
       "file": "nordic_spruce_tall.glb",
       "lods": {
-        "LOD0": 3104,
-        "LOD1": 1001,
-        "LOD2": 376
+        "LOD0": 2458,
+        "LOD1": 600,
+        "LOD2": 184
       },
-      "sizeKB": 925.5,
+      "sizeKB": 1205.8,
       "bbox": {
-        "minZ": -0.12,
-        "maxZ": 9.752,
-        "widthX": 4.82,
-        "depthY": 4.78,
-        "heightZ": 9.872,
-        "maxR": 2.498
+        "minZ": -0.15,
+        "maxZ": 10.14,
+        "widthX": 5.448,
+        "depthY": 5.281,
+        "heightZ": 10.29,
+        "maxR": 2.948
       }
     },
     {
       "id": "nordic_fir_broad",
       "file": "nordic_fir_broad.glb",
       "lods": {
-        "LOD0": 2998,
-        "LOD1": 1011,
-        "LOD2": 386
+        "LOD0": 2316,
+        "LOD1": 554,
+        "LOD2": 172
       },
-      "sizeKB": 921.1,
+      "sizeKB": 1192.5,
       "bbox": {
-        "minZ": -0.12,
-        "maxZ": 8.349,
-        "widthX": 5.45,
-        "depthY": 5.383,
-        "heightZ": 8.469,
-        "maxR": 3.072
+        "minZ": -0.15,
+        "maxZ": 8.85,
+        "widthX": 6.678,
+        "depthY": 6.642,
+        "heightZ": 9.0,
+        "maxR": 3.758
       }
     },
     {

@@ -2165,27 +2165,43 @@ void main(){
 }
 `;
 
-// ── 写实北欧压雪云杉 / 河岸覆雪花岗岩 实例化 PBR 着色器（兼容全谷四时段天光、风摆与大气散射）──
+// ── 写实北欧压雪冷杉 / 云杉 实例化 PBR 着色器（v4：修复旋转法线方向 + TBN + 顶点内腔AO + 精确雪垫遮罩 + 枝梢微颤）──
 export const envTreeVert = (common) => /* glsl */`
 ${common}
 ${TREE_GROW}
 attribute vec3 aOffset;
 attribute vec4 aParam;
+attribute vec3 aV4Attr;
+uniform float uIsFoliageCard;
+uniform float uHasV4Meta;
 varying vec3 vWp;
 varying vec3 vN;
 varying vec2 vUv;
 varying float vSeed;
 varying float vLocalY;
+varying vec3 vV4Attr;
+varying vec2 vYawCS;
 void main(){
   float scale = aParam.x, yaw = aParam.y, seed = aParam.z, dly = aParam.w;
   float g = treeGrow(dly);
   vUv = uv;
   vSeed = seed;
   vLocalY = position.y;
+  vV4Attr = aV4Attr;
   vec3 wp = computeTreeWorldPos(position, aOffset, scale, yaw, seed, g);
+  // 3A 分级枝梢微颤：由顶点色 G 通道驱动（树干 0、枝梢 1），树干稳固而针叶梢端随山风轻颤
+  if (uIsFoliageCard > 0.5 && uHasV4Meta > 0.5) {
+    float flW = aV4Attr.y * scale * g * (0.32 + uWindStrength * 0.68);
+    float ph = uTime * 2.95 + wp.x * 0.85 + wp.z * 0.72 + seed * 6.283;
+    float fWave = sin(ph) * 0.048 + sin(ph * 1.73 + 1.4) * 0.022;
+    wp.xz += uWindDir * (fWave * flW);
+    wp.y  += cos(ph * 1.35) * (0.020 * flW);
+  }
   vWp = wp;
   float c = cos(yaw), s = sin(yaw);
-  vN = normalize(vec3(normal.x * c - normal.z * s, normal.y, normal.x * s + normal.z * c));
+  vYawCS = vec2(c, s);
+  // 严格与 computeTreeWorldPos 相同的绕 Y 轴旋转矩阵 (x*c + z*s, y, -x*s + z*c)，彻底修复树木向阳面/背阴面错位 Bug！
+  vN = normalize(vec3(normal.x * c + normal.z * s, normal.y, -normal.x * s + normal.z * c));
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }
 `;
@@ -2197,72 +2213,110 @@ uniform sampler2D uNormalMap;
 uniform sampler2D uOrmMap;
 uniform float uIsFoliageCard;
 uniform float uCrownHeightScale;
+uniform float uHasV4Meta;
 varying vec3 vWp;
 varying vec3 vN;
 varying vec2 vUv;
 varying float vSeed;
 varying float vLocalY;
+varying vec3 vV4Attr;
+varying vec2 vYawCS;
 void main(){
   vec4 texSample = texture2D(uMap, vUv);
   vec3 toP = vWp - cameraPosition;
   float dist = length(toP);
-  // 远景距离自适应保叶阈值：避免 WebGL Mipmap 下采样吃掉细松针边缘导致森林显秃
-  float alphaCut = mix(0.30, 0.16, smoothstep(16.0, 95.0, dist));
+  // 远景距离自适应保叶阈值：避免 WebGL Mipmap 下采样吃掉细松针边缘导致远山树冠发虚
+  float alphaCut = mix(0.28, 0.14, smoothstep(14.0, 110.0, dist));
   if (uIsFoliageCard > 0.5 && texSample.a < alphaCut) discard;
 
   vec3 vd = toP / max(dist, 0.001);
+  float nightM = clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0);
 
   // sRGB -> Linear 解码
   vec3 alb = pow(max(texSample.rgb, vec3(0.0001)), vec3(2.2));
   vec3 orm = texture2D(uOrmMap, vUv).rgb;
-  float ao = mix(0.68, 1.06, orm.r);
-  float rough = clamp(mix(0.42, 0.96, orm.g), 0.36, 0.98);
+  float rough = clamp(mix(0.42, 0.95, orm.g), 0.36, 0.98);
 
-  vec3 baseN = vN;
-  // 配合 v3.5 圆锥包络平滑顶点法线：背面采用柔和半翻转，彻底消除林下仰视树冠底面黑炭化
-  if (uIsFoliageCard > 0.5 && !gl_FrontFacing) baseN = safeNorm(mix(baseN, -baseN, 0.22));
+  vec3 baseN = safeNorm(vN);
+  // 双面叶片背面法线温和翻转，保留枝底冷峻阴影的同时不塌成死黑
+  if (uIsFoliageCard > 0.5 && !gl_FrontFacing) baseN = safeNorm(mix(baseN, -baseN, 0.28));
+
+  // 构建与实例 yaw 对齐的局部切线正交基底 (T, B, baseN)，正确将切线空间微法线转换至世界空间
+  vec3 refAxis = abs(baseN.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(vYawCS.x, 0.0, -vYawCS.y);
+  vec3 T = safeNorm(cross(refAxis, baseN));
+  vec3 B = cross(baseN, T);
   vec3 nSample = texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0;
-  vec3 N = safeNorm(baseN + vec3(nSample.x * 0.42, nSample.z * 0.14 - 0.14, nSample.y * 0.42));
+  float nStr = uIsFoliageCard > 0.5 ? 0.52 : 0.65;
+  vec3 N = safeNorm(baseN + (T * nSample.x + B * nSample.y) * nStr);
 
   float h1 = hash12(vec2(vSeed, 3.17));
   float h2 = hash12(vec2(vSeed, 11.41));
 
+  float ao = 1.0;
   float snowMask = 0.0;
   if (uIsFoliageCard > 0.5) {
-    // ── 3A 真松针 Alpha 插片分支：清晰针叶 + 枝脊初雪 + 逆光翠绿透光 SSS ──
-    float lum = dot(alb, vec3(0.30, 0.55, 0.15));
-    snowMask = smoothstep(0.30, 0.58, lum);
-    vec3 needleTint = mix(vec3(0.86, 0.98, 0.92), vec3(1.02, 0.98, 0.90), h1);
-    alb = mix(alb * needleTint * (0.86 + 0.22 * h2), alb * vec3(0.92, 0.96, 1.0), snowMask);
-    // 树冠内侧靠近树干暗部自然加深立体层次（柔和起底，雪夜通透见绿不死黑）
-    float hScale = max(uCrownHeightScale, 0.05);
-    ao *= mix(0.76, 1.04, clamp(vLocalY * hScale + 0.35, 0.0, 1.0));
+    if (uHasV4Meta > 0.5) {
+      // ── v4 写实冷杉分支：ORM.B 精确枕雪遮罩 + 顶点径向内腔 AO + 高反差雪绿分层 ──
+      float upCatch = smoothstep(-0.18, 0.34, baseN.y);
+      snowMask = clamp(orm.b * vV4Attr.z * mix(0.62, 1.08, upCatch), 0.0, 1.0);
+      // 针叶自然色相微差（深邃北欧冷杉蓝绿 vs 偏苍松墨绿），雪垫保持清净冷白高反差
+      vec3 firTint = mix(vec3(0.84, 1.00, 0.96), vec3(1.06, 0.98, 0.86), h1);
+      vec3 needleAlb = alb * firTint * (0.82 + 0.30 * h2);
+      vec3 snowAlb = mix(alb, vec3(0.82, 0.88, 0.94), 0.38) * (0.94 + 0.10 * h2);
+      alb = mix(needleAlb, snowAlb, snowMask);
+
+      // 真实树冠内腔纵深 AO：白天保持 0.28~1.0 极强立体暗腔（绝不发粉！），雪夜温和托底显青松绿
+      float texAO = mix(0.42, 1.05, orm.r);
+      float cavAO = clamp(vV4Attr.x, 0.28, 1.0);
+      float rawAO = clamp(texAO * mix(cavAO, 1.0, snowMask * 0.45), 0.28, 1.05);
+      ao = mix(rawAO, mix(0.56, 1.06, rawAO), nightM * 0.72);
+      // 背面/枝底仅温和压暗，保证林下仰视清晰见绿叶与木枝、不糊成黑剪影
+      if (!gl_FrontFacing) ao *= mix(0.86, 0.96, nightM);
+    } else {
+      // 向下兼容现役灌木 / 幼苗 / 冬草丛
+      float lum = dot(alb, vec3(0.30, 0.55, 0.15));
+      snowMask = smoothstep(0.30, 0.58, lum);
+      vec3 needleTint = mix(vec3(0.84, 0.98, 0.92), vec3(1.02, 0.98, 0.90), h1);
+      alb = mix(alb * needleTint * (0.82 + 0.24 * h2), alb * vec3(0.92, 0.96, 1.0), snowMask);
+      float hScale = max(uCrownHeightScale, 0.05);
+      ao = mix(0.56, 1.05, orm.r) * mix(0.68, 1.04, clamp(vLocalY * hScale + 0.32, 0.0, 1.0));
+      ao = mix(ao, mix(0.50, 1.02, ao), nightM * 0.5);
+    }
   } else {
-    // ── 3A 无缝平铺扫描树皮树干：PolyHaven bark_brown_02 超清竖向裂纹 + 根部雪裙 ──
-    alb *= (0.82 + 0.22 * h2);
-    float baseSnow = (1.0 - smoothstep(0.02, 0.46, vLocalY)) * 0.72;
-    alb = mix(alb, vec3(0.66, 0.74, 0.86), baseSnow);
-    ao *= mix(0.55, 1.0, smoothstep(0.0, 1.25, vLocalY));
-    snowMask = baseSnow * 0.8;
+    // ── 3A 扫描纵裂冷杉树干 + 真实 3D 木质主枝骨架 + 根部覆雪 ──
+    alb *= (0.78 + 0.26 * h2);
+    float baseSnow = (1.0 - smoothstep(0.02, 0.42, vLocalY)) * 0.68;
+    alb = mix(alb, vec3(0.68, 0.76, 0.88), baseSnow);
+    float trunkCav = uHasV4Meta > 0.5 ? clamp(vV4Attr.x, 0.35, 1.0) : 1.0;
+    ao = mix(0.48, 1.02, orm.r) * trunkCav * mix(0.58, 1.0, smoothstep(0.0, 1.25, vLocalY));
+    snowMask = baseSnow * 0.78;
   }
 
-  vec3 col = litSurface(alb, N, vWp, vd, mix(0.04, 0.11, snowMask), rough, ao);
+  vec3 col = litSurface(alb, N, vWp, vd, mix(0.035, 0.10, snowMask), rough, ao);
 
-  // 松针逆光翠绿次表面透光 SSS（太阳/月光穿透薄针叶时的真实生机）
+  // 冷杉细针逆光翠绿次表面散射 SSS + 树下雪地漫反射托光（解决仰视逆光过暗，同时让雪夜大冷杉清透见松绿）
   if (uIsFoliageCard > 0.5) {
-    float backLit = safePow(clamp(dot(vd, uSunDir), 0.0, 1.0), 3.0);
-    col += vec3(0.10, 0.26, 0.12) * backLit * (1.0 - snowMask) * (uSunColor * 0.55 + uSkyZenith * 0.35);
+    float backLit = safePow(clamp(dot(vd, uSunDir), 0.0, 1.0), 2.5);
+    float edgeW = uHasV4Meta > 0.5 ? (0.50 + 0.50 * vV4Attr.y) : 0.8;
+    col += vec3(0.11, 0.28, 0.13) * backLit * (1.0 - snowMask) * edgeW * (uSunColor * 0.78 + uSkyZenith * 0.35);
+    if (uHasV4Meta > 0.5) {
+      // 林下雪面向上反弹光（仅照亮叶片暗底与松针，避免正午林下仰视发黑）
+      float underMask = (!gl_FrontFacing ? 1.0 : 0.35) * (1.0 - snowMask);
+      col += alb * (uGroundBounce * 1.35 + uSkyZenith * 0.42) * underMask * (1.0 - nightM * 0.55) * 0.68;
+      // 雪夜极微弱清冷星光松绿通透托底，与前景幼树色阶浑然融合
+      col += alb * vec3(0.10, 0.17, 0.22) * nightM * mix(0.65, 1.15, ao);
+    }
   }
 
-  // 枝脊积雪冷蓝 SSS 与近景微晶星闪
+  // 枝脊枕雪冷蓝天光 SSS 与近景雪晶星闪
   float rim = safePow(1.0 - max(dot(N, -vd), 0.0), 2.4);
-  col += vec3(0.24, 0.50, 0.92) * (0.045 + 0.10 * rim) * snowMask * (uSkyZenith * 1.15 + vec3(0.06));
-  if (snowMask > 0.22 && dist < 44.0) {
+  col += vec3(0.22, 0.46, 0.90) * (0.038 + 0.095 * rim) * snowMask * (uSkyZenith * 1.05 + vec3(0.05));
+  if (snowMask > 0.25 && dist < 44.0) {
     float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
     vec3 lDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
     vec3 hv = safeNorm(lDir - vd);
-    float sp = smoothstep(0.984, 0.998, hash12(floor(vWp.xz * 42.0 + vWp.y * 28.0 + hv.xz * 16.0)));
-    col += mix(uSunColor * 0.72, vec3(0.64, 0.90, 1.0) * 1.65, nightS) * sp * snowMask * smoothstep(44.0, 3.0, dist);
+    float sp = smoothstep(0.985, 0.998, hash12(floor(vWp.xz * 44.0 + vWp.y * 30.0 + hv.xz * 16.0)));
+    col += mix(uSunColor * 0.65, vec3(0.64, 0.90, 1.0) * 1.55, nightS) * sp * snowMask * smoothstep(44.0, 3.0, dist);
   }
 
   col = applyAtmo(col, vWp);
