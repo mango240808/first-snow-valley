@@ -3,11 +3,11 @@ import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261219r20";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
-import { createRoom } from "./scene/room.js?v=20261223r39";
-import { createBouquetStudio } from "../bouquet-studio.js?v=20261223r39";
+import { createRoom } from "./scene/room.js?v=20261223r40";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261223r40";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261222r33";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
-import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r39";
+import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
 import { createFireplace } from "./scene/fireplace.js";
 import { createTree } from "./scene/tree.js";
 import { createTable } from "./scene/table.js?v=20261222r26";
@@ -790,10 +790,25 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       shreddedTree.flipPostcard(true);
     }
   });
+  let shredAutoShakeTimers = [];
+  function clearShredAutoShake() {
+    shredAutoShakeTimers.forEach((id) => clearTimeout(id));
+    shredAutoShakeTimers = [];
+  }
   shredShakeBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
-    shreddedTree.gentleShake(0.42, camera);
+    clearShredAutoShake();
+    // 三段顺滑轻摇自动落尽树叶并拼合完整明信片（避免点一次停在 42% 像卡住）
+    shreddedTree.gentleShake(0.38, camera);
     syncShredHud();
+    shredAutoShakeTimers.push(setTimeout(() => {
+      shreddedTree.gentleShake(0.38, camera);
+      syncShredHud();
+    }, 320));
+    shredAutoShakeTimers.push(setTimeout(() => {
+      shreddedTree.gentleShake(0.45, camera);
+      syncShredHud();
+    }, 640));
   });
   shredFlipBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -802,6 +817,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   });
   shredRegrowBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    clearShredAutoShake();
     shreddedTree.regrowTree();
     syncShredHud();
   });

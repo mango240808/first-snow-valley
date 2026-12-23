@@ -1306,11 +1306,13 @@ const FLOWER_HEAD_FRAG = /* glsl */ `
     vec3 N = normalize(gl_FrontFacing ? vNormalW : -vNormalW);
     vec3 L = uEnvMode > 0.5 ? normalize(vec3(-0.72, 0.45, 0.38)) : normalize(vec3(0.45, 0.72, 0.55));
     float diff = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
-    // Cycles 光追花冠图自带丰富丝绒明暗，只做轻柔立体受光融合避免压暗发灰
-    float shade = mix(0.90, 1.08, vUv.y) * mix(0.84, 1.08, diff);
-    vec3 envTint = uEnvMode > 0.5 ? vec3(1.06, 0.96, 0.88) : vec3(1.03, 1.00, 0.97);
+    // 暗房摄影花冠图自带丰富丝绒明暗，轻柔立体受光并严格执行 toneMapping + sRGB 色彩空间编码
+    float shade = mix(0.92, 1.08, vUv.y) * mix(0.88, 1.08, diff);
+    vec3 envTint = uEnvMode > 0.5 ? vec3(1.06, 0.96, 0.88) : vec3(1.02, 1.00, 0.98);
     vec3 col = tex.rgb * shade * mix(vec3(1.0), envTint, uTintWarm);
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 

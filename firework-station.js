@@ -247,41 +247,31 @@ export function createFireworkStation({
 
   const modalEl = document.createElement('div');
   modalEl.id = 'firework-station-modal';
+  modalEl.className = 'fsv-craft-overlay';
   modalEl.style.cssText = [
     'position:fixed', 'inset:0', 'z-index:46', 'display:none', 'align-items:center', 'justify-content:center',
-    'background:rgba(6,12,24,0.56)', 'backdrop-filter:blur(6px)',
+    'background:rgba(12,9,7,0.74)',
   ].join(';');
   const isMobFw = !!(typeof window !== 'undefined' && window.FirstSnowDevice?.isMobile);
-  modalEl.innerHTML = isMobFw
-    ? `
-    <div style="width:min(480px,93%);max-height:92%;overflow-y:auto;padding:14px 16px;border-radius:18px;background:linear-gradient(155deg,rgba(28,16,18,0.95),rgba(14,20,38,0.95));border:1px solid rgba(255,196,112,0.46);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <div style="font-size:15.5px;font-weight:700;letter-spacing:0.4px;">🎆 北欧圣诞烟花发射站</div>
-        <button type="button" id="fw-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:19px;cursor:pointer;padding:2px 6px;">✕</button>
+  const fwCardCss = isMobFw
+    ? 'width:min(480px,93%);max-height:92%;overflow-y:auto;padding:16px 18px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.70);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;'
+    : 'width:min(480px,93vw);padding:22px 24px 20px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.70);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;';
+  modalEl.innerHTML = `
+    <div class="fsv-craft-card" style="${fwCardCss}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid rgba(214,179,126,0.22);">
+        <div style="display:inline-flex;align-items:center;gap:9px;font-size:${isMobFw ? '15.5px' : '17px'};font-weight:600;letter-spacing:0.12em;color:#f5e8d0;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#b8453a;box-shadow:0 0 8px rgba(184,69,58,0.6);"></span>
+          <span>冬夜烟花 · 铜火匣发射台</span>
+        </div>
+        <button type="button" id="fw-close-btn" aria-label="关闭烟花台弹窗" style="background:none;border:1px solid rgba(214,179,126,0.26);border-radius:3px;color:rgba(242,226,200,0.82);font-size:15px;cursor:pointer;padding:2px 8px;">✕</button>
       </div>
-      <div style="font-size:11.5px;line-height:1.45;color:rgba(255,236,208,0.82);margin-bottom:8px;">
-        从木桶中装填圣诞礼花弹，用炭火盆点燃引信，看缤纷礼花从发射筒直冲初雪极光夜空！
+      <div style="font-size:${isMobFw ? '11.5px' : '12.5px'};line-height:1.58;color:rgba(226,208,180,0.82);margin-bottom:12px;">
+        从木桶中挑选礼花弹装填，点亮引信，看星火划破初雪极光夜空。
       </div>
-      <div id="fw-pattern-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px;"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button type="button" id="fw-cancel-btn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">暂不发射</button>
-        <button type="button" id="fw-ignite-btn" style="padding:7px 16px;border-radius:10px;border:1px solid rgba(255,204,112,0.78);background:linear-gradient(135deg,#c2242c,#e58b24);color:#fffaf0;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(229,139,36,0.42);">🔥 点燃引信发射！</button>
-      </div>
-    </div>
-  `
-    : `
-    <div style="width:min(480px,93vw);padding:22px 24px 20px;border-radius:20px;background:linear-gradient(155deg,rgba(28,16,18,0.95),rgba(14,20,38,0.95));border:1px solid rgba(255,196,112,0.46);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <div style="font-size:17px;font-weight:700;letter-spacing:0.4px;">🎆 北欧圣诞烟花发射站</div>
-        <button type="button" id="fw-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
-      </div>
-      <div style="font-size:12.5px;line-height:1.55;color:rgba(255,236,208,0.82);margin-bottom:12px;">
-        从木桶中装填圣诞礼花弹，用炭火盆点燃引信，看缤纷礼花从发射筒直冲初雪极光夜空！
-      </div>
-      <div id="fw-pattern-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px;"></div>
+      <div id="fw-pattern-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${isMobFw ? '6px' : '8px'};margin-bottom:${isMobFw ? '12px' : '16px'};"></div>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button type="button" id="fw-cancel-btn" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:13px;cursor:pointer;">暂不发射</button>
-        <button type="button" id="fw-ignite-btn" style="padding:8px 18px;border-radius:10px;border:1px solid rgba(255,204,112,0.78);background:linear-gradient(135deg,#c2242c,#e58b24);color:#fffaf0;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(229,139,36,0.42);">🔥 点燃引信发射！</button>
+        <button type="button" id="fw-cancel-btn" style="padding:8px 14px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(36,26,19,0.86);color:#e6d5b8;font-size:13px;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">暂不发射</button>
+        <button type="button" id="fw-ignite-btn" style="padding:8px 18px;border-radius:3px;border:1px solid rgba(226,184,132,0.56);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-size:13.5px;font-weight:600;letter-spacing:0.1em;cursor:pointer;box-shadow:0 5px 16px rgba(14,5,3,0.46);font-family:inherit;">点燃引信发射</button>
       </div>
     </div>
   `;
@@ -298,9 +288,9 @@ export function createFireworkStation({
       const btn = patternButtons.get(p.id);
       if (!btn) continue;
       const active = p.id === selectedPattern;
-      btn.style.borderColor = active ? p.accent : 'rgba(255,222,168,0.22)';
-      btn.style.background = active ? 'rgba(255,186,92,0.20)' : 'rgba(255,255,255,0.05)';
-      btn.style.boxShadow = active ? `0 0 0 1px ${p.accent}, 0 6px 14px rgba(0,0,0,0.26)` : 'none';
+      btn.style.borderColor = active ? 'rgba(229,193,136,0.78)' : 'rgba(214,179,126,0.24)';
+      btn.style.background = active ? 'rgba(138,50,46,0.34)' : 'rgba(18,12,9,0.68)';
+      btn.style.boxShadow = active ? '0 0 0 1px rgba(229,193,136,0.45), 0 6px 14px rgba(4,2,1,0.35)' : 'none';
     }
   }
   for (const p of FIREWORK_PATTERNS) {
@@ -308,12 +298,12 @@ export function createFireworkStation({
     btn.type = 'button';
     btn.dataset.pattern = p.id;
     btn.style.cssText = [
-      'text-align:left', 'padding:9px 11px', 'border-radius:12px', 'cursor:pointer',
-      'border:1px solid rgba(255,222,168,0.22)', 'background:rgba(255,255,255,0.05)',
-      'color:#fff3df', 'display:flex', 'flex-direction:column', 'gap:2px', 'transition:all 0.15s ease',
+      'text-align:left', 'padding:10px 12px', 'border-radius:4px', 'cursor:pointer',
+      'border:1px solid rgba(214,179,126,0.24)', 'background:rgba(18,12,9,0.68)',
+      'color:#f3e7d3', 'font-family:inherit', 'display:flex', 'flex-direction:column', 'gap:3px', 'transition:all 0.16s ease',
       p.id === 'salvo' ? 'grid-column:span 2' : '',
     ].join(';');
-    btn.innerHTML = `<span style="font-size:13.5px;font-weight:600;">${p.icon} ${p.name}</span><span style="font-size:11.5px;opacity:0.78;">${p.desc}</span>`;
+    btn.innerHTML = `<span style="font-size:13.5px;font-weight:600;letter-spacing:0.06em;">${p.name}</span><span style="font-size:11.5px;color:rgba(224,204,174,0.74);">${p.desc}</span>`;
     btn.addEventListener('click', () => {
       selectedPattern = p.id;
       syncPatternButtons();

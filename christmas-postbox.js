@@ -418,66 +418,70 @@ export function createChristmasPostbox({
 
   const modalEl = document.createElement('div');
   modalEl.id = 'christmas-postbox-modal';
+  modalEl.className = 'fsv-craft-overlay';
   modalEl.style.cssText = [
     'position:fixed', 'inset:0', 'z-index:960', 'display:none', 'align-items:center', 'justify-content:center',
-    'background:rgba(6,12,24,0.62)', 'backdrop-filter:blur(7px)', 'padding:14px',
+    'background:rgba(12,9,7,0.76)', 'padding:14px',
   ].join(';');
   const pbCardStyle = isMobilePostbox
-    ? 'width:min(860px,95%);max-height:92%;overflow-y:auto;padding:18px 20px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;'
-    : 'width:min(860px,95vw);max-height:92vh;overflow-y:auto;padding:20px 22px;border-radius:22px;background:linear-gradient(155deg,rgba(32,18,16,0.96),rgba(14,22,36,0.96));border:1px solid rgba(245,198,118,0.46);box-shadow:0 28px 72px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;';
+    ? 'width:min(860px,95%);max-height:92%;overflow-y:auto;padding:18px 20px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.72),inset 0 1px 0 rgba(255,232,194,0.10);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;'
+    : 'width:min(860px,95vw);max-height:92vh;overflow-y:auto;padding:22px 24px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.72),inset 0 1px 0 rgba(255,232,194,0.10);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;';
   modalEl.innerHTML = `
-    <div style="${pbCardStyle}">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-        <div style="font-size:17.5px;font-weight:700;letter-spacing:0.4px;">📮 初雪山谷 · 圣诞许愿邮筒明信片</div>
-        <button type="button" id="postbox-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:21px;cursor:pointer;padding:2px 6px;">✕</button>
+    <div class="fsv-craft-card" style="${pbCardStyle}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding-bottom:9px;border-bottom:1px solid rgba(214,179,126,0.22);">
+        <div style="display:inline-flex;align-items:center;gap:9px;font-size:17px;font-weight:600;letter-spacing:0.12em;color:#f5e8d0;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#a83735;box-shadow:0 0 8px rgba(186,66,60,0.6);"></span>
+          <span>初雪山谷 · 圣诞许愿邮筒明信片</span>
+        </div>
+        <button type="button" id="postbox-close-btn" aria-label="关闭明信片弹窗" style="background:none;border:1px solid rgba(214,179,126,0.26);border-radius:3px;color:rgba(242,226,200,0.82);font-size:15px;cursor:pointer;padding:3px 9px;line-height:1.2;">✕</button>
       </div>
-      <div style="display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:16px;align-items:start;">
+      <div style="display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,1fr);gap:18px;align-items:start;">
         <div>
-          <canvas id="postbox-preview-canvas" width="1200" height="800" style="width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,220,158,0.35);box-shadow:0 10px 28px rgba(0,0,0,0.42);display:block;"></canvas>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;">
-            <span id="postbox-source-badge" style="font-size:11.5px;color:rgba(255,232,196,0.78);">当前配图：雪谷实景 · 1200×800 明信片</span>
+          <canvas id="postbox-preview-canvas" width="1200" height="800" style="width:100%;height:auto;border-radius:4px;border:1px solid rgba(214,179,126,0.38);box-shadow:0 12px 30px rgba(4,2,1,0.52);display:block;"></canvas>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:9px;">
+            <span id="postbox-source-badge" style="font-size:11.5px;color:rgba(226,208,180,0.76);letter-spacing:0.04em;">当前配图：雪谷实景 · 1200×800 明信片</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" id="postbox-upload-btn" style="padding:5px 11px;border-radius:999px;border:1px solid rgba(154,210,255,0.55);background:rgba(70,136,214,0.26);color:#eef6ff;font-size:12px;font-weight:600;cursor:pointer;">🖼️ 上传本地照片</button>
-              <button type="button" id="postbox-go-polaroid-btn" style="padding:5px 11px;border-radius:999px;border:1px solid rgba(255,212,130,0.55);background:rgba(218,144,46,0.22);color:#ffefd2;font-size:12px;cursor:pointer;">🎞️ 自由拍立得</button>
-              <button type="button" id="postbox-retake-btn" style="padding:5px 10px;border-radius:999px;border:1px solid rgba(245,198,118,0.36);background:rgba(245,198,118,0.12);color:#ffefd2;font-size:12px;cursor:pointer;">📷 拍当前视角</button>
+              <button type="button" id="postbox-upload-btn" style="padding:5px 11px;border-radius:3px;border:1px solid rgba(214,179,126,0.38);background:rgba(52,38,28,0.88);color:#efe2cb;font-size:12px;letter-spacing:0.06em;cursor:pointer;font-family:inherit;">上传本地照片</button>
+              <button type="button" id="postbox-go-polaroid-btn" style="padding:5px 11px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(42,30,22,0.84);color:#e6d5b8;font-size:12px;letter-spacing:0.06em;cursor:pointer;font-family:inherit;">自由拍立得</button>
+              <button type="button" id="postbox-retake-btn" style="padding:5px 10px;border-radius:3px;border:1px solid rgba(214,179,126,0.28);background:rgba(36,26,19,0.78);color:#dfccb0;font-size:12px;letter-spacing:0.06em;cursor:pointer;font-family:inherit;">拍当前视角</button>
               <input type="file" id="postbox-upload-input" accept="image/*" style="display:none;" />
             </div>
           </div>
-          <div style="margin-top:10px;padding:8px 10px;border-radius:12px;background:rgba(10,16,28,0.62);border:1px solid rgba(245,198,118,0.24);">
+          <div style="margin-top:10px;padding:9px 11px;border-radius:4px;background:rgba(16,11,8,0.76);border:1px solid rgba(214,179,126,0.22);">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-              <span style="font-size:12px;font-weight:600;color:#ffe2a8;">🎞️ 拍立得暂存相册（点击即可选作明信片配图）</span>
-              <span id="postbox-stash-count" style="font-size:11px;color:rgba(255,228,186,0.72);">0 张</span>
+              <span style="font-size:12px;font-weight:600;color:#e6cfa9;letter-spacing:0.08em;">拍立得暂存相册（点击即可选作明信片配图）</span>
+              <span id="postbox-stash-count" style="font-size:11px;color:rgba(224,204,174,0.72);">0 张</span>
             </div>
             <div id="postbox-stash-strip" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:3px;min-height:58px;align-items:center;"></div>
           </div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:11px;">
           <div>
-            <label style="display:block;font-size:12px;color:rgba(255,222,168,0.86);margin-bottom:4px;">收件人</label>
+            <label style="display:block;font-size:12px;color:rgba(226,204,172,0.86);letter-spacing:0.1em;margin-bottom:4px;">收件人</label>
             <input id="postbox-to-input" type="text" maxlength="16" value="亲爱的你"
-              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;outline:none;" />
+              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(15,10,7,0.82);color:#f7ecda;font-size:13.5px;font-family:inherit;outline:none;" />
           </div>
           <div>
-            <label style="display:block;font-size:12px;color:rgba(255,222,168,0.86);margin-bottom:4px;">圣诞祝福语</label>
+            <label style="display:block;font-size:12px;color:rgba(226,204,172,0.86);letter-spacing:0.1em;margin-bottom:4px;">圣诞祝福语</label>
             <textarea id="postbox-msg-input" rows="4" maxlength="86"
-              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;line-height:1.5;resize:none;outline:none;">在初雪山谷的河心岛寄出一缕极光和炉火暖意，愿你这个冬天平安喜乐、圣诞快乐！</textarea>
+              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(15,10,7,0.82);color:#f7ecda;font-size:13.5px;font-family:inherit;line-height:1.58;resize:none;outline:none;">在初雪山谷的河心岛寄出一缕极光和炉火暖意，愿你这个冬天平安喜乐、圣诞快乐！</textarea>
           </div>
           <div>
-            <label style="display:block;font-size:12px;color:rgba(255,222,168,0.86);margin-bottom:4px;">落款署名</label>
+            <label style="display:block;font-size:12px;color:rgba(226,204,172,0.86);letter-spacing:0.1em;margin-bottom:4px;">落款署名</label>
             <input id="postbox-from-input" type="text" maxlength="16" value="初雪山谷旅人"
-              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.38);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13.5px;outline:none;" />
+              style="width:100%;box-sizing:border-box;padding:9px 12px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(15,10,7,0.82);color:#f7ecda;font-size:13.5px;font-family:inherit;outline:none;" />
           </div>
-          <div id="postbox-tip-box" style="font-size:11.5px;line-height:1.5;color:rgba(255,228,186,0.78);padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.05);">
-            点「💬 打开微信」将无干扰直接拉起微信 App（已自动复制图片，也可先点「💾 保存明信片」或「📤 直接分享发微信」）。
+          <div id="postbox-tip-box" style="font-size:11.5px;line-height:1.55;color:rgba(224,204,174,0.78);padding:7px 10px;border-radius:3px;background:rgba(214,179,126,0.06);border-left:2px solid rgba(168,55,53,0.55);">
+            点击「寄出并打开微信」将保存高清明信片并为你唤起微信客户端，不会自动发送任何内容。
           </div>
-          <div id="postbox-longpress-wrap" style="display:none;padding:8px;border-radius:10px;background:rgba(7,168,85,0.14);border:1px solid rgba(118,236,158,0.42);text-align:center;">
-            <div style="font-size:11.5px;color:#c8ffdc;margin-bottom:6px;">👇 长按下方明信片即可直接「发送给朋友」或「保存图片」</div>
-            <img id="postbox-longpress-img" alt="圣诞明信片（长按发微信）" style="width:100%;max-height:160px;object-fit:contain;border-radius:8px;display:block;margin:0 auto;-webkit-touch-callout:default;user-select:auto;" />
+          <div id="postbox-longpress-wrap" style="display:none;padding:8px;border-radius:4px;background:rgba(36,54,42,0.42);border:1px solid rgba(142,184,154,0.42);text-align:center;">
+            <div style="font-size:11.5px;color:#d8eadc;margin-bottom:6px;">长按下方明信片即可直接「发送给朋友」或「保存图片」</div>
+            <img id="postbox-longpress-img" alt="圣诞明信片（长按发微信）" style="width:100%;max-height:160px;object-fit:contain;border-radius:3px;display:block;margin:0 auto;-webkit-touch-callout:default;user-select:auto;" />
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:2px;">
-            <button type="button" id="postbox-save-btn" style="padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.08);color:#eef4fc;font-size:12.5px;cursor:pointer;">💾 保存明信片</button>
-            <button type="button" id="postbox-share-btn" style="display:none;padding:8px 12px;border-radius:10px;border:1px solid rgba(154,210,255,0.55);background:rgba(66,134,214,0.34);color:#eef6ff;font-size:12.5px;font-weight:600;cursor:pointer;">📤 直接分享发微信</button>
-            <a id="postbox-wechat-btn" href="weixin://" target="_top" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:8px 15px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(7,168,85,0.38);">💬 打开微信</a>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px;">
+            <button type="button" id="postbox-save-btn" style="padding:8px 14px;border-radius:3px;border:1px solid rgba(214,179,126,0.36);background:linear-gradient(180deg,rgba(48,34,24,0.92),rgba(30,21,15,0.94));color:#f1e3ca;font-size:12.5px;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">保存明信片</button>
+            <button type="button" id="postbox-share-btn" style="display:none;padding:8px 14px;border-radius:3px;border:1px solid rgba(214,179,126,0.44);background:rgba(46,60,78,0.88);color:#eef3f8;font-size:12.5px;letter-spacing:0.08em;font-weight:600;cursor:pointer;font-family:inherit;">直接分享发微信</button>
+            <a id="postbox-wechat-btn" href="weixin://" target="_top" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;padding:8px 16px;border-radius:3px;border:1px solid rgba(226,184,132,0.52);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-size:13px;font-weight:600;letter-spacing:0.1em;cursor:pointer;box-shadow:0 5px 16px rgba(14,5,3,0.46);font-family:inherit;">寄出并打开微信</a>
           </div>
         </div>
       </div>
@@ -507,8 +511,8 @@ export function createChristmasPostbox({
     shareBtn.style.display = 'inline-flex';
   }
   if (!isMobilePostbox) {
-    if (saveBtn) saveBtn.textContent = '💾 仅保存图片';
-    if (wechatBtn) wechatBtn.textContent = '📮 寄出并打开微信';
+    if (saveBtn) saveBtn.textContent = '仅保存图片';
+    if (wechatBtn) wechatBtn.textContent = '寄出并打开微信';
     if (tipBoxEl) tipBoxEl.textContent = '点击「寄出并打开微信」后将保存高清明信片并仅为你唤起微信客户端，不会自动发送任何内容。';
   }
 
@@ -517,17 +521,18 @@ export function createChristmasPostbox({
   wechatJumpBar.id = 'postbox-wechat-jump-bar';
   wechatJumpBar.style.cssText = [
     'position:fixed', 'left:50%', 'top:max(8px,env(safe-area-inset-top))', 'transform:translateX(-50%)',
-    'z-index:62', 'display:none', 'align-items:center', 'gap:6px', 'flex-wrap:wrap', 'justify-content:center',
-    'padding:6px 12px', 'border-radius:14px', 'max-width:calc(100% - 16px)',
-    'background:rgba(10,24,18,0.96)', 'border:1.5px solid rgba(118,236,158,0.78)', 'color:#eafff2',
-    'font-size:12px', 'box-shadow:0 14px 36px rgba(0,0,0,0.62)', 'backdrop-filter:blur(10px)',
+    'z-index:62', 'display:none', 'align-items:center', 'gap:8px', 'flex-wrap:wrap', 'justify-content:center',
+    'padding:7px 14px', 'border-radius:4px', 'max-width:calc(100% - 16px)',
+    'background:rgba(24,17,13,0.95)', 'border:1px solid rgba(214,179,126,0.48)', 'color:#f2e4cc',
+    'font-size:12px', 'font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif',
+    'box-shadow:0 12px 32px rgba(4,2,1,0.62)',
   ].join(';');
   wechatJumpBar.innerHTML = `
-    <span style="font-weight:600;color:#d6ffe6;">💬 请求打开微信</span>
-    <a id="postbox-wechat-direct-link" href="weixin://" target="_top" style="padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,#07a855,#18b86a);color:#fff;font-weight:600;text-decoration:none;">允许打开微信</a>
-    <a id="postbox-wechat-intent-link" href="intent://#Intent;scheme=weixin;package=com.tencent.mm;end" target="_top" style="display:none;padding:4px 10px;border-radius:999px;background:rgba(24,184,106,0.24);border:1px solid rgba(118,236,158,0.55);color:#d6ffe6;font-weight:600;text-decoration:none;">📱 备用打开</a>
-    <button type="button" id="postbox-bar-save-btn" style="padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.26);color:#eef6ff;font-size:11.5px;cursor:pointer;">💾 保存</button>
-    <button type="button" id="postbox-wechat-bar-close" style="background:none;border:none;color:rgba(220,255,235,0.75);font-size:14px;cursor:pointer;padding:0 3px;">✕</button>
+    <span style="font-weight:600;color:#efe0c4;letter-spacing:0.08em;">请求打开微信</span>
+    <a id="postbox-wechat-direct-link" href="weixin://" target="_top" style="padding:4px 11px;border-radius:3px;border:1px solid rgba(226,184,132,0.52);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-weight:600;text-decoration:none;letter-spacing:0.06em;">允许打开微信</a>
+    <a id="postbox-wechat-intent-link" href="intent://#Intent;scheme=weixin;package=com.tencent.mm;end" target="_top" style="display:none;padding:4px 10px;border-radius:3px;background:rgba(52,38,28,0.88);border:1px solid rgba(214,179,126,0.38);color:#efe2cb;font-weight:600;text-decoration:none;">备用打开</a>
+    <button type="button" id="postbox-bar-save-btn" style="padding:4px 10px;border-radius:3px;background:rgba(42,30,22,0.86);border:1px solid rgba(214,179,126,0.32);color:#e6d5b8;font-size:11.5px;cursor:pointer;font-family:inherit;">保存</button>
+    <button type="button" id="postbox-wechat-bar-close" style="background:none;border:none;color:rgba(232,214,186,0.75);font-size:14px;cursor:pointer;padding:0 3px;">✕</button>
   `;
   document.body.appendChild(wechatJumpBar);
   let wechatBarTimer = null;
@@ -597,7 +602,7 @@ export function createChristmasPostbox({
     if (list.length === 0) {
       const tip = document.createElement('div');
       tip.style.cssText = 'font-size:11.5px;color:rgba(255,232,196,0.68);line-height:1.45;';
-      tip.textContent = '已默认载入「雪峰云海」纪念照；也可点击「🎞️ 自由拍立得」或「🖼️ 上传本地照片」换图。';
+      tip.textContent = '已默认载入「雪峰云海」纪念照；也可点击「自由拍立得」或「上传本地照片」换图。';
       stashStripEl.appendChild(tip);
       return;
     }

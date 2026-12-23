@@ -228,9 +228,9 @@ body.fsv-mode-mobile .fsv-subtitle-hint {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(circle at 50% 45%, rgba(12, 18, 30, 0.80), rgba(3, 6, 12, 0.94));
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: radial-gradient(circle at 50% 45%, rgba(18, 13, 10, 0.88), rgba(8, 5, 4, 0.96));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.38s ease;

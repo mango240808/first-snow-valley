@@ -1,5 +1,5 @@
 import * as THREE from "../../vendor/three.module.min.js";
-import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261223r39";
+import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261223r40";
 import {
   box,
   bevelBox,

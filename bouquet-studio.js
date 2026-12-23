@@ -14,7 +14,7 @@ import {
   create3DFlowerShowcaseUnit,
   loadSavedBouquetRecipe,
   saveBouquetRecipe,
-} from "./bouquet-flowers.js?v=20261223r39";
+} from "./bouquet-flowers.js?v=20261223r40";
 import { createCyanotypeCanvas } from "./bouquet-cyanotype.js?v=20261222r31";
 import {
   resizeImageToCanvas,

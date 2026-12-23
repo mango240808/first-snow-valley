@@ -2292,6 +2292,35 @@
     }
   }, 2000);
 
+  // 底部三行说明自动收纳成右下角 ? 铜钮（进谷 3.5 秒后收起，点击随时展开查看）
+  (function initHelpHintAutoCollapse() {
+    const helpBtn = document.getElementById('fsv-help-toggle');
+    if (!helpBtn || helpBtn.dataset.boundR40) return;
+    helpBtn.dataset.boundR40 = '1';
+    let manualOpen = false;
+    let timerId = 0;
+    const sync = (collapsed) => {
+      document.body.classList.toggle('fsv-hints-collapsed', collapsed && !manualOpen);
+      document.body.classList.toggle('fsv-help-open', manualOpen);
+      helpBtn.setAttribute('aria-expanded', manualOpen ? 'true' : 'false');
+      helpBtn.classList.toggle('is-active', manualOpen);
+    };
+    const schedule = () => {
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(() => sync(true), 3500);
+    };
+    helpBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      manualOpen = !manualOpen;
+      sync(true);
+      if (manualOpen) {
+        if (timerId) clearTimeout(timerId);
+        timerId = setTimeout(() => { manualOpen = false; sync(true); }, 7000);
+      }
+    });
+    dismissListeners.push(schedule);
+  })();
+
   // 启动首帧渲染
   rafId = requestAnimationFrame(loop);
 })();

@@ -12,7 +12,7 @@ import * as THREE from 'three';
  */
 
 const PRESET_WISHES = [
-  '圣诞快乐，愿初雪山谷暖灯常亮 🎄',
+  '圣诞快乐，愿初雪山谷暖灯常亮',
   '愿漫天极光带走今年所有烦恼 ✨',
   '岁岁常欢愉，年年皆胜意 🕯️',
   '与所爱之人共赏今冬第一场雪 ❄️',
@@ -538,10 +538,11 @@ export function createWishingLanternSystem({
   wishTagEl.style.cssText = [
     'position:fixed', 'left:0', 'top:0', 'transform:translate(-50%,-100%)',
     'z-index:24', 'pointer-events:none', 'opacity:0', 'transition:opacity 0.22s ease',
-    'padding:6px 13px', 'border-radius:999px', 'background:rgba(24,14,10,0.74)',
-    'backdrop-filter:blur(8px)', 'border:1px solid rgba(255,208,128,0.45)',
-    'color:#ffeed0', 'font-size:12.5px', 'white-space:nowrap',
-    'box-shadow:0 6px 20px rgba(0,0,0,0.34)',
+    'padding:6px 14px', 'border-radius:3px', 'background:rgba(24,17,13,0.88)',
+    'border:1px solid rgba(214,179,126,0.44)',
+    'color:#f3e6d0', 'font-size:12.5px', 'letter-spacing:0.08em', 'white-space:nowrap',
+    'font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif',
+    'box-shadow:0 8px 22px rgba(6,4,2,0.48)',
   ].join(';');
   document.body.appendChild(wishTagEl);
 
@@ -550,49 +551,35 @@ export function createWishingLanternSystem({
 
   const modalEl = document.createElement('div');
   modalEl.id = 'wishing-lantern-modal';
+  modalEl.className = 'fsv-craft-overlay';
   modalEl.style.cssText = [
     'position:fixed', 'inset:0', 'z-index:45', 'display:none', 'align-items:center', 'justify-content:center',
-    'background:rgba(6,12,24,0.52)', 'backdrop-filter:blur(6px)',
+    'background:rgba(12,9,7,0.74)',
   ].join(';');
   const isMobWish = !!(typeof window !== 'undefined' && window.FirstSnowDevice?.isMobile);
-  modalEl.innerHTML = isMobWish
-    ? `
-    <div style="width:min(490px,93%);max-height:92%;overflow-y:auto;padding:14px 16px;border-radius:18px;background:linear-gradient(160deg,rgba(26,18,16,0.95),rgba(14,22,36,0.95));border:1px solid rgba(245,198,118,0.42);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-        <div style="font-size:15.5px;font-weight:700;letter-spacing:0.4px;">🎄 圣诞河岸许愿灯台</div>
-        <button type="button" id="wish-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.7);font-size:19px;cursor:pointer;padding:2px 6px;">✕</button>
+  const wishCardCss = isMobWish
+    ? 'width:min(490px,93%);max-height:92%;overflow-y:auto;padding:16px 18px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.70);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;'
+    : 'width:min(490px,93vw);padding:22px 24px 20px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.70);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;';
+  modalEl.innerHTML = `
+    <div class="fsv-craft-card" style="${wishCardCss}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid rgba(214,179,126,0.22);">
+        <div style="display:inline-flex;align-items:center;gap:9px;font-size:${isMobWish ? '15.5px' : '17px'};font-weight:600;letter-spacing:0.12em;color:#f5e8d0;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#d49b54;box-shadow:0 0 8px rgba(212,155,84,0.6);"></span>
+          <span>圣诞河岸 · 许愿灯台</span>
+        </div>
+        <button type="button" id="wish-close-btn" aria-label="关闭许愿灯弹窗" style="background:none;border:1px solid rgba(214,179,126,0.26);border-radius:3px;color:rgba(242,226,200,0.82);font-size:15px;cursor:pointer;padding:2px 8px;">✕</button>
       </div>
-      <div style="font-size:11.5px;line-height:1.45;color:rgba(255,236,208,0.82);margin-bottom:8px;">
-        挑选一款喜欢的圣诞许愿河灯，写下冬日心愿，敲响铜铃推入冰川长河。
+      <div style="font-size:${isMobWish ? '11.5px' : '12.5px'};line-height:1.58;color:rgba(226,208,180,0.82);margin-bottom:10px;">
+        挑选一款喜爱的冬夜河灯，写下心愿，轻敲铜铃推入冰川长河。
       </div>
-      <div style="font-size:11.5px;color:rgba(255,222,165,0.85);margin-bottom:5px;font-weight:600;">选择河灯样式（4 款精雕圣诞河灯）</div>
-      <div id="wish-variant-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;"></div>
-      <input id="wish-text-input" type="text" maxlength="28" placeholder="写下你的圣诞心愿（最多 28 字）…"
-        style="width:100%;box-sizing:border-box;padding:8px 12px;border-radius:10px;border:1px solid rgba(245,198,118,0.45);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:13px;outline:none;margin-bottom:8px;" />
-      <div id="wish-preset-chips" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button type="button" id="wish-cancel-btn" style="padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">稍后再放</button>
-        <button type="button" id="wish-launch-btn" style="padding:7px 16px;border-radius:10px;border:1px solid rgba(255,214,132,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fffaf0;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(217,138,43,0.38);">🔔 敲铃放圣诞河灯</button>
-      </div>
-    </div>
-  `
-    : `
-    <div style="width:min(490px,93vw);padding:22px 24px 20px;border-radius:20px;background:linear-gradient(160deg,rgba(26,18,16,0.94),rgba(14,22,36,0.94));border:1px solid rgba(245,198,118,0.42);box-shadow:0 24px 64px rgba(0,0,0,0.58);color:#fff2dc;font-family:inherit;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <div style="font-size:17px;font-weight:700;letter-spacing:0.4px;">🎄 圣诞河岸许愿灯台</div>
-        <button type="button" id="wish-close-btn" style="background:none;border:none;color:rgba(255,240,214,0.7);font-size:20px;cursor:pointer;padding:2px 6px;">✕</button>
-      </div>
-      <div style="font-size:12.5px;line-height:1.55;color:rgba(255,236,208,0.82);margin-bottom:10px;">
-        挑选一款喜欢的圣诞许愿河灯，写下冬日心愿，敲响铜铃推入冰川长河。
-      </div>
-      <div style="font-size:12px;color:rgba(255,222,165,0.85);margin-bottom:6px;font-weight:600;">选择河灯样式（4 款精雕圣诞河灯）</div>
-      <div id="wish-variant-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;"></div>
-      <input id="wish-text-input" type="text" maxlength="28" placeholder="写下你的圣诞心愿（最多 28 字）…"
-        style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:12px;border:1px solid rgba(245,198,118,0.45);background:rgba(10,16,28,0.72);color:#fff6e6;font-size:14px;outline:none;margin-bottom:10px;" />
-      <div id="wish-preset-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+      <div style="font-size:12px;color:rgba(226,204,172,0.88);letter-spacing:0.1em;margin-bottom:6px;font-weight:600;">选择河灯样式</div>
+      <div id="wish-variant-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${isMobWish ? '6px' : '8px'};margin-bottom:${isMobWish ? '8px' : '12px'};"></div>
+      <input id="wish-text-input" type="text" maxlength="28" placeholder="写下你的冬日心愿（最多 28 字）…"
+        style="width:100%;box-sizing:border-box;padding:${isMobWish ? '8px 12px' : '10px 14px'};border-radius:3px;border:1px solid rgba(214,179,126,0.36);background:rgba(15,10,7,0.82);color:#f7ecda;font-size:${isMobWish ? '13px' : '14px'};font-family:inherit;outline:none;margin-bottom:10px;" />
+      <div id="wish-preset-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:${isMobWish ? '10px' : '14px'};"></div>
       <div style="display:flex;gap:10px;justify-content:flex-end;">
-        <button type="button" id="wish-cancel-btn" style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:13px;cursor:pointer;">稍后再放</button>
-        <button type="button" id="wish-launch-btn" style="padding:8px 18px;border-radius:10px;border:1px solid rgba(255,214,132,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fffaf0;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgba(217,138,43,0.38);">🔔 敲铃放圣诞河灯</button>
+        <button type="button" id="wish-cancel-btn" style="padding:8px 14px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(36,26,19,0.86);color:#e6d5b8;font-size:13px;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">稍后再放</button>
+        <button type="button" id="wish-launch-btn" style="padding:8px 18px;border-radius:3px;border:1px solid rgba(226,184,132,0.56);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-size:13.5px;font-weight:600;letter-spacing:0.1em;cursor:pointer;box-shadow:0 5px 16px rgba(14,5,3,0.46);font-family:inherit;">敲铃放河灯</button>
       </div>
     </div>
   `;
@@ -608,11 +595,10 @@ export function createWishingLanternSystem({
   const variantButtons = new Map();
   function syncVariantButtons() {
     for (const [k, btn] of variantButtons.entries()) {
-      const meta = variantMetaByKey[k];
       const active = k === selectedVariantKey;
-      btn.style.borderColor = active ? meta.accent : 'rgba(255,226,178,0.22)';
-      btn.style.background = active ? 'rgba(245,190,104,0.20)' : 'rgba(255,255,255,0.05)';
-      btn.style.boxShadow = active ? `0 0 0 1px ${meta.accent}, 0 6px 16px rgba(0,0,0,0.28)` : 'none';
+      btn.style.borderColor = active ? 'rgba(229,193,136,0.78)' : 'rgba(214,179,126,0.24)';
+      btn.style.background = active ? 'rgba(138,50,46,0.34)' : 'rgba(18,12,9,0.68)';
+      btn.style.boxShadow = active ? '0 0 0 1px rgba(229,193,136,0.45), 0 6px 14px rgba(4,2,1,0.35)' : 'none';
     }
   }
   for (const v of LANTERN_VARIANTS) {
@@ -620,11 +606,11 @@ export function createWishingLanternSystem({
     btn.type = 'button';
     btn.dataset.variant = v.key;
     btn.style.cssText = [
-      'text-align:left', 'padding:8px 10px', 'border-radius:12px', 'cursor:pointer',
-      'border:1px solid rgba(255,226,178,0.22)', 'background:rgba(255,255,255,0.05)',
-      'color:#fff3df', 'transition:all 0.15s ease', 'display:flex', 'flex-direction:column', 'gap:2px',
+      'text-align:left', 'padding:9px 11px', 'border-radius:4px', 'cursor:pointer',
+      'border:1px solid rgba(214,179,126,0.24)', 'background:rgba(18,12,9,0.68)',
+      'color:#f3e7d3', 'font-family:inherit', 'transition:all 0.16s ease', 'display:flex', 'flex-direction:column', 'gap:3px',
     ].join(';');
-    btn.innerHTML = `<span style="font-size:13px;font-weight:600;">${v.icon} ${v.name}</span><span style="font-size:11px;opacity:0.76;">${v.desc}</span>`;
+    btn.innerHTML = `<span style="font-size:13px;font-weight:600;letter-spacing:0.06em;">${v.name}</span><span style="font-size:11px;color:rgba(224,204,174,0.74);">${v.desc}</span>`;
     btn.addEventListener('click', () => {
       selectedVariantKey = v.key;
       syncVariantButtons();
@@ -635,13 +621,14 @@ export function createWishingLanternSystem({
   syncVariantButtons();
 
   for (const text of PRESET_WISHES) {
+    const cleanText = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.textContent = text;
-    chip.style.cssText = 'padding:5px 10px;border-radius:999px;border:1px solid rgba(245,198,118,0.32);background:rgba(245,198,118,0.12);color:#ffebd0;font-size:12px;cursor:pointer;';
+    chip.textContent = cleanText;
+    chip.style.cssText = 'padding:5px 10px;border-radius:3px;border:1px solid rgba(214,179,126,0.28);background:rgba(40,29,21,0.78);color:#eadbc1;font-size:12px;font-family:inherit;cursor:pointer;';
     chip.addEventListener('click', () => {
       if (wishInputEl) {
-        wishInputEl.value = text;
+        wishInputEl.value = cleanText;
         wishInputEl.focus();
       }
     });

@@ -747,8 +747,8 @@ export function buildSpread1Sample({ paper, textures, cutouts, callbacks }) {
     workshop.add(threadMesh);
   }
 
-  const sp = new FlapSpring({ size: 0.72 });
-  const wsHinge = hinge(workshop, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.72, spring: sp });
+  const sp = new FlapSpring({ size: 0.54 });
+  const wsHinge = hinge(workshop, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.54, spring: sp });
   root.add(wsHinge.group);
 
   const tabMesh = new THREE.Group();
@@ -1356,8 +1356,8 @@ export function buildSpread3Lantern({ paper, textures, cutouts, callbacks }) {
     confetti.push({ m, vx: 0, vy: 0, vz: 0, vr: 0, life: 0 });
   }
 
-  const sp = new FlapSpring({ size: 0.78 });
-  const bHinge = hinge(bridgeRoot, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.78, spring: sp });
+  const sp = new FlapSpring({ size: 0.56 });
+  const bHinge = hinge(bridgeRoot, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.56, spring: sp });
   root.add(bHinge.group);
 
   // 诗意特效 2：寒枝轻颤飞雪 + 六角雪花坠河荡开同心圆涟漪

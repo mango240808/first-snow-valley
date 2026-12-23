@@ -127,55 +127,44 @@ export function createPolaroidCamera({
       <div style="position:absolute;top:14px;left:18px;font:600 12px/1.4 monospace;color:#ffecc8;text-shadow:0 1px 4px rgba(0,0,0,0.8);">POLAROID 600 · ISO 400 · FIRST SNOW VALLEY</div>
       <div id="polaroid-date-hud" style="position:absolute;top:14px;right:18px;font:600 12px/1.4 monospace;color:#ffb464;text-shadow:0 1px 4px rgba(0,0,0,0.8);"></div>
     </div>
-    <div style="position:absolute;left:50%;bottom:44px;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:12px;padding:10px 18px;border-radius:999px;background:rgba(14,18,28,0.84);backdrop-filter:blur(8px);border:1px solid rgba(255,220,162,0.42);">
-      <button type="button" id="polaroid-shoot-btn" style="padding:8px 18px;border-radius:999px;border:1px solid rgba(255,226,160,0.8);background:linear-gradient(135deg,#c2242c,#e08b26);color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">📸 按下快门（Space）</button>
-      <button type="button" id="polaroid-exit-btn" style="padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.10);color:#eef4fc;font-size:13px;cursor:pointer;">退出相机（Esc / K）</button>
+    <div style="position:absolute;left:50%;bottom:44px;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:4px;background:rgba(22,16,12,0.92);border:1px solid rgba(214,179,126,0.42);box-shadow:0 10px 28px rgba(4,2,1,0.58);font-family:'Songti SC','STSong','Noto Serif SC',Georgia,serif;">
+      <button type="button" id="polaroid-shoot-btn" style="padding:8px 18px;border-radius:3px;border:1px solid rgba(226,184,132,0.56);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-size:13.5px;font-weight:600;letter-spacing:0.1em;cursor:pointer;font-family:inherit;">按下快门 (Space)</button>
+      <button type="button" id="polaroid-exit-btn" style="padding:8px 14px;border-radius:3px;border:1px solid rgba(214,179,126,0.34);background:rgba(36,26,19,0.88);color:#e6d5b8;font-size:13px;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">收起相机 (Esc)</button>
     </div>
   `;
   document.body.appendChild(vfEl);
 
-  // 2) 冲洗预览弹窗（带经典白边拍立得相纸预览 + 挂树/钉墙/保存按钮）
+  // 2) 冲洗预览弹窗（暗房胡桃木相纸盒：清晰三步闭环 + 零霓虹渐变）
   const previewModal = document.createElement('div');
   previewModal.id = 'polaroid-result-modal';
+  previewModal.className = 'fsv-craft-overlay';
   previewModal.style.cssText = [
     'position:fixed', 'inset:0', 'z-index:47', 'display:none', 'align-items:center', 'justify-content:center',
-    'background:rgba(6,10,18,0.66)', 'backdrop-filter:blur(8px)', 'padding:16px',
+    'background:rgba(12,9,7,0.78)', 'padding:16px',
   ].join(';');
   const isMobPol = !!(typeof window !== 'undefined' && window.FirstSnowDevice?.isMobile);
-  previewModal.innerHTML = isMobPol
-    ? `
-    <div style="width:min(420px,92%);max-height:92%;overflow-y:auto;padding:12px 14px;border-radius:18px;background:linear-gradient(155deg,rgba(28,18,16,0.96),rgba(14,20,34,0.96));border:1px solid rgba(245,198,118,0.45);box-shadow:0 24px 64px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:8px;">
-      <div style="width:100%;display:flex;align-items:center;justify-content:space-between;">
-        <span style="font-size:14.5px;font-weight:700;">📷 胶片拍立得已冲洗完成</span>
-        <button type="button" id="polaroid-res-close" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:18px;cursor:pointer;">✕</button>
+  const polCardCss = isMobPol
+    ? 'width:min(420px,92%);max-height:92%;overflow-y:auto;padding:14px 16px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.72);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;display:flex;flex-direction:column;align-items:center;gap:9px;'
+    : 'width:min(420px,92vw);padding:20px 22px;border-radius:6px;background:linear-gradient(180deg,#231a14 0%,#17110d 100%);border:1px solid rgba(214,179,126,0.38);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;box-shadow:0 24px 64px rgba(4,2,1,0.72);color:#f3e7d3;font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif;display:flex;flex-direction:column;align-items:center;gap:12px;';
+  previewModal.innerHTML = `
+    <div class="fsv-craft-card" style="${polCardCss}">
+      <div style="width:100%;display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid rgba(214,179,126,0.22);">
+        <span style="display:inline-flex;align-items:center;gap:8px;font-size:${isMobPol ? '14.5px' : '16px'};font-weight:600;letter-spacing:0.12em;color:#f5e8d0;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#a83735;"></span>
+          <span>胶片拍立得 · 冲洗完成</span>
+        </span>
+        <button type="button" id="polaroid-res-close" aria-label="关闭相片预览" style="background:none;border:1px solid rgba(214,179,126,0.26);border-radius:3px;color:rgba(242,226,200,0.82);font-size:15px;cursor:pointer;padding:2px 8px;">✕</button>
       </div>
-      <img id="polaroid-res-img" alt="拍立得合影" style="width:auto;max-width:78%;max-height:148px;object-fit:contain;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,0.52);display:block;" />
-      <div style="width:100%;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-        <button type="button" id="polaroid-hang-tree" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(255,212,130,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fff;font-size:12px;font-weight:600;cursor:pointer;">🎄 挂上圣诞树</button>
-        <button type="button" id="polaroid-pin-wall" style="padding:7px 8px;border-radius:10px;border:1px solid rgba(154,210,255,0.55);background:rgba(70,136,214,0.28);color:#eef6ff;font-size:12px;font-weight:600;cursor:pointer;">🏠 钉上木屋墙面</button>
-      </div>
-      <button type="button" id="polaroid-send-postbox" style="width:100%;padding:7px 10px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(7,168,85,0.34);">📮 已暂存至相册 · 立即用这张寄明信片</button>
-      <div style="width:100%;display:flex;gap:6px;justify-content:space-between;">
-        <button type="button" id="polaroid-retake" style="flex:1;padding:6px 8px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12px;cursor:pointer;">🔄 重新构图</button>
-        <button type="button" id="polaroid-download" style="flex:1;padding:6px 8px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12px;cursor:pointer;">💾 保存本地</button>
-      </div>
-    </div>
-  `
-    : `
-    <div style="width:min(420px,92vw);padding:18px 20px;border-radius:20px;background:linear-gradient(155deg,rgba(28,18,16,0.96),rgba(14,20,34,0.96));border:1px solid rgba(245,198,118,0.45);box-shadow:0 24px 64px rgba(0,0,0,0.62);color:#fff2dc;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:12px;">
-      <div style="width:100%;display:flex;align-items:center;justify-content:space-between;">
-        <span style="font-size:16px;font-weight:700;">📷 胶片拍立得已冲洗完成</span>
-        <button type="button" id="polaroid-res-close" style="background:none;border:none;color:rgba(255,240,214,0.75);font-size:19px;cursor:pointer;">✕</button>
-      </div>
-      <img id="polaroid-res-img" alt="拍立得合影" style="width:min(310px,78vw);height:auto;border-radius:6px;box-shadow:0 12px 32px rgba(0,0,0,0.52);display:block;" />
+      <img id="polaroid-res-img" alt="拍立得合影" style="${isMobPol ? 'width:auto;max-width:78%;max-height:148px;object-fit:contain;' : 'width:min(310px,78vw);height:auto;'}border-radius:3px;box-shadow:0 12px 32px rgba(4,2,1,0.58);display:block;" />
+      <div style="font-size:11.5px;color:rgba(224,204,174,0.74);letter-spacing:0.06em;">已自动存入本机暂存相册 · 刷新不丢失</div>
       <div style="width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <button type="button" id="polaroid-hang-tree" style="padding:9px 10px;border-radius:10px;border:1px solid rgba(255,212,130,0.7);background:linear-gradient(135deg,#b82028,#d98a2b);color:#fff;font-size:13px;font-weight:600;cursor:pointer;">🎄 挂上圣诞树</button>
-        <button type="button" id="polaroid-pin-wall" style="padding:9px 10px;border-radius:10px;border:1px solid rgba(154,210,255,0.55);background:rgba(70,136,214,0.28);color:#eef6ff;font-size:13px;font-weight:600;cursor:pointer;">🏠 钉上木屋墙面</button>
+        <button type="button" id="polaroid-hang-tree" style="padding:${isMobPol ? '7px 8px' : '9px 10px'};border-radius:3px;border:1px solid rgba(226,184,132,0.56);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-size:${isMobPol ? '12px' : '13px'};font-weight:600;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">挂上圣诞树</button>
+        <button type="button" id="polaroid-pin-wall" style="padding:${isMobPol ? '7px 8px' : '9px 10px'};border-radius:3px;border:1px solid rgba(214,179,126,0.38);background:rgba(50,36,26,0.88);color:#f1e3ca;font-size:${isMobPol ? '12px' : '13px'};font-weight:600;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">钉上木屋墙面</button>
       </div>
-      <button type="button" id="polaroid-send-postbox" style="width:100%;padding:9px 12px;border-radius:10px;border:1px solid rgba(118,236,158,0.65);background:linear-gradient(135deg,#07a855,#18b86a);color:#ffffff;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(7,168,85,0.34);">📮 已暂存至相册 · 立即用这张寄明信片</button>
+      <button type="button" id="polaroid-send-postbox" style="width:100%;padding:${isMobPol ? '8px 10px' : '9px 12px'};border-radius:3px;border:1px solid rgba(214,179,126,0.44);background:linear-gradient(180deg,#2c4a3c,#1e342a);color:#ebf4ee;font-size:${isMobPol ? '12px' : '13px'};font-weight:600;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">制成圣诞明信片</button>
       <div style="width:100%;display:flex;gap:8px;justify-content:space-between;">
-        <button type="button" id="polaroid-retake" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">🔄 重新构图</button>
-        <button type="button" id="polaroid-download" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#e8eef8;font-size:12.5px;cursor:pointer;">💾 保存本地</button>
+        <button type="button" id="polaroid-retake" style="flex:1;padding:${isMobPol ? '6px 8px' : '8px 10px'};border-radius:3px;border:1px solid rgba(214,179,126,0.28);background:rgba(32,23,17,0.86);color:#e4d3b8;font-size:12.5px;letter-spacing:0.06em;cursor:pointer;font-family:inherit;">重新构图</button>
+        <button type="button" id="polaroid-download" style="flex:1;padding:${isMobPol ? '6px 8px' : '8px 10px'};border-radius:3px;border:1px solid rgba(214,179,126,0.28);background:rgba(32,23,17,0.86);color:#e4d3b8;font-size:12.5px;letter-spacing:0.06em;cursor:pointer;font-family:inherit;">保存本地</button>
       </div>
     </div>
   `;

@@ -112,26 +112,26 @@
 
 .xmas-loading .xmas-loader-card .fsv-loader-postmark {
   position: absolute;
-  top: -18px;
-  right: 18px;
-  width: 58px;
-  height: 58px;
+  top: -24px;
+  right: -22px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   border: 1.5px solid rgba(176, 52, 42, 0.62);
-  background: rgba(248, 240, 226, 0.90);
+  background: rgba(248, 240, 226, 0.92);
   color: rgba(152, 42, 34, 0.88);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
-  font-size: 8.5px;
+  font-size: 8px;
   line-height: 1.2;
   letter-spacing: 0.06em;
-  transform: rotate(10deg);
+  transform: rotate(12deg);
   pointer-events: none;
   z-index: 6;
-  box-shadow: 0 3px 10px rgba(24, 14, 10, 0.22);
+  box-shadow: 0 3px 10px rgba(24, 14, 10, 0.24);
 }
 
 /* ── 2. 揉皱纸张展开弹窗（3D Three.js 纸面舞台）─────────────────────────── */

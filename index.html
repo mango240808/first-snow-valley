@@ -17,16 +17,16 @@
       name="description"
       content="圣诞书 — 3D 互动冬夜立体书。"
     />
-    <link rel="stylesheet" href="./style.css?v=20261223r38" />
+    <link rel="stylesheet" href="./style.css?v=20261223r40" />
     <link rel="stylesheet" href="./word-fade-choreo.css?v=20261223r36" />
     <link rel="stylesheet" href="./bouquet-studio.css?v=20261223r35" />
-    <link rel="stylesheet" href="./leibox-paper-craft.css?v=20261223r36" />
+    <link rel="stylesheet" href="./leibox-paper-craft.css?v=20261223r40" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23dceeff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
     <title>圣诞书</title>
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "cannon-es": "./vendor/cannon-es.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
     </script>
-    <link rel="modulepreload" href="./main.js?v=20261223r38" />
+    <link rel="modulepreload" href="./main.js?v=20261223r40" />
     <link rel="modulepreload" href="./cabin.js?v=20261223r36" />
     <link rel="modulepreload" href="./vendor/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/postprocessing.js" />
@@ -191,9 +191,11 @@
           </div>
         </div>
 
-        <p class="interaction-hint ui-chrome">
+        <p class="interaction-hint ui-chrome" id="interaction-hint">
           WASD 行走 <i></i> 点击锁定视角 <i></i> 左键 / E 互动 <i></i> 右键呼气 <i></i> Esc 释放光标 <i></i> R 山脊视角
         </p>
+
+        <button type="button" class="fsv-help-fab ui-chrome" id="fsv-help-toggle" aria-label="按键与操作提示" aria-expanded="false" title="查看按键说明">?</button>
 
         <div class="lock-hint" id="lock-hint" role="status">点击画面隐藏鼠标开始漫游 · Esc 释放光标</div>
         <div class="door-hint" id="door-hint" role="status">按 E 进入木屋</div>
@@ -416,18 +418,18 @@
     <div class="shred-tree-hud" id="shred-tree-hud" role="region" aria-label="碎纸照片树手办控制" aria-hidden="true">
       <div class="shred-tree-progress" id="shred-tree-progress">划动鼠标摇散全部树叶 · 0%</div>
       <div class="shred-tree-actions">
-        <button type="button" class="sth-btn sth-accent" id="shred-upload-btn">📷 上传照片</button>
-        <button type="button" class="sth-btn" id="shred-msg-btn">✒️ 写背面寄语</button>
-        <button type="button" class="sth-btn" id="shred-shake-btn">🍃 一键轻摇</button>
-        <button type="button" class="sth-btn sth-accent" id="shred-flip-btn" style="display:none">🔄 翻看背面寄语</button>
-        <button type="button" class="sth-btn" id="shred-regrow-btn">🌳 重新成树</button>
+        <button type="button" class="sth-btn sth-accent" id="shred-upload-btn">上传照片</button>
+        <button type="button" class="sth-btn" id="shred-msg-btn">写背面寄语</button>
+        <button type="button" class="sth-btn" id="shred-shake-btn">一键轻摇</button>
+        <button type="button" class="sth-btn sth-accent" id="shred-flip-btn" style="display:none">翻看背面寄语</button>
+        <button type="button" class="sth-btn" id="shred-regrow-btn">重新成树</button>
         <button type="button" class="sth-btn sth-close" id="shred-close-btn">返回木屋 (Esc)</button>
       </div>
       <input type="file" id="shred-photo-input" accept="image/*" style="display:none" />
     </div>
     <div class="shred-msg-modal" id="shred-msg-modal" role="dialog" aria-modal="true" aria-hidden="true">
       <div class="shred-msg-card">
-        <div class="smc-title">✒️ 书写明信片背面寄语</div>
+        <div class="smc-title">书写明信片背面寄语</div>
         <label class="smc-label">称呼<input type="text" id="shred-msg-salutation" maxlength="32" placeholder="亲爱的冬夜旅人：" /></label>
         <label class="smc-label">寄语正文（支持换行）<textarea id="shred-msg-body" rows="5" maxlength="260" placeholder="写下你想珍藏的冬日心意……"></textarea></label>
         <label class="smc-label">落款<input type="text" id="shred-msg-signature" maxlength="32" placeholder="守灯人 · 初雪山谷" /></label>
@@ -438,7 +440,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261223r38"></script>
-    <script type="module" src="./main.js?v=20261223r38"></script>
+    <script src="./christmas-loader.js?v=20261223r40"></script>
+    <script type="module" src="./main.js?v=20261223r40"></script>
   </body>
 </html>

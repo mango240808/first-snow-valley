@@ -952,7 +952,7 @@ body.fsv-has-subtitle .interaction-hint {
   border: 1px solid rgba(239, 247, 255, 0.25);
   border-radius: 999px;
   background: rgba(4, 14, 30, 0.35);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
   cursor: pointer;
 }
 
@@ -1560,7 +1560,7 @@ body.fsv-has-subtitle .interaction-hint {
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 8px);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   transition:
     opacity 0.3s ease,
     transform 0.3s ease;
@@ -2068,7 +2068,7 @@ body.is-telescope-open .gesture-panel {
   justify-content: center;
   padding: 20px;
   background: rgba(6, 10, 20, 0.72);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -2201,7 +2201,7 @@ body.is-ledger-open .fsv-selftalk {
   justify-content: center;
   padding: 24px 24px 36px;
   background: radial-gradient(ellipse at 50% 70%, rgba(16, 12, 8, 0.28), rgba(6, 8, 14, 0.62));
-  backdrop-filter: blur(4px);
+  backdrop-filter: none;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -2485,7 +2485,7 @@ body.is-ledger-open .fsv-selftalk {
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 6px);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
   box-shadow: 0 8px 24px rgba(4, 10, 22, 0.42);
   transition: opacity 0.2s ease, transform 0.2s ease;
   white-space: nowrap;
@@ -2506,7 +2506,7 @@ body.is-ledger-open .fsv-selftalk {
   border: 1px solid rgba(210, 232, 255, 0.24);
   background: rgba(8, 16, 32, 0.64);
   color: rgba(240, 247, 255, 0.92);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   box-shadow: 0 12px 32px rgba(3, 9, 22, 0.45);
   opacity: 0;
   pointer-events: none;
@@ -2851,7 +2851,7 @@ body.is-ledger-open .fsv-selftalk {
   border-radius: 999px;
   background: rgba(11, 16, 30, 0.76);
   border: 1px solid rgba(255, 214, 152, 0.34);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   box-shadow: 0 8px 26px rgba(4, 10, 24, 0.42);
   opacity: 0;
   pointer-events: none;
@@ -2934,7 +2934,7 @@ body.is-ledger-open .fsv-selftalk {
   font-weight: 500;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   box-shadow: 0 10px 28px rgba(43, 34, 27, 0.36);
   opacity: 0;
   pointer-events: none;
@@ -2989,7 +2989,7 @@ body.is-ledger-open .fsv-selftalk {
   color: #ffeaf2;
   font-size: 13.5px;
   letter-spacing: 0.06em;
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   box-shadow: 0 10px 28px rgba(43, 34, 27, 0.28);
   opacity: 0;
   pointer-events: none;
@@ -3038,7 +3038,7 @@ body.is-shred-tree-open .lock-hint {
   color: #fff3da;
   font-size: 13px;
   letter-spacing: 0.05em;
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   white-space: nowrap;
 }
@@ -3050,7 +3050,7 @@ body.is-shred-tree-open .lock-hint {
   border-radius: 999px;
   background: rgba(14, 16, 24, 0.76);
   border: 1px solid rgba(255, 224, 168, 0.32);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .sth-btn {
@@ -3093,7 +3093,7 @@ body.is-shred-tree-open .lock-hint {
   align-items: center;
   justify-content: center;
   background: rgba(8, 10, 18, 0.66);
-  backdrop-filter: blur(6px);
+  backdrop-filter: none;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
@@ -3189,8 +3189,8 @@ body.is-shred-tree-open .lock-hint {
   justify-content: center;
   padding: 20px;
   background: rgba(5, 13, 28, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.22s ease;
@@ -3390,8 +3390,9 @@ body.fsv-mode-mobile .interact-prompt.is-visible {
   .fsv-subtitle,
   .interact-prompt,
   .hud-tools-popover {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+    transform: none !important;
+    animation: none !important;
+    transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease !important;
   }
 }
 
@@ -3418,7 +3419,7 @@ body.fsv-mode-mobile .interact-prompt.is-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.30);
   cursor: pointer;
 }
@@ -3469,7 +3470,7 @@ body.is-mobile-touch .door-hint.is-visible {
   background: rgba(9, 20, 40, 0.92);
   border: 1px solid rgba(196, 230, 255, 0.30);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.58);
-  backdrop-filter: blur(16px);
+  backdrop-filter: none;
   opacity: 0;
   pointer-events: none;
   transform: translateY(-5px) scale(0.97);
@@ -4134,5 +4135,169 @@ body[data-story-year="5"]:not([data-play-mode="free"]):not(.fsv-hud-tools-open) 
   }
   .xl-thread-seam {
     transition: none !important;
+  }
+}
+
+
+/* === R40 Unified Craft Modal, Topbar Walnut Theme, Help FAB & Shred-Tree === */
+/* 1) 主场景与木屋右上角顶栏按钮：统一为沉稳暗胡桃木漆 + 暖铜细线，兼顾雪夜与白昼高对比 */
+.topbar .top-actions .glass-button,
+.topbar .top-actions > .hud-tools-wrap > .glass-button {
+  border-radius: 3px !important;
+  border: 1px solid rgba(214, 179, 126, 0.36) !important;
+  border-bottom: 2px solid rgba(168, 72, 62, 0.54) !important;
+  background: linear-gradient(180deg, rgba(34, 24, 18, 0.84), rgba(20, 14, 10, 0.88)) !important;
+  color: #efe1c6 !important;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif !important;
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 4px rgba(6, 4, 2, 0.72) !important;
+  box-shadow: 0 5px 16px rgba(6, 4, 2, 0.44), inset 0 1px 0 rgba(255, 234, 198, 0.12) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+}
+.topbar .top-actions .glass-button:hover,
+.topbar .top-actions .glass-button:focus-visible,
+.topbar .top-actions > .hud-tools-wrap > .glass-button:hover,
+.topbar .top-actions > .hud-tools-wrap > .glass-button[aria-expanded="true"] {
+  background: linear-gradient(180deg, rgba(50, 35, 26, 0.94), rgba(30, 21, 15, 0.96)) !important;
+  border-color: rgba(232, 196, 138, 0.70) !important;
+  border-bottom-color: #c0483e !important;
+  color: #fff8ea !important;
+  transform: translateY(-1px);
+}
+.topbar .top-actions .glass-button svg {
+  color: #e6cfa9;
+}
+
+/* 2) 全站书桌弹窗统一指数减速进场动效 */
+@keyframes fsvCraftCardIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.fsv-craft-overlay .fsv-craft-card {
+  animation: fsvCraftCardIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fsv-craft-overlay button,
+.fsv-craft-overlay a {
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+.fsv-craft-overlay button:hover,
+.fsv-craft-overlay a:hover {
+  filter: brightness(1.08);
+}
+.fsv-craft-overlay button:active,
+.fsv-craft-overlay a:active {
+  transform: scale(0.98);
+}
+.fsv-craft-overlay input:focus,
+.fsv-craft-overlay textarea:focus {
+  border-color: rgba(232, 196, 138, 0.72) !important;
+  box-shadow: 0 0 0 2px rgba(214, 179, 126, 0.16);
+}
+
+/* 3) 底部三行说明自动收拢成右下角极简 ? 暗铜小圆钮（把 90% 电影画面还给用户） */
+.fsv-help-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 16px;
+  z-index: 32;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(214, 179, 126, 0.42);
+  background: linear-gradient(180deg, rgba(34, 24, 18, 0.86), rgba(20, 14, 10, 0.90));
+  color: #efe1c6;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(6, 4, 2, 0.46), inset 0 1px 0 rgba(255, 232, 194, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease;
+}
+.fsv-help-fab:hover,
+.fsv-help-fab.is-active {
+  border-color: rgba(232, 196, 138, 0.78);
+  background: linear-gradient(180deg, rgba(50, 35, 26, 0.96), rgba(30, 21, 15, 0.96));
+  color: #fff8ea;
+}
+body.fsv-hints-collapsed .interaction-hint,
+body.fsv-hints-collapsed #lock-hint {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(6px);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+body.fsv-hints-collapsed .fsv-help-fab,
+body.fsv-help-open .fsv-help-fab {
+  opacity: 0.92;
+  pointer-events: auto;
+  transform: scale(1);
+}
+body.is-mobile-touch .fsv-help-fab,
+body.fsv-mode-mobile .fsv-help-fab,
+body.is-ledger-open .fsv-help-fab {
+  display: none !important;
+}
+
+/* 4) 碎纸照片树手办 HUD 统一升级为暗胡桃木漆 + 暖铜细线书桌栏 */
+.shred-tree-hud .shred-tree-progress {
+  border-radius: 3px !important;
+  background: linear-gradient(180deg, rgba(32, 22, 16, 0.92), rgba(20, 14, 10, 0.95)) !important;
+  border: 1px solid rgba(214, 179, 126, 0.38) !important;
+  color: #efe1c6 !important;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif !important;
+  letter-spacing: 0.1em;
+}
+.shred-tree-hud .shred-tree-actions {
+  border-radius: 4px !important;
+  background: linear-gradient(180deg, rgba(32, 22, 16, 0.92), rgba(20, 14, 10, 0.95)) !important;
+  border: 1px solid rgba(214, 179, 126, 0.38) !important;
+  outline: 1px solid rgba(214, 179, 126, 0.12);
+  outline-offset: -4px;
+  box-shadow: 0 10px 28px rgba(4, 2, 1, 0.56) !important;
+}
+.shred-tree-hud .sth-btn {
+  border-radius: 3px !important;
+  border: 1px solid rgba(214, 179, 126, 0.34) !important;
+  background: linear-gradient(180deg, rgba(48, 34, 24, 0.88), rgba(30, 21, 15, 0.92)) !important;
+  color: #efe1c6 !important;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif !important;
+  letter-spacing: 0.08em;
+}
+.shred-tree-hud .sth-btn.sth-accent {
+  border-color: rgba(226, 184, 132, 0.56) !important;
+  background: linear-gradient(180deg, #983236, #742024) !important;
+  color: #fdf2df !important;
+}
+.shred-tree-hud .sth-btn:hover {
+  border-color: rgba(232, 196, 138, 0.72) !important;
+  color: #fff8ea !important;
+}
+.shred-msg-modal .shred-msg-card {
+  border-radius: 5px !important;
+  background: linear-gradient(180deg, #231a14 0%, #17110d 100%) !important;
+  border: 1px solid rgba(214, 179, 126, 0.38) !important;
+  outline: 1px solid rgba(214, 179, 126, 0.14);
+  outline-offset: -5px;
+  color: #f3e7d3 !important;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsv-craft-overlay .fsv-craft-card {
+    animation: none !important;
+  }
+  .fsv-craft-overlay button:active,
+  .fsv-craft-overlay a:active,
+  .fsv-help-fab,
+  .topbar .top-actions .glass-button:hover {
+    transform: none !important;
   }
 }

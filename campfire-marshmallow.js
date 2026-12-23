@@ -383,32 +383,37 @@ export function createSnowCampfire({
   panelEl.style.cssText = (isMobCamp
     ? [
         'position:fixed', 'left:50%', 'bottom:max(18px,env(safe-area-inset-bottom))', 'transform:translateX(-50%)', 'z-index:38',
-        'display:none', 'flex-direction:column', 'gap:7px', 'width:min(330px,calc(100% - 24px))', 'max-height:90%', 'overflow-y:auto',
-        'padding:12px 14px',
-        'border-radius:16px', 'background:rgba(24,14,10,0.92)', 'backdrop-filter:blur(10px)',
-        'border:1px solid rgba(255,186,98,0.48)', 'box-shadow:0 14px 36px rgba(0,0,0,0.48)',
-        'color:#ffeed6', 'font-family:inherit',
+        'display:none', 'flex-direction:column', 'gap:8px', 'width:min(336px,calc(100% - 24px))', 'max-height:90%', 'overflow-y:auto',
+        'padding:13px 15px',
+        'border-radius:5px', 'background:linear-gradient(180deg,rgba(35,24,18,0.95),rgba(22,15,11,0.96))',
+        'border:1px solid rgba(214,179,126,0.40)', 'outline:1px solid rgba(214,179,126,0.14)', 'outline-offset:-4px',
+        'box-shadow:0 16px 40px rgba(4,2,1,0.62)',
+        'color:#f3e7d3', 'font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif',
       ]
     : [
         'position:fixed', 'left:50%', 'bottom:86px', 'transform:translateX(-50%)', 'z-index:38',
-        'display:none', 'flex-direction:column', 'gap:8px', 'min-width:308px', 'padding:14px 16px',
-        'border-radius:16px', 'background:rgba(24,14,10,0.90)', 'backdrop-filter:blur(10px)',
-        'border:1px solid rgba(255,186,98,0.48)', 'box-shadow:0 14px 36px rgba(0,0,0,0.48)',
-        'color:#ffeed6', 'font-family:inherit',
+        'display:none', 'flex-direction:column', 'gap:9px', 'min-width:320px', 'padding:15px 18px',
+        'border-radius:5px', 'background:linear-gradient(180deg,rgba(35,24,18,0.95),rgba(22,15,11,0.96))',
+        'border:1px solid rgba(214,179,126,0.40)', 'outline:1px solid rgba(214,179,126,0.14)', 'outline-offset:-4px',
+        'box-shadow:0 16px 40px rgba(4,2,1,0.62)',
+        'color:#f3e7d3', 'font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif',
       ]
   ).join(';');
   panelEl.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-      <span style="font-size:14px;font-weight:700;">🔥 3A 雪地露营篝火 · 烤棉花糖</span>
-      <button type="button" id="cf-close-btn" style="background:none;border:none;color:rgba(255,236,204,0.75);font-size:16px;cursor:pointer;">✕</button>
+      <span style="display:inline-flex;align-items:center;gap:8px;font-size:14.5px;font-weight:600;letter-spacing:0.1em;color:#f5e8d0;">
+        <span style="width:7px;height:7px;border-radius:50%;background:#d4863a;box-shadow:0 0 8px rgba(212,134,58,0.65);"></span>
+        <span>林间雪夜篝火 · 慢烤棉花糖</span>
+      </span>
+      <button type="button" id="cf-close-btn" aria-label="收起篝火面板" style="background:none;border:1px solid rgba(214,179,126,0.26);border-radius:3px;color:rgba(242,226,200,0.80);font-size:14px;cursor:pointer;padding:2px 7px;">✕</button>
     </div>
-    <div style="height:8px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;">
-      <div id="cf-roast-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#fff6e8,#f2b852,#9a4518);transition:width 0.1s linear;"></div>
+    <div style="height:6px;border-radius:3px;background:rgba(214,179,126,0.16);border:1px solid rgba(214,179,126,0.24);overflow:hidden;">
+      <div id="cf-roast-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#f5ebd8,#d99a44,#8f3e1c);transition:width 0.1s linear;"></div>
     </div>
-    <div id="cf-roast-status" style="font-size:12px;color:rgba(255,232,196,0.82);">准备就绪 · 伸出烤叉烤一串焦糖棉花糖吧！</div>
+    <div id="cf-roast-status" style="font-size:12px;color:rgba(226,208,180,0.82);letter-spacing:0.05em;">准备就绪 · 伸出烤叉烤一串焦糖棉花糖吧</div>
     <div style="display:flex;gap:8px;">
-      <button type="button" id="cf-stoke-btn" style="flex:1;padding:7px 10px;border-radius:10px;border:1px solid rgba(255,184,96,0.42);background:rgba(255,148,54,0.18);color:#ffebd0;font-size:12.5px;cursor:pointer;">🪵 添柴旺火</button>
-      <button type="button" id="cf-roast-btn" style="flex:1.25;padding:7px 10px;border-radius:10px;border:1px solid rgba(255,214,132,0.72);background:linear-gradient(135deg,#c2421c,#e08e28);color:#fffaf0;font-size:12.5px;font-weight:600;cursor:pointer;">🍢 开始烤棉花糖</button>
+      <button type="button" id="cf-stoke-btn" style="flex:1;padding:8px 10px;border-radius:3px;border:1px solid rgba(214,179,126,0.36);background:rgba(46,33,24,0.88);color:#efe2cb;font-size:12.5px;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">添柴旺火</button>
+      <button type="button" id="cf-roast-btn" style="flex:1.25;padding:8px 10px;border-radius:3px;border:1px solid rgba(226,184,132,0.56);background:linear-gradient(180deg,#983236,#742024);color:#fdf2df;font-size:12.5px;font-weight:600;letter-spacing:0.08em;cursor:pointer;font-family:inherit;">开始烤棉花糖</button>
     </div>
   `;
   document.body.appendChild(panelEl);
@@ -428,17 +433,17 @@ export function createSnowCampfire({
     panelEl.style.display = panelOpen ? 'flex' : 'none';
     if (barEl) barEl.style.width = `${Math.min(100, Math.round(roastProgress * 100))}%`;
     if (roastBtn) {
-      roastBtn.textContent = roasting ? '😋 趁热品尝！' : '🍢 开始烤棉花糖';
+      roastBtn.textContent = roasting ? '趁热品尝' : '开始烤棉花糖';
     }
     if (statusEl) {
       if (!roasting) {
         statusEl.textContent = `已烤好 ${roastedCount} 串 · 添柴可加快炙烤速度`;
       } else if (roastProgress < 0.55) {
-        statusEl.textContent = '🔥 正在慢火烘烤中，棉花糖渐渐蓬松变软…';
+        statusEl.textContent = '慢火烘烤中，棉花糖渐渐蓬松变软…';
       } else if (roastProgress < 0.90) {
-        statusEl.textContent = '✨ 完美焦糖金黄！现在点击「趁热品尝」口感最佳！';
+        statusEl.textContent = '焦糖金黄恰到好处，点「趁热品尝」口感最佳';
       } else {
-        statusEl.textContent = '💨 哎呀有点烤焦冒小烟啦！快收回来尝尝焦香彩蛋！';
+        statusEl.textContent = '边缘微焦冒出轻烟，快收回来尝尝焦香彩蛋';
       }
     }
   }
