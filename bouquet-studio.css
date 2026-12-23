@@ -1,4 +1,4 @@
-/* 《初雪山谷》雪夜电子插花 · 3D 花束工坊（暖棉纸底 + 深褐衬线字，严禁 backdrop-filter） */
+/* 《圣诞书 · 初雪山谷》雪夜花艺 · 精装植物标本册对开样式（Experience 模式，纯纸艺无模糊滤镜） */
 
 .bouquet-modal {
   position: fixed;
@@ -7,14 +7,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: rgba(14, 11, 9, 0.78);
+  padding: 22px;
+  background: rgba(11, 9, 8, 0.84);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.28s ease, visibility 0.28s ease;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
   font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
-  color: #2f2419;
+  color: #291e14;
   box-sizing: border-box;
 }
 
@@ -29,28 +29,30 @@
   pointer-events: auto;
 }
 
+/* 精装对开书册外壳：深胡桃装帧窄边 + 克制小圆角，摒弃奶油圆角 SaaS 气泡弹窗感 */
 .bouquet-shell {
   position: relative;
-  width: min(1140px, 100%);
-  height: min(670px, calc(100vh - 40px));
+  width: min(1160px, 100%);
+  height: min(690px, calc(100vh - 44px));
   display: flex;
   flex-direction: column;
-  background: linear-gradient(155deg, #f6f1e7 0%, #efe7d8 52%, #ece3d2 100%);
-  border: 1px solid rgba(110, 86, 62, 0.34);
-  border-radius: 14px;
-  box-shadow: 0 24px 64px rgba(8, 6, 4, 0.52), inset 0 1px 0 rgba(255, 252, 245, 0.78);
+  background: #f5efe4;
+  border: 3px solid #3c2b1e;
+  border-radius: 6px;
+  box-shadow: 0 30px 76px rgba(6, 4, 3, 0.68);
   overflow: hidden;
   box-sizing: border-box;
 }
 
+/* 极简书页眉栏：深褐书名 + 细雅副题，零冗余信息堆砌 */
 .bouquet-header {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
-  border-bottom: 1px solid rgba(114, 90, 65, 0.18);
-  background: rgba(246, 241, 231, 0.94);
+  padding: 11px 22px 10px;
+  border-bottom: 1px solid rgba(94, 70, 48, 0.20);
+  background: #efe6d7;
 }
 
 .bouquet-title-group {
@@ -62,74 +64,76 @@
 
 .bouquet-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  color: #2b2016;
+  letter-spacing: 0.10em;
+  color: #251a11;
   white-space: nowrap;
 }
 
 .bouquet-subtitle {
   font-size: 12px;
-  color: #705c47;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.14em;
+  color: #705944;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .bouquet-header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   flex-shrink: 0;
 }
 
 .bouquet-count-badge {
-  font-size: 12px;
-  color: #5b4734;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(132, 102, 72, 0.11);
-  border: 1px solid rgba(132, 102, 72, 0.22);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: #54402d;
   font-variant-numeric: tabular-nums;
 }
 
 .bouquet-close-btn {
   appearance: none;
-  border: 1px solid rgba(108, 84, 60, 0.30);
-  background: #f5efe2;
-  color: #3a2c1e;
+  border: 1px solid rgba(94, 70, 48, 0.34);
+  background: transparent;
+  color: #36271a;
   font-family: inherit;
-  font-size: 13px;
-  padding: 5px 13px;
-  border-radius: 999px;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  border-radius: 3px;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
-.bouquet-close-btn:hover {
-  background: #ebe1ce;
-  border-color: rgba(108, 84, 60, 0.55);
+.bouquet-close-btn:hover,
+.bouquet-close-btn:focus-visible {
+  background: #e4d8c4;
+  border-color: rgba(84, 58, 36, 0.62);
+  color: #21160e;
+  outline: none;
 }
 
+/* 书页对开主体（中缝保留克制书脊折痕微阴） */
 .bouquet-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 41% 59%;
+  grid-template-columns: 39% 61%;
   overflow: hidden;
 }
 
-/* 左侧：雪谷花影相册 */
+/* 左页：暗房植物标本图鉴 */
 .bouquet-album-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 16px 18px 14px;
-  border-right: 1px solid rgba(114, 90, 65, 0.18);
-  background: linear-gradient(180deg, rgba(247, 242, 232, 0.92), rgba(238, 229, 212, 0.96));
-  gap: 12px;
+  padding: 16px 20px 14px;
+  background: linear-gradient(90deg, #f3ece0 0%, #f1e9db 92%, #e2d5bf 100%);
+  border-right: 1px solid rgba(94, 70, 48, 0.22);
+  gap: 11px;
   box-sizing: border-box;
 }
 
@@ -140,95 +144,131 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
-  background: #1a1512;
-  border: 6px solid #faf5ea;
-  box-shadow: 0 8px 24px rgba(42, 30, 18, 0.18);
+  border-radius: 3px;
+  background: #14100e;
+  padding: 7px;
+  border: 1px solid rgba(84, 62, 42, 0.28);
+  box-shadow: 0 10px 26px rgba(30, 20, 12, 0.18);
   overflow: hidden;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .bouquet-photo-img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
   user-select: none;
   -webkit-user-drag: none;
-  transition: transform 0.28s ease;
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .bouquet-photo-stage:hover .bouquet-photo-img {
-  transform: scale(1.022);
+  transform: scale(1.028);
 }
 
+/* 摒弃常驻白色大虚线圆环：改为仅在悬停时轻柔浮现的克制取景光环 */
 .bouquet-hotspot-ring {
   position: absolute;
-  width: 112px;
-  height: 112px;
-  transform: translate(-50%, -50%);
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%) scale(0.92);
   border-radius: 50%;
-  border: 1.5px dashed rgba(246, 236, 216, 0.56);
-  background: rgba(255, 246, 228, 0.05);
+  border: 1px solid rgba(246, 232, 206, 0.42);
+  background: transparent;
+  opacity: 0;
   pointer-events: none;
-  transition: transform 0.22s ease, border-color 0.22s ease;
+  transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .bouquet-photo-stage:hover .bouquet-hotspot-ring {
-  transform: translate(-50%, -50%) scale(1.08);
-  border-color: rgba(255, 245, 224, 0.88);
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.0);
 }
 
 .bouquet-photo-hint {
   position: absolute;
-  left: 12px;
-  bottom: 10px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(22, 16, 12, 0.72);
-  color: #f4ead8;
+  left: 14px;
+  bottom: 13px;
+  padding: 3px 9px;
+  border-radius: 2px;
+  background: rgba(18, 13, 10, 0.72);
+  color: #efe4d0;
   font-size: 11px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   pointer-events: none;
+  opacity: 0.82;
+  transition: opacity 0.2s ease;
+}
+
+.bouquet-photo-stage:hover .bouquet-photo-hint {
+  opacity: 1;
 }
 
 .bouquet-pick-mobile-btn {
   position: absolute;
-  right: 12px;
-  bottom: 10px;
+  right: 14px;
+  bottom: 12px;
   appearance: none;
-  border: 1px solid rgba(245, 233, 210, 0.52);
-  background: rgba(126, 48, 56, 0.90);
-  color: #fbf5ea;
+  border: 1px solid rgba(236, 214, 178, 0.48);
+  background: #7b2933;
+  color: #fbf4e8;
   font-family: inherit;
   font-size: 12px;
-  padding: 5px 12px;
-  border-radius: 999px;
+  letter-spacing: 0.08em;
+  padding: 5px 13px;
+  border-radius: 3px;
   cursor: pointer;
+  transition: background 0.16s ease, transform 0.12s ease;
 }
 
 .bouquet-pick-mobile-btn:hover {
-  background: rgba(148, 56, 66, 0.96);
+  background: #91333e;
 }
 
+.bouquet-pick-mobile-btn:active {
+  transform: translateY(1px);
+}
+
+/* 左侧标本名录排印：花名 / 斜体拉丁名 / 花语 只呈现一次，层级清晰 */
 .bouquet-flower-meta {
   flex: 0 0 auto;
   display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 2px 0;
+}
+
+.bouquet-flower-headline {
+  display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 2px;
+  gap: 10px;
 }
 
 .bouquet-flower-name {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: #2f2318;
+  letter-spacing: 0.04em;
+  color: #251a11;
+  white-space: nowrap;
+}
+
+.bouquet-flower-latin {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 12px;
+  color: #776048;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .bouquet-flower-note {
   font-size: 12px;
-  color: #6f5b46;
+  line-height: 1.45;
+  color: #634f3c;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -237,19 +277,20 @@
 .bouquet-thumb-strip {
   flex: 0 0 auto;
   display: flex;
-  gap: 8px;
+  gap: 7px;
   overflow-x: auto;
-  padding: 2px 2px 4px;
+  padding: 2px 1px 4px;
   scrollbar-width: thin;
+  scrollbar-color: rgba(110, 84, 58, 0.36) transparent;
 }
 
 .bouquet-thumb-btn {
-  flex: 0 0 60px;
+  flex: 0 0 58px;
   height: 74px;
   padding: 2px;
-  border: 1.5px solid rgba(114, 90, 65, 0.25);
-  border-radius: 7px;
-  background: #f9f4ea;
+  border: 1px solid rgba(102, 78, 54, 0.26);
+  border-radius: 3px;
+  background: #faf5eb;
   cursor: pointer;
   overflow: hidden;
   display: flex;
@@ -261,16 +302,16 @@
 
 .bouquet-thumb-btn img {
   width: 100%;
-  height: 52px;
+  height: 53px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: 2px;
   display: block;
 }
 
 .bouquet-thumb-btn span {
   font-size: 10px;
-  line-height: 1.2;
-  color: #493828;
+  line-height: 1.25;
+  color: #463524;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -278,18 +319,19 @@
 }
 
 .bouquet-thumb-btn.is-active {
-  border-color: #8b3b42;
-  box-shadow: 0 0 0 2px rgba(139, 59, 66, 0.22);
+  border-color: #7b2933;
+  box-shadow: 0 0 0 1px #7b2933;
   transform: translateY(-2px);
 }
 
-/* 右侧：3D 螺旋花束舞台 + 蓝晒扉页叠加层 */
+/* 右页：无界暖宣纸 3D 花艺展台 + 蓝晒扉页 */
 .bouquet-stage-pane {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: radial-gradient(circle at 50% 42%, #f8f3e9 0%, #efe6d5 62%, #e4d8c3 100%);
+  background:
+    radial-gradient(circle at 50% 42%, #faf5ec 0%, #f1e8d8 64%, #e5d8c2 100%);
   overflow: hidden;
 }
 
@@ -318,13 +360,15 @@
   inset: 0;
   z-index: 6;
   opacity: 1;
-  transition: opacity 0.45s ease;
+  visibility: visible;
+  transition: opacity 0.26s ease, visibility 0.26s ease;
   pointer-events: auto;
   cursor: pointer;
 }
 
 .bouquet-cyanotype-layer.is-hidden {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -340,14 +384,14 @@
   right: 0;
   bottom: 18px;
   text-align: center;
-  color: rgba(235, 245, 255, 0.84);
+  color: rgba(235, 245, 255, 0.88);
   font-size: 12px;
   letter-spacing: 0.08em;
   pointer-events: none;
   text-shadow: 0 1px 6px rgba(4, 15, 28, 0.72);
 }
 
-/* 右上角极克制「暂停自转 / 蓝晒」轻签组 */
+/* 右上角轻盈细线签组 */
 .bouquet-stage-pills {
   position: absolute;
   top: 14px;
@@ -361,27 +405,27 @@
 .bouquet-cyanotype-pill,
 .bouquet-spin-pill {
   appearance: none;
-  border: 1px solid rgba(112, 89, 66, 0.34);
-  background: rgba(246, 241, 231, 0.92);
-  color: #36291d;
+  border: 1px solid rgba(102, 78, 54, 0.32);
+  background: rgba(248, 243, 234, 0.88);
+  color: #3a2b1d;
   font-family: inherit;
   font-size: 12px;
   letter-spacing: 0.06em;
-  padding: 5px 12px;
-  border-radius: 999px;
+  padding: 4px 11px;
+  border-radius: 3px;
   cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
 .bouquet-cyanotype-pill:hover,
 .bouquet-spin-pill:hover {
-  background: #e8decb;
+  background: #e9decb;
 }
 
 .bouquet-spin-pill.is-paused {
-  background: #7c333b;
-  color: #fcf7ee;
-  border-color: #6b2931;
+  background: #7b2933;
+  color: #fcf6ec;
+  border-color: #652029;
 }
 
 .bouquet-spin-pill.is-hidden {
@@ -389,9 +433,9 @@
 }
 
 .bouquet-cyanotype-pill.is-cyanotype-active {
-  background: rgba(16, 52, 86, 0.88);
+  background: rgba(15, 48, 80, 0.90);
   color: #eef6ff;
-  border-color: rgba(212, 232, 250, 0.46);
+  border-color: rgba(212, 232, 250, 0.48);
 }
 
 .bouquet-stage-drag-hint {
@@ -400,21 +444,21 @@
   top: 16px;
   z-index: 4;
   font-size: 11px;
-  color: #745f49;
-  letter-spacing: 0.04em;
+  color: #6f5943;
+  letter-spacing: 0.05em;
   pointer-events: none;
 }
 
-/* 极简底栏 */
+/* 右页底部克制工具栏：次操作退隐为轻线工具，主操作为深绛红手工蜡印纸签 */
 .bouquet-controls {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 11px 16px;
-  border-top: 1px solid rgba(114, 90, 65, 0.18);
-  background: rgba(245, 239, 227, 0.96);
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid rgba(102, 78, 54, 0.18);
+  background: #efe6d7;
   flex-wrap: wrap;
 }
 
@@ -428,159 +472,70 @@
 
 .bouquet-btn {
   appearance: none;
-  border: 1px solid rgba(114, 90, 65, 0.30);
-  background: #f9f4ea;
-  color: #3a2c1f;
+  border: 1px solid rgba(102, 78, 54, 0.28);
+  background: rgba(250, 246, 238, 0.72);
+  color: #3a2b1d;
   font-family: inherit;
   font-size: 12.5px;
+  letter-spacing: 0.03em;
   padding: 6px 12px;
-  border-radius: 8px;
+  border-radius: 3px;
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
   white-space: nowrap;
 }
 
-.bouquet-btn:hover:not(:disabled) {
-  background: #ece2cf;
-  border-color: rgba(114, 90, 65, 0.56);
+.bouquet-btn:hover:not(:disabled),
+.bouquet-btn:focus-visible:not(:disabled) {
+  background: #e6dac6;
+  border-color: rgba(94, 70, 48, 0.56);
+  outline: none;
 }
 
 .bouquet-btn:disabled {
-  opacity: 0.44;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
+/* 主行动按钮：手工深绛红蜡印烫金纸签 */
 .bouquet-btn-primary {
-  background: #7c333b;
-  border-color: #6b2931;
-  color: #fcf7ee;
+  position: relative;
+  background: #7b2933;
+  border: 1px solid #5c1c24;
+  color: #fdf7ec;
   font-weight: 600;
-  padding: 6px 15px;
+  letter-spacing: 0.08em;
+  padding: 7px 18px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(242, 212, 160, 0.34), 0 3px 10px rgba(68, 22, 28, 0.26);
 }
 
 .bouquet-btn-primary:hover:not(:disabled) {
-  background: #923d46;
-  border-color: #7c333b;
+  background: #8f313d;
+  border-color: #6b222c;
+}
+
+.bouquet-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 /* 采花飞入柔光弧线 DOM 图层 */
 .bouquet-fly-petal {
   position: fixed;
   z-index: 980;
-  width: 116px;
-  height: 116px;
+  width: 112px;
+  height: 112px;
   object-fit: contain;
   pointer-events: none;
   filter: drop-shadow(0 6px 14px rgba(246, 232, 200, 0.45));
   will-change: transform, opacity;
 }
 
-/* 移动端横屏（844x390 等紧凑视口）自适应：0 溢出、0 重叠 */
-@media (max-width: 900px), (max-height: 500px) {
-  .bouquet-modal {
-    padding: 8px;
-  }
-
-  .bouquet-shell {
-    width: 100%;
-    height: calc(100vh - 16px);
-    border-radius: 10px;
-  }
-
-  .bouquet-header {
-    padding: 6px 12px;
-  }
-
-  .bouquet-title {
-    font-size: 14px;
-  }
-
-  .bouquet-subtitle {
-    display: none;
-  }
-
-  .bouquet-body {
-    grid-template-columns: 44% 56%;
-  }
-
-  .bouquet-album-pane {
-    padding: 8px 10px;
-    gap: 6px;
-  }
-
-  .bouquet-photo-stage {
-    border-width: 4px;
-  }
-
-  .bouquet-hotspot-ring {
-    width: 72px;
-    height: 72px;
-  }
-
-  .bouquet-photo-hint {
-    font-size: 10px;
-    padding: 3px 7px;
-    left: 6px;
-    bottom: 6px;
-  }
-
-  .bouquet-pick-mobile-btn {
-    font-size: 11px;
-    padding: 4px 9px;
-    right: 6px;
-    bottom: 6px;
-  }
-
-  .bouquet-flower-meta {
-    gap: 6px;
-  }
-
-  .bouquet-flower-name {
-    font-size: 12.5px;
-  }
-
-  .bouquet-flower-note {
-    font-size: 10.5px;
-  }
-
-  .bouquet-thumb-btn {
-    flex: 0 0 48px;
-    height: 54px;
-  }
-
-  .bouquet-thumb-btn img {
-    height: 36px;
-  }
-
-  .bouquet-controls {
-    padding: 6px 10px;
-    gap: 5px;
-  }
-
-  .bouquet-btn {
-    font-size: 11px;
-    padding: 4px 8px;
-  }
-
-  .bouquet-cyanotype-pill {
-    top: 8px;
-    right: 8px;
-    font-size: 11px;
-    padding: 4px 9px;
-  }
-
-  .bouquet-stage-drag-hint {
-    top: 9px;
-    left: 10px;
-    font-size: 10px;
-  }
-}
-
-/* ── v2 用户实拍花照上传与离线智能抠花 UI ── */
+/* ── 用户实拍花照上传与离线智能抠花 UI ── */
 .bouquet-album-pane.is-drag-over .bouquet-photo-stage {
-  outline: 2px dashed #7f3d41;
+  outline: 2px dashed #7b2933;
   outline-offset: -4px;
-  background: #2b2119;
+  background: #231a14;
 }
 
 .bouquet-contour-canvas {
@@ -594,25 +549,25 @@
 
 .bouquet-upload-corner-btn {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 13px;
+  right: 13px;
   z-index: 6;
   appearance: none;
-  border: 1px solid rgba(244, 232, 212, 0.45);
-  background: rgba(34, 24, 17, 0.78);
-  color: #f6eedf;
+  border: 1px solid rgba(242, 228, 202, 0.38);
+  background: rgba(20, 14, 11, 0.72);
+  color: #f3e8d4;
   font-family: inherit;
   font-size: 11px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 2px;
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease;
 }
 
 .bouquet-upload-corner-btn:hover {
-  background: rgba(114, 44, 52, 0.90);
-  border-color: rgba(252, 238, 216, 0.78);
+  background: rgba(123, 41, 51, 0.92);
+  border-color: rgba(248, 232, 202, 0.72);
 }
 
 .bouquet-file-input {
@@ -625,11 +580,11 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: 7px;
-  background: rgba(116, 92, 67, 0.09);
-  border: 1px solid rgba(116, 92, 67, 0.18);
+  border-radius: 3px;
+  background: rgba(102, 78, 54, 0.08);
+  border: 1px solid rgba(102, 78, 54, 0.18);
   font-size: 11.5px;
-  color: #5b4836;
+  color: #54402e;
 }
 
 .bouquet-tolerance-row.is-visible {
@@ -644,32 +599,33 @@
 
 .bouquet-tol-btn {
   appearance: none;
-  border: 1px solid rgba(116, 92, 67, 0.28);
+  border: 1px solid rgba(102, 78, 54, 0.28);
   background: #f8f3e8;
-  color: #4b3a29;
+  color: #483625;
   font-family: inherit;
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 2px;
   cursor: pointer;
 }
 
 .bouquet-tol-btn.is-active {
-  background: #75343c;
+  background: #7b2933;
   color: #fbf5eb;
-  border-color: #75343c;
+  border-color: #7b2933;
 }
 
 .bouquet-thumb-upload {
   border-style: dashed;
-  border-color: rgba(117, 52, 60, 0.45);
-  background: #f6efe1;
-  color: #6f353b;
+  border-color: rgba(123, 41, 51, 0.42);
+  background: #f6efe2;
+  color: #6f2b33;
   justify-content: center;
+  gap: 2px;
 }
 
 .bouquet-thumb-upload-plus {
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1;
   font-weight: 600;
 }
@@ -688,8 +644,8 @@
   height: 16px;
   padding: 0;
   border: none;
-  border-radius: 999px;
-  background: rgba(34, 24, 17, 0.78);
+  border-radius: 2px;
+  background: rgba(28, 20, 14, 0.82);
   color: #f6eedf;
   font-size: 11px;
   line-height: 16px;
@@ -699,4 +655,121 @@
 
 .bouquet-thumb-del:hover {
   background: #8a2c35;
+}
+
+/* 移动端横屏（844x390 等紧凑视口）自适应：0 溢出、0 重叠 */
+@media (max-width: 900px), (max-height: 500px) {
+  .bouquet-modal {
+    padding: 8px;
+  }
+
+  .bouquet-shell {
+    width: 100%;
+    height: calc(100vh - 16px);
+    border-width: 2px;
+    border-radius: 4px;
+  }
+
+  .bouquet-header {
+    padding: 6px 12px;
+  }
+
+  .bouquet-title {
+    font-size: 14px;
+  }
+
+  .bouquet-subtitle {
+    display: none;
+  }
+
+  .bouquet-body {
+    grid-template-columns: 42% 58%;
+  }
+
+  .bouquet-album-pane {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .bouquet-photo-stage {
+    padding: 4px;
+  }
+
+  .bouquet-photo-img {
+    object-fit: contain !important;
+  }
+
+  .bouquet-photo-hint {
+    font-size: 10px;
+    padding: 2px 7px;
+    left: 7px;
+    bottom: 7px;
+  }
+
+  .bouquet-pick-mobile-btn {
+    font-size: 11px;
+    padding: 4px 10px;
+    right: 7px;
+    bottom: 7px;
+  }
+
+  .bouquet-upload-corner-btn {
+    top: 7px;
+    right: 7px;
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+
+  .bouquet-flower-name {
+    font-size: 13px;
+  }
+
+  .bouquet-flower-latin {
+    font-size: 10.5px;
+  }
+
+  .bouquet-flower-note {
+    font-size: 10.5px;
+  }
+
+  .bouquet-thumb-btn {
+    flex: 0 0 46px;
+    height: 52px;
+  }
+
+  .bouquet-thumb-btn img {
+    height: 35px;
+  }
+
+  .bouquet-controls {
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .bouquet-btn {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .bouquet-btn-primary {
+    padding: 5px 11px;
+  }
+
+  .bouquet-stage-pills {
+    top: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+
+  .bouquet-cyanotype-pill,
+  .bouquet-spin-pill {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+
+  .bouquet-stage-drag-hint {
+    top: 9px;
+    left: 10px;
+    font-size: 10px;
+  }
 }

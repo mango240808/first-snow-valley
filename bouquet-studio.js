@@ -1,17 +1,19 @@
-// 《初雪山谷》雪夜电子插花 · 3D 花束工坊主控（蓝晒扉页双态切换 + 细分曲面顶点着色器弯曲 + 阻尼二阶弹簧物理）
+// 《圣诞书 · 初雪山谷》雪夜电子插花 · 3D 花束工坊主控（暖光棚 PMREM + 3D 暗房同源写真 + 蓝晒扉页双态 + 二阶弹簧物理 + 齿孔明信片导出）
 import * as THREE from "./vendor/three.module.min.js";
 import {
   FLOWER_CATALOG,
   WRAP_STYLES,
   getFlowerAlbumCardUrl,
+  setFlowerCardUrlOverride,
   getFlowerCutoutForFly,
   registerCustomFlower,
   computeSpiralStemPose,
   createFlowerStemMesh,
   createBouquetWrapGroup,
+  create3DFlowerShowcaseUnit,
   loadSavedBouquetRecipe,
   saveBouquetRecipe,
-} from "./bouquet-flowers.js?v=20261222r31";
+} from "./bouquet-flowers.js?v=20261223r35";
 import { createCyanotypeCanvas } from "./bouquet-cyanotype.js?v=20261222r31";
 import {
   resizeImageToCanvas,
@@ -102,21 +104,83 @@ function createStudioSfx(audioRef) {
   };
 }
 
+// 程序化花艺暖光棚环境反射（PMREM，零外部 HDR 依赖）
+function createWarmSoftboxEnv(renderer) {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x2d241c);
+
+    const panelGeo = new THREE.PlaneGeometry(5, 5);
+    // 顶部暖白主柔光箱
+    const topLight = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: 0xfff5e4, side: THREE.DoubleSide }));
+    topLight.position.set(0, 4.2, 0.4);
+    topLight.rotation.x = Math.PI / 2;
+    envScene.add(topLight);
+
+    // 右前暖琥珀侧光板
+    const keyPanel = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: 0xffe4bc, side: THREE.DoubleSide }));
+    keyPanel.position.set(4.0, 2.0, 2.8);
+    keyPanel.lookAt(0, 0, 0);
+    envScene.add(keyPanel);
+
+    // 左后微冷冬夜轮廓光板
+    const rimPanel = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: 0xb6d2ee, side: THREE.DoubleSide }));
+    rimPanel.position.set(-4.2, 1.8, -3.0);
+    rimPanel.lookAt(0, 0, 0);
+    envScene.add(rimPanel);
+
+    // 底部柔和宣纸漫反光板
+    const floorPanel = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: 0x9e8c76, side: THREE.DoubleSide }));
+    floorPanel.position.set(0, -3.5, 0);
+    floorPanel.rotation.x = -Math.PI / 2;
+    envScene.add(floorPanel);
+
+    const envRT = pmrem.fromScene(envScene, 0.04);
+    panelGeo.dispose();
+    topLight.material.dispose();
+    keyPanel.material.dispose();
+    rimPanel.material.dispose();
+    floorPanel.material.dispose();
+    pmrem.dispose();
+    return envRT;
+  } catch (_) {
+    return null;
+  }
+}
+
+// 柔和底座扩散投影纹理
+function createSoftGroundShadowTex() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext("2d");
+  const rg = g.createRadialGradient(128, 128, 10, 128, 128, 120);
+  rg.addColorStop(0, "rgba(74, 54, 36, 0.28)");
+  rg.addColorStop(0.45, "rgba(86, 64, 44, 0.14)");
+  rg.addColorStop(0.8, "rgba(96, 74, 52, 0.04)");
+  rg.addColorStop(1, "rgba(96, 74, 52, 0)");
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createBouquetStudio({ audio = null, onOpenChange = null, onPlaceInVase = null, onToast = null } = {}) {
   const sfx = createStudioSfx(audio);
   let open = false;
   let selectedFlowerId = FLOWER_CATALOG[0].id;
-  let stems = []; // array of flowerIds (built-in or custom_*)
-  let wrapStyleIndex = 0; // 0=none, 1=pearl, 2=cotton
+  let stems = [];
+  let wrapStyleIndex = 0;
   let manualCyanotype = false;
-  // 用户自传实拍花照队列：{ id, name, canvas, previewUrl }
   const uploadedPhotos = [];
   let activeUploadId = null;
-  let segmentTolerance = "standard"; // tight | standard | loose
+  let segmentTolerance = "standard";
   let lastSegmentResult = null;
   let customFlowerSeq = 1;
+  let portraitsRendered = false;
 
-  // 若本地已有持久化花束，作为初始可编辑配方载入；若无则空瓶态进入蓝晒扉页
   const saved = loadSavedBouquetRecipe();
   if (saved && saved.stems.length > 0) {
     stems = [...saved.stems];
@@ -124,21 +188,21 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     wrapStyleIndex = wi >= 0 ? wi : 0;
   }
 
-  // ── DOM 构建 ──
+  // ── DOM 构建（《雪夜植物图鉴》书页对开 Experience 布局） ──
   const modal = document.createElement("div");
   modal.id = "bouquet-studio-modal";
   modal.className = "bouquet-modal";
   modal.setAttribute("role", "dialog");
   modal.setAttribute("aria-modal", "true");
-  modal.setAttribute("aria-label", "雪夜电子插花 · 3D 花束工坊");
+  modal.setAttribute("aria-label", "雪夜花艺 · 窗台标本册");
   modal.setAttribute("aria-hidden", "true");
 
   modal.innerHTML = `
     <div class="bouquet-shell">
       <header class="bouquet-header">
         <div class="bouquet-title-group">
-          <h2 class="bouquet-title">雪夜电子插花 · 花束工坊</h2>
-          <span class="bouquet-subtitle">点击左侧相册花朵采枝 · 右侧可 360° 轻转观察</span>
+          <h2 class="bouquet-title">雪夜花艺</h2>
+          <span class="bouquet-subtitle">窗台标本册</span>
         </div>
         <div class="bouquet-header-right">
           <span class="bouquet-count-badge" id="bouquet-stem-count">0 / ${MAX_STEMS} 枝</span>
@@ -146,18 +210,21 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         </div>
       </header>
       <div class="bouquet-body">
-        <section class="bouquet-album-pane" id="bouquet-album-pane" aria-label="雪谷花影相册">
-          <div class="bouquet-photo-stage" id="bouquet-photo-stage" title="点击花朵采一枝（支持拖入本地花照）">
-            <img class="bouquet-photo-img" id="bouquet-photo-img" alt="花影相册预览" />
+        <section class="bouquet-album-pane" id="bouquet-album-pane" aria-label="暗房植物标本图鉴">
+          <div class="bouquet-photo-stage" id="bouquet-photo-stage" title="轻点花朵采一枝（亦支持拖入本地花照）">
+            <img class="bouquet-photo-img" id="bouquet-photo-img" alt="花影标本预览" />
             <canvas class="bouquet-contour-canvas" id="bouquet-contour-canvas"></canvas>
-            <button type="button" class="bouquet-upload-corner-btn" id="bouquet-upload-corner-btn">+ 上传花照</button>
+            <button type="button" class="bouquet-upload-corner-btn" id="bouquet-upload-corner-btn">上传花照</button>
             <input type="file" class="bouquet-file-input" id="bouquet-file-input" accept="image/*" multiple />
             <span class="bouquet-hotspot-ring" id="bouquet-hotspot-ring" aria-hidden="true"></span>
-            <span class="bouquet-photo-hint" id="bouquet-photo-hint">轻点花朵采一枝</span>
+            <span class="bouquet-photo-hint" id="bouquet-photo-hint">轻触画面采一枝</span>
             <button type="button" class="bouquet-pick-mobile-btn" id="bouquet-pick-btn">采一枝</button>
           </div>
           <div class="bouquet-flower-meta">
-            <span class="bouquet-flower-name" id="bouquet-flower-name"></span>
+            <div class="bouquet-flower-headline">
+              <span class="bouquet-flower-name" id="bouquet-flower-name"></span>
+              <span class="bouquet-flower-latin" id="bouquet-flower-latin"></span>
+            </div>
             <span class="bouquet-flower-note" id="bouquet-flower-note"></span>
           </div>
           <div class="bouquet-tolerance-row" id="bouquet-tolerance-row">
@@ -170,27 +237,27 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
           </div>
           <div class="bouquet-thumb-strip" id="bouquet-thumb-strip" role="listbox" aria-label="选择花材"></div>
         </section>
-        <section class="bouquet-stage-pane" aria-label="3D 螺旋花束舞台">
+        <section class="bouquet-stage-pane" aria-label="3D 螺旋花束展台">
           <div class="bouquet-stage-viewport" id="bouquet-stage-viewport">
-            <span class="bouquet-stage-drag-hint" id="bouquet-drag-hint">拖拽旋转/俯仰 · 滚轮缩放 · 轻点花枝微调</span>
+            <span class="bouquet-stage-drag-hint" id="bouquet-drag-hint">拖拽赏花 · 滚轮缩放 · 轻点花枝微调</span>
             <div class="bouquet-stage-pills">
               <button type="button" class="bouquet-spin-pill is-hidden" id="bouquet-spin-pill">暂停自转</button>
               <button type="button" class="bouquet-cyanotype-pill" id="bouquet-cyanotype-pill">蓝晒</button>
             </div>
             <canvas class="bouquet-three-canvas" id="bouquet-three-canvas"></canvas>
-            <div class="bouquet-cyanotype-layer" id="bouquet-cyanotype-layer" title="点击画布或枯枝再次绽放">
+            <div class="bouquet-cyanotype-layer" id="bouquet-cyanotype-layer" title="轻触画布或枯枝再次绽放">
               <canvas class="bouquet-cyanotype-canvas" id="bouquet-cyanotype-canvas"></canvas>
-              <div class="bouquet-cyanotype-caption">轻触蓝晒枯枝重绽白花 · 从左侧采下第 1 枝花开始扎束</div>
+              <div class="bouquet-cyanotype-caption">轻触蓝晒枯枝重绽白花 · 从左页采下第 1 枝花开始扎束</div>
             </div>
           </div>
           <footer class="bouquet-controls">
             <div class="bouquet-controls-left">
-              <button type="button" class="bouquet-btn" id="bouquet-undo-btn">撤销上一枝</button>
-              <button type="button" class="bouquet-btn" id="bouquet-clear-btn">清空重扎</button>
-              <button type="button" class="bouquet-btn" id="bouquet-wrap-btn">包扎花纸：裸束扎</button>
+              <button type="button" class="bouquet-btn" id="bouquet-undo-btn">撤销</button>
+              <button type="button" class="bouquet-btn" id="bouquet-clear-btn">清空</button>
+              <button type="button" class="bouquet-btn" id="bouquet-wrap-btn">花纸：裸束扎</button>
             </div>
             <div class="bouquet-controls-right">
-              <button type="button" class="bouquet-btn" id="bouquet-save-btn">保存花束图</button>
+              <button type="button" class="bouquet-btn" id="bouquet-save-btn">保存明信片</button>
               <button type="button" class="bouquet-btn bouquet-btn-primary" id="bouquet-place-btn">插进窗台花瓶</button>
             </div>
           </footer>
@@ -211,6 +278,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   const hotspotRing = modal.querySelector("#bouquet-hotspot-ring");
   const pickBtn = modal.querySelector("#bouquet-pick-btn");
   const flowerNameEl = modal.querySelector("#bouquet-flower-name");
+  const flowerLatinEl = modal.querySelector("#bouquet-flower-latin");
   const flowerNoteEl = modal.querySelector("#bouquet-flower-note");
   const thumbStrip = modal.querySelector("#bouquet-thumb-strip");
   const countBadge = modal.querySelector("#bouquet-stem-count");
@@ -228,7 +296,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   const saveBtn = modal.querySelector("#bouquet-save-btn");
   const placeBtn = modal.querySelector("#bouquet-place-btn");
 
-  // ── 蓝晒扉页引擎 ──
   const cyanotype = createCyanotypeCanvas(cyanoCanvas, {
     onBloomSound: () => sfx.playBloomChime(),
   });
@@ -240,6 +307,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   let camera = null;
   let bouquetPivot = null;
   let wrapHolder = null;
+  let shadowDisc = null;
   let currentWrapObj = null;
   let wrapScaleSpring = 1.0;
   let wrapScaleVel = 0.0;
@@ -247,8 +315,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   let threeLastTs = 0;
   let threeElapsed = 0;
 
-  // 每枝花的独立阻尼二阶弹簧状态
-  // { flowerId, pivot, uniforms, dispose, angleX, angleZ, velX, velZ, nudgeX, nudgeZ, popScale }
   const stemEntries = [];
   let rotY = 0;
   let rotVelY = 0;
@@ -271,6 +337,89 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   const camLookCurrent = new THREE.Vector3(0, 0.32, 0);
   const camLookTarget = new THREE.Vector3(0, 0.32, 0);
   let stageResizeObserver = null;
+
+  // ── 离屏 3D 暗房写真渲染：让左页植物标本图与右页 3D 花材 100% 同源 ──
+  function render3DAlbumPortraitsOnce() {
+    if (portraitsRendered || !renderer) return;
+    portraitsRendered = true;
+    try {
+      const pW = 360;
+      const pH = 450;
+      const prevSize = new THREE.Vector2();
+      renderer.getSize(prevSize);
+      const prevDpr = renderer.getPixelRatio();
+      const prevClearCol = new THREE.Color();
+      renderer.getClearColor(prevClearCol);
+      const prevClearAlpha = renderer.getClearAlpha();
+
+      renderer.setPixelRatio(1);
+      renderer.setSize(pW, pH, false);
+
+      const pScene = new THREE.Scene();
+      if (scene?.environment) pScene.environment = scene.environment;
+      const pCam = new THREE.PerspectiveCamera(27, pW / pH, 0.1, 10);
+      pCam.position.set(0.05, 0.01, 1.38);
+      pCam.lookAt(0.01, -0.03, 0);
+
+      const pHemi = new THREE.HemisphereLight(0xfff4e2, 0x3b2c26, 0.92);
+      const pKey = new THREE.DirectionalLight(0xffe8c6, 1.45);
+      pKey.position.set(1.6, 2.1, 1.9);
+      const pRim = new THREE.DirectionalLight(0xc8dcf4, 0.85);
+      pRim.position.set(-1.9, 1.4, -1.6);
+      pScene.add(pHemi, pKey, pRim);
+
+      const comp = document.createElement("canvas");
+      comp.width = pW;
+      comp.height = pH;
+      const cg = comp.getContext("2d");
+
+      for (const spec of FLOWER_CATALOG) {
+        const unit = create3DFlowerShowcaseUnit(THREE, spec.id);
+        unit.group.position.set(0, 0.01, 0);
+        unit.group.rotation.y = -0.14;
+        pScene.add(unit.group);
+
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        renderer.render(pScene, pCam);
+
+        // 暗房植物标本底色 + 柔光散景 + 3D 渲染主体（绝无裁切底字）
+        const bg = cg.createLinearGradient(0, 0, pW * 0.35, pH);
+        bg.addColorStop(0, spec.bgTop);
+        bg.addColorStop(1, spec.bgBot);
+        cg.fillStyle = bg;
+        cg.fillRect(0, 0, pW, pH);
+
+        const halo = cg.createRadialGradient(pW * 0.48, pH * 0.42, 14, pW * 0.50, pH * 0.44, pW * 0.56);
+        halo.addColorStop(0, "rgba(255, 240, 214, 0.18)");
+        halo.addColorStop(0.55, "rgba(255, 232, 198, 0.05)");
+        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+        cg.fillStyle = halo;
+        cg.fillRect(0, 0, pW, pH);
+
+        cg.drawImage(renderer.domElement, 0, 0, pW, pH);
+
+        // 暗房暗角与细腻相纸微暗框
+        const vig = cg.createRadialGradient(pW * 0.5, pH * 0.46, pW * 0.25, pW * 0.5, pH * 0.48, pW * 0.78);
+        vig.addColorStop(0, "rgba(0,0,0,0)");
+        vig.addColorStop(1, "rgba(8,5,4,0.50)");
+        cg.fillStyle = vig;
+        cg.fillRect(0, 0, pW, pH);
+
+        setFlowerCardUrlOverride(spec.id, comp.toDataURL("image/png"));
+
+        pScene.remove(unit.group);
+        unit.dispose();
+      }
+
+      // 恢复舞台渲染器尺寸与透明底
+      renderer.setPixelRatio(prevDpr);
+      renderer.setSize(Math.max(240, Math.round(prevSize.x)), Math.max(220, Math.round(prevSize.y)), false);
+      renderer.setClearColor(prevClearCol, prevClearAlpha);
+    } catch (_) {
+      // 若离屏失败则平滑回退 2D 兜底图
+    }
+  }
 
   function computeBouquetWorldBox(onlyBlooms = false) {
     const box = new THREE.Box3();
@@ -300,7 +449,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     return box;
   }
 
-  // 动态 Box3 相机自适应取景：确保任意采花/包扎/缩放窗口下整束花占比约 66%~74%、顶部留白 >=10%、底部距工具栏留白 >=8%
   function fitBouquetCamera({ immediate = false } = {}) {
     if (!camera || !bouquetPivot) return;
     const box = computeBouquetWorldBox(false);
@@ -311,22 +459,18 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       const h = Math.max(0.55, size.y);
-      // 360° 旋转防裁切：取水平旋转外接半径
       const rotRadius = Math.max(0.28, Math.hypot(size.x, size.z) * 0.5);
       const vFov = THREE.MathUtils.degToRad(camera.fov);
       const tanHalfV = Math.tan(vFov * 0.5);
       const tanHalfH = tanHalfV * Math.max(0.5, camera.aspect);
 
-      // 目标高度占视口 ~69%（半高占 0.69），宽度 360° 旋转占视口 <= 78%
-      const distV = (h * 0.5) / (tanHalfV * 0.69);
+      const distV = (h * 0.5) / (tanHalfV * 0.70);
       const distH = rotRadius / (tanHalfH * 0.78);
-      // 加上适度前景深度余量，确保 360° 旋转与俯仰透视近端永不溢出四边
-      const baseDist = Math.max(1.45, Math.max(distV, distH) + rotRadius * 0.46);
+      const baseDist = Math.max(1.45, Math.max(distV, distH) + rotRadius * 0.44);
       const finalDist = THREE.MathUtils.clamp(baseDist / userZoom, 1.15, baseDist * 1.55);
-      // 略微下移 lookAt.y 让花束视觉微上浮，留足底部工具栏呼吸间距
-      const lookY = center.y - h * 0.035;
+      const lookY = center.y - h * 0.032;
       camLookTarget.set(0, lookY, 0);
-      camPosTarget.set(0, lookY + h * 0.04, finalDist);
+      camPosTarget.set(0, lookY + h * 0.045, finalDist);
     }
 
     if (immediate) {
@@ -371,7 +515,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     const studioBouquetCropped = minX < -0.98 || maxX > 0.98 || minY < -0.98 || maxY > 0.98;
 
     const stageRect = stageViewport.getBoundingClientRect();
-    const toolbarEl = modal.querySelector(".bouquet-stage-toolbar");
+    const toolbarEl = modal.querySelector(".bouquet-controls");
     const toolbarRect = toolbarEl ? toolbarEl.getBoundingClientRect() : null;
     const projectedBottomPx = stageRect.top + (1 - minY) * 0.5 * stageRect.height;
     const bottomClearOfToolbar = toolbarRect ? (projectedBottomPx <= toolbarRect.top - 4) : (bottomMarginPct >= 6);
@@ -410,19 +554,25 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.04;
 
     scene = new THREE.Scene();
+    const envRT = createWarmSoftboxEnv(renderer);
+    if (envRT) scene.environment = envRT.texture;
+
     camera = new THREE.PerspectiveCamera(34, 1.2, 0.1, 20);
     camera.position.copy(camPosTarget);
     camera.lookAt(camLookTarget);
 
-    const hemi = new THREE.HemisphereLight(0xfff6e8, 0xcab9a0, 1.12);
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.18);
-    key.position.set(2.2, 3.4, 2.8);
-    const rim = new THREE.DirectionalLight(0xdbe8f8, 0.58);
-    rim.position.set(-2.4, 2.0, -2.2);
-    scene.add(hemi, key, rim);
+    // 专业三点暖光棚布光：柔和半球底光 + 暖琥珀主光 + 微冷冬夜轮廓背光 + 下方暖纸补光
+    const hemi = new THREE.HemisphereLight(0xfff5e6, 0xcab69c, 1.05);
+    const key = new THREE.DirectionalLight(0xffeed6, 1.32);
+    key.position.set(2.4, 3.6, 2.9);
+    const rim = new THREE.DirectionalLight(0xcfe0f6, 0.72);
+    rim.position.set(-2.6, 2.2, -2.5);
+    const bounce = new THREE.DirectionalLight(0xebd8be, 0.36);
+    bounce.position.set(0.4, -2.0, 1.8);
+    scene.add(hemi, key, rim, bounce);
 
     bouquetPivot = new THREE.Group();
     bouquetPivot.position.set(0, 0.0, 0);
@@ -431,6 +581,20 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     wrapHolder = new THREE.Group();
     bouquetPivot.add(wrapHolder);
 
+    // 底座柔和接触阴影圆盘（放于 scene 根节点，不计入 bouquetPivot 的 Box3 取景计算）
+    const shadowGeo = new THREE.PlaneGeometry(0.92, 0.92);
+    shadowGeo.rotateX(-Math.PI / 2);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: createSoftGroundShadowTex(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.78,
+    });
+    shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowDisc.position.set(0, -0.375, 0);
+    shadowDisc.renderOrder = -1;
+    scene.add(shadowDisc);
+
     if (typeof ResizeObserver !== "undefined" && !stageResizeObserver) {
       stageResizeObserver = new ResizeObserver(() => {
         if (open) resizeThree();
@@ -438,6 +602,8 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       stageResizeObserver.observe(stageViewport);
     }
 
+    // 一次性离屏拍摄 8 种 3D 暗房植物写真
+    render3DAlbumPortraitsOnce();
     resizeThree();
   }
 
@@ -512,13 +678,11 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     }
     const rawDt = threeLastTs ? (ts - threeLastTs) / 1000 : 0.016;
     threeLastTs = ts;
-    // 严格钳位 dt 防止切屏回来弹簧物理发散
     const dt = Math.min(Math.max(rawDt, 0.001), 0.04);
     threeElapsed += dt;
 
     const showCyanotype = manualCyanotype || stems.length === 0;
     if (!showCyanotype && renderer && scene && camera) {
-      // 自由松手后轻缓呼吸自转（可暂停）与俯仰阻尼
       if (!dragging) {
         rotVelY *= Math.exp(-5.2 * dt);
         rotVelX *= Math.exp(-6.5 * dt);
@@ -527,9 +691,14 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       }
       bouquetPivot.rotation.y = rotY;
       bouquetPivot.rotation.x = rotX;
-      bouquetPivot.position.y = Math.sin(threeElapsed * 1.35) * 0.012;
+      const hoverY = Math.sin(threeElapsed * 1.35) * 0.012;
+      bouquetPivot.position.y = hoverY;
+      if (shadowDisc) {
+        const sScale = 1.0 - hoverY * 2.2;
+        shadowDisc.scale.setScalar(sScale);
+        shadowDisc.material.opacity = 0.72 - hoverY * 3.0;
+      }
 
-      // 阻尼二阶弹簧积分（胡克定律 + 阻尼，每枝独立更新并围绕轻拨微调角平衡）
       const inertia = THREE.MathUtils.clamp(rotVelY * 0.16, -0.32, 0.32);
       for (let i = 0; i < stemEntries.length; i++) {
         const e = stemEntries[i];
@@ -546,7 +715,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         e.uniforms.uTime.value = threeElapsed;
       }
 
-      // 花纸展开弹簧
       if (currentWrapObj) {
         const wAcc = -32.0 * (wrapScaleSpring - 1.0) - 6.8 * wrapScaleVel;
         wrapScaleVel = THREE.MathUtils.clamp(wrapScaleVel + wAcc * dt, -8, 8);
@@ -554,7 +722,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         wrapHolder.scale.setScalar(wrapScaleSpring);
       }
 
-      // 动态 Box3 相机平滑插值
       const camLerp = 1 - Math.exp(-8.5 * dt);
       camera.position.lerp(camPosTarget, camLerp);
       camLookCurrent.lerp(camLookTarget, camLerp);
@@ -566,7 +733,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     threeRafId = window.requestAnimationFrame(stepThree);
   }
 
-  // ── 双态（蓝晒扉页 ↔ 3D 花束舞台）无缝流转 + 零开销休眠 ──
   function syncDualStage({ autoBloom = false } = {}) {
     const showCyanotype = manualCyanotype || stems.length === 0;
     if (cyanoFadeTimer) {
@@ -590,7 +756,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       cyanoPill.textContent = "蓝晒";
       spinPill?.classList.remove("is-hidden");
       dragHint.style.opacity = "1";
-      // 淡出 450ms 期间立即或淡出结束即彻底休眠蓝晒动画循环（零 CPU/GPU 浪费）
       cyanotype.pause();
     }
   }
@@ -607,7 +772,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       spinPill.classList.toggle("is-paused", !autoRotate);
     }
     const style = WRAP_STYLES[wrapStyleIndex] || WRAP_STYLES[0];
-    wrapBtn.textContent = `包扎花纸：${style.label}`;
+    wrapBtn.textContent = `花纸：${style.label}`;
 
     const activeUpload = activeUploadId ? uploadedPhotos.find((p) => p.id === activeUploadId) : null;
     if (activeUpload) {
@@ -615,9 +780,10 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       photoImg.alt = activeUpload.name;
       photoImg.style.objectFit = "contain";
       hotspotRing.style.display = "none";
-      flowerNameEl.textContent = `自传花照 · ${activeUpload.name}`;
-      flowerNoteEl.textContent = "点击照片中任意花朵自动抠花入束";
-      photoHint.textContent = "点照片里任意花朵自动抠图采枝";
+      flowerNameEl.textContent = activeUpload.name;
+      flowerLatinEl.textContent = "Custom Specimen";
+      flowerNoteEl.textContent = "轻点照片中任意花朵，自动抠花入束";
+      photoHint.textContent = "点照片中花朵自动抠图采枝";
       toleranceRow.classList.add("is-visible");
     } else {
       const spec = FLOWER_CATALOG.find((f) => f.id === selectedFlowerId) || FLOWER_CATALOG[0];
@@ -627,9 +793,10 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       hotspotRing.style.display = "";
       hotspotRing.style.left = `${spec.hotspot.x * 100}%`;
       hotspotRing.style.top = `${spec.hotspot.y * 100}%`;
-      flowerNameEl.textContent = `${spec.name} · ${spec.latin}`;
+      flowerNameEl.textContent = spec.name;
+      flowerLatinEl.textContent = spec.latin;
       flowerNoteEl.textContent = spec.note;
-      photoHint.textContent = "轻点花朵采一枝";
+      photoHint.textContent = "轻触画面采一枝";
       toleranceRow.classList.remove("is-visible");
     }
 
@@ -694,16 +861,16 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       else cg.lineTo(px, py);
     });
     cg.closePath();
-    cg.fillStyle = "rgba(255, 246, 224, 0.26)";
+    cg.fillStyle = "rgba(255, 246, 224, 0.24)";
     cg.fill();
-    cg.shadowColor = "rgba(255, 224, 148, 0.98)";
-    cg.shadowBlur = 16;
-    cg.strokeStyle = "rgba(255, 232, 168, 0.92)";
-    cg.lineWidth = 5.0;
+    cg.shadowColor = "rgba(255, 224, 148, 0.95)";
+    cg.shadowBlur = 14;
+    cg.strokeStyle = "rgba(255, 232, 168, 0.90)";
+    cg.lineWidth = 4.5;
     cg.stroke();
     cg.shadowBlur = 0;
     cg.strokeStyle = "rgba(255, 253, 244, 0.98)";
-    cg.lineWidth = 2.4;
+    cg.lineWidth = 2.2;
     cg.stroke();
     cg.restore();
 
@@ -780,20 +947,18 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
 
   function buildThumbnails() {
     thumbStrip.innerHTML = "";
-    // 首位：「+ 上传花照」按钮
     const uploadBtn = document.createElement("button");
     uploadBtn.type = "button";
     uploadBtn.className = "bouquet-thumb-btn bouquet-thumb-upload";
     uploadBtn.id = "bouquet-thumb-upload-btn";
     uploadBtn.title = "上传本地实拍花照片";
-    uploadBtn.innerHTML = `<span class="bouquet-thumb-upload-plus">+</span><span>上传花照</span>`;
+    uploadBtn.innerHTML = `<span class="bouquet-thumb-upload-plus">+</span><span>上传</span>`;
     uploadBtn.addEventListener("click", () => {
       fileInput.value = "";
       fileInput.click();
     });
     thumbStrip.appendChild(uploadBtn);
 
-    // 用户自传照片（带删除按钮）
     uploadedPhotos.forEach((up) => {
       const wrap = document.createElement("div");
       wrap.className = "bouquet-thumb-wrap";
@@ -835,7 +1000,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       thumbStrip.appendChild(wrap);
     });
 
-    // 内置 8 张冬日花影示例卡片
     FLOWER_CATALOG.forEach((f) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -952,7 +1116,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     sfx.playPaperRustle();
     ensureThreeStage();
     rebuildThreeWrap(true);
-    // 施加轻微弹性抖动到所有花枝
     for (const e of stemEntries) {
       e.velX += (Math.random() - 0.5) * 1.1;
       e.velZ += (Math.random() - 0.5) * 1.1;
@@ -1035,6 +1198,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     return nudgeStem(idx, dirX, dirZ);
   }
 
+  // ── 邮票齿孔纪念明信片导出（冷压水彩纸底 + 居中 3D 花束成图 + 花材名录款识 + 双圈朱红邮戳） ──
   function exportBouquetPng({ triggerDownload = true } = {}) {
     if (stems.length === 0 || !renderer || !scene || !camera) return null;
     const prevAuto = autoRotate;
@@ -1048,7 +1212,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
 
     const srcW = Math.max(1, threeCanvas.width || 640);
     const srcH = Math.max(1, threeCanvas.height || 540);
-    const outW = Math.max(1200, srcW);
+    const outW = Math.max(1280, srcW);
     const outH = Math.round((outW * srcH) / srcW);
 
     const outCanvas = document.createElement("canvas");
@@ -1056,83 +1220,126 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     outCanvas.height = outH;
     const ctx = outCanvas.getContext("2d");
 
-    // 暖棉纸渐变底图
+    // 1) 冷压水彩宣纸暖底
     const bg = ctx.createRadialGradient(
-      outW * 0.5,
-      outH * 0.42,
-      outW * 0.06,
-      outW * 0.5,
-      outH * 0.5,
-      Math.max(outW, outH) * 0.72,
+      outW * 0.5, outH * 0.40, outW * 0.05,
+      outW * 0.5, outH * 0.5, Math.max(outW, outH) * 0.74,
     );
-    bg.addColorStop(0, "#faf5ec");
-    bg.addColorStop(0.58, "#efe5d3");
+    bg.addColorStop(0, "#fbf6ee");
+    bg.addColorStop(0.56, "#f1e7d6");
     bg.addColorStop(1, "#e2d4bc");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, outW, outH);
 
-    // 柔和棉纸四角暗晕
+    // 2) 细腻冷压棉纸纹理颗粒（纯确定性，无杂乱条纹）
+    let seed = 20261223;
+    const nextRnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    ctx.fillStyle = "rgba(116, 90, 62, 0.045)";
+    for (let i = 0; i < 2400; i++) {
+      ctx.fillRect(nextRnd() * outW, nextRnd() * outH, 1.8, 1.8);
+    }
+    ctx.fillStyle = "rgba(255, 252, 245, 0.08)";
+    for (let i = 0; i < 1200; i++) {
+      ctx.fillRect(nextRnd() * outW, nextRnd() * outH, 1.6, 1.6);
+    }
+
+    // 柔和四角棉纸暗晕
     const vig = ctx.createRadialGradient(
-      outW * 0.5,
-      outH * 0.5,
-      outW * 0.32,
-      outW * 0.5,
-      outH * 0.5,
-      Math.max(outW, outH) * 0.72,
+      outW * 0.5, outH * 0.48, outW * 0.30,
+      outW * 0.5, outH * 0.50, Math.max(outW, outH) * 0.72,
     );
     vig.addColorStop(0, "rgba(110, 86, 62, 0)");
-    vig.addColorStop(1, "rgba(92, 68, 46, 0.14)");
+    vig.addColorStop(1, "rgba(84, 60, 40, 0.16)");
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, outW, outH);
 
-    ctx.drawImage(threeCanvas, 0, 0, outW, outH);
+    // 3) 叠加 3D 花束成图（微放大 1.06 令花束居画幅黄金中心）
+    const scaleDraw = 1.05;
+    const drawW = outW * scaleDraw;
+    const drawH = outH * scaleDraw;
+    ctx.drawImage(threeCanvas, (outW - drawW) * 0.5, (outH - drawH) * 0.46, drawW, drawH);
 
-    // 内缩细墨线框（齿孔邮票卡片版式）
+    // 4) 内缩双线邮票细框（实线外框 + 极淡虚线内框）
+    const inset = Math.round(outW * 0.028);
     ctx.save();
-    ctx.strokeStyle = "rgba(104, 76, 50, 0.34)";
-    ctx.lineWidth = Math.max(2, Math.round(outW * 0.002));
-    ctx.setLineDash([10, 7]);
-    const inset = Math.round(outW * 0.024);
+    ctx.strokeStyle = "rgba(104, 76, 50, 0.28)";
+    ctx.lineWidth = Math.max(1.5, Math.round(outW * 0.0014));
     ctx.strokeRect(inset, inset, outW - inset * 2, outH - inset * 2);
+    ctx.strokeStyle = "rgba(104, 76, 50, 0.18)";
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(inset + 7, inset + 7, outW - (inset + 7) * 2, outH - (inset + 7) * 2);
     ctx.restore();
 
-    // 手盖冬日邮戳（右上角）
+    // 5) 右上角精致双圈朱红邮戳（圣诞书 · 初雪山谷）
     const now = new Date();
+    const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`;
     ctx.save();
-    const pmX = outW - Math.round(outW * 0.095);
-    const pmY = Math.round(outH * 0.115);
-    const pmR = Math.round(Math.min(outW, outH) * 0.068);
+    const pmX = outW - Math.round(outW * 0.105);
+    const pmY = Math.round(outH * 0.125);
+    const pmR = Math.round(Math.min(outW, outH) * 0.072);
     ctx.translate(pmX, pmY);
-    ctx.rotate(-0.19);
-    ctx.strokeStyle = "rgba(156, 46, 36, 0.58)";
+    ctx.rotate(-0.18);
+    ctx.strokeStyle = "rgba(148, 42, 36, 0.62)";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(0, 0, pmR, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(0, 0, pmR * 0.82, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = "rgba(156, 46, 36, 0.72)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(0, 0, pmR * 0.80, 0, Math.PI * 2); ctx.stroke();
+    // 邮戳波浪横线
+    ctx.beginPath();
+    ctx.moveTo(-pmR * 0.72, -pmR * 0.12); ctx.lineTo(pmR * 0.72, -pmR * 0.12);
+    ctx.moveTo(-pmR * 0.72, pmR * 0.18); ctx.lineTo(pmR * 0.72, pmR * 0.18);
+    ctx.strokeStyle = "rgba(148, 42, 36, 0.36)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(148, 42, 36, 0.78)";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = `700 ${Math.round(pmR * 0.30)}px "Noto Serif SC", Georgia, serif`;
-    ctx.fillText("初雪山谷", 0, -pmR * 0.14);
-    ctx.font = `500 ${Math.round(pmR * 0.22)}px "Noto Serif SC", Georgia, serif`;
-    ctx.fillText(`${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`, 0, pmR * 0.22);
+    ctx.font = `600 ${Math.round(pmR * 0.25)}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillText("圣诞书", 0, -pmR * 0.40);
+    ctx.font = `700 ${Math.round(pmR * 0.21)}px Georgia, serif`;
+    ctx.fillText(dateStr, 0, pmR * 0.03);
+    ctx.font = `500 ${Math.round(pmR * 0.20)}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillText("初雪山谷", 0, pmR * 0.44);
     ctx.restore();
 
-    // 角落细雅款识
+    // 6) 左下角植物名录款识 + 右下角枝数签名
+    const uniqueNames = [];
+    for (const fid of stems) {
+      const spec = FLOWER_CATALOG.find((f) => f.id === fid);
+      const nm = spec ? spec.name : "手采花影";
+      if (!uniqueNames.includes(nm)) uniqueNames.push(nm);
+      if (uniqueNames.length >= 4) break;
+    }
+    const rosterText = uniqueNames.join(" · ");
+
     ctx.save();
-    ctx.font = `500 ${Math.max(16, Math.round(outW * 0.015))}px "Noto Serif SC", Georgia, serif`;
-    ctx.fillStyle = "rgba(104, 82, 58, 0.62)";
-    ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    ctx.fillText(`初雪山谷 · 雪夜花束 (${stems.length} 枝)`, outW - Math.round(outW * 0.036), outH - Math.round(outH * 0.034));
+    ctx.textAlign = "left";
+    const textPadX = inset + Math.round(outW * 0.024);
+    const textBotY = outH - inset - Math.round(outH * 0.026);
+    ctx.fillStyle = "rgba(68, 50, 34, 0.88)";
+    ctx.font = `600 ${Math.max(18, Math.round(outW * 0.0165))}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillText("雪夜花束标本", textPadX, textBotY - Math.round(outH * 0.028));
+    ctx.fillStyle = "rgba(104, 80, 56, 0.76)";
+    ctx.font = `500 ${Math.max(14, Math.round(outW * 0.012))}px "Noto Serif SC", Georgia, serif`;
+    ctx.fillText(rosterText, textPadX, textBotY);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(104, 80, 56, 0.70)";
+    ctx.font = `italic 500 ${Math.max(14, Math.round(outW * 0.012))}px Georgia, "Noto Serif SC", serif`;
+    ctx.fillText(`No. ${String(stems.length).padStart(2, "0")} Stems · Windowsill Keepsake`, outW - textPadX, textBotY);
     ctx.restore();
 
-    // 真实透明半圆齿孔裁切（destination-out 四边均匀打孔）
+    // 7) 真实透明半圆齿孔四边裁切
     ctx.save();
     ctx.globalCompositeOperation = "destination-out";
     ctx.fillStyle = "#000";
-    const holeR = Math.round(Math.min(outW, outH) * 0.0105);
-    const pitch = Math.round(holeR * 3.15);
+    const holeR = Math.round(Math.min(outW, outH) * 0.0102);
+    const pitch = Math.round(holeR * 3.18);
     for (let x = Math.round(pitch * 0.5); x < outW; x += pitch) {
       ctx.beginPath(); ctx.arc(x, 0, holeR, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(x, outH, holeR, 0, Math.PI * 2); ctx.fill();
@@ -1157,7 +1364,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
         a.click();
         a.remove();
       } catch (_) {}
-      onToast?.("已保存高清花束图");
+      onToast?.("已保存高清花束明信片");
     }
 
     autoRotate = prevAuto;
@@ -1219,7 +1426,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       handleImageFiles(fileInput.files);
     }
   });
-  // 支持将本地图片直接拖拽到左侧相册区
   albumPane.addEventListener("dragover", (e) => {
     e.preventDefault();
     albumPane.classList.add("is-drag-over");
@@ -1292,7 +1498,6 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   saveBtn?.addEventListener("click", () => exportBouquetPng({ triggerDownload: true }));
   placeBtn.addEventListener("click", placeInVase);
 
-  // 360° 水平旋转 + 上下俯仰 (±0.45 rad) + 双指/滚轮缩放 + 单枝轻点微调
   threeCanvas.addEventListener("pointerdown", (e) => {
     if (manualCyanotype || stems.length === 0) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1430,6 +1635,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
       rotX: Number(rotX.toFixed(3)),
       userZoom: Number(userZoom.toFixed(3)),
       lastNudgedStemIndex,
+      portraitsRendered,
     }),
     getCyanotypeState: () => cyanotype.getState(),
     getSpringTelemetry: () => {

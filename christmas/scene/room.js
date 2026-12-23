@@ -1,5 +1,5 @@
 import * as THREE from "../../vendor/three.module.min.js";
-import { buildCabinVaseBouquet, loadSavedBouquetRecipe, VASE_PROFILE } from "../../bouquet-flowers.js?v=20261222r31";
+import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261223r35";
 import {
   box,
   bevelBox,
@@ -1006,43 +1006,79 @@ export function createRoom(materials, textures, heroAssets = null) {
   bouquetSet.userData.noBatch = true;
   bouquetSet.userData.noLightmap = true;
 
-  // 1) 复古窄口通透玻璃花瓶（LatheGeometry + 清水液面 + bouquetSlotGroup 挂点）
+  // 1) 复古窄口双壁通透玻璃花瓶（44点平滑曲线双壁 + 卷唇口 + 凹面弯月清水体 + bouquetSlotGroup 挂点）
   const vaseGroup = group("windowsill-glass-vase");
   vaseGroup.position.set(2.742, SILL_TOP_Y, 0.14);
   const vaseGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6f1f6,
-    roughness: 0.08,
+    color: 0xeaf4f9,
+    roughness: 0.05,
     metalness: 0.02,
-    transmission: 0.72,
+    transmission: 0.78,
     transparent: true,
-    opacity: 0.62,
-    thickness: 0.015,
-    ior: 1.48,
-    clearcoat: 0.9,
+    opacity: 0.56,
+    thickness: 0.018,
+    ior: 1.50,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.45,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const vaseProfile = VASE_PROFILE;
-  const vaseMesh = lathe(vaseProfile, vaseGlassMat, 24, { cast: false, receive: false });
+  const smoothVasePts = getSmoothVaseProfilePoints(THREE, { wallThickness: 0.0028, baseThickness: 0.011 });
+  const vaseGeo = new THREE.LatheGeometry(smoothVasePts, 48);
+  vaseGeo.computeVertexNormals();
+  const vaseMesh = new THREE.Mesh(vaseGeo, vaseGlassMat);
+  vaseMesh.castShadow = false;
+  vaseMesh.receiveShadow = false;
   vaseMesh.renderOrder = 4;
   vaseMesh.userData.noBatch = true;
   vaseGroup.add(vaseMesh);
 
-  // 瓶底微青清水液面
+  // 贴合瓶腹内壁的凹面弯月清水体（Meniscus）+ 液面微高光细环
+  const waterPts = [];
+  waterPts.push(new THREE.Vector2(0.0006, 0.0135));
+  for (let wi = 0; wi <= 14; wi++) {
+    const wy = 0.014 + (wi / 14) * (0.092 - 0.014);
+    const wr = Math.max(0.010, getVaseInnerRadius(wy) - 0.0014);
+    waterPts.push(new THREE.Vector2(wr, wy));
+  }
+  const topR = Math.max(0.010, getVaseInnerRadius(0.092) - 0.0014);
+  // 真实毛细凹面弯月顶：边缘略上爬，中心微凹 2.2mm
+  waterPts.push(new THREE.Vector2(topR * 0.94, 0.0938));
+  waterPts.push(new THREE.Vector2(topR * 0.65, 0.0912));
+  waterPts.push(new THREE.Vector2(topR * 0.28, 0.0906));
+  waterPts.push(new THREE.Vector2(0.0006, 0.0905));
+  const waterGeo = new THREE.LatheGeometry(waterPts, 36);
+  waterGeo.computeVertexNormals();
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: 0xb9d6e4,
-    roughness: 0.12,
+    color: 0xb7d5e4,
+    roughness: 0.08,
+    metalness: 0.0,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.34,
+    clearcoat: 0.85,
+    ior: 1.33,
     depthWrite: false,
   });
-  const waterCyl = cylinder(0.046, 0.040, 0.072, waterMat, 0, 0.042, 0, 18, { cast: false, receive: false });
+  const waterCyl = new THREE.Mesh(waterGeo, waterMat);
   waterCyl.renderOrder = 3;
   waterCyl.userData.noBatch = true;
   vaseGroup.add(waterCyl);
 
-  // 瓶口微细黄铜束口装饰环（提升近景精致感与可识别度）
-  const neckRing = torus(0.0245, 0.0028, materials.brass, 0, 0.194, 0, 8, 20, { cast: false });
+  const meniscusRing = torus(topR * 0.96, 0.0009, new THREE.MeshStandardMaterial({
+    color: 0xe6f4fb,
+    roughness: 0.12,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.55,
+  }), 0, 0.0932, 0, 8, 32, { cast: false });
+  meniscusRing.rotation.x = Math.PI / 2;
+  meniscusRing.renderOrder = 3;
+  meniscusRing.userData.noBatch = true;
+  vaseGroup.add(meniscusRing);
+
+  // 瓶颈精致拉丝黄铜束口细环
+  const neckRing = torus(0.0242, 0.0022, materials.brass, 0, 0.194, 0, 12, 32, { cast: false });
   neckRing.rotation.x = Math.PI / 2;
   vaseGroup.add(neckRing);
 
@@ -1056,28 +1092,179 @@ export function createRoom(materials, textures, heroAssets = null) {
   const vaseSnapBox = new THREE.Box3().setFromObject(vaseMesh);
   vaseGroup.position.y += SILL_TOP_Y - vaseSnapBox.min.y - 0.0004;
   bouquetSet.add(vaseGroup);
-  bouquetSet.add(contactShadowDecal(0.145, 0.145, materials.contactShadow, 2.742, 0.14, SILL_TOP_Y + 0.0008, 0.56));
+  bouquetSet.add(contactShadowDecal(0.145, 0.145, materials.contactShadow, 2.742, 0.14, SILL_TOP_Y + 0.0008, 0.58));
 
-  // 2) 旁置微摊开的布面《雪谷花影相册》（蓝晒亚麻布封面 + 棉纸内页 + 压花小画页）
+  // 2) 旁置精装微摊开布面《雪谷花影相册》（深普鲁士蓝亚麻烫金封面 + 拱弧宣纸翻页 + 蓝晒压花标本 + 丝带书签）
   const albumGroup = group("windowsill-flower-album");
   albumGroup.position.set(2.742, SILL_TOP_Y, 0.50);
   albumGroup.rotation.y = -Math.PI / 2 + 0.12;
-  const clothMat = new THREE.MeshStandardMaterial({ color: 0x223e5c, roughness: 0.86, metalness: 0.02 });
-  const albumCoverL = bevelBox(0.088, 0.008, 0.116, 0.002, clothMat, -0.046, 0.005, 0, { cast: false });
-  albumCoverL.rotation.z = 0.055;
-  const albumCoverR = bevelBox(0.088, 0.008, 0.116, 0.002, clothMat, 0.046, 0.005, 0, { cast: false });
-  albumCoverR.rotation.z = -0.055;
-  const albumSpine = box(0.014, 0.011, 0.116, clothMat, 0, 0.0055, 0, { cast: false });
-  const pageMat = new THREE.MeshStandardMaterial({ color: 0xc7b89c, roughness: 0.93 });
-  const pageL = box(0.078, 0.006, 0.104, pageMat, -0.043, 0.0115, 0, { cast: false });
-  pageL.rotation.z = 0.06;
-  const pageR = box(0.078, 0.006, 0.104, pageMat, 0.043, 0.0115, 0, { cast: false });
-  pageR.rotation.z = -0.06;
-  // 右页蓝晒压花小相片贴片
-  const photoPlateMat = new THREE.MeshStandardMaterial({ color: 0x163c63, roughness: 0.72 });
-  const photoPlate = box(0.052, 0.002, 0.072, photoPlateMat, 0.044, 0.0155, 0, { cast: false });
-  photoPlate.rotation.z = -0.06;
-  albumGroup.add(albumCoverL, albumCoverR, albumSpine, pageL, pageR, photoPlate);
+
+  const makeLinenCoverTex = () => {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#1b334e";
+    g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 3) {
+      g.fillStyle = y % 6 === 0 ? "rgba(255,250,238,0.05)" : "rgba(6,12,20,0.09)";
+      g.fillRect(0, y, 256, 1);
+    }
+    for (let x = 0; x < 256; x += 4) {
+      g.fillStyle = x % 8 === 0 ? "rgba(255,250,238,0.04)" : "rgba(6,12,20,0.07)";
+      g.fillRect(x, 0, 1, 256);
+    }
+    // 烫金装帧双线边饰
+    g.strokeStyle = "rgba(218, 186, 122, 0.72)";
+    g.lineWidth = 3;
+    g.strokeRect(16, 16, 224, 224);
+    g.lineWidth = 1.2;
+    g.strokeRect(23, 23, 210, 210);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  const makeAlbumSpreadTex = (side) => {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 320;
+    const g = c.getContext("2d");
+    const bg = g.createLinearGradient(0, 0, 256, 0);
+    if (side === "left") {
+      bg.addColorStop(0, "#ede2cd");
+      bg.addColorStop(0.84, "#e6d8be");
+      bg.addColorStop(1, "#baa78b"); // 书脊内缝自然投影
+    } else {
+      bg.addColorStop(0, "#baa78b");
+      bg.addColorStop(0.16, "#e6d8be");
+      bg.addColorStop(1, "#efe5d2");
+    }
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 256, 320);
+
+    // 柔和宣纸斑点
+    g.fillStyle = "rgba(128, 102, 74, 0.06)";
+    for (let i = 0; i < 180; i++) {
+      const px = (i * 73) % 256;
+      const py = (i * 131) % 320;
+      g.fillRect(px, py, 2, 2);
+    }
+
+    if (side === "left") {
+      // 左页：植物学手记排印线 + 淡褐压花线描
+      g.strokeStyle = "rgba(116, 88, 62, 0.34)";
+      g.lineWidth = 1.2;
+      g.strokeRect(22, 24, 200, 272);
+      g.fillStyle = "rgba(86, 62, 42, 0.78)";
+      g.font = '600 18px Georgia, "Noto Serif SC", serif';
+      g.fillText("雪谷花影录", 40, 62);
+      g.fillStyle = "rgba(116, 90, 64, 0.56)";
+      g.font = 'italic 11px Georgia, serif';
+      g.fillText("HERBARIUM · DEC.", 40, 82);
+      g.strokeStyle = "rgba(118, 92, 66, 0.36)";
+      g.lineWidth = 1.4;
+      for (let ln = 0; ln < 6; ln++) {
+        const ly = 116 + ln * 24;
+        g.beginPath();
+        g.moveTo(40, ly);
+        g.lineTo(ln === 5 ? 136 : 196, ly);
+        g.stroke();
+      }
+      // 角落小朱红印章
+      g.strokeStyle = "rgba(154, 48, 42, 0.65)";
+      g.lineWidth = 1.6;
+      g.strokeRect(166, 242, 34, 34);
+      g.fillStyle = "rgba(154, 48, 42, 0.72)";
+      g.font = '600 13px "Noto Serif SC", serif';
+      g.fillText("花影", 170, 264);
+    } else {
+      // 右页：普鲁士蓝晒标本框 + 白色雪绒花压花
+      g.fillStyle = "#16395c";
+      g.fillRect(36, 36, 184, 224);
+      g.strokeStyle = "rgba(214, 182, 120, 0.72)";
+      g.lineWidth = 1.6;
+      g.strokeRect(32, 32, 192, 232);
+      // 蓝晒白花枝剪影
+      g.save();
+      g.strokeStyle = "rgba(232, 242, 252, 0.85)";
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(128, 242);
+      g.quadraticCurveTo(122, 180, 128, 122);
+      g.stroke();
+      g.translate(128, 118);
+      for (let p = 0; p < 8; p++) {
+        g.save();
+        g.rotate((p / 8) * Math.PI * 2);
+        g.fillStyle = "rgba(240, 248, 255, 0.86)";
+        g.beginPath();
+        g.ellipse(0, -24, 6.5, 22, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      g.fillStyle = "#f2dfa2";
+      g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill();
+      g.restore();
+      g.fillStyle = "rgba(96, 72, 48, 0.72)";
+      g.font = 'italic 11px Georgia, serif';
+      g.textAlign = "center";
+      g.fillText("Leontopodium · Snow", 128, 286);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  // 构建微拱书页曲面几何体（呈现真实装订中缝弧度）
+  const createArchedPageMesh = (side, mat) => {
+    const w = 0.080;
+    const d = 0.106;
+    const geo = new THREE.PlaneGeometry(w, d, 12, 2);
+    geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i); // -w/2 .. +w/2
+      const u = side === "left" ? (w * 0.5 - x) / w : (x + w * 0.5) / w; // 0=spine, 1=outer edge
+      const archY = Math.sin(u * Math.PI) * 0.0058 + u * 0.0012;
+      p.setY(i, archY);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(side === "left" ? -0.042 : 0.042, 0.0115, 0);
+    mesh.rotation.z = side === "left" ? 0.032 : -0.032;
+    return mesh;
+  };
+
+  const clothMat = new THREE.MeshStandardMaterial({
+    map: makeLinenCoverTex(),
+    roughness: 0.88,
+    metalness: 0.06,
+  });
+  const albumCoverL = bevelBox(0.088, 0.006, 0.118, 0.0018, clothMat, -0.046, 0.0042, 0, { cast: false });
+  albumCoverL.rotation.z = 0.042;
+  const albumCoverR = bevelBox(0.088, 0.006, 0.118, 0.0018, clothMat, 0.046, 0.0042, 0, { cast: false });
+  albumCoverR.rotation.z = -0.042;
+  const albumSpine = box(0.016, 0.008, 0.118, clothMat, 0, 0.004, 0, { cast: false });
+
+  // 书页叠层块（柔和泛黄侧切边）
+  const pageBlockMat = new THREE.MeshStandardMaterial({ color: 0xd8cab0, roughness: 0.92 });
+  const blockL = box(0.080, 0.0052, 0.106, pageBlockMat, -0.042, 0.0085, 0, { cast: false });
+  blockL.rotation.z = 0.038;
+  const blockR = box(0.080, 0.0052, 0.106, pageBlockMat, 0.042, 0.0085, 0, { cast: false });
+  blockR.rotation.z = -0.038;
+
+  // 顶层拱弧图文书页
+  const pageMatL = new THREE.MeshStandardMaterial({ map: makeAlbumSpreadTex("left"), roughness: 0.90, side: THREE.DoubleSide });
+  const pageMatR = new THREE.MeshStandardMaterial({ map: makeAlbumSpreadTex("right"), roughness: 0.88, side: THREE.DoubleSide });
+  const archedL = createArchedPageMesh("left", pageMatL);
+  const archedR = createArchedPageMesh("right", pageMatR);
+
+  // 酒红丝绒书签带（从中缝轻垂出下页脚）
+  const bookmarkMat = new THREE.MeshStandardMaterial({ color: 0x7b2932, roughness: 0.65, side: THREE.DoubleSide });
+  const bookmark = plane(0.008, 0.042, bookmarkMat, 0.006, 0.012, 0.068, { cast: false });
+  bookmark.rotation.x = -Math.PI / 2 + 0.14;
+  bookmark.rotation.z = -0.22;
+
+  albumGroup.add(albumCoverL, albumCoverR, albumSpine, blockL, blockR, archedL, archedR, bookmark);
   // 最终旋转/缩放设定完毕后，用世界包围盒最低点（Box3.min.y）强制贴合窗台顶面，确保缝隙 <= 0.5mm
   albumGroup.updateMatrixWorld(true);
   const albumSnapBox = new THREE.Box3().setFromObject(albumGroup);
