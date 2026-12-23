@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261223r34';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
-import { buildCabin } from './cabin.js?v=20261223r36';
+import { buildCabin } from './cabin.js?v=20261224r41';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -25,7 +25,7 @@ import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261220r22p2';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r41';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -602,7 +602,7 @@ async function init(){
       if (MeshoptDecoder && MeshoptDecoder.ready) await MeshoptDecoder.ready;
       const cabinLoader = new GLTFLoader();
       cabinLoader.setMeshoptDecoder(MeshoptDecoder);
-      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261215e');
+      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261224r41');
     } catch (aaaError) {
       console.warn('cabin_aaa.glb failed to load, using procedural cabin', aaaError);
       return null;

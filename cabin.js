@@ -1527,22 +1527,33 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           m.aoMapIntensity = 0.78;
         }
         const mn = m.name.toLowerCase();
-        if (mn.includes("logs")) {
+        if (mn.includes("log_end")) {
+          m.normalScale = new THREE.Vector2(1.28, 1.28);
+          m.envMapIntensity = 0.78;
+          injectCabinSnow(m, 0.12, false, { isWood: true, detailStrength: 0.22, detailScale: 5.5, frost: 0.18, damp: 0.35 });
+        } else if (mn.includes("chinking")) {
+          m.normalScale = new THREE.Vector2(0.85, 0.85);
+          m.envMapIntensity = 0.72;
+          injectCabinSnow(m, 0.14, false, { isStone: true, detailStrength: 0.18, detailScale: 6.5, frost: 0.22, damp: 0.20 });
+        } else if (mn.includes("iron") || mn.includes("brass")) {
+          m.normalScale = new THREE.Vector2(0.92, 0.92);
+          m.envMapIntensity = mn.includes("brass") ? 1.15 : 0.95;
+        } else if (mn.includes("logs")) {
           m.normalScale = new THREE.Vector2(1.25, 1.25);
           m.envMapIntensity = 0.85;
-          injectCabinSnow(m, 0.28, false, { isWood: true, detailStrength: 0.26, detailScale: 6.2, frost: 0.26, damp: 0.85 });
+          injectCabinSnow(m, 0.26, false, { isWood: true, detailStrength: 0.22, detailScale: 6.2, frost: 0.24, damp: 0.72 });
         } else if (mn.includes("stone")) {
           m.normalScale = new THREE.Vector2(1.32, 1.32);
           m.envMapIntensity = 0.82;
-          injectCabinSnow(m, 0.42, true, { isStone: true, detailStrength: 0.34, detailScale: 4.8, frost: 0.38, damp: 0.90 });
+          injectCabinSnow(m, 0.42, true, { isStone: true, detailStrength: 0.30, detailScale: 4.8, frost: 0.36, damp: 0.85 });
         } else if (mn.includes("shingles")) {
           m.normalScale = new THREE.Vector2(1.28, 1.28);
           m.envMapIntensity = 0.80;
           injectCabinSnow(m, 0.36, false, { isWood: true, detailStrength: 0.22, detailScale: 5.2, frost: 0.30, damp: 0.45 });
         } else if (mn.includes("door")) {
           m.normalScale = new THREE.Vector2(1.18, 1.18);
-          m.envMapIntensity = 0.92;
-          injectCabinSnow(m, 0.08, false, { isWood: true, detailStrength: 0.18, detailScale: 6.0, frost: 0.14, damp: 0.35 });
+          m.envMapIntensity = 0.90;
+          injectCabinSnow(m, 0.08, false, { isWood: true, detailStrength: 0.16, detailScale: 6.0, frost: 0.14, damp: 0.25 });
         } else if (mn.includes("snow")) {
           m.normalScale = new THREE.Vector2(1.05, 1.05);
           m.envMapIntensity = 0.95;
@@ -2004,42 +2015,80 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
 
     // ⑦ 浓郁圣诞盛装：屋檐/栏杆/立柱/窗台松枝花环 + 180 颗呼吸圣诞串灯 + 2.15m 户外圣诞树与礼盒 + 复古驯鹿雪橇
     {
-      const garlandPineMat = new THREE.MeshStandardMaterial({ color: 0x1b4d2a, roughness: 0.86 });
-      const ribbonRedMat = new THREE.MeshStandardMaterial({ color: 0xb81d1d, roughness: 0.56, emissive: 0x2a0505, emissiveIntensity: 0.25 });
-      const goldOrnMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.24, metalness: 0.9, emissive: 0x4a2f08, emissiveIntensity: 0.35 });
+      const garlandPineMat = new THREE.MeshStandardMaterial({ color: 0x163222, roughness: 0.94, metalness: 0.0 });
+      const garlandWireMat = new THREE.MeshStandardMaterial({ color: 0x261d17, roughness: 0.85, metalness: 0.35 });
+      const ribbonRedMat = new THREE.MeshStandardMaterial({ color: 0x7a171c, roughness: 0.78, emissive: 0x1c0304, emissiveIntensity: 0.14 });
+      const goldOrnMat = new THREE.MeshStandardMaterial({ color: 0xd4a44a, roughness: 0.28, metalness: 0.9, emissive: 0x3b2406, emissiveIntensity: 0.26 });
       const sleighWoodMat = new THREE.MeshStandardMaterial({ color: 0x7b1d1b, roughness: 0.52, metalness: 0.1 });
 
       const bulbPositions = [];
       const bulbColors = [];
       const festivalPalette = [
-        new THREE.Color(0xffd288), // 暖白金
-        new THREE.Color(0xff5242), // 圣诞红
-        new THREE.Color(0xffb840), // 琥珀金
-        new THREE.Color(0x52e088), // 圣诞绿
-        new THREE.Color(0xffe6b0), // 暖白
+        new THREE.Color(0xffd692), // 暖白金
+        new THREE.Color(0xffb454), // 琥珀暖金
+        new THREE.Color(0xffe6b8), // 烛光暖白
+        new THREE.Color(0xd9483b), // 柔和圣诞绛红
+        new THREE.Color(0xffca74), // 暖黄金
       ];
 
-      // 7a) 门廊前檐波浪形厚松枝花环 + 红缎带结 + 金挂铃 + 沿檐圣诞串灯
+      // 7a) 门廊前檐波浪形细藤绳 + InstancedMesh 真实深冷杉针叶松簇 + 小铜铃 + 暖金呼吸串灯（彻底去除塑料绿管）
       const swagCount = 5;
+      const sprigMatrices = [];
+      const sprigM4 = new THREE.Matrix4();
+      const sprigPos = new THREE.Vector3();
+      const sprigQuat = new THREE.Quaternion();
+      const sprigEuler = new THREE.Euler();
+      const sprigScale = new THREE.Vector3();
       for (let s = 0; s < swagCount; s++) {
         const x0 = -3.22 + (s / swagCount) * 6.44;
         const x1 = -3.22 + ((s + 1) / swagCount) * 6.44;
         const xm = (x0 + x1) * 0.5;
         const curve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(x0, 2.54, 3.64),
-          new THREE.Vector3(xm, 2.24, 3.68),
+          new THREE.Vector3(xm, 2.28, 3.67),
           new THREE.Vector3(x1, 2.54, 3.64),
         ]);
-        addExt(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.068, 7, false), garlandPineMat), 0, 0, 0, 0, 0, 0, false, true);
-        // 挂节点鲜红蝴蝶结与金挂铃
-        addExt(new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.018, 6, 12), ribbonRedMat), x0, 2.50, 3.70, 0, 0, 0.35, false, false);
-        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 5), goldOrnMat), xm, 2.18, 3.72, 0, 0, 0, false, false);
-        // 沿松枝垂挂璀璨串灯
-        for (let b = 0; b <= 10; b++) {
-          const pt = curve.getPoint(b / 10);
-          bulbPositions.push(pt.x, pt.y - 0.04, pt.z + 0.05);
+        addExt(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.011, 6, false), garlandWireMat), 0, 0, 0, 0, 0, 0, false, false);
+        // 沿波浪弧线密排松针分叉小簇（1 次 InstancedMesh 绘制，蓬松自然零橡胶管感）
+        for (let k = 0; k < 28; k++) {
+          const u = k / 27;
+          const pt = curve.getPoint(u);
+          const seed = s * 37 + k * 13;
+          sprigPos.set(
+            pt.x + Math.sin(seed * 1.7) * 0.025,
+            pt.y + Math.cos(seed * 2.3) * 0.028,
+            pt.z + Math.sin(seed * 3.1) * 0.025,
+          );
+          sprigEuler.set(
+            (Math.sin(seed * 4.1) * 0.75),
+            (Math.cos(seed * 2.9) * 1.4),
+            (Math.sin(seed * 5.3) * 0.9),
+          );
+          sprigQuat.setFromEuler(sprigEuler);
+          const sc = 0.78 + (seed % 7) * 0.065;
+          sprigScale.set(sc, sc * 1.15, sc * 0.85);
+          sprigM4.compose(sprigPos, sprigQuat, sprigScale);
+          sprigMatrices.push(sprigM4.clone());
+        }
+        // 挂节点精致小金铃（去掉突兀粉色大环）
+        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 5), goldOrnMat), xm, 2.22, 3.70, 0, 0, 0, false, false);
+        // 沿檐垂挂暖金呼吸串灯
+        for (let b = 0; b <= 9; b++) {
+          const pt = curve.getPoint(b / 9);
+          bulbPositions.push(pt.x, pt.y - 0.032, pt.z + 0.045);
           bulbColors.push(festivalPalette[(s * 11 + b) % festivalPalette.length]);
         }
+      }
+      if (sprigMatrices.length > 0) {
+        const sprigGeo = new THREE.ConeGeometry(0.036, 0.13, 5);
+        const sprigInst = new THREE.InstancedMesh(sprigGeo, garlandPineMat, sprigMatrices.length);
+        sprigInst.name = "cabin-porch-pine-sprigs";
+        for (let i = 0; i < sprigMatrices.length; i++) sprigInst.setMatrixAt(i, sprigMatrices[i]);
+        sprigInst.instanceMatrix.needsUpdate = true;
+        sprigInst.castShadow = false;
+        sprigInst.receiveShadow = true;
+        sprigInst.userData.noBatch = true;
+        modelExterior.add(sprigInst);
       }
       // 主屋正前斜坡屋檐灯串（双坡轮廓灯光，雪夜极具辨识度）
       for (let i = 0; i <= 26; i++) {
@@ -2051,26 +2100,13 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         bulbColors.push(festivalPalette[i % festivalPalette.length]);
       }
 
-      // 7b) 门廊立柱螺旋缠绕松枝 + 前窗窗台圣诞花环与彩灯
+      // 7b) 门廊立柱保留精致暖金呼吸灯珠（彻底移除粗绿塑料蛇管与遮挡窗台雪板的绿圆柱棒）
       for (const px of [-3.12, -1.02, 1.02, 3.12]) {
-        const pts = [];
-        for (let k = 0; k <= 12; k++) {
-          const t = k / 12;
-          const a = t * Math.PI * 5;
-          pts.push(new THREE.Vector3(px + Math.cos(a) * 0.11, DECK_Y + 0.18 + t * 1.85, 3.56 + Math.sin(a) * 0.11));
-        }
-        addExt(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 22, 0.036, 6, false), garlandPineMat), 0, 0, 0, 0, 0, 0, false, false);
-        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 5), ribbonRedMat), px, DECK_Y + 1.85, 3.68, 0, 0, 0, false, false);
-        for (let k = 1; k < 11; k += 2) {
-          bulbPositions.push(pts[k].x, pts[k].y, pts[k].z + 0.03);
+        for (let k = 1; k < 10; k += 2) {
+          const t = k / 10;
+          const a = t * Math.PI * 4.5;
+          bulbPositions.push(px + Math.cos(a) * 0.105, DECK_Y + 0.25 + t * 1.78, 3.56 + Math.sin(a) * 0.105);
           bulbColors.push(festivalPalette[(k + Math.abs(Math.round(px))) % festivalPalette.length]);
-        }
-      }
-      // 前左/前右窗台松枝花环
-      for (const wx of [-2.05, 2.05]) {
-        addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.18, 7), garlandPineMat), wx, 1.38, 2.98, 0, 0, Math.PI / 2, false, false);
-        for (let k = -2; k <= 2; k++) {
-          addExt(new THREE.Mesh(new THREE.SphereGeometry(0.034, 7, 5), k % 2 === 0 ? ribbonRedMat : goldOrnMat), wx + k * 0.24, 1.36, 3.04, 0, 0, 0, false, false);
         }
       }
 

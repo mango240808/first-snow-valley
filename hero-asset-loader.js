@@ -92,8 +92,8 @@ export function calibrateHeroGLB(sceneRoot, {
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
 
-    const isGlowPart = /(_glow|glass|filament|flame|bulb)/i.test(obj.name || '')
-      || (Array.isArray(obj.material) ? obj.material : [obj.material]).some((m) => /(_glow|glass|filament|flame|bulb)/i.test(m?.name || ''));
+    const isGlowPart = /(_glow|emissive|glass|filament|flame|bulb)/i.test(obj.name || '')
+      || (Array.isArray(obj.material) ? obj.material : [obj.material]).some((m) => /(_glow|emissive|glass|filament|flame|bulb)/i.test(m?.name || ''));
     obj.castShadow = isGlowPart ? false : castShadow;
     obj.receiveShadow = isGlowPart ? false : receiveShadow;
     obj.userData = obj.userData || {};
@@ -280,24 +280,26 @@ export function calibrateHeroGLB(sceneRoot, {
           outMat.envMapIntensity = 0.88;
         }
       } else if (preset === 'timber_stone_iron') {
-        const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine_card)/i.test(outMat.name || '');
+        const mn = (outMat.name || '').toLowerCase();
+        const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine|garland|holly)/i.test(mn);
+        const isMetalOrEnamel = /(enamel|brass|iron|metal)/i.test(mn);
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.88, outMat.metalness ?? 0.12);
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.92, outMat.metalness ?? 0.12);
           outMat.aoMapIntensity = 0.78;
         } else {
-          outMat.roughness = Math.max(0.34, Math.min(0.92, outMat.roughness ?? 0.72));
-          outMat.metalness = Math.min(0.88, outMat.metalness ?? 0.12);
+          outMat.roughness = Math.max(0.24, Math.min(0.92, outMat.roughness ?? 0.72));
+          outMat.metalness = Math.min(0.92, outMat.metalness ?? 0.12);
         }
         if (isAlphaSprig) {
           outMat.side = THREE.DoubleSide;
-          outMat.alphaTest = 0.22;
+          outMat.alphaTest = 0.42;
           outMat.transparent = false;
           outMat.depthWrite = true;
           outMat.envMapIntensity = 0.52;
         } else {
-          outMat.envMapIntensity = 0.64;
-          outMat.side = THREE.DoubleSide;
+          outMat.envMapIntensity = isMetalOrEnamel ? 0.90 : 0.68;
+          outMat.side = THREE.FrontSide;
         }
       } else if (preset === 'gift_wrap') {
         // Cycles-baked 1K WebP PBR atlas: keep maps authoritative (matte paper 0.80-0.92 vs satin ribbon 0.28-0.34 & gold foil stars 0.85 metal)
@@ -388,7 +390,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261220r22p2`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261224r41`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -511,7 +513,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261220r22p2`;
+          const url = `${basePath}/${targetFile}?v=20261224r41`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {
