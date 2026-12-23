@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261221r25';
+import * as SH from './shaders.js?v=20261223r34';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261222r32';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
 import { buildCabin } from './cabin.js?v=20261222r33';
 import { createIslandTree } from './island-tree.js?v=20261219r20';

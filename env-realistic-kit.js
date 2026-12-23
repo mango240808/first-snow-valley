@@ -11,7 +11,7 @@ import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261221r25';
+const ENV_VER = '20261223r34';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);

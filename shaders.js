@@ -2215,27 +2215,28 @@ void main(){
   // sRGB -> Linear 解码
   vec3 alb = pow(max(texSample.rgb, vec3(0.0001)), vec3(2.2));
   vec3 orm = texture2D(uOrmMap, vUv).rgb;
-  float ao = mix(0.58, 1.05, orm.r);
+  float ao = mix(0.68, 1.06, orm.r);
   float rough = clamp(mix(0.42, 0.96, orm.g), 0.36, 0.98);
 
   vec3 baseN = vN;
-  if (uIsFoliageCard > 0.5 && !gl_FrontFacing) baseN = -baseN;
+  // 配合 v3.5 圆锥包络平滑顶点法线：背面采用柔和半翻转，彻底消除林下仰视树冠底面黑炭化
+  if (uIsFoliageCard > 0.5 && !gl_FrontFacing) baseN = safeNorm(mix(baseN, -baseN, 0.22));
   vec3 nSample = texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0;
-  vec3 N = safeNorm(baseN + vec3(nSample.x * 0.46, nSample.z * 0.16 - 0.16, nSample.y * 0.46));
+  vec3 N = safeNorm(baseN + vec3(nSample.x * 0.42, nSample.z * 0.14 - 0.14, nSample.y * 0.42));
 
   float h1 = hash12(vec2(vSeed, 3.17));
   float h2 = hash12(vec2(vSeed, 11.41));
 
   float snowMask = 0.0;
   if (uIsFoliageCard > 0.5) {
-    // ── 3A 真松针 Alpha 插片分支：清晰针叶 + 枝脊霜雪 + 逆光翠绿透光 SSS ──
+    // ── 3A 真松针 Alpha 插片分支：清晰针叶 + 枝脊初雪 + 逆光翠绿透光 SSS ──
     float lum = dot(alb, vec3(0.30, 0.55, 0.15));
-    snowMask = smoothstep(0.32, 0.62, lum);
-    vec3 needleTint = mix(vec3(0.84, 0.96, 0.88), vec3(1.04, 0.98, 0.88), h1);
-    alb = mix(alb * needleTint * (0.82 + 0.24 * h2), alb * vec3(0.90, 0.94, 1.0), snowMask);
-    // 树冠内侧靠近树干暗部自然加深立体层次（按资产高度自适应缩放，避免低矮雪灌木被 8m 大树高度公式压灰）
+    snowMask = smoothstep(0.30, 0.58, lum);
+    vec3 needleTint = mix(vec3(0.86, 0.98, 0.92), vec3(1.02, 0.98, 0.90), h1);
+    alb = mix(alb * needleTint * (0.86 + 0.22 * h2), alb * vec3(0.92, 0.96, 1.0), snowMask);
+    // 树冠内侧靠近树干暗部自然加深立体层次（柔和起底，雪夜通透见绿不死黑）
     float hScale = max(uCrownHeightScale, 0.05);
-    ao *= mix(0.68, 1.04, clamp(vLocalY * hScale + 0.35, 0.0, 1.0));
+    ao *= mix(0.76, 1.04, clamp(vLocalY * hScale + 0.35, 0.0, 1.0));
   } else {
     // ── 3A 无缝平铺扫描树皮树干：PolyHaven bark_brown_02 超清竖向裂纹 + 根部雪裙 ──
     alb *= (0.82 + 0.22 * h2);
