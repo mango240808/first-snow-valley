@@ -6,6 +6,7 @@ import {
   getFlowerAlbumCardUrl,
   setFlowerCardUrlOverride,
   getFlowerCutoutForFly,
+  getFlowerCutoutUrlForFly,
   registerCustomFlower,
   computeSpiralStemPose,
   createFlowerStemMesh,
@@ -13,7 +14,7 @@ import {
   create3DFlowerShowcaseUnit,
   loadSavedBouquetRecipe,
   saveBouquetRecipe,
-} from "./bouquet-flowers.js?v=20261223r35";
+} from "./bouquet-flowers.js?v=20261223r38";
 import { createCyanotypeCanvas } from "./bouquet-cyanotype.js?v=20261222r31";
 import {
   resizeImageToCanvas,
@@ -338,87 +339,9 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   const camLookTarget = new THREE.Vector3(0, 0.32, 0);
   let stageResizeObserver = null;
 
-  // ── 离屏 3D 暗房写真渲染：让左页植物标本图与右页 3D 花材 100% 同源 ──
+  // ── 暗房植物标本图：已采用 Blender Cycles 光追高清实拍 WebP（assets/flowers/*.webp），不再用离屏低模覆盖 ──
   function render3DAlbumPortraitsOnce() {
-    if (portraitsRendered || !renderer) return;
     portraitsRendered = true;
-    try {
-      const pW = 360;
-      const pH = 450;
-      const prevSize = new THREE.Vector2();
-      renderer.getSize(prevSize);
-      const prevDpr = renderer.getPixelRatio();
-      const prevClearCol = new THREE.Color();
-      renderer.getClearColor(prevClearCol);
-      const prevClearAlpha = renderer.getClearAlpha();
-
-      renderer.setPixelRatio(1);
-      renderer.setSize(pW, pH, false);
-
-      const pScene = new THREE.Scene();
-      if (scene?.environment) pScene.environment = scene.environment;
-      const pCam = new THREE.PerspectiveCamera(27, pW / pH, 0.1, 10);
-      pCam.position.set(0.05, 0.01, 1.38);
-      pCam.lookAt(0.01, -0.03, 0);
-
-      const pHemi = new THREE.HemisphereLight(0xfff4e2, 0x3b2c26, 0.92);
-      const pKey = new THREE.DirectionalLight(0xffe8c6, 1.45);
-      pKey.position.set(1.6, 2.1, 1.9);
-      const pRim = new THREE.DirectionalLight(0xc8dcf4, 0.85);
-      pRim.position.set(-1.9, 1.4, -1.6);
-      pScene.add(pHemi, pKey, pRim);
-
-      const comp = document.createElement("canvas");
-      comp.width = pW;
-      comp.height = pH;
-      const cg = comp.getContext("2d");
-
-      for (const spec of FLOWER_CATALOG) {
-        const unit = create3DFlowerShowcaseUnit(THREE, spec.id);
-        unit.group.position.set(0, 0.01, 0);
-        unit.group.rotation.y = -0.14;
-        pScene.add(unit.group);
-
-        renderer.setClearColor(0x000000, 0);
-        renderer.clear();
-        renderer.render(pScene, pCam);
-
-        // 暗房植物标本底色 + 柔光散景 + 3D 渲染主体（绝无裁切底字）
-        const bg = cg.createLinearGradient(0, 0, pW * 0.35, pH);
-        bg.addColorStop(0, spec.bgTop);
-        bg.addColorStop(1, spec.bgBot);
-        cg.fillStyle = bg;
-        cg.fillRect(0, 0, pW, pH);
-
-        const halo = cg.createRadialGradient(pW * 0.48, pH * 0.42, 14, pW * 0.50, pH * 0.44, pW * 0.56);
-        halo.addColorStop(0, "rgba(255, 240, 214, 0.18)");
-        halo.addColorStop(0.55, "rgba(255, 232, 198, 0.05)");
-        halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-        cg.fillStyle = halo;
-        cg.fillRect(0, 0, pW, pH);
-
-        cg.drawImage(renderer.domElement, 0, 0, pW, pH);
-
-        // 暗房暗角与细腻相纸微暗框
-        const vig = cg.createRadialGradient(pW * 0.5, pH * 0.46, pW * 0.25, pW * 0.5, pH * 0.48, pW * 0.78);
-        vig.addColorStop(0, "rgba(0,0,0,0)");
-        vig.addColorStop(1, "rgba(8,5,4,0.50)");
-        cg.fillStyle = vig;
-        cg.fillRect(0, 0, pW, pH);
-
-        setFlowerCardUrlOverride(spec.id, comp.toDataURL("image/png"));
-
-        pScene.remove(unit.group);
-        unit.dispose();
-      }
-
-      // 恢复舞台渲染器尺寸与透明底
-      renderer.setPixelRatio(prevDpr);
-      renderer.setSize(Math.max(240, Math.round(prevSize.x)), Math.max(220, Math.round(prevSize.y)), false);
-      renderer.setClearColor(prevClearCol, prevClearAlpha);
-    } catch (_) {
-      // 若离屏失败则平滑回退 2D 兜底图
-    }
   }
 
   function computeBouquetWorldBox(onlyBlooms = false) {
@@ -1024,14 +947,14 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
 
   function spawnFlyingPetal(flowerId, originX, originY) {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-    const cutout = getFlowerCutoutForFly(flowerId);
+    const flySrc = getFlowerCutoutUrlForFly(flowerId);
     const stageRect = stageViewport.getBoundingClientRect();
     const targetX = stageRect.left + stageRect.width * 0.5;
     const targetY = stageRect.top + stageRect.height * 0.46;
 
     const el = document.createElement("img");
     el.className = "bouquet-fly-petal";
-    el.src = cutout.toDataURL("image/png");
+    el.src = flySrc;
     el.style.left = `${originX - 58}px`;
     el.style.top = `${originY - 58}px`;
     document.body.appendChild(el);

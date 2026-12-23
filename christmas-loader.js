@@ -76,6 +76,359 @@
   canvas.height = H;
   ctx.imageSmoothingEnabled = false;
 
+  // ── 全屏像素背景画布（将加载页大片纯色背景化为与加载进度条 1:1 联动的双主题像素全景世界）──
+  const bgCanvas = document.getElementById('xmas-loader-bg-canvas');
+  const bgCtx = bgCanvas ? bgCanvas.getContext('2d') : null;
+  const BW = 320;
+  const BH = 180;
+  if (bgCanvas && bgCtx) {
+    bgCanvas.width = BW;
+    bgCanvas.height = BH;
+    bgCtx.imageSmoothingEnabled = false;
+  }
+  const milestoneEls = [...document.querySelectorAll('#xl-bg-milestones .xl-ms')];
+  const MILESTONE_THRESH = [0.02, 0.24, 0.56, 0.70, 0.84, 0.91];
+  const bgStars = Array.from({ length: 78 }, (_, i) => ({
+    x: ((i * 53 + 17) % (BW - 6)) + 3,
+    y: ((i * 29 + 7) % 88) + 4,
+    s: i % 9 === 0 ? 2 : 1,
+    p: (i * 0.37) % 1.0,
+    ph: i * 1.13,
+  }));
+  const bgSnow = Array.from({ length: 84 }, (_, i) => ({
+    x: (i * 41 + 11) % BW,
+    y: (i * 23 + 5) % BH,
+    vy: 8 + (i % 5) * 4,
+    vx: -3 - (i % 3) * 2,
+    s: i % 6 === 0 ? 2 : 1,
+    ph: i * 0.7,
+  }));
+  const bgPinesLeft = [
+    { x: 10, y: 146, h: 24, at: 0.62 }, { x: 24, y: 152, h: 30, at: 0.65 },
+    { x: 38, y: 144, h: 20, at: 0.68 }, { x: 52, y: 156, h: 28, at: 0.71 },
+    { x: 66, y: 148, h: 22, at: 0.74 }, { x: 80, y: 162, h: 26, at: 0.76 },
+    { x: 18, y: 168, h: 34, at: 0.78 }, { x: 44, y: 170, h: 30, at: 0.80 },
+  ];
+  const bgPinesRight = [
+    { x: 242, y: 154, h: 24, at: 0.63 }, { x: 256, y: 146, h: 22, at: 0.66 },
+    { x: 270, y: 158, h: 30, at: 0.69 }, { x: 286, y: 148, h: 26, at: 0.72 },
+    { x: 300, y: 156, h: 32, at: 0.75 }, { x: 312, y: 166, h: 28, at: 0.77 },
+    { x: 260, y: 170, h: 34, at: 0.79 }, { x: 292, y: 172, h: 32, at: 0.81 },
+  ];
+  let bgFrameToggle = 0;
+
+  function bpx(x, y, w, h, col) {
+    bgCtx.fillStyle = col;
+    bgCtx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function drawBgPixelPine(x, y, h, grow, isBear) {
+    if (grow <= 0.02) return;
+    const sc = Math.min(1, grow);
+    const th = Math.max(4, Math.round(h * sc));
+    const trunkH = Math.max(2, Math.round(th * 0.18));
+    bpx(x - 1, y - trunkH, 2, trunkH, '#4b301f');
+    const cDark = isBear ? '#1d3b3e' : '#133229';
+    const cMid  = isBear ? '#2b5554' : '#1d4c3b';
+    const cSnow = isBear ? '#f2eef9' : '#dfeeff';
+    const layers = 4;
+    for (let l = 0; l < layers; l++) {
+      const t = l / layers;
+      const ly = y - trunkH - Math.round(t * (th - trunkH) * 0.82);
+      const lh = Math.max(3, Math.round((th - trunkH) * 0.36));
+      const halfW = Math.max(2, Math.round((th * 0.36) * (1 - t * 0.68)));
+      for (let row = 0; row < lh; row++) {
+        const rw = Math.max(1, Math.round(halfW * (1 - row / lh)));
+        bpx(x - rw, ly - row, rw * 2, 1, row < lh * 0.45 ? cDark : cMid);
+      }
+      // 枝背覆雪高光
+      const sw = Math.max(1, Math.round(halfW * 0.72));
+      bpx(x - sw, ly - lh + 1, sw * 2, 1, cSnow);
+      if (sw > 2) bpx(x - sw + 1, ly - lh + 2, (sw - 1) * 2, 1, cSnow);
+    }
+  }
+
+  function drawBgPixelMountain(peakX, peakY, baseW, baseY, colLit, colShade, snowH, reveal) {
+    if (reveal <= 0.01) return;
+    const curPeakY = Math.round(baseY - (baseY - peakY) * Math.min(1, reveal));
+    const totalH = Math.max(1, baseY - curPeakY);
+    for (let row = 0; row < totalH; row += 2) {
+      const f = row / totalH;
+      const hw = Math.max(1, Math.round(baseW * 0.5 * f));
+      const y = curPeakY + row;
+      const isSnow = row < snowH * Math.min(1, reveal);
+      // 左侧受冷月/霞光亮面，右侧阴影面
+      bpx(peakX - hw, y, hw, 2, isSnow ? '#e8f3ff' : colLit);
+      bpx(peakX, y, Math.max(1, hw), 2, isSnow ? '#bed6f2' : colShade);
+    }
+  }
+
+  function drawBgPixelCabin(x, y, t, lit, isBear) {
+    // 暖光雪地晕影
+    if (lit) {
+      bgCtx.fillStyle = isBear ? 'rgba(255, 178, 92, 0.22)' : 'rgba(255, 186, 86, 0.24)';
+      bgCtx.fillRect(x - 16, y - 4, 42, 12);
+    }
+    // 墙体
+    bpx(x - 10, y - 12, 20, 12, '#6b3e24');
+    for (let r = 0; r < 12; r += 3) bpx(x - 10, y - 12 + r, 20, 1, '#4f2b17');
+    // 烟囱与袅袅像素白烟
+    bpx(x + 4, y - 22, 4, 9, '#6e5c55');
+    bpx(x + 3, y - 23, 6, 2, '#eef6ff');
+    if (lit) {
+      for (let s = 0; s < 4; s++) {
+        const ph = (t * 0.8 + s * 0.25) % 1;
+        const sx = x + 5 + Math.round(Math.sin(ph * 5 + s) * 3) + Math.round(ph * 4);
+        const sy = y - 25 - Math.round(ph * 18);
+        const sz = ph > 0.6 ? 3 : 2;
+        bgCtx.fillStyle = `rgba(232, 242, 255, ${(0.55 * (1 - ph)).toFixed(2)})`;
+        bgCtx.fillRect(sx, sy, sz, sz);
+      }
+    }
+    // 双坡厚雪屋顶
+    for (let row = 0; row < 9; row++) {
+      const hw = 13 - row;
+      bpx(x - hw, y - 12 - row, hw * 2, 1, row > 5 ? '#ffffff' : '#dcecff');
+    }
+    // 暖亮木窗与红门
+    bpx(x - 2, y - 7, 4, 7, '#9e2530');
+    const winCol = lit ? ((Math.sin(t * 6) > -0.6) ? '#ffd66b' : '#ffb948') : '#243554';
+    bpx(x - 8, y - 9, 4, 4, winCol);
+    bpx(x + 4, y - 9, 4, 4, winCol);
+    if (lit) {
+      bpx(x - 6, y - 9, 1, 4, '#6b3e24');
+      bpx(x + 6, y - 9, 1, 4, '#6b3e24');
+    }
+  }
+
+  function drawBgPixelChristmasTree(x, y, t, lit) {
+    bpx(x - 2, y - 5, 4, 5, '#4b2d1b');
+    const tiers = [
+      { dy: 5, w: 12, h: 8 },
+      { dy: 11, w: 10, h: 8 },
+      { dy: 17, w: 8, h: 7 },
+      { dy: 22, w: 5, h: 6 },
+    ];
+    for (const tr of tiers) {
+      for (let r = 0; r < tr.h; r++) {
+        const rw = Math.max(1, Math.round(tr.w * (1 - r / tr.h)));
+        bpx(x - rw, y - tr.dy - r, rw * 2, 1, r < 2 ? '#16422c' : '#246642');
+      }
+      bpx(x - Math.round(tr.w * 0.65), y - tr.dy - tr.h + 1, Math.round(tr.w * 1.3), 1, '#e6f2ff');
+    }
+    if (lit) {
+      // 顶星十字芒
+      const pulse = Math.sin(t * 5) > 0;
+      bpx(x - 1, y - 30, 2, 2, '#ffe478');
+      if (pulse) {
+        bpx(x - 2, y - 29, 4, 1, '#fff8c8');
+        bpx(x, y - 31, 1, 4, '#fff8c8');
+      }
+      const bulbs = [
+        [-6, -8, '#ff5c6e'], [5, -9, '#ffd35a'], [-2, -12, '#62e5ff'],
+        [4, -15, '#ff6884'], [-5, -16, '#7af5b0'], [1, -20, '#ffd35a'], [-2, -23, '#ff5c6e'],
+      ];
+      for (let i = 0; i < bulbs.length; i++) {
+        const [bx, by, col] = bulbs[i];
+        const on = Math.sin(t * 4.5 + i * 1.3) > -0.35;
+        bpx(x + bx, y + by, 2, 2, on ? col : '#264f3b');
+      }
+    }
+  }
+
+  function drawBgPixelSnowman(x, y, t) {
+    bpx(x - 4, y - 6, 8, 6, '#e6f1ff');
+    bpx(x - 3, y - 11, 6, 5, '#ffffff');
+    bpx(x - 3, y - 7, 6, 2, '#d63646'); // 红围巾
+    bpx(x + 2, y - 6, 2, 3, '#b52433');
+    bpx(x - 2, y - 10, 1, 1, '#231824');
+    bpx(x + 1, y - 10, 1, 1, '#231824');
+    bpx(x, y - 9, 2, 1, '#f08a24'); // 胡萝卜鼻
+    // 小树枝手微摆
+    const lift = Math.sin(t * 3.2) > 0 ? 1 : 0;
+    bpx(x - 6, y - 8 - lift, 2, 1, '#5d3a24');
+    bpx(x + 4, y - 8 + lift, 2, 1, '#5d3a24');
+  }
+
+  function updateMilestonesUI(p) {
+    if (!milestoneEls.length) return;
+    let activeIdx = 0;
+    for (let i = 0; i < MILESTONE_THRESH.length; i++) {
+      if (p >= MILESTONE_THRESH[i]) activeIdx = i;
+    }
+    const isBear = state.mode === 1;
+    const labels = isBear
+      ? ['暮冬星霞', '滑雪雪坡', '小熊脚印', '松林雪人', '暖炉木屋', '圣诞树灯']
+      : ['星夜极光', '冰川雪峰', '冰河薄雾', '冷杉松林', '木桥木屋', '河心圣诞树'];
+    for (let i = 0; i < milestoneEls.length; i++) {
+      const el = milestoneEls[i];
+      const done = p >= (MILESTONE_THRESH[i + 1] ?? 0.985);
+      const act = !done && i === activeIdx;
+      el.classList.toggle('is-done', done);
+      el.classList.toggle('is-active', act);
+      const txtNode = el.lastChild;
+      if (txtNode && txtNode.nodeType === 3 && txtNode.nodeValue !== labels[i]) {
+        txtNode.nodeValue = labels[i];
+      }
+    }
+  }
+
+  function drawFullscreenPixelBackdrop(p, t) {
+    if (!bgCtx) return;
+    const isBear = state.mode === 1;
+    // 1) 全屏像素天空梯度（圣诞面：深冬星夜极光；小熊面：暮冬紫蓝暖霞雪原）
+    const skyBands = isBear
+      ? ['#140d21', '#1d1431', '#281c42', '#392652', '#4c325b', '#5e3f60']
+      : ['#040c1d', '#07142d', '#0b1e3f', '#102850', '#163360', '#1d3e6d'];
+    const bandH = Math.ceil(112 / skyBands.length);
+    for (let i = 0; i < skyBands.length; i++) {
+      bpx(0, i * bandH, BW, bandH + 1, skyBands[i]);
+    }
+
+    // 2) 随进度点亮星夜像素星星 + 弯月（右上卡片外缘清晰可见）
+    const starShow = Math.max(0.18, Math.min(1, p / 0.28));
+    for (let i = 0; i < bgStars.length; i++) {
+      const st = bgStars[i];
+      if (st.p > starShow) continue;
+      const tw = 0.45 + 0.55 * Math.sin(t * 2.4 + st.ph);
+      bgCtx.fillStyle = isBear
+        ? `rgba(255, 234, 212, ${tw.toFixed(2)})`
+        : `rgba(232, 246, 255, ${tw.toFixed(2)})`;
+      bgCtx.fillRect(st.x, st.y, st.s, st.s);
+    }
+    // 右上角像素弯月
+    const moonX = isBear ? 34 : 284;
+    const moonY = 22;
+    bpx(moonX - 5, moonY - 5, 10, 10, isBear ? '#ffe7b8' : '#fff4cf');
+    bpx(moonX - 2, moonY - 6, 8, 8, skyBands[1]);
+
+    // 3) 0.18–0.56 极光天光丝带（圣诞面：青绿紫极光；小熊面：暖金粉紫暮霞云带）
+    const skyFx = Math.max(0, Math.min(1, (p - 0.14) / 0.36));
+    if (skyFx > 0.02) {
+      const spanX = Math.round(BW * skyFx);
+      for (let x = 0; x < spanX; x += 3) {
+        const w1 = Math.sin(x * 0.032 + t * 0.75) * 9 + Math.cos(x * 0.018 - t * 0.4) * 5;
+        const y1 = (isBear ? 46 : 30) + Math.round(w1);
+        bgCtx.fillStyle = isBear ? 'rgba(246, 162, 138, 0.18)' : 'rgba(62, 232, 186, 0.20)';
+        bgCtx.fillRect(x, y1, 3, 9);
+        bgCtx.fillStyle = isBear ? 'rgba(182, 128, 224, 0.14)' : 'rgba(136, 114, 246, 0.16)';
+        bgCtx.fillRect(x, y1 - 5, 3, 6);
+      }
+    }
+
+    // 4) 0.22–0.62 雕刻冰川雪峰山脊（左右两翼大片留白区缓缓隆起！）
+    const mtnReveal = Math.max(0, Math.min(1, (p - 0.18) / 0.38));
+    if (mtnReveal > 0.01) {
+      if (!isBear) {
+        drawBgPixelMountain(46,  64, 116, 138, '#284a76', '#162d4f', 24, mtnReveal);
+        drawBgPixelMountain(276, 56, 124, 138, '#2c517e', '#183154', 28, mtnReveal);
+        drawBgPixelMountain(158, 72, 136, 138, '#214068', '#132744', 20, mtnReveal * 0.92);
+        drawBgPixelMountain(14,  88, 72,  140, '#345c8a', '#1d3a5e', 18, mtnReveal);
+        drawBgPixelMountain(306, 84, 76,  140, '#345c8a', '#1d3a5e', 18, mtnReveal);
+      } else {
+        drawBgPixelMountain(38,  72, 128, 142, '#4c3e68', '#2e2444', 24, mtnReveal);
+        drawBgPixelMountain(282, 66, 122, 142, '#534370', '#33284b', 26, mtnReveal);
+        drawBgPixelMountain(164, 84, 140, 142, '#3d3156', '#261d39', 16, mtnReveal);
+      }
+    }
+
+    // 5) 0.50–0.68 冰川雪原与像素冰封蓝河 / 滑雪雪坡
+    const groundReveal = Math.max(0, Math.min(1, (p - 0.44) / 0.22));
+    const groundY = Math.round(BH - 52 * Math.max(0.28, groundReveal));
+    bpx(0, groundY, BW, BH - groundY, isBear ? '#d6d4ec' : '#c6dcf4');
+    bpx(0, groundY, BW, 4, isBear ? '#efeafd' : '#eaf4ff');
+    bpx(0, groundY + 18, BW, BH - groundY - 18, isBear ? '#c0bedb' : '#b2cce8');
+
+    if (!isBear && p > 0.54) {
+      // 圣诞面：中下沿蜿蜒像素冰封蓝河 + 星光倒影
+      const rivFade = Math.min(1, (p - 0.54) / 0.14);
+      const rivW = Math.round(BW * rivFade);
+      bpx(0, groundY + 12, rivW, 13, '#1f4f7f');
+      bpx(0, groundY + 14, rivW, 3, '#3b77ab');
+      for (let rx = 8; rx < rivW - 8; rx += 18) {
+        const sh = Math.round(Math.sin(t * 2.2 + rx * 0.2) * 3);
+        bpx(rx + sh, groundY + 17, 6, 1, '#9ad0ff');
+      }
+      // 山谷薄雾
+      if (p > 0.64) {
+        bgCtx.fillStyle = 'rgba(214, 236, 255, 0.14)';
+        const fogShift = Math.round(Math.sin(t * 0.6) * 8);
+        bgCtx.fillRect(0 + fogShift, groundY - 6, 94, 5);
+        bgCtx.fillRect(220 - fogShift, groundY - 5, 100, 5);
+      }
+    } else if (isBear && p > 0.42) {
+      // 小熊面：卡片左侧滑雪陡坡 + 逐个印出的像素小熊梅花脚印
+      const pawCount = Math.floor(Math.min(1, (p - 0.42) / 0.36) * 14);
+      for (let k = 0; k < pawCount; k++) {
+        const px0 = 14 + k * 21;
+        const py0 = groundY + 10 + (k % 2) * 5;
+        bpx(px0, py0, 3, 2, '#8b84a8');
+        bpx(px0 + 1, py0 - 2, 1, 1, '#8b84a8');
+      }
+    }
+
+    // 6) 0.62–0.82 左右两翼大块空白处长出覆雪像素冷杉林！
+    for (const tr of bgPinesLeft) {
+      if (p >= tr.at) drawBgPixelPine(tr.x, tr.y, tr.h, (p - tr.at) / 0.08, isBear);
+    }
+    for (const tr of bgPinesRight) {
+      if (p >= tr.at) drawBgPixelPine(tr.x, tr.y, tr.h, (p - tr.at) / 0.08, isBear);
+    }
+
+    // 7) 0.78–0.96 关键地标建筑依次亮灯（左侧暖炉木屋 / 右侧河心圣诞树 / 路灯 / 雪人）
+    if (!isBear) {
+      if (p >= 0.78) {
+        // 左侧雪岸暖炉木屋 + 跨河像素拱桥
+        drawBgPixelCabin(46, groundY + 11, t, p >= 0.85, false);
+        // 路灯暖点
+        bpx(74, groundY + 2, 1, 10, '#232f44');
+        bpx(73, groundY + 1, 3, 2, p >= 0.85 ? '#ffd66b' : '#4a6080');
+      }
+      if (p >= 0.88) {
+        // 右侧河心岛像素圣诞树 + 守林小熊剪影
+        drawBgPixelChristmasTree(274, groundY + 14, t, p >= 0.91);
+        bpx(292, groundY + 10, 4, 5, '#8c5328');
+        bpx(292, groundY + 7, 4, 3, '#a86838');
+        bpx(291, groundY + 6, 6, 1, '#d93848');
+      }
+    } else {
+      if (p >= 0.66) {
+        // 小熊面左侧雪人哨兵与滚落雪球剪影
+        drawBgPixelSnowman(36, groundY + 16, t);
+        const sbR = 5 + Math.min(1, (p - 0.66) / 0.34) * 5;
+        bpx(14 - sbR * 0.5, groundY + 8 - sbR, sbR, sbR, '#ffffff');
+      }
+      if (p >= 0.78) {
+        // 小熊面右侧童话大木屋与门口圣诞树
+        drawBgPixelCabin(278, groundY + 14, t, p >= 0.84, true);
+        drawBgPixelChristmasTree(248, groundY + 16, t, p >= 0.89);
+      }
+    }
+
+    // 8) 0.95+ 满屏星夜流星与克制庆典像素火花
+    if (p >= 0.94) {
+      const mPh = (t * 0.38) % 1;
+      if (mPh < 0.35) {
+        const mx = Math.round(40 + mPh * 240);
+        const my = Math.round(14 + mPh * 48);
+        bpx(mx, my, 3, 1, '#fff9d6');
+        bpx(mx - 4, my - 1, 4, 1, 'rgba(255,240,180,0.6)');
+      }
+    }
+
+    // 9) 全屏慢速像素飘雪（越接近 100% 越丰盈治愈）
+    const snowCount = Math.round(20 + p * (bgSnow.length - 20));
+    bgCtx.fillStyle = isBear ? 'rgba(255, 245, 250, 0.78)' : 'rgba(236, 248, 255, 0.80)';
+    for (let i = 0; i < snowCount; i++) {
+      const sf = bgSnow[i];
+      const sx = ((sf.x + t * sf.vx + Math.sin(t * 1.4 + sf.ph) * 4) % BW + BW) % BW;
+      const sy = (sf.y + t * sf.vy) % BH;
+      bgCtx.fillRect(Math.round(sx), Math.round(sy), sf.s, sf.s);
+    }
+
+    updateMilestonesUI(p);
+  }
+
   // ── 按钮与控件 ─────────────────────────────────────────────────────────────
   const btnMode2 = document.getElementById('xl-mode-2');
   const btnMode1 = document.getElementById('xl-mode-1');
@@ -1426,6 +1779,10 @@
     lastTs = ts;
     update(dt, realDt);
     render();
+    bgFrameToggle = (bgFrameToggle + 1) % 2;
+    if (bgFrameToggle === 0) {
+      drawFullscreenPixelBackdrop(state.displayProgress, state.time);
+    }
     rafId = requestAnimationFrame(loop);
   }
 
@@ -1560,6 +1917,7 @@
     state.bearHop = 0;
     state.bearInCabin = state.mode === 1 && state.displayProgress >= 0.995;
     syncFlipFaceUI();
+    drawFullscreenPixelBackdrop(state.displayProgress, state.time);
   }
 
   function setMode(m, opts = {}) {

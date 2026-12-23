@@ -16,10 +16,10 @@ import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
   buildCoverScene, buildPrologueSpread, buildSpread1Sample,
   buildSpread2Curtain, buildSpread3Lantern,
-} from './ledger-pages-a.js?v=20261222r32';
+} from './ledger-pages-a.js?v=20261223r38';
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
-} from './ledger-pages-b.js?v=20261222r32';
+} from './ledger-pages-b.js?v=20261223r38';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -119,40 +119,40 @@ applyResponsiveCameraProjection();
 camera.position.set(0, 7.6, 10.7);
 camera.lookAt(0, 0.42, 0.15);
 
-// 配置 papercraft 纸艺 BRDF 暖褐阴影透光色（对齐 Phase A measure.py #2E2219）
-PAPER_LIGHT.wrap.value = 0.42;
-PAPER_LIGHT.leak.value.set('#593d28');
-PAPER_LIGHT.trans.value = 0.34;
-PAPER_LIGHT.transTint.value.set('#ffcb88');
+// 配置 papercraft 纸艺 BRDF 暖褐阴影透光色（加深暖琥珀透光与世界阴影色，告别平灰）
+PAPER_LIGHT.wrap.value = 0.36;
+PAPER_LIGHT.leak.value.set('#4c311f');
+PAPER_LIGHT.trans.value = 0.42;
+PAPER_LIGHT.transTint.value.set('#ffc87c');
 
-// 左侧 2700K 暖黄台灯主光（投射柔和纸层阴影）
-const keyLight = new THREE.DirectionalLight('#ffd199', 2.85);
-keyLight.position.set(-9.0, 11.0, 7.5);
+// 左侧 2700K 暖黄台灯主光（更低更侧的戏剧光角，投射柔和修长纸层彩影）
+const keyLight = new THREE.DirectionalLight('#ffd096', 3.05);
+keyLight.position.set(-10.4, 9.6, 6.8);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.near = 2;
-keyLight.shadow.camera.far = 32;
-keyLight.shadow.camera.left = -9;
-keyLight.shadow.camera.right = 9;
-keyLight.shadow.camera.top = 8;
-keyLight.shadow.camera.bottom = -8;
-keyLight.shadow.bias = -0.0005;
-keyLight.shadow.normalBias = 0.02;
-enableSoftShadows(keyLight, { softness: 0.24, maxPenumbra: 0.9 });
+keyLight.shadow.camera.far = 34;
+keyLight.shadow.camera.left = -9.5;
+keyLight.shadow.camera.right = 9.5;
+keyLight.shadow.camera.top = 8.5;
+keyLight.shadow.camera.bottom = -8.5;
+keyLight.shadow.bias = -0.00045;
+keyLight.shadow.normalBias = 0.018;
+enableSoftShadows(keyLight, { softness: 0.28, maxPenumbra: 1.05 });
 scene.add(keyLight);
 
-// papercraft 法则 3：正面柔和补光（占主光 1/3），防止面向相机的卡纸立片发灰发黑
-const frontalFill = new THREE.DirectionalLight('#f4e4cd', 1.25);
-frontalFill.position.set(1.2, 6.4, 11.5);
+// papercraft 法则 3：克制柔和正面补光（约主光 1/4），保留立片明暗立体反差不发平
+const frontalFill = new THREE.DirectionalLight('#efd8b8', 0.82);
+frontalFill.position.set(1.4, 5.8, 11.8);
 scene.add(frontalFill);
 
-// 右侧冷蓝雪夜窗光辅光
-const coldFill = new THREE.DirectionalLight('#9cc2eb', 1.15);
-coldFill.position.set(10.5, 6.5, 4.2);
+// 右侧冷蓝雪夜窗光辅光（与左暖台灯形成清晰冷暖对话）
+const coldFill = new THREE.DirectionalLight('#94bce8', 1.08);
+coldFill.position.set(10.8, 6.2, 4.0);
 scene.add(coldFill);
 
-// 柔和环境半球光（防止背光面死黑）
-const hemi = new THREE.HemisphereLight('#e5d7c6', '#4c3a2b', 0.68);
+// 柔和暖褐环境半球光（保护背光面质感不死黑，也不冲淡纸影）
+const hemi = new THREE.HemisphereLight('#e2cfb8', '#3c2b1e', 0.56);
 scene.add(hemi);
 
 // ── 加载 Phase A 生成的 570.9 KB 本地 WebP 哑光纸纹库 ──────────────────────────
@@ -304,38 +304,81 @@ const pageStackMat = paperMaterial({
   normalScale: 0.32,
 });
 
+// 书桌手工亚麻压边桌垫（沉稳暖褐麻布，柔和界定立体书陈列区）
+function makeLinenDeskMatTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 384;
+  const g = c.getContext('2d');
+  g.fillStyle = '#33251c';
+  g.fillRect(0, 0, 512, 384);
+  // 细密手工亚麻经纬织纹
+  for (let y = 0; y < 384; y += 3) {
+    g.fillStyle = y % 6 === 0 ? 'rgba(218, 194, 158, 0.032)' : 'rgba(12, 7, 4, 0.048)';
+    g.fillRect(0, y, 512, 1.5);
+  }
+  for (let x = 0; x < 512; x += 3) {
+    g.fillStyle = x % 6 === 0 ? 'rgba(218, 194, 158, 0.026)' : 'rgba(12, 7, 4, 0.036)';
+    g.fillRect(x, 0, 1.5, 384);
+  }
+  // 内缩双道手缝压边明线
+  g.strokeStyle = 'rgba(196, 166, 126, 0.24)';
+  g.lineWidth = 1.6;
+  g.setLineDash([7, 5]);
+  g.strokeRect(14, 14, 484, 356);
+  g.setLineDash([]);
+  g.strokeStyle = 'rgba(14, 8, 5, 0.42)';
+  g.lineWidth = 3;
+  g.strokeRect(3, 3, 506, 378);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const linenDeskMat = new THREE.Mesh(
+  new THREE.BoxGeometry(BOOK_HALF_W * 2 + 2.55, 0.024, BOOK_H + 1.85),
+  new THREE.MeshStandardMaterial({
+    map: makeLinenDeskMatTex(),
+    normalMap: textures.grey_cloth_cover_normal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.95,
+    metalness: 0.0,
+  })
+);
+linenDeskMat.position.set(0, 0.002, 0.06);
+linenDeskMat.receiveShadow = true;
+openBookShell.add(linenDeskMat);
+
 // 外封硬灰布衬底与厚页芯
-const backBoard = new THREE.Mesh(new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.54, 0.14, BOOK_H + 0.46), coverClothMat);
-backBoard.position.y = 0.07;
+const backBoard = new THREE.Mesh(new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.56, 0.14, BOOK_H + 0.48), coverClothMat);
+backBoard.position.y = 0.082;
 backBoard.castShadow = true;
 backBoard.receiveShadow = true;
 openBookShell.add(backBoard);
 
 const pageBlock = new THREE.Mesh(new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.08, 0.30, BOOK_H + 0.06), pageStackMat);
-pageBlock.position.y = 0.28;
+pageBlock.position.y = 0.285;
 pageBlock.castShadow = true;
 pageBlock.receiveShadow = true;
 openBookShell.add(pageBlock);
 
-// 外缘 5 层错位起毛堆叠纸边（哑光米白/暖灰交替，微偏角 ±0.008 rad）
-const deckleColors = ['#efe6d2', '#dfd5c0', '#ece2ce', '#d8ceba', '#f2ead8'];
-for (let i = 0; i < 5; i++) {
+// 外缘 7 层错位起毛堆叠纸边（暖象牙/旧棉纸交替，呈现厚重手工锁线书质感）
+const deckleColors = ['#efe6d2', '#ddd2bc', '#ece2ce', '#d5cab4', '#f2ead8', '#dfd4be', '#f0e7d4'];
+for (let i = 0; i < 7; i++) {
   const mat = paperMaterial({
     color: deckleColors[i],
     normalMap: textures.ledger_page_cream_normal,
-    normalScale: 0.28,
+    normalScale: 0.30,
   });
-  const shrink = i * 0.055;
+  const shrink = i * 0.040;
   const sheet = new THREE.Mesh(
-    new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.30 - shrink, 0.036, BOOK_H + 0.24 - shrink * 0.85),
+    new THREE.BoxGeometry(BOOK_HALF_W * 2 + 0.32 - shrink, 0.028, BOOK_H + 0.26 - shrink * 0.85),
     mat
   );
   sheet.position.set(
-    ((i % 2) ? 1 : -1) * 0.018,
-    0.165 + i * 0.056,
-    0.02 + (i % 3 - 1) * 0.015
+    ((i % 2) ? 1 : -1) * 0.016,
+    0.160 + i * 0.041,
+    0.02 + (i % 3 - 1) * 0.012
   );
-  sheet.rotation.y = (i % 2 === 0 ? 1 : -1) * (0.004 + (i % 3) * 0.002);
+  sheet.rotation.y = (i % 2 === 0 ? 1 : -1) * (0.003 + (i % 3) * 0.0018);
   sheet.castShadow = true;
   sheet.receiveShadow = true;
   openBookShell.add(sheet);
@@ -374,12 +417,54 @@ rightPageMesh.position.set(BOOK_HALF_W / 2, 0.448, 0);
 rightPageMesh.receiveShadow = true;
 openBookShell.add(rightPageMesh);
 
-// 中缝红线装订针脚
-const spineThreadMat = paperMaterial({ color: '#8f2d36' });
+// 中缝书沟柔和渐变立体阴影带（强化厚精装书脊折沟的真实空间纵深）
+function makeGutterShadowMesh() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 32;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0.00, 'rgba(38, 24, 14, 0.0)');
+  grad.addColorStop(0.24, 'rgba(42, 26, 15, 0.14)');
+  grad.addColorStop(0.42, 'rgba(34, 20, 11, 0.36)');
+  grad.addColorStop(0.50, 'rgba(24, 14, 8, 0.56)');
+  grad.addColorStop(0.58, 'rgba(34, 20, 11, 0.34)');
+  grad.addColorStop(0.76, 'rgba(42, 26, 15, 0.12)');
+  grad.addColorStop(1.00, 'rgba(38, 24, 14, 0.0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 32);
+  const tex = new THREE.CanvasTexture(c);
+  const geo = new THREE.PlaneGeometry(1.72, BOOK_H, 16, 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    pos.setZ(i, samplePageArchY(lx) + 0.006);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(0, 0.450, 0);
+  m.renderOrder = 1;
+  return m;
+}
+openBookShell.add(makeGutterShadowMesh());
+
+// 中缝红线装订针脚与小针孔凹影
+const spineThreadMat = paperMaterial({ color: '#8a2931' });
+const pinHoleMat = new THREE.MeshBasicMaterial({ color: '#2b1b12' });
 for (let i = -2; i <= 2; i++) {
-  const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.48), spineThreadMat);
-  st.position.set(0, 0.456, i * 1.12);
-  openBookShell.add(st);
+  const sz = i * 1.12;
+  const st = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.022, 0.46), spineThreadMat);
+  st.position.set(0, 0.456, sz);
+  st.castShadow = true;
+  const h1 = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 8), pinHoleMat);
+  h1.position.set(0, 0.453, sz - 0.24);
+  const h2 = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 8), pinHoleMat);
+  h2.position.set(0, 0.453, sz + 0.24);
+  openBookShell.add(st, h1, h2);
 }
 
 // 柔性双面书脊卷曲翻页活页（28×8 高细分双面真页纹理 + 动态折痕明暗）
@@ -578,51 +663,79 @@ function makeBrushedBrassTex() {
 }
 
 const deskPropsGroup = new THREE.Group();
-// 左上角 (-6.8, 0, -3.5)：复古拉丝铜座玻璃暖灯 + 灯芯光晕 + 接触暗影
+// 左上角 (-6.95, 0, -3.55)：车削复古青铜书桌马灯 + 磨砂暖乳白玻璃罩 + 金属护栏提环 + 温润灯芯光池
 const lampGroup = new THREE.Group();
-lampGroup.position.set(-6.8, 0.0, -3.5);
+lampGroup.position.set(-6.95, 0.0, -3.55);
 const brassMat = new THREE.MeshStandardMaterial({
   map: makeBrushedBrassTex(),
-  roughness: 0.42,
-  metalness: 0.58,
+  color: '#b89464',
+  roughness: 0.46,
+  metalness: 0.62,
 });
-const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.74, 0.34, 20), brassMat);
-lampBase.position.y = 0.17;
+const darkBronzeMat = new THREE.MeshStandardMaterial({
+  color: '#3a291b',
+  roughness: 0.58,
+  metalness: 0.50,
+});
+// 车削优雅灯座（告别粗笨圆台拼接）
+const basePts = [
+  new THREE.Vector2(0.00, 0.00), new THREE.Vector2(0.76, 0.00), new THREE.Vector2(0.74, 0.08),
+  new THREE.Vector2(0.62, 0.14), new THREE.Vector2(0.58, 0.26), new THREE.Vector2(0.46, 0.34),
+  new THREE.Vector2(0.32, 0.46), new THREE.Vector2(0.44, 0.56), new THREE.Vector2(0.48, 0.64),
+  new THREE.Vector2(0.38, 0.68),
+];
+const lampBase = new THREE.Mesh(new THREE.LatheGeometry(basePts, 28), brassMat);
 lampBase.castShadow = true;
 lampBase.receiveShadow = true;
-const lampRim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 8, 24), brassMat);
-lampRim.rotation.x = Math.PI / 2;
-lampRim.position.y = 0.32;
-const lampNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 0.42, 16), brassMat);
-lampNeck.position.y = 0.52;
+// 柔和灯腹玻璃罩（优雅灯笼弧线）
+const glassPts = [
+  new THREE.Vector2(0.34, 0.66), new THREE.Vector2(0.45, 0.88), new THREE.Vector2(0.46, 1.16),
+  new THREE.Vector2(0.37, 1.44), new THREE.Vector2(0.28, 1.56),
+];
 const lampGlass = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.36, 0.44, 0.88, 20),
+  new THREE.LatheGeometry(glassPts, 28),
   new THREE.MeshStandardMaterial({
-    color: '#ffe2ad',
-    emissive: '#ffbe62',
-    emissiveIntensity: 0.85,
-    roughness: 0.28,
-    metalness: 0.05,
+    color: '#ffe6b8',
+    emissive: '#ffbe64',
+    emissiveIntensity: 0.92,
+    roughness: 0.34,
+    metalness: 0.02,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
   })
 );
-lampGlass.position.y = 1.12;
 const lampCore = new THREE.Mesh(
-  new THREE.SphereGeometry(0.12, 12, 12),
-  new THREE.MeshBasicMaterial({ color: '#fff3d4' })
+  new THREE.SphereGeometry(0.11, 12, 12),
+  new THREE.MeshBasicMaterial({ color: '#fff6dc' })
 );
 lampCore.position.y = 1.06;
-const lampCap = new THREE.Mesh(new THREE.ConeGeometry(0.60, 0.34, 20), brassMat);
-lampCap.position.y = 1.66;
-const lampShadow = makeSoftContactShadow(1.25, 0.48);
-const deskLampHalo = makeSoftGlowHalo(3.4, 0xffd082, 0.46);
-deskLampHalo.position.set(0.15, 1.18, 0.20);
-const deskLampDecal = makeGroundWarmDecal(6.4, 0xffc46a, 0.22);
-deskLampDecal.position.set(1.45, 0.03, 1.35);
-const deskLampLight = new THREE.PointLight('#ffc370', 1.35, 10.0, 1.7);
-deskLampLight.position.set(0.3, 1.65, 0.4);
-lampGroup.add(lampShadow, lampBase, lampRim, lampNeck, lampGlass, lampCore, lampCap, deskLampHalo, deskLampDecal, deskLampLight);
+// 车削铜顶烟囱帽
+const capPts = [
+  new THREE.Vector2(0.62, 1.50), new THREE.Vector2(0.46, 1.58), new THREE.Vector2(0.32, 1.70),
+  new THREE.Vector2(0.20, 1.84), new THREE.Vector2(0.18, 1.96), new THREE.Vector2(0.06, 2.02),
+  new THREE.Vector2(0.00, 2.02),
+];
+const lampCap = new THREE.Mesh(new THREE.LatheGeometry(capPts, 28), brassMat);
+lampCap.castShadow = true;
+// 4 根纤细铜护栏丝 + 顶部挂环
+for (let k = 0; k < 4; k++) {
+  const a = (k / 4) * Math.PI * 2 + 0.4;
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.90, 6), darkBronzeMat);
+  rod.position.set(Math.cos(a) * 0.48, 1.09, Math.sin(a) * 0.48);
+  lampGroup.add(rod);
+}
+const lampHandle = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.018, 8, 20), darkBronzeMat);
+lampHandle.position.set(0, 2.06, 0);
+lampHandle.rotation.y = 0.4;
+const lampShadow = makeSoftContactShadow(1.35, 0.52);
+const deskLampHalo = makeSoftGlowHalo(3.8, 0xffcf7e, 0.48);
+deskLampHalo.position.set(0.15, 1.15, 0.20);
+const deskLampDecal = makeGroundWarmDecal(7.2, 0xffc066, 0.25);
+deskLampDecal.position.set(1.65, 0.03, 1.45);
+const deskLampLight = new THREE.PointLight('#ffc068', 1.48, 11.2, 1.65);
+deskLampLight.position.set(0.35, 1.65, 0.45);
+lampGroup.add(lampShadow, lampBase, lampGlass, lampCore, lampCap, lampHandle, deskLampHalo, deskLampDecal, deskLampLight);
 deskPropsGroup.add(lampGroup);
 
 // 桌面贴片工具（使用 env_desk_props_sprig 挂霜松枝松果 + 旧黄铜剪刀）
@@ -684,32 +797,92 @@ const spoolShadow = makeSoftContactShadow(0.52, 0.44);
 spoolGroup.add(spoolShadow, spoolThread, spoolTop, spoolBot);
 deskPropsGroup.add(spoolGroup);
 
-// 右上角 (6.8, 0.05, -2.9)：虚化深蓝布面烫金立体书一角 + 镜像松枝剪刀（呼应同在木屋茶几上的原书）
+// 右上角 (7.55, 0.0, -3.35)：精装深靛布面烫金《圣诞书》一角（带立体弧脊、烫金花框、象牙页边与酒红丝带书签）
 const blueCornerBook = new THREE.Group();
-blueCornerBook.position.set(7.45, 0.0, -3.25);
-blueCornerBook.rotation.y = -0.32;
+blueCornerBook.position.set(7.55, 0.0, -3.35);
+blueCornerBook.rotation.y = -0.34;
+function makeGoldFoilCoverTex() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 320;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 256, 320);
+  grad.addColorStop(0, '#223856');
+  grad.addColorStop(0.55, '#1b2e47');
+  grad.addColorStop(1, '#142338');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 320);
+  // 细麻布纹
+  for (let y = 0; y < 320; y += 3) {
+    g.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+    g.fillRect(0, y, 256, 1.5);
+  }
+  // 烫金双线画框与四角星饰
+  g.strokeStyle = '#cda660';
+  g.lineWidth = 2.4;
+  g.strokeRect(20, 20, 216, 280);
+  g.strokeStyle = 'rgba(218, 182, 114, 0.52)';
+  g.lineWidth = 1.1;
+  g.strokeRect(28, 28, 200, 264);
+  // 中央烫金星芒与压花
+  g.strokeStyle = '#d6b06b';
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.arc(128, 148, 34, 0, Math.PI * 2);
+  g.stroke();
+  for (let a = 0; a < 8; a++) {
+    const rad = (a * Math.PI) / 4;
+    const len = a % 2 === 0 ? 24 : 13;
+    g.beginPath();
+    g.moveTo(128, 148);
+    g.lineTo(128 + Math.cos(rad) * len, 148 + Math.sin(rad) * len);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 const blueCoverMat = new THREE.MeshStandardMaterial({
-  color: '#243a59',
-  map: textures.grey_cloth_cover_albedo,
+  map: makeGoldFoilCoverTex(),
   normalMap: textures.grey_cloth_cover_normal,
-  normalScale: new THREE.Vector2(0.55, 0.55),
-  roughness: 0.88,
-  metalness: 0.04,
+  normalScale: new THREE.Vector2(0.45, 0.45),
+  roughness: 0.76,
+  metalness: 0.14,
 });
-const bCover = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.44, 3.8), blueCoverMat);
-bCover.position.y = 0.22;
-bCover.castShadow = true;
-bCover.receiveShadow = true;
-const bPages = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.34, 3.62), pageStackMat);
-bPages.position.set(-0.08, 0.21, 0);
-const goldBandMat = new THREE.MeshStandardMaterial({ color: '#c79f59', roughness: 0.38, metalness: 0.62 });
-const bGold1 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.015, 0.08), goldBandMat);
-bGold1.position.set(0.05, 0.446, -1.45);
-const bGold2 = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.015, 0.08), goldBandMat);
-bGold2.position.set(0.05, 0.446, 1.45);
-const blueBookShadow = makeSoftContactShadow(2.55, 0.46);
-blueBookShadow.scale.set(1.0, 1.15, 1.0);
-blueCornerBook.add(blueBookShadow, bCover, bPages, bGold1, bGold2);
+const blueSpineMat = new THREE.MeshStandardMaterial({
+  color: '#1b2e47',
+  normalMap: textures.grey_cloth_cover_normal,
+  normalScale: new THREE.Vector2(0.50, 0.50),
+  roughness: 0.82,
+  metalness: 0.08,
+});
+const bBot = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.08, 3.85), blueSpineMat);
+bBot.position.y = 0.04;
+bBot.castShadow = true;
+const bPages = new THREE.Mesh(new THREE.BoxGeometry(3.06, 0.34, 3.66), pageStackMat);
+bPages.position.set(0.06, 0.24, 0);
+const bTop = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.08, 3.85), blueCoverMat);
+bTop.position.y = 0.44;
+bTop.castShadow = true;
+bTop.receiveShadow = true;
+const bSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 3.85, 16, 1, false, Math.PI * 0.5, Math.PI), blueSpineMat);
+bSpine.rotation.x = Math.PI / 2;
+bSpine.position.set(-1.58, 0.24, 0);
+bSpine.castShadow = true;
+// 书脊烫金五道压筋
+const goldBandMat = new THREE.MeshStandardMaterial({ color: '#cfa65c', roughness: 0.34, metalness: 0.68 });
+for (const rz of [-1.42, -0.72, 0.0, 0.72, 1.42]) {
+  const rib = new THREE.Mesh(new THREE.TorusGeometry(0.244, 0.016, 6, 16, Math.PI), goldBandMat);
+  rib.rotation.y = Math.PI * 0.5;
+  rib.position.set(-1.58, 0.24, rz);
+  blueCornerBook.add(rib);
+}
+// 垂出的酒红丝带书签
+const bRib = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 1.05), new THREE.MeshStandardMaterial({ color: '#7d2027', roughness: 0.72 }));
+bRib.position.set(-0.35, 0.03, 2.25);
+bRib.rotation.y = 0.22;
+const blueBookShadow = makeSoftContactShadow(2.65, 0.50);
+blueBookShadow.scale.set(1.0, 1.18, 1.0);
+blueCornerBook.add(blueBookShadow, bBot, bPages, bTop, bSpine, bRib);
 deskPropsGroup.add(blueCornerBook);
 
 const sprigTR = makeDeskSprigPlane({ width: 2.05, flipX: true });
@@ -930,37 +1103,37 @@ function applyPageLighting(idx) {
   const st = store.get();
   if (idx === 4 && !st.book_mechanism_done[4]) {
     // 第四开页未揭晓前曝光低一档
-    targetExposure = 0.62;
-    keyLight.intensity = 1.45;
-    frontalFill.intensity = 0.48;
-    keyLight.position.set(-9.0, 11.0, 7.5);
-    coldFill.intensity = 0.65;
-    coldFill.color.set('#6d8cb5');
+    targetExposure = 0.64;
+    keyLight.intensity = 1.52;
+    frontalFill.intensity = 0.36;
+    keyLight.position.set(-10.4, 9.6, 6.8);
+    coldFill.intensity = 0.62;
+    coldFill.color.set('#6888b4');
   } else if (idx === 5) {
     // 第五开页暖灯占主导，冷蓝只剩极光
     targetExposure = 1.12;
-    keyLight.intensity = 3.25;
-    frontalFill.intensity = 1.35;
-    keyLight.position.set(-8.2, 10.6, 7.2);
-    coldFill.intensity = 0.62;
-    coldFill.color.set('#7d94b8');
+    keyLight.intensity = 3.35;
+    frontalFill.intensity = 0.92;
+    keyLight.position.set(-9.2, 9.8, 6.8);
+    coldFill.intensity = 0.58;
+    coldFill.color.set('#7a94bc');
   } else if (idx === 6) {
-    // 封底：右侧窗台暖晨光斜进
-    targetExposure = 1.12;
-    keyLight.intensity = 3.25;
-    frontalFill.intensity = 1.25;
-    keyLight.color.set('#ffd89e');
-    keyLight.position.set(10.8, 7.6, 5.2);
-    coldFill.intensity = 0.85;
-    coldFill.color.set('#e5d5be');
+    // 封底：右侧窗台暖晨光斜进山谷书缝
+    targetExposure = 1.14;
+    keyLight.intensity = 3.55;
+    frontalFill.intensity = 0.96;
+    keyLight.color.set('#ffd492');
+    keyLight.position.set(11.4, 6.8, 5.4);
+    coldFill.intensity = 0.88;
+    coldFill.color.set('#dfc9ae');
   } else {
     targetExposure = 1.08;
-    keyLight.intensity = 2.85;
-    frontalFill.intensity = 1.25;
-    keyLight.color.set('#ffd199');
-    keyLight.position.set(-9.0, 11.0, 7.5);
-    coldFill.intensity = 1.15;
-    coldFill.color.set('#9cc2eb');
+    keyLight.intensity = 3.05;
+    frontalFill.intensity = 0.82;
+    keyLight.color.set('#ffd096');
+    keyLight.position.set(-10.4, 9.6, 6.8);
+    coldFill.intensity = 1.08;
+    coldFill.color.set('#94bce8');
   }
 }
 

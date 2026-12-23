@@ -17,7 +17,7 @@
       name="description"
       content="圣诞书 — 3D 互动冬夜立体书。"
     />
-    <link rel="stylesheet" href="./style.css?v=20261221r25" />
+    <link rel="stylesheet" href="./style.css?v=20261223r38" />
     <link rel="stylesheet" href="./word-fade-choreo.css?v=20261223r36" />
     <link rel="stylesheet" href="./bouquet-studio.css?v=20261223r35" />
     <link rel="stylesheet" href="./leibox-paper-craft.css?v=20261223r36" />
@@ -26,7 +26,7 @@
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "cannon-es": "./vendor/cannon-es.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
     </script>
-    <link rel="modulepreload" href="./main.js?v=20261223r37" />
+    <link rel="modulepreload" href="./main.js?v=20261223r38" />
     <link rel="modulepreload" href="./cabin.js?v=20261223r36" />
     <link rel="modulepreload" href="./vendor/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/postprocessing.js" />
@@ -246,6 +246,7 @@
     </div>
 
     <div class="loading xmas-loading" id="load" data-loader-face="santa">
+      <canvas id="xmas-loader-bg-canvas" class="xmas-loader-bg-canvas" width="320" height="180" aria-hidden="true"></canvas>
       <div class="xmas-loader-card">
         <span class="fsv-loader-postmark" aria-hidden="true"><span>初雪山谷</span><strong>冬日邮戳</strong><span>12.22</span></span>
         <div class="xmas-loader-head">
@@ -285,6 +286,14 @@
           </div>
           <button type="button" class="xl-enter-btn" id="xl-enter" hidden>翻开圣诞书 →</button>
         </div>
+      </div>
+      <div class="xl-bg-milestones" id="xl-bg-milestones" aria-hidden="true">
+        <span class="xl-ms" data-ms="0"><i></i>星夜</span>
+        <span class="xl-ms" data-ms="1"><i></i>雪峰</span>
+        <span class="xl-ms" data-ms="2"><i></i>冰河</span>
+        <span class="xl-ms" data-ms="3"><i></i>冷杉林</span>
+        <span class="xl-ms" data-ms="4"><i></i>暖炉木屋</span>
+        <span class="xl-ms" data-ms="5"><i></i>圣诞树</span>
       </div>
       <div class="loading-compat-sr" aria-hidden="true">
         <span id="loadbar"></span>
@@ -388,7 +397,7 @@
           title="《边角账》· 手工纸艺立体书"
           scrolling="no"
           loading="lazy"
-          data-src="./ledger-book/index.html?v=20261222r33"
+          data-src="./ledger-book/index.html?v=20261223r38"
         ></iframe>
       </div>
     </div>
@@ -429,7 +438,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261221r25"></script>
-    <script type="module" src="./main.js?v=20261223r37"></script>
+    <script src="./christmas-loader.js?v=20261223r38"></script>
+    <script type="module" src="./main.js?v=20261223r38"></script>
   </body>
 </html>

@@ -1022,15 +1022,89 @@ body.fsv-has-subtitle .interaction-hint {
   pointer-events: none;
 }
 
+.xmas-loader-bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  opacity: 0.96;
+}
+
 .xmas-loader-card {
   position: relative;
+  z-index: 2;
   width: min(760px, 94vw);
   border-radius: 14px;
   padding: 16px 18px 15px;
-  background-color: #09162d;
-  background-image: linear-gradient(168deg, rgba(11, 24, 46, 0.97) 0%, rgba(6, 15, 31, 0.98) 100%);
-  border: 1px solid rgba(230, 189, 118, 0.38);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+  background-color: rgba(9, 22, 45, 0.90);
+  background-image: linear-gradient(168deg, rgba(11, 24, 46, 0.91) 0%, rgba(6, 15, 31, 0.93) 100%);
+  border: 1px solid rgba(230, 189, 118, 0.44);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.62);
+}
+
+#load[data-loader-face="bear"] .xmas-loader-card {
+  background-color: rgba(24, 18, 34, 0.90);
+  background-image: linear-gradient(168deg, rgba(32, 22, 44, 0.91) 0%, rgba(18, 13, 28, 0.93) 100%);
+  border-color: rgba(242, 194, 128, 0.46);
+}
+
+.xl-bg-milestones {
+  position: relative;
+  z-index: 2;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(7, 16, 32, 0.72);
+  border: 1px solid rgba(230, 189, 118, 0.28);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: rgba(226, 238, 252, 0.46);
+  pointer-events: none;
+}
+#load[data-loader-face="bear"] .xl-bg-milestones {
+  background: rgba(24, 16, 34, 0.74);
+  border-color: rgba(244, 194, 134, 0.30);
+}
+.xl-ms {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color 0.25s ease, transform 0.25s ease;
+}
+.xl-ms i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: rgba(200, 218, 240, 0.28);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.xl-ms.is-done {
+  color: rgba(246, 232, 200, 0.92);
+}
+.xl-ms.is-done i {
+  background: #ffd470;
+  box-shadow: 0 0 6px rgba(255, 212, 112, 0.75);
+}
+.xl-ms.is-active {
+  color: #fff8e6;
+  transform: translateY(-1px);
+}
+.xl-ms.is-active i {
+  background: #6bf0c6;
+  box-shadow: 0 0 8px rgba(107, 240, 198, 0.9);
+}
+@media (max-height: 460px) {
+  .xl-bg-milestones { display: none; }
 }
 
 .xmas-loader-head {

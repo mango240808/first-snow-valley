@@ -398,9 +398,17 @@ export function createChristmasPostbox({
   let wechatOpenCount = 0;
   let lastWechatUrl = null;
   let capturedPhotoImg = null;
-  let photoSource = 'live'; // 'live' | 'polaroid' | 'upload'
+  let photoSource = 'preset'; // 'preset' | 'live' | 'polaroid' | 'upload'
   let selectedPhotoId = null;
   let uploadedCount = 0;
+
+  const DEFAULT_POSTBOX_PHOTO_URL = (typeof window !== 'undefined' && window.__FSV_PHOTO_ASSETS?.postboxDefault)
+    ? window.__FSV_PHOTO_ASSETS.postboxDefault
+    : './assets/photos/postbox_default.webp?v=20261223r38';
+
+  function loadDefaultPostboxPhoto() {
+    setPhotoFromDataUrl(DEFAULT_POSTBOX_PHOTO_URL, 'preset', 'default_snowpeak', '雪峰云海');
+  }
 
   const isMobilePostbox = !!(
     typeof window !== 'undefined' && window.FirstSnowDevice
@@ -546,7 +554,9 @@ export function createChristmasPostbox({
       if (sourceBadgeEl) {
         const tag = srcKind === 'upload'
           ? `本地上传${label ? `（${label}）` : ''}`
-          : (srcKind === 'polaroid' ? `拍立得暂存${label ? ` · ${label}` : ''}` : '邮筒现场视角');
+          : (srcKind === 'polaroid'
+            ? `拍立得暂存${label ? ` · ${label}` : ''}`
+            : (srcKind === 'preset' ? `河心邮筒纪念照${label ? ` · ${label}` : ''}` : '邮筒现场视角'));
         sourceBadgeEl.textContent = `当前配图：${tag} · 1200×800 明信片`;
       }
       renderStashStrip();
@@ -558,12 +568,36 @@ export function createChristmasPostbox({
   function renderStashStrip() {
     if (!stashStripEl) return;
     const list = typeof getPolaroidPhotos === 'function' ? (getPolaroidPhotos() || []) : [];
-    if (stashCountEl) stashCountEl.textContent = `${list.length} 张`;
+    if (stashCountEl) stashCountEl.textContent = `${list.length + 1} 张`;
     stashStripEl.innerHTML = '';
+
+    // 永远首位保留内置雪峰云海纪念照，方便随时切回
+    {
+      const pBtn = document.createElement('button');
+      pBtn.type = 'button';
+      const isSel = photoSource === 'preset';
+      pBtn.style.cssText = [
+        'flex:0 0 auto', 'padding:2px', 'border-radius:8px', 'cursor:pointer', 'background:rgba(255,255,255,0.06)',
+        `border:2px solid ${isSel ? '#ffd26a' : 'rgba(255,220,162,0.28)'}`,
+        isSel ? 'box-shadow:0 0 10px rgba(255,210,106,0.52)' : '',
+      ].join(';');
+      pBtn.title = '雪峰云海（邮筒默认纪念照）';
+      const pThumb = document.createElement('img');
+      pThumb.src = DEFAULT_POSTBOX_PHOTO_URL;
+      pThumb.alt = '雪峰云海纪念照';
+      pThumb.style.cssText = 'width:76px;height:50px;object-fit:cover;border-radius:5px;display:block;';
+      pBtn.appendChild(pThumb);
+      pBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadDefaultPostboxPhoto();
+      });
+      stashStripEl.appendChild(pBtn);
+    }
+
     if (list.length === 0) {
       const tip = document.createElement('div');
       tip.style.cssText = 'font-size:11.5px;color:rgba(255,232,196,0.68);line-height:1.45;';
-      tip.textContent = '暂无暂存照片：点击上方「🎞️ 自由拍立得」或按 K 键在雪谷任意视角自由构图拍照，照片会自动暂存到这里；也可直接上传本地照片。';
+      tip.textContent = '已默认载入「雪峰云海」纪念照；也可点击「🎞️ 自由拍立得」或「🖼️ 上传本地照片」换图。';
       stashStripEl.appendChild(tip);
       return;
     }
@@ -843,12 +877,9 @@ export function createChristmasPostbox({
       if (opts?.photoDataUrl) {
         const hit = stashList.find((x) => x.rawUrl === opts.photoDataUrl || x.polaroidUrl === opts.photoDataUrl);
         setPhotoFromDataUrl(opts.photoDataUrl, hit ? 'polaroid' : (opts.source || 'polaroid'), hit?.id || null, hit?.title || '刚拍的拍立得');
-      } else if (stashList.length > 0 && photoSource !== 'upload') {
-        // 默认优先使用拍立得最新暂存照片，彻底解决站在邮筒旁视角局限！
-        const latest = stashList[0];
-        setPhotoFromDataUrl(latest.rawUrl || latest.polaroidUrl, 'polaroid', latest.id, latest.title);
       } else if (!capturedPhotoImg) {
-        captureSceneSnapshot();
+        // 默认直接载入内置雪峰云海实拍纪念照（若后续有拍立得可在下方相册条一键切换）
+        loadDefaultPostboxPhoto();
       } else {
         redrawPreview();
       }

@@ -10,7 +10,7 @@ import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { createBackCoverNoteTexture } from './ledger-typography.js?v=20261222r26';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
-import { samplePageArchY, makeCurvedGroundPatch, tagInteractive } from './ledger-pages-a.js?v=20261222r32';
+import { samplePageArchY, makeCurvedGroundPatch, tagInteractive } from './ledger-pages-a.js?v=20261223r38';
 import { createStarsMoonRiverFX } from './ledger-poetic-fx.js?v=20261222r32';
 
 function matteMat(color, opts = {}) {
@@ -762,82 +762,212 @@ export function buildSpread5LastLine({ paper, textures, cutouts }) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 封底（半合灰布压平睡谷侧面 + 右侧窗台斜入晨光微尘 + 翻盖女儿微卷纸条）
+// 封底（手工粗麻锁线书脊 + 半合灰布夹着 16 层错落剪纸睡谷山脊 + 窗台晨光微尘 + 微卷女儿纸条）
 // ═══════════════════════════════════════════════════════════════════════════════
 export function buildBackCoverScene({ textures, noteLines }) {
   const root = new THREE.Group();
   root.name = 'page_back_cover';
 
-  const clothMat = matteMat('#dcd8d0', {
+  const clothMat = matteMat('#9e978d', {
     map: textures.grey_cloth_cover_albedo,
     normalMap: textures.grey_cloth_cover_normal,
-    normalScale: 0.52,
+    normalScale: 0.50,
   });
+  const insetPaperMat = matteMat('#e2d6be', {
+    map: textures.ledger_page_cream_albedo,
+    normalMap: textures.ledger_page_cream_normal,
+    normalScale: 0.34,
+  });
+  const linenCordMat = matteMat('#c5b293');
 
   const book = new THREE.Group();
-  book.rotation.y = -0.22;
+  book.rotation.y = -0.26;
+  book.position.set(-0.25, 0.0, 0.18);
   book.scale.setScalar(1.16);
   root.add(book);
 
-  addShadowMesh(book, new THREE.BoxGeometry(6.8, 0.14, 5.4), clothMat, [0, 0.07, 0]);
-  const valleyTones = ['#d8cdb7', '#94a8b8', '#4c6578', '#344c59', '#c9d5df', '#dfd3be'];
-  for (let i = 0; i < 12; i++) {
-    addShadowMesh(
-      book,
-      new THREE.BoxGeometry(6.55 - (i % 3) * 0.08, 0.065, 5.15 - (i % 2) * 0.06),
-      matteMat(valleyTones[i % valleyTones.length], { normalMap: textures.ledger_page_cream_normal }),
-      [0.06, 0.18 + i * 0.085, 0],
-      [0, 0, Math.sin(i * 0.7) * 0.008]
-    );
+  // 底部灰布厚硬壳
+  addShadowMesh(book, new THREE.BoxGeometry(6.92, 0.14, 5.52), clothMat, [0, 0.07, 0]);
+
+  // 16 层错落锯齿剪纸睡谷山脊与微拱书页（前缘露出起伏水彩雪山与松林剖面，告别硬板纸箱感）
+  const valleyPalette = [
+    '#dfd4be', '#c7d3dc', '#7c96a8', '#466173', '#2e4756', '#5c788b',
+    '#b8c7d2', '#e5dac4', '#8ba3b4', '#3c5566', '#678294', '#d4c9b2',
+    '#9bb1c0', '#314957', '#cfd8df', '#eae0cc',
+  ];
+  function buildMountainSliceGeo(seedIdx, width = 6.56, depth = 5.18) {
+    const s = new THREE.Shape();
+    const hw = width * 0.5;
+    const hd = depth * 0.5;
+    // 后缘与左右直边，前缘（面向镜头 +Z 侧）裁成起伏剪纸山谷脊线
+    s.moveTo(-hw, -hd);
+    s.lineTo(hw, -hd);
+    s.lineTo(hw, hd - 0.18);
+    const segs = 22;
+    for (let k = segs; k >= 0; k--) {
+      const u = k / segs;
+      const x = -hw + u * width;
+      const valleyDip = Math.sin(u * Math.PI) * 0.36; // 中央山谷凹进、两侧山峰探出
+      const ridgeWave = Math.sin(u * 13.0 + seedIdx * 1.45) * 0.12
+        + Math.cos(u * 23.0 - seedIdx * 2.1) * 0.065;
+      const edgeZ = hd - valleyDip + ridgeWave - (seedIdx % 3) * 0.05;
+      s.lineTo(x, edgeZ);
+    }
+    s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.042, bevelEnabled: false });
+    geo.rotateX(Math.PI / 2);
+    return geo;
   }
 
-  const topPivot = new THREE.Group();
-  topPivot.position.set(-3.35, 1.25, 0);
-  topPivot.rotation.z = 0.09;
-  addShadowMesh(topPivot, new THREE.BoxGeometry(6.8, 0.14, 5.4), clothMat, [3.4, 0, 0]);
-  addShadowMesh(book, new THREE.BoxGeometry(0.24, 1.26, 5.42), clothMat, [-3.36, 0.65, 0]);
+  for (let i = 0; i < 16; i++) {
+    const sliceGeo = buildMountainSliceGeo(i);
+    const sliceMat = matteMat(valleyPalette[i % valleyPalette.length], {
+      normalMap: textures.ledger_page_cream_normal,
+      normalScale: 0.30,
+    });
+    const m = addShadowMesh(
+      book,
+      sliceGeo,
+      sliceMat,
+      [0.06 + ((i % 3) - 1) * 0.02, 0.17 + i * 0.066, 0.04 + (i % 2) * 0.02],
+      [0.015 * (i / 15), 0, Math.sin(i * 0.85) * 0.008]
+    );
+    m.receiveShadow = true;
+  }
 
+  // 外露手工粗麻锁线弧形书脊（4 组交叉麻绳缝迹）
+  const spineBlock = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.68, 0.68, 5.52, 18, 1, false, Math.PI * 0.5, Math.PI),
+    clothMat
+  );
+  spineBlock.rotation.x = Math.PI / 2;
+  spineBlock.position.set(-3.36, 0.69, 0);
+  spineBlock.scale.set(0.45, 1.0, 1.0);
+  spineBlock.castShadow = true;
+  spineBlock.receiveShadow = true;
+  book.add(spineBlock);
+
+  for (let k = -2; k <= 2; k++) {
+    const zPos = k * 0.96;
+    const stitchBand = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.022, 6, 16, Math.PI), linenCordMat);
+    stitchBand.rotation.y = Math.PI * 0.5;
+    stitchBand.scale.set(1.0, 1.0, 0.48);
+    stitchBand.position.set(-3.36, 0.69, zPos);
+    book.add(stitchBand);
+    // 交叉手缝粗麻线
+    if (k < 2) {
+      const crossCurve = new THREE.LineCurve3(
+        new THREE.Vector3(-3.65, 0.52, zPos),
+        new THREE.Vector3(-3.66, 0.88, zPos + 0.96)
+      );
+      book.add(new THREE.Mesh(new THREE.TubeGeometry(crossCurve, 4, 0.014, 5, false), linenCordMat));
+    }
+  }
+
+  // 半合微掀上封壳（夹着睡谷剖面，带有手工压凹旧麻纸面框）
+  const topPivot = new THREE.Group();
+  topPivot.position.set(-3.36, 1.28, 0);
+  topPivot.rotation.z = 0.092;
+  addShadowMesh(topPivot, new THREE.BoxGeometry(6.92, 0.14, 5.52), clothMat, [3.46, 0, 0]);
+  // 顶面压凹旧棉纸镶板（呼应手工缝装典藏感）
+  addShadowMesh(topPivot, new THREE.BoxGeometry(5.65, 0.022, 4.55), insetPaperMat, [3.55, 0.074, 0]);
+  // 垂出的深红绒布书签带尾
+  const bookmarkRibbon = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.018, 1.15),
+    matteMat('#7b2229', { doubleSide: true })
+  );
+  bookmarkRibbon.position.set(1.65, -1.18, 3.02);
+  bookmarkRibbon.rotation.y = -0.18;
+  topPivot.add(bookmarkRibbon);
+
+  // 女儿留下的微卷手写便条（纯正向微翘曲面 + 羽化柔影，彻底零穿模）
   const noteTex = createBackCoverNoteTexture(noteLines, { maxAnisotropy: 16 });
+  const noteGeo = new THREE.PlaneGeometry(3.08, 1.98, 14, 10);
+  const np = noteGeo.attributes.position;
+  for (let i = 0; i < np.count; i++) {
+    const nx = np.getX(i);
+    const ny = np.getY(i);
+    const u = (nx + 1.54) / 3.08; // 0..1 left -> right
+    const v = (0.99 - ny) / 1.98; // 0..1 top -> bottom
+    // 严格非负微翘：纸边柔和浮起、右下角优雅微卷，绝不下凹穿入书壳
+    const curl = Math.pow(Math.max(0, u * 0.85 + v * 0.45 - 0.35), 2.0) * 0.24;
+    const arch = Math.sin(u * Math.PI) * 0.018 + Math.sin(v * Math.PI) * 0.012;
+    np.setZ(i, curl + arch);
+  }
+  noteGeo.computeVertexNormals();
+  const shCanvas = document.createElement('canvas');
+  shCanvas.width = 128; shCanvas.height = 96;
+  const sg = shCanvas.getContext('2d');
+  const sGrad = sg.createRadialGradient(64, 48, 18, 64, 48, 62);
+  sGrad.addColorStop(0, 'rgba(38, 24, 14, 0.34)');
+  sGrad.addColorStop(0.72, 'rgba(38, 24, 14, 0.16)');
+  sGrad.addColorStop(1, 'rgba(38, 24, 14, 0)');
+  sg.fillStyle = sGrad;
+  sg.fillRect(0, 0, 128, 96);
+  const noteShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.38, 2.26),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shCanvas), transparent: true, depthWrite: false })
+  );
+  noteShadow.rotation.set(-Math.PI / 2, 0, 0.06);
+  noteShadow.position.set(3.60, 0.092, -0.09);
   const noteFlap = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.85, 1.82),
+    noteGeo,
     new THREE.MeshStandardMaterial({ map: noteTex, roughness: 0.94, metalness: 0, side: THREE.DoubleSide })
   );
-  noteFlap.rotation.set(-Math.PI / 2, 0, 0.05);
-  noteFlap.position.set(3.55, 0.09, -0.15);
+  noteFlap.rotation.set(-Math.PI / 2, 0, 0.06);
+  noteFlap.position.set(3.56, 0.118, -0.14);
   noteFlap.castShadow = true;
   noteFlap.receiveShadow = true;
-  topPivot.add(noteFlap);
+  topPivot.add(noteShadow, noteFlap);
   book.add(topPivot);
 
-  // 右侧斜切窗台晨光柔晕
-  const morningDecal = makeGroundWarmDecal(8.6, 0xffe2b4, 0.18);
-  morningDecal.position.set(3.4, 0.03, 0.5);
-  root.add(morningDecal);
+  // 右侧斜切窗台清晨暖金日光光池与柔和光束
+  const morningDecal = makeGroundWarmDecal(9.8, 0xffd99c, 0.26);
+  morningDecal.position.set(3.6, 0.03, 0.55);
+  const sunShaftHalo = makeSoftGlowHalo(6.2, 0xffe2a8, 0.28);
+  sunShaftHalo.position.set(4.8, 1.95, -0.65);
+  root.add(morningDecal, sunShaftHalo);
 
+  // 清晨斜光里的浮游暖金微尘
   const dustGeo = new THREE.BufferGeometry();
-  const dustCount = 48;
+  const dustCount = 56;
   const pos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
-    pos[i * 3] = 0.5 + Math.random() * 5.2;
-    pos[i * 3 + 1] = 0.4 + Math.random() * 2.8;
-    pos[i * 3 + 2] = -2.2 + Math.random() * 4.4;
+    pos[i * 3] = 0.2 + Math.random() * 5.6;
+    pos[i * 3 + 1] = 0.35 + Math.random() * 3.0;
+    pos[i * 3 + 2] = -2.2 + Math.random() * 4.6;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: '#ffdfa4', size: 0.06, transparent: true, opacity: 0.65 }));
+  const dust = new THREE.Points(
+    dustGeo,
+    new THREE.PointsMaterial({
+      map: getGlowTexture(),
+      color: '#ffe3a8',
+      size: 0.16,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
   root.add(dust);
 
   return {
     root,
     isClosedCover: true,
-    onEnter(showNote = true) { noteFlap.visible = !!showNote; },
+    onEnter(showNote = true) {
+      noteFlap.visible = !!showNote;
+      noteShadow.visible = !!showNote;
+    },
     setProgress() {},
     getProgress: () => 1,
     update(dt, t) {
+      sunShaftHalo.material.opacity = 0.24 + Math.sin(t * 1.1) * 0.04;
       const p = dustGeo.attributes.position;
       for (let i = 0; i < dustCount; i++) {
-        p.setY(i, p.getY(i) + Math.sin(t * 0.7 + i) * dt * 0.06);
-        p.setX(i, p.getX(i) - dt * 0.04);
-        if (p.getX(i) < -1.2) p.setX(i, 5.2);
+        p.setY(i, p.getY(i) + Math.sin(t * 0.7 + i) * dt * 0.055);
+        p.setX(i, p.getX(i) - dt * 0.035);
+        if (p.getX(i) < -1.2) p.setX(i, 5.4);
       }
       p.needsUpdate = true;
     },

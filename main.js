@@ -13,7 +13,7 @@ import { createInteractiveSnowman } from './snowman-physics.js?v=20261219r20';
 import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261221r24';
 import { createSnowballGame } from './snowball-game.js?v=20261219r20';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261222r32';
-import { createChristmasPostbox } from './christmas-postbox.js?v=20261222r32';
+import { createChristmasPostbox } from './christmas-postbox.js?v=20261223r38';
 import { createFireworkStation } from './firework-station.js?v=20261217p';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261219r20';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261222r33';
@@ -4765,7 +4765,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261222r33';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261223r38';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);

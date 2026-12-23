@@ -1689,13 +1689,46 @@ export function createShreddedPhotoTree({ materials, textures, audio, onStateCha
     });
   }
 
-  // 启动时尝试恢复持久化自定义照片（非阻塞异步加载）
+  // 启动时加载默认实拍雪山照片（优先恢复用户手动上传的持久化照片，否则加载内置日照金山实拍图）
+  const DEFAULT_SHRED_PHOTO_URL = (() => {
+    try {
+      const inline = typeof window !== "undefined"
+        ? (window.__FSV_PHOTO_ASSETS?.shreddedTree || window.parent?.__FSV_PHOTO_ASSETS?.shreddedTree)
+        : null;
+      if (inline) return inline;
+      return new URL("../../assets/photos/shredded_tree_default.webp?v=20261223r38", import.meta.url).href;
+    } catch (_) {
+      return "../assets/photos/shredded_tree_default.webp?v=20261223r38";
+    }
+  })();
+
+  function loadDefaultPhotoImage() {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          applyPhotoCanvas(cropImageTo3x4Canvas(img), { playShredAnimation: false, persist: false });
+          resolve(true);
+        } catch (_) { resolve(false); }
+      };
+      img.onerror = () => resolve(false);
+      img.src = DEFAULT_SHRED_PHOTO_URL;
+    });
+  }
+
   try {
     const savedPhoto = window.localStorage?.getItem(STORAGE_PHOTO_KEY);
     if (savedPhoto && savedPhoto.startsWith("data:image/")) {
-      loadPhotoFromDataUrl(savedPhoto, { playShredAnimation: false, persist: false }).catch(() => {});
+      loadPhotoFromDataUrl(savedPhoto, { playShredAnimation: false, persist: false }).catch(() => {
+        loadDefaultPhotoImage();
+      });
+    } else {
+      loadDefaultPhotoImage();
     }
-  } catch (_) {}
+  } catch (_) {
+    loadDefaultPhotoImage();
+  }
 
   // ── 10) 更新明信片背面自定义手写寄语（严格 dispose 旧纹理防泄漏）──────────
   function setPostcardMessage(nextMsg, persist = true) {

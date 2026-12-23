@@ -269,12 +269,35 @@ export function buildCoverScene({ textures }) {
   root.add(bookPivot);
 
   addShadowMesh(bookPivot, new THREE.BoxGeometry(5.8, 0.72, 6.8), pagesSideMat, [0.06, 0.36, 0]);
-  addShadowMesh(bookPivot, new THREE.BoxGeometry(6.05, 0.14, 7.05), clothMat, [0, 0.76, 0]);
-  addShadowMesh(bookPivot, new THREE.BoxGeometry(6.05, 0.14, 7.05), clothMat, [0, 0.07, 0]);
-  addShadowMesh(bookPivot, new THREE.BoxGeometry(0.24, 0.84, 7.06), clothMat, [-2.96, 0.42, 0]);
+  addShadowMesh(bookPivot, new THREE.BoxGeometry(6.08, 0.14, 7.08), clothMat, [0, 0.76, 0]);
+  addShadowMesh(bookPivot, new THREE.BoxGeometry(6.08, 0.14, 7.08), clothMat, [0, 0.07, 0]);
+  // 立体弧形手工布面书脊 + 5 组锁线压槽筋
+  const spineArc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 7.08, 18, 1, false, Math.PI * 0.5, Math.PI), clothMat);
+  spineArc.rotation.x = Math.PI / 2;
+  spineArc.position.set(-2.96, 0.42, 0);
+  spineArc.castShadow = true;
+  spineArc.receiveShadow = true;
+  bookPivot.add(spineArc);
 
-  const creaseMat = matteMat('#4a4e54');
-  addShadowMesh(bookPivot, new THREE.BoxGeometry(0.05, 0.03, 7.0), creaseMat, [-2.45, 0.835, 0]);
+  const spineCordMat = matteMat('#9c866e');
+  for (let k = -2; k <= 2; k++) {
+    const cord = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.024, 6, 16, Math.PI), spineCordMat);
+    cord.rotation.y = Math.PI * 0.5;
+    cord.position.set(-2.96, 0.42, k * 1.22);
+    bookPivot.add(cord);
+  }
+  // 封面压凹内框线（手工精装质感）
+  const debossMat = matteMat('#46423d');
+  addShadowMesh(bookPivot, new THREE.BoxGeometry(0.05, 0.03, 7.02), debossMat, [-2.46, 0.836, 0]);
+  addShadowMesh(bookPivot, new THREE.BoxGeometry(4.92, 0.015, 0.03), debossMat, [0.22, 0.835, -3.14]);
+  addShadowMesh(bookPivot, new THREE.BoxGeometry(4.92, 0.015, 0.03), debossMat, [0.22, 0.835, 3.14]);
+  addShadowMesh(bookPivot, new THREE.BoxGeometry(0.03, 0.015, 6.28), debossMat, [2.68, 0.835, 0]);
+
+  // 2 枚右下/右上暗旧黄铜书角护片
+  const brassCornerMat = new THREE.MeshStandardMaterial({ color: '#7a5c38', roughness: 0.52, metalness: 0.58 });
+  for (const cz of [-3.30, 3.30]) {
+    addShadowMesh(bookPivot, new THREE.BoxGeometry(0.56, 0.16, 0.48), brassCornerMat, [2.78, 0.76, cz]);
+  }
 
   // 斜向手工缝线（从书脊上方斜穿至右下角，不齐针脚 + 翘起未剪线头）
   const threadMat = matteMat('#a48c74');
@@ -797,35 +820,134 @@ export function buildSpread1Sample({ paper, textures, cutouts, callbacks }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // 第二开页 · 窗帘（木屋大窗剖面 + 转盘控制蕾丝帘开合与婚纱剪影 40–60% 重合）
 // ═══════════════════════════════════════════════════════════════════════════════
+// 程序化手绘木屋木地板 + 复古酒红花纹编织地毯（精准贴合书页微拱曲面，兜底修复空贴图）
+function makeProceduralCabinRugFloorPatch({ width = 5.85, depth = 2.38, x = -0.18, z = -0.44 } = {}) {
+  const c = document.createElement('canvas');
+  c.width = 768; c.height = 384;
+  const g = c.getContext('2d');
+  // 边缘微羽化椭圆木地板基底
+  g.clearRect(0, 0, 768, 384);
+  g.save();
+  g.beginPath();
+  g.roundRect(18, 16, 732, 352, 26);
+  g.clip();
+
+  // 温润老松木宽地板条
+  const planks = 9;
+  const ph = 384 / planks;
+  for (let i = 0; i < planks; i++) {
+    const shadeShift = ((i * 37) % 15) - 7;
+    g.fillStyle = `rgb(${128 + shadeShift}, ${90 + Math.round(shadeShift * 0.7)}, ${58 + Math.round(shadeShift * 0.5)})`;
+    g.fillRect(0, i * ph, 768, ph);
+    g.fillStyle = 'rgba(42, 24, 12, 0.42)';
+    g.fillRect(0, i * ph, 768, 2);
+    // 细木纹
+    g.strokeStyle = 'rgba(66, 38, 18, 0.18)';
+    g.lineWidth = 1.2;
+    for (let k = 0; k < 4; k++) {
+      const yy = i * ph + 8 + k * 9;
+      g.beginPath();
+      g.moveTo(0, yy);
+      g.bezierCurveTo(220, yy + 3, 520, yy - 3, 768, yy + 1);
+      g.stroke();
+    }
+  }
+
+  // 中央手绘复古酒红织花地毯（带米白穗边与菱形北欧织纹）
+  const rx = 186, ry = 88, rw = 360, rh = 208;
+  g.fillStyle = 'rgba(26, 14, 8, 0.28)';
+  g.fillRect(rx + 6, ry + 6, rw, rh);
+  // 流苏穗边
+  g.strokeStyle = '#e7d9bf';
+  g.lineWidth = 2.2;
+  for (let fy = ry + 6; fy <= ry + rh - 6; fy += 8) {
+    g.beginPath();
+    g.moveTo(rx - 14, fy); g.lineTo(rx, fy);
+    g.moveTo(rx + rw, fy); g.lineTo(rx + rw + 14, fy);
+    g.stroke();
+  }
+  g.fillStyle = '#7c282b';
+  g.fillRect(rx, ry, rw, rh);
+  g.strokeStyle = '#dfcaa4';
+  g.lineWidth = 4;
+  g.strokeRect(rx + 12, ry + 12, rw - 24, rh - 24);
+  g.strokeStyle = '#33485c';
+  g.lineWidth = 2.5;
+  g.strokeRect(rx + 22, ry + 22, rw - 44, rh - 44);
+  // 地毯中央暖金菱形织花
+  g.strokeStyle = '#e6cea0';
+  g.lineWidth = 2;
+  for (let ci = 0; ci < 3; ci++) {
+    const cx = rx + 82 + ci * 98;
+    const cy = ry + rh * 0.5;
+    g.beginPath();
+    g.moveTo(cx, cy - 38); g.lineTo(cx + 34, cy); g.lineTo(cx, cy + 38); g.lineTo(cx - 34, cy);
+    g.closePath();
+    g.fillStyle = ci === 1 ? 'rgba(182, 134, 72, 0.42)' : 'rgba(56, 78, 98, 0.42)';
+    g.fill();
+    g.stroke();
+  }
+  // 边缘轻柔纸切边描线
+  g.restore();
+  g.strokeStyle = 'rgba(66, 44, 26, 0.55)';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.roundRect(18, 16, 732, 352, 26);
+  g.stroke();
+
+  const geo = new THREE.PlaneGeometry(width, depth, 20, 4);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i);
+    pos.setZ(i, samplePageArchY(x + lx) + 0.022);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  const m = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      map: tex, roughness: 0.94, metalness: 0, alphaTest: 0.15,
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, 0, z);
+  m.receiveShadow = true;
+  m.renderOrder = 1;
+  return m;
+}
+
 export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
   const root = new THREE.Group();
   root.name = 'page_spread2';
 
-  const cabinStage = new THREE.Group();
-  const timberMat = matteMat('#6f4f35', { normalMap: textures.cardstock_cutout_normal, normalScale: 0.42 });
+  const popHinges = [];
+  function addCabinPop(obj, { x = 0, z = 0, yaw = 0, delay = 0, size = 0.56 } = {}) {
+    const sp = new FlapSpring({ size });
+    const h = hinge(obj, { at: new THREE.Vector3(x, samplePageArchY(x) + 0.022, z), yaw, open: 0, size, delay, spring: sp });
+    root.add(h.group);
+    popHinges.push({ h, delay });
+    return h;
+  }
 
-  // 1) 优先使用独立手绘水彩纸艺完整木屋剖面壳（s3_cabin_shell，高度保持 3.42 烟囱完整入框）
+  // 1) 手绘木地板编织花地毯（贴合书页拱度；若切图为空则自动启用精美手绘编织花毯程序化纹理）
+  const cabinRugFloor = makeCurvedGroundPatch(cutouts, 'env_cabin_rug_floor', {
+    width: 5.85, depth: 2.38, x: -0.18, z: -0.44, yOffset: 0.022, renderOrder: 1,
+  }) || makeProceduralCabinRugFloorPatch({ width: 5.85, depth: 2.38, x: -0.18, z: -0.44 });
+  root.add(cabinRugFloor);
+
+  // 2) 独立手绘水彩纸艺完整木屋剖面壳 + 左侧围合木墙（按各自折痕轴独立弹出，彻底杜绝绕 z=0 掀翻穿模）
   const cabinShellCut = makeLedgerImageCard(cutouts, 's3_cabin_shell', {
     height: 3.42, paper, thickness: 0.08, maxPx: 840, rim: 0,
   });
-  // 手绘木地板编织花地毯 + 劈柴篮（贴合书页拱度，z ∈ [-1.63, +0.75]，彻底替换纯褐底板并完整露出下方账面文字）
-  const cabinRugFloor = makeCurvedGroundPatch(cutouts, 'env_cabin_rug_floor', {
-    width: 5.85, depth: 2.38, x: -0.18, z: -0.44, yOffset: 0.022, renderOrder: 1,
-  });
-  if (cabinRugFloor) {
-    cabinStage.add(cabinRugFloor);
-  } else {
-    addShadowMesh(cabinStage, new THREE.BoxGeometry(5.55, 0.05, 1.65), timberMat, [-0.10, 0.025, -0.82]);
-  }
-
-  // 左侧斜立手绘围合木墙（挂干松枝红果花环，与完整木屋壳围成微缩木屋剧场盒子）
   const cabinSidewallCut = makeLedgerImageCard(cutouts, 'env_cabin_left_sidewall', {
     height: 2.32, paper, thickness: 0.06, rim: 0,
   });
   if (cabinSidewallCut) {
-    cabinSidewallCut.position.set(-2.92, samplePageArchY(-2.92) + 0.024, -0.78);
-    cabinSidewallCut.rotation.y = 0.52;
-    cabinStage.add(cabinSidewallCut);
+    addCabinPop(cabinSidewallCut, { x: -2.92, z: -0.78, yaw: 0.52, delay: 0.02, size: 0.42 });
   }
 
   const curtainLeftCut = makeLedgerImageCard(cutouts, 's3_lace_curtain', {
@@ -842,64 +964,61 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
   const motherCut = makeLedgerImageCard(cutouts, 's3_mother_baby_amber', { height: 1.48, paper, thickness: 0.05, rim: 0 });
   const socksCut = makeLedgerImageCard(cutouts, 's3_table_socks', { height: 1.02, paper, thickness: 0.048, rim: 0 });
 
-  const interiorGroup = new THREE.Group();
   let dressHalo = null;
   let curtainLeft = null;
   let curtainRight = null;
   let dressMats = [];
   let curtainRightMats = [];
 
+  // 木屋外壳与窗帘共挂于 z = -1.55 后墙折痕轴（零穿页、随弹起精准落位）
+  const backWallGroup = new THREE.Group();
   if (cabinShellCut && curtainLeftCut && dressCut && carpCut && motherCut && socksCut) {
-    const shellBaseY = samplePageArchY(-0.10) + 0.026;
-    cabinShellCut.position.set(-0.10, shellBaseY, -1.55);
-    cabinStage.add(cabinShellCut);
+    cabinShellCut.position.set(0, 0, 0);
+    backWallGroup.add(cabinShellCut);
 
-    carpCut.position.set(-1.86, samplePageArchY(-1.86) + 0.026, -0.84);
-    motherCut.position.set(-0.74, samplePageArchY(-0.74) + 0.026, -1.16);
-    // 红桌小袜子精准落在编织地毯中央
-    socksCut.position.set(-0.52, samplePageArchY(-0.52) + 0.028, -0.22);
-    interiorGroup.add(carpCut, motherCut, socksCut);
-
-    const winY = samplePageArchY(1.15) + 0.24;
-    dressCut.position.set(0.86, winY, -1.32);
+    const winY = 0.24;
+    dressCut.position.set(0.96, winY, 0.23);
     dressCut.traverse((o) => { if (o.isMesh && o.material) dressMats.push(...(Array.isArray(o.material) ? o.material : [o.material])); });
     dressHalo = makeSoftGlowHalo(1.5, 0xffe4b0, 0.0);
-    dressHalo.position.set(0.90, winY + 0.86, -1.25);
-    cabinStage.add(dressCut, dressHalo);
+    dressHalo.position.set(1.00, winY + 0.86, 0.30);
+    backWallGroup.add(dressCut, dressHalo);
 
-    curtainLeftCut.position.set(0.80, winY + 0.02, -1.12);
+    curtainLeftCut.position.set(0.90, winY + 0.02, 0.43);
     curtainLeft = curtainLeftCut;
     tagInteractive(curtainLeftCut, { type: 'curtain', pageIndex: 2 });
-    cabinStage.add(curtainLeftCut);
+    backWallGroup.add(curtainLeftCut);
 
     if (curtainRightCut) {
-      curtainRightCut.position.set(1.50, winY + 0.02, -1.06);
+      curtainRightCut.position.set(1.60, winY + 0.02, 0.49);
       curtainRight = curtainRightCut;
       tagInteractive(curtainRightCut, { type: 'curtain', pageIndex: 2 });
       curtainRightCut.traverse((o) => { if (o.isMesh && o.material) curtainRightMats.push(...(Array.isArray(o.material) ? o.material : [o.material])); });
-      cabinStage.add(curtainRightCut);
+      backWallGroup.add(curtainRightCut);
     }
+
+    addCabinPop(backWallGroup, { x: -0.10, z: -1.55, delay: 0.0, size: 0.44 });
+    addCabinPop(motherCut, { x: -0.74, z: -1.16, delay: 0.05, size: 0.36 });
+    addCabinPop(carpCut, { x: -1.86, z: -0.84, delay: 0.07, size: 0.36 });
+    addCabinPop(socksCut, { x: -0.52, z: -0.22, delay: 0.09, size: 0.32 });
   } else {
-    addShadowMesh(cabinStage, new THREE.PlaneGeometry(3.1, 2.2), matteMat('#243857'), [1.25, 1.54, -1.62]);
+    addShadowMesh(backWallGroup, new THREE.PlaneGeometry(3.1, 2.2), matteMat('#243857'), [1.35, 1.54, 0]);
     const curtainMat = new THREE.MeshStandardMaterial({
       map: textures.lace_curtain_alpha, transparent: true, opacity: 0.92, roughness: 0.96, metalness: 0, side: THREE.DoubleSide,
     });
     curtainLeft = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.18), curtainMat);
-    curtainLeft.position.set(1.25, 1.46, -1.18);
-    cabinStage.add(curtainLeft);
+    curtainLeft.position.set(1.35, 1.46, 0.40);
+    backWallGroup.add(curtainLeft);
+    addCabinPop(backWallGroup, { x: -0.10, z: -1.55, delay: 0.02, size: 0.52 });
   }
 
-  // 克制温润的室内暖灯光（调低光晕强度避免把抱婴母亲冲白）
-  const warmSilHalo = makeSoftGlowHalo(2.6, 0xffc66c, 0.20);
+  // 克制温润的室内暖灯光
+  const warmSilHalo = makeSoftGlowHalo(2.6, 0xffc66c, 0.22);
   warmSilHalo.position.set(-1.35, 1.55, -0.85);
-  const warmFloorDecal = makeGroundWarmDecal(4.0, 0xffbe68, 0.18);
+  const warmFloorDecal = makeGroundWarmDecal(4.2, 0xffbe68, 0.20);
   warmFloorDecal.position.set(-1.15, samplePageArchY(-1.15) + 0.048, -0.10);
-  interiorGroup.add(warmSilHalo, warmFloorDecal);
-
-  const interiorLamp = new THREE.PointLight('#ffbd6a', 1.35, 5.4, 1.8);
+  const interiorLamp = new THREE.PointLight('#ffbd6a', 1.45, 5.6, 1.8);
   interiorLamp.position.set(-1.35, 1.95, -0.55);
-  interiorGroup.add(interiorLamp);
-  cabinStage.add(interiorGroup);
+  root.add(warmSilHalo, warmFloorDecal, interiorLamp);
 
   // 3) 右侧页边手绘缝线纸转盘（贴合书页拱度，挂 3D 直触交互标记）
   const wheelGroup = new THREE.Group();
@@ -930,10 +1049,6 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
   tagInteractive(wheelGroup, { type: 'wheel', pageIndex: 2 });
   root.add(wheelGroup);
 
-  const sp = new FlapSpring({ size: 0.72 });
-  const cHinge = hinge(cabinStage, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.72, spring: sp });
-  root.add(cHinge.group);
-
   // 诗意特效 1：婚纱蕾丝窗帘拉开时涌出漫天 3D 翻飞花瓣雨（InstancedMesh 240 片，零 GC）
   const curtainPetalsFX = createCurtainPetalsFX({ samplePageArchY });
   root.add(curtainPetalsFX.group);
@@ -950,13 +1065,13 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
     wheelGroup.rotation.y = -progress * Math.PI * 1.15;
 
     if (curtainLeft) {
-      const lx = THREE.MathUtils.lerp(0.82, 0.48, progress);
+      const lx = THREE.MathUtils.lerp(0.92, 0.58, progress);
       const lsx = THREE.MathUtils.lerp(1.12, 0.50, progress);
       curtainLeft.position.x = lx;
       curtainLeft.scale.x = lsx;
     }
     if (curtainRight) {
-      const rx = THREE.MathUtils.lerp(1.48, 1.88, progress);
+      const rx = THREE.MathUtils.lerp(1.58, 1.98, progress);
       const rsx = THREE.MathUtils.lerp(1.12, 0.38, progress);
       curtainRight.position.x = rx;
       curtainRight.scale.x = rsx;
@@ -990,16 +1105,15 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
     });
     if (dressHalo) dressHalo.material.opacity = smoothOverlap * 0.16;
 
-    interiorLamp.intensity = 1.15 + progress * 0.55;
-    warmSilHalo.material.opacity = 0.16 + progress * 0.12;
+    interiorLamp.intensity = 1.25 + progress * 0.55;
+    warmSilHalo.material.opacity = 0.18 + progress * 0.12;
   }
   applyCurtain(0, { allowBurst: false });
 
   return {
     root,
     onEnter(wasSeen, doneBefore) {
-      cHinge.reset(0);
-      cHinge.set(1, 0.08);
+      popHinges.forEach((item) => { item.h.reset(0); item.h.set(1, item.delay); });
       overlapTimer = 0;
       overlapTriggered = !!doneBefore;
       fullOpenTriggered = !!doneBefore;
@@ -1021,7 +1135,7 @@ export function buildSpread2Curtain({ paper, textures, cutouts, callbacks }) {
     getFxStats: () => curtainPetalsFX.getStats(),
     getProgress: () => progress,
     update(dt, t = 0) {
-      cHinge.update(dt);
+      popHinges.forEach((item) => item.h.update(dt));
       // 蕾丝窗帘随微风轻柔布褶摆动（幅度克制，不穿模）
       const breeze = 0.014 + progress * 0.022;
       if (curtainLeft) curtainLeft.rotation.z = Math.sin(t * 1.85) * breeze;
