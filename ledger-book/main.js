@@ -22,6 +22,7 @@ import {
 } from './ledger-pages-b.js?v=20261223r38';
 import { createPage5ParticleTitle } from './page5-particle-title.js?v=20261224r49';
 import { createPage5RootGrowthController, renderPage5RootPreviewCanvas } from './page5-root-text-fx.js?v=20261224r50b3';
+import { createStarburstFx } from '../starburst-fx.js?v=20261224r50b5';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -65,6 +66,7 @@ const sigConfirmBtn = document.getElementById('btn-sig-confirm');
 const store = createLedgerState();
 const audio = createLedgerAudio();
 const page5TitleFx = createPage5ParticleTitle();
+const ledgerStarburstFx = createStarburstFx();
 const page5RootFx = createPage5RootGrowthController({
   onFrame(growth) {
     if (currentIndex !== 5) return;
@@ -1602,7 +1604,17 @@ function renderMechDock() {
       audio.playPaperFlutter(2);
       page5RootFx.replay();
     });
-    mechDock.append(rootBtn);
+    const starBtn = document.createElement('button');
+    starBtn.type = 'button';
+    starBtn.id = 'ledger-starburst-btn';
+    starBtn.className = 'mech-chip';
+    starBtn.textContent = '星芒';
+    starBtn.title = '单次绽放淡金星芒与放射星轨（不循环）';
+    starBtn.addEventListener('click', () => {
+      audio.playPaperFlutter(2);
+      ledgerStarburstFx.play();
+    });
+    mechDock.append(rootBtn, starBtn);
 
     // 描名字按钮
     const sigBtn = document.createElement('button');

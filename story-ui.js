@@ -1559,6 +1559,22 @@ export function createStoryUI(engine) {
           },
         },
         {
+          id: 'fsv-fx-btn-starburst',
+          icon: UI_ICONS.star,
+          label: '星芒炸开（单次）',
+          enabled: true,
+          title: '播放一次淡金星芒斜升绽放（不循环，真相与合书共用）',
+          run: () => window.__fsvStarburstFx?.play?.(),
+        },
+        {
+          id: 'fsv-fx-btn-titlefx',
+          icon: UI_ICONS.snow,
+          label: '《圣诞书》雪粒聚字',
+          enabled: true,
+          title: '重播《圣诞书》中文字形微雪粒子汇聚（26 Particles）',
+          run: () => window.__fsvTitleParticlesFx?.play?.(),
+        },
+        {
           id: 'fsv-fx-btn-blurin',
           icon: UI_ICONS.snow,
           label: '莉娜台词柔焦',

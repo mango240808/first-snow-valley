@@ -18,10 +18,12 @@ import { createFireworkStation } from './firework-station.js?v=20261223r40';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261223r40';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
 import { createMobileControls } from './mobile-controls.js?v=20261224r46';
-import { createStoryEngine } from './story-engine.js?v=20261224r50b2';
-import { createStoryUI } from './story-ui.js?v=20261224r50b4';
+import { createStoryEngine } from './story-engine.js?v=20261224r50b5';
+import { createStoryUI } from './story-ui.js?v=20261224r50b5';
 import { createStory3DWorld } from './story-3d-world.js?v=20261224r49';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261224r50b2';
+import { createStarburstFx } from './starburst-fx.js?v=20261224r50b5';
+import { createTitleParticlesFx } from './title-particles-fx.js?v=20261224r50b5';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -4769,12 +4771,30 @@ float deckNoise(vec2 p){
     isMobile: isMobileMode,
   });
   const wordFadeChoreo = createWordFadeChoreo();
+  const starburstFx = createStarburstFx();
+  const titleParticlesFx = createTitleParticlesFx();
+  // 左上角《圣诞书》标题自由模式轻点即可随时重播「26 Particles 雪粒聚字」
+  const brandLinkEl = document.querySelector('a.brand');
+  if (brandLinkEl) {
+    brandLinkEl.title = '轻点重播《圣诞书》雪粒聚字';
+    brandLinkEl.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      titleParticlesFx.play();
+    });
+  }
+  window.addEventListener('message', (ev) => {
+    if (ev?.data?.type === 'fsv:trigger-starburst') {
+      starburstFx.play();
+    }
+  });
   storyEngine.setHooks({
     showShortToast: storyUI.showShortToast,
     showSubtitle: storyUI.showSubtitle,
     showSequenceCard: storyUI.showSequenceCard,
     showEndingChoice: storyUI.showEndingChoice,
     showCustomChoice: storyUI.showCustomChoice,
+    playStarburst: (opts) => starburstFx.play(opts),
     playWordFade: (nodeKey, opts = {}) => wordFadeChoreo.play(nodeKey, {
       ...opts,
       onAudioCue: (cue) => {
@@ -4841,7 +4861,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r50b4';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r50b5';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -7554,6 +7574,9 @@ float deckNoise(vec2 p){
     // 任务书：点击「翻开圣诞书 / 进入」后才解锁音频，进谷约 4 秒淡入主线探索 BGM
     ambientAudio.onEnterValley?.();
     if (!FAST_INIT_YIELD && !qs.has('shot')) {
+      window.setTimeout(() => {
+        titleParticlesFx.play();
+      }, 320);
       window.setTimeout(() => {
         window.__story?.triggerOpening?.();
       }, 1200);

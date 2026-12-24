@@ -961,7 +961,8 @@ export function createStoryEngine(hooks = {}) {
         onComplete?.();
       }
     };
-    // 单词消失节点 1（真相揭晓 BGM 停拍同瞬）：believe → lie，半透明棉纸薄纱保留底层 3D 逆升雪花
+    // 单词消失节点 1（真相揭晓 BGM 停拍同瞬）：believe → lie，伴单次克制星芒绽放（只炸 1 次不循环）
+    envHooks.playStarburst?.();
     if (typeof envHooks.playWordFade === 'function') {
       envHooks.playWordFade('truth_reveal', { onComplete: openTruthCard });
     } else {
@@ -1052,6 +1053,7 @@ export function createStoryEngine(hooks = {}) {
       envHooks.onClockChime?.();
       envHooks.onSetPhase?.(1, { silent: true }); // 晨曦
       envHooks.onEndingAudio?.('close_book');
+      envHooks.playStarburst?.();
       handCue = 'r17_finale_close_book';
       if (envHooks.onR17Finale) {
         envHooks.onR17Finale({ phase: 'close_book' });
