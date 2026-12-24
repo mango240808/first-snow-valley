@@ -507,83 +507,145 @@ function createGramophoneCabinet(materials, textures, heroAssets = null) {
 }
 
 // ── 新玩法三：核桃木圣诞黑胶唱片箱 & 4 张独立可点击抽拉圣诞黑胶封套 (`vinyl_record_crate.glb`) ──
+const VINYL_COVER_KEYS = [
+  "cover_01_fuyuzora",
+  "cover_02_bird",
+  "cover_03_hoshi",
+  "cover_04_ego",
+];
+const VINYL_COVER_VER = "v20261224r47";
+
+function getRoomVinylCoverUrl(idx) {
+  const key = VINYL_COVER_KEYS[idx];
+  if (!key) return "";
+  if (typeof window !== "undefined" && window.__FSV_VINYL_COVERS && window.__FSV_VINYL_COVERS[key]) {
+    return window.__FSV_VINYL_COVERS[key];
+  }
+  return `./assets/vinyl/${key}.webp?v=${VINYL_COVER_VER}`;
+}
+
 function makeVinylCoverTexture(title, subtitle, bgHex, accentHex, iconType) {
   const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
+  c.width = 512;
+  c.height = 512;
   const ctx = c.getContext("2d");
-  // 复古米黄外框
+  // 首帧零闪烁复古纸套底图
   ctx.fillStyle = "#e6d8bc";
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
   ctx.fillStyle = bgHex;
-  ctx.fillRect(12, 12, 232, 232);
+  ctx.fillRect(14, 14, 484, 484);
   ctx.strokeStyle = "#d9b05c";
   ctx.lineWidth = 4;
-  ctx.strokeRect(20, 20, 216, 216);
-
-  // 底部暖色装饰条
+  ctx.strokeRect(24, 24, 464, 464);
   ctx.fillStyle = accentHex;
-  ctx.fillRect(22, 186, 212, 48);
-
-  // 居中圣诞图标绘制
-  ctx.save();
-  ctx.translate(128, 126);
-  ctx.fillStyle = "#f7e3b2";
-  if (iconType === 0) {
-    // 暖炉木屋与雪星
-    ctx.beginPath();
-    ctx.moveTo(0, -38);
-    ctx.lineTo(42, -6);
-    ctx.lineTo(-42, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(-30, -6, 60, 38);
-    ctx.fillStyle = "#ffae3c";
-    ctx.fillRect(-10, 4, 20, 18);
-  } else if (iconType === 1) {
-    // 三层圣诞冷杉树
-    for (let t = 0; t < 3; t++) {
-      ctx.beginPath();
-      ctx.moveTo(0, -44 + t * 18);
-      ctx.lineTo(20 + t * 12, -16 + t * 18);
-      ctx.lineTo(-20 - t * 12, -16 + t * 18);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (iconType === 2) {
-    // 极光八芒星
-    for (let k = 0; k < 8; k++) {
-      ctx.rotate(Math.PI / 4);
-      ctx.fillRect(-3, -38, 6, 76);
-    }
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // 金色双圣诞钟
-    for (const sx of [-18, 18]) {
-      ctx.beginPath();
-      ctx.arc(sx, -8, 16, Math.PI, 0);
-      ctx.lineTo(sx + 22, 24);
-      ctx.lineTo(sx - 22, 24);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  ctx.restore();
-
-  // 唱片标题
+  ctx.fillRect(26, 386, 460, 100);
   ctx.fillStyle = "#fff5e0";
-  ctx.font = "bold 24px Georgia, serif";
+  ctx.font = "bold 44px Georgia, serif";
   ctx.textAlign = "center";
-  ctx.fillText(title, 128, 56);
-  ctx.font = "14px sans-serif";
+  ctx.fillText(title, 256, 112);
+  ctx.font = "24px sans-serif";
   ctx.fillStyle = "#f2dcb4";
-  ctx.fillText(subtitle, 128, 214);
+  ctx.fillText(subtitle, 256, 444);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+
+  // 异步载入真实专辑高清封面（离线单文件直读 data URL，线上带版本串）
+  const coverUrl = getRoomVinylCoverUrl(iconType);
+  if (coverUrl && typeof Image !== "undefined") {
+    const img = new Image();
+    img.decoding = "async";
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        // 复古米黄硬卡纸封套外边 + 居中满铺高清专辑封面
+        ctx.fillStyle = "#dfd2b8";
+        ctx.fillRect(0, 0, 512, 512);
+        const pad = 12;
+        const inner = 512 - pad * 2;
+        ctx.drawImage(img, pad, pad, inner, inner);
+        // 极轻的黑胶压痕圆环微影与纸封套边缘做旧
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 246, 228, 0.14)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(256, 256, 218, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(26, 18, 12, 0.34)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(pad, pad, inner, inner);
+        // 左侧书脊微微高光折痕
+        const spineGrad = ctx.createLinearGradient(0, 0, 26, 0);
+        spineGrad.addColorStop(0, "rgba(255, 248, 232, 0.24)");
+        spineGrad.addColorStop(0.55, "rgba(0, 0, 0, 0.14)");
+        spineGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = spineGrad;
+        ctx.fillRect(pad, pad, 26, inner);
+        ctx.restore();
+        tex.needsUpdate = true;
+      } catch (_) {}
+    };
+    img.src = coverUrl;
+  }
+  return tex;
+}
+
+function makeVinylLabelTexture(idx, fallbackHex = 0xb82428) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  const drawChrome = () => {
+    // 外圈典雅金细环 + 居中黑胶转盘轴孔
+    ctx.strokeStyle = "rgba(248, 234, 206, 0.72)";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(128, 128, 122, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#161210";
+    ctx.beginPath();
+    ctx.arc(128, 128, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(244, 226, 192, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
+
+  ctx.fillStyle = `#${(fallbackHex >>> 0).toString(16).padStart(6, "0")}`;
+  ctx.fillRect(0, 0, 256, 256);
+  drawChrome();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const coverUrl = getRoomVinylCoverUrl(idx);
+  if (coverUrl && typeof Image !== "undefined") {
+    const img = new Image();
+    img.decoding = "async";
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        ctx.clearRect(0, 0, 256, 256);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(128, 128, 125, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(img, 0, 0, 256, 256);
+        // 柔和纸标暗角
+        const vig = ctx.createRadialGradient(128, 128, 40, 128, 128, 126);
+        vig.addColorStop(0, "rgba(0,0,0,0)");
+        vig.addColorStop(1, "rgba(18,12,8,0.28)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.restore();
+        drawChrome();
+        tex.needsUpdate = true;
+      } catch (_) {}
+    };
+    img.src = coverUrl;
+  }
   return tex;
 }
 
@@ -606,6 +668,8 @@ function createVinylRecordCrate(materials, heroAssets = null) {
     { idx: 2, title: "HOSHI",     sub: "supercell · 星が瞬く夜に",    bg: "#16355e", acc: "#0d213d", label: 0x25589c },
     { idx: 3, title: "EGO",       sub: "小林未郁 · EGO",              bg: "#9c7022", acc: "#6b4b12", label: 0xd89d28 },
   ];
+  const coverTextures = albumDefs.map((def, i) => makeVinylCoverTexture(def.title, def.sub, def.bg, def.acc, i));
+  const labelTextures = albumDefs.map((def, i) => makeVinylLabelTexture(i, def.label));
 
   // 1) GLB 5 部件装配（Crate_Body + Record_Sleeve_0..3，支持后台异步热挂载，每张封套可独立悬停抽拉 + 点击切歌）
   const glbSlot = heroAssets?.getSlot?.("vinyl_record_crate") || null;
@@ -638,8 +702,7 @@ function createVinylRecordCrate(materials, heroAssets = null) {
       });
       pivot.add(cloned);
       // 在封套正面贴一张清晰复古插画唱片封面贴片（精确贴合封套前表面，赋予清晰北欧文字与插画细节）
-      const def = albumDefs[i];
-      const coverTex = makeVinylCoverTexture(def.title, def.sub, def.bg, def.acc, i);
+      const coverTex = coverTextures[i];
       const coverMat = new THREE.MeshStandardMaterial({
         map: coverTex,
         roughness: 0.72,
@@ -684,14 +747,14 @@ function createVinylRecordCrate(materials, heroAssets = null) {
       pivot.userData.noBatch = true;
       pivot.userData.noLightmap = true;
       const coverMat = new THREE.MeshStandardMaterial({
-        map: makeVinylCoverTexture(def.title, def.sub, def.bg, def.acc, i),
+        map: coverTextures[i],
         roughness: 0.74,
       });
       const jacket = bevelBox(0.30, 0.30, 0.010, 0.002, coverMat, -0.022, 0.17 + lifts[i], slotZs[i]);
       jacket.rotation.x = -0.095 - i * 0.01;
       const disc = cylinder(0.14, 0.14, 0.004, vinylBlack, 0.072, 0.17 + lifts[i], slotZs[i], 24);
       disc.rotation.x = Math.PI / 2 - 0.095 - i * 0.01;
-      const lbl = cylinder(0.046, 0.046, 0.005, new THREE.MeshStandardMaterial({ color: def.label, roughness: 0.55 }), 0.072, 0.17 + lifts[i], slotZs[i], 16);
+      const lbl = cylinder(0.046, 0.046, 0.005, new THREE.MeshStandardMaterial({ map: labelTextures[i], color: 0xffffff, roughness: 0.55 }), 0.072, 0.17 + lifts[i], slotZs[i], 20);
       lbl.rotation.x = Math.PI / 2 - 0.095 - i * 0.01;
       pivot.add(jacket, disc, lbl);
       setInteractive(pivot, `vinyl-record-${i}`);
@@ -719,6 +782,7 @@ function createVinylRecordCrate(materials, heroAssets = null) {
     group: root,
     hasGlb,
     albumDefs,
+    labelTextures,
     setHovered(idx) {
       hoveredIdx = typeof idx === "number" ? idx : -1;
     },
@@ -1435,6 +1499,12 @@ export function createRoom(materials, textures, heroAssets = null) {
 
   // 新玩法三：核桃木圣诞黑胶唱片箱（精确定位于留声机右前方开阔橡木地板，与书柜/留声机/地毯均保持 >= 10cm 零穿模净空）
   const vinylCrate = createVinylRecordCrate(materials, heroAssets);
+  // 留声机转盘默认贴上第 1 张黑胶专辑圆形碟心
+  if (gramophone.platterLabelMat && vinylCrate.labelTextures?.[0]) {
+    gramophone.platterLabelMat.map = vinylCrate.labelTextures[0];
+    gramophone.platterLabelMat.color.setHex(0xffffff);
+    gramophone.platterLabelMat.needsUpdate = true;
+  }
   vinylCrate.group.position.set(-2.02, 0, 0.08);
   vinylCrate.group.rotation.y = Math.PI * 0.36;
   room.add(vinylCrate.group);
@@ -1474,8 +1544,17 @@ export function createRoom(materials, textures, heroAssets = null) {
       gramPlaying = !!on;
       if (trackMeta && typeof trackMeta.index === "number") {
         vinylCrate.setPlaying(gramPlaying ? trackMeta.index : -1);
-        if (trackMeta.labelColor && gramophone.platterLabelMat) {
-          gramophone.platterLabelMat.color.setHex(trackMeta.labelColor);
+        if (gramophone.platterLabelMat) {
+          const lblTex = vinylCrate.labelTextures?.[trackMeta.index];
+          if (lblTex) {
+            gramophone.platterLabelMat.map = lblTex;
+            gramophone.platterLabelMat.color.setHex(0xffffff);
+            gramophone.platterLabelMat.needsUpdate = true;
+          } else if (trackMeta.labelColor) {
+            gramophone.platterLabelMat.map = null;
+            gramophone.platterLabelMat.color.setHex(trackMeta.labelColor);
+            gramophone.platterLabelMat.needsUpdate = true;
+          }
         }
         if (trackMeta.noteColor && gramophone.notes?.material) {
           gramophone.notes.material.color.setHex(trackMeta.noteColor);

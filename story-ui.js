@@ -1,4 +1,4 @@
-import { createStoryMinigames } from './story-minigames.js?v=20261223r36';
+import { createStoryMinigames } from './story-minigames.js?v=20261224r47';
 import { dissolveElementToDust } from './leibox-dust-burn.js?v=20261223r36';
 
 /**

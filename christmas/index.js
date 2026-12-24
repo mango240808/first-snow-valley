@@ -3,9 +3,9 @@ import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261224r46";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r46";
-import { createRoom } from "./scene/room.js?v=20261224r46";
+import { createRoom } from "./scene/room.js?v=20261224r47";
 import { createBouquetStudio } from "../bouquet-studio.js?v=20261223r40";
-import { createVinylShelf } from "../vinyl-shelf.js?v=20261222r33";
+import { createVinylShelf } from "../vinyl-shelf.js?v=20261224r47";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
 import { createFireplace } from "./scene/fireplace.js?v=20261224r43";
@@ -13,7 +13,7 @@ import { createTree } from "./scene/tree.js?v=20261224r43";
 import { createTable } from "./scene/table.js?v=20261222r26";
 import { createOutside } from "./outside.js?v=20261224r43";
 import { createLighting } from "./lighting.js?v=20261224r46";
-import { AudioEngine } from "./audio.js?v=20261222r33";
+import { AudioEngine } from "./audio.js?v=20261224r47";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
 import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
 
@@ -1237,7 +1237,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     vinylHudEl.className = "vinyl-now-playing";
     vinylHudEl.setAttribute("aria-hidden", "true");
     vinylHudEl.innerHTML =
-      '<span id="vinyl-hud-dot" class="vinyl-hud-dot" aria-hidden="true"></span>' +
+      '<span id="vinyl-hud-dot" class="vinyl-hud-dot" aria-hidden="true"><span class="vinyl-hud-art"></span></span>' +
       '<span id="vinyl-hud-title" class="vinyl-hud-title"></span>' +
       '<button type="button" id="vinyl-hud-next" class="vinyl-hud-btn">下一张</button>' +
       '<button type="button" id="vinyl-hud-stop" class="vinyl-hud-btn vinyl-hud-btn-stop">抬针</button>';
@@ -1264,8 +1264,19 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (playing) {
       const meta = audio.getTrackMetadata()[sharedState.gramophoneTrack];
       if (meta) {
-        if (vinylHudTitleEl) vinylHudTitleEl.textContent = `🎵 ${meta.name} · ${meta.subtitle}`;
-        if (vinylHudDotEl) vinylHudDotEl.style.background = `#${meta.labelColor.toString(16).padStart(6, "0")}`;
+        if (vinylHudTitleEl) vinylHudTitleEl.textContent = `${meta.name} · ${meta.subtitle}`;
+        if (vinylHudDotEl) {
+          const artEl = vinylHudDotEl.querySelector(".vinyl-hud-art");
+          if (artEl) {
+            if (meta.coverUrl) {
+              artEl.style.backgroundImage = `url("${meta.coverUrl}")`;
+              artEl.style.backgroundColor = "#1a1410";
+            } else {
+              artEl.style.backgroundImage = "";
+              artEl.style.backgroundColor = `#${meta.labelColor.toString(16).padStart(6, "0")}`;
+            }
+          }
+        }
       }
     }
   }

@@ -25,8 +25,260 @@ const MINI_ICONS = {
 
 export function createStoryMinigames(engine, { onModalChange = null } = {}) {
   let activeModal = null;
+  let activeCleanup = null;
+
+  function ensureMinigameStyles() {
+    if (document.getElementById('fsv-mg-r47-style')) return;
+    const st = document.createElement('style');
+    st.id = 'fsv-mg-r47-style';
+    st.textContent = `
+      .fsv-mini-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 172;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        background: rgba(10, 7, 5, 0.84);
+      }
+      .fsv-mini-card {
+        position: relative;
+        max-height: 92dvh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 20px 22px 18px;
+        font-family: var(--font-serif, "Songti SC", "Noto Serif SC", Georgia, serif);
+      }
+      .fsv-mg-grid2 {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: 12px;
+        align-items: stretch;
+      }
+      .fsv-mg-canvas-box {
+        position: relative;
+        border-radius: 5px;
+        overflow: hidden;
+        border: 1px solid rgba(214, 179, 126, 0.34);
+        background: #17120e;
+        box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.55);
+      }
+      .fsv-mg-canvas-box canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        touch-action: none;
+      }
+      .fsv-mg-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 10px;
+        margin-top: 10px;
+      }
+      .fsv-mg-btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+      }
+      .fsv-mg-btn {
+        min-height: 36px;
+        padding: 6px 13px;
+        border-radius: 3px;
+        border: 1px solid rgba(214, 179, 126, 0.38);
+        background: rgba(38, 27, 20, 0.92);
+        color: #f3e6cf;
+        font-family: inherit;
+        font-size: 12.5px;
+        letter-spacing: 0.06em;
+        cursor: pointer;
+        transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+      }
+      .fsv-mg-btn:hover {
+        background: rgba(58, 40, 28, 0.96);
+        border-color: rgba(235, 198, 138, 0.68);
+      }
+      .fsv-mg-btn:active { transform: translateY(1px); }
+      .fsv-mg-btn.is-primary {
+        border-color: rgba(234, 192, 126, 0.72);
+        background: linear-gradient(180deg, #9b3536, #742123);
+        color: #fff6e6;
+        font-weight: 600;
+      }
+      .fsv-mg-btn.is-done {
+        border-color: rgba(154, 196, 136, 0.56);
+        background: rgba(34, 52, 36, 0.88);
+        color: #dff2d6;
+      }
+      .fsv-mg-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .fsv-mg-slider-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 8px 12px;
+        border-radius: 4px;
+        background: rgba(28, 20, 14, 0.90);
+        border: 1px solid rgba(214, 179, 126, 0.28);
+      }
+      .fsv-mg-slider-bar label {
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        color: #e4cfa8;
+        white-space: nowrap;
+      }
+      .fsv-mg-range {
+        flex: 1;
+        accent-color: #c98f42;
+        cursor: pointer;
+        height: 22px;
+      }
+      .fsv-mg-log {
+        margin: 10px 0 0;
+        padding: 8px 11px;
+        border-radius: 3px;
+        border-left: 2.5px solid #c9964e;
+        background: rgba(34, 24, 17, 0.72);
+        font-size: 12.8px;
+        line-height: 1.65;
+        color: #efe2cb;
+      }
+      .fsv-mg-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 3px;
+        border: 1px solid rgba(214, 179, 126, 0.36);
+        background: rgba(26, 18, 13, 0.88);
+        font-size: 11.5px;
+        color: #e9d2a8;
+      }
+      @media (max-width: 640px) {
+        .fsv-mg-grid2 { grid-template-columns: 1fr; }
+      }
+      @media (max-height: 460px) {
+        .fsv-mini-modal { padding: 6px; }
+        .fsv-mini-card { padding: 10px 14px 10px; max-height: 96dvh; }
+        .fsv-mini-card h3 { font-size: 15.5px !important; margin: 2px 0 6px !important; }
+        .fsv-mg-grid2 { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 8px; }
+        .fsv-mg-canvas-box canvas { max-height: 152px; width: auto; max-width: 100%; margin: 0 auto; }
+        .fsv-mg-controls { margin-top: 6px; gap: 6px; }
+        .fsv-mg-log { margin-top: 6px; padding: 5px 9px; font-size: 11.5px; line-height: 1.42; }
+        .fsv-mg-slider-bar { margin-top: 6px; padding: 4px 9px; }
+        .fsv-mg-btn { min-height: 30px; padding: 4px 9px; font-size: 11.5px; }
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function playMiniSfx(kind, freq = 523.25) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!window.__fsvMiniAudioCtx) window.__fsvMiniAudioCtx = new AC();
+      const ctx = window.__fsvMiniAudioCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+
+      if (kind === 'music_note') {
+        const osc = ctx.createOscillator();
+        const over = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        over.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        over.frequency.setValueAtTime(freq * 2, now);
+        g.gain.setValueAtTime(0.0008, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.85);
+        const og = ctx.createGain();
+        og.gain.value = 0.22;
+        osc.connect(g);
+        over.connect(og);
+        og.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        over.start(now);
+        osc.stop(now + 0.9);
+        over.stop(now + 0.9);
+      } else if (kind === 'screw' || kind === 'focus_lock') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(kind === 'focus_lock' ? 1320 : 860, now);
+        osc.frequency.exponentialRampToValueAtTime(kind === 'focus_lock' ? 1760 : 420, now + 0.075);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.08, now + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      } else if (kind === 'wood_open') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(165, now);
+        osc.frequency.exponentialRampToValueAtTime(72, now + 0.16);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.20);
+      } else if (kind === 'paper_gear' || kind === 'pen_tick') {
+        const dur = kind === 'paper_gear' ? 0.13 : 0.09;
+        const len = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = kind === 'paper_gear' ? 1450 : 2400;
+        bp.Q.value = 1.6;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.065, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(ctx.destination);
+        src.start(now);
+      } else if (kind === 'knit_stitch' || kind === 'lantern_on') {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        const f0 = kind === 'lantern_on' ? 660 : 520;
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(kind === 'lantern_on' ? 990 : 320, now + 0.12);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.07, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      }
+    } catch (_) {}
+  }
 
   function closeActive() {
+    if (activeCleanup) {
+      try { activeCleanup(); } catch (_) {}
+      activeCleanup = null;
+    }
     if (activeModal) {
       activeModal.remove();
       activeModal = null;
@@ -34,22 +286,31 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     }
   }
 
-  function makeShell(title, kicker, bodyHtml, { maxW = 580, parchment = false } = {}) {
+  function makeShell(title, kicker, bodyHtml, { maxW = 620, parchment = false } = {}) {
+    ensureMinigameStyles();
     closeActive();
     const wrap = document.createElement('div');
     wrap.className = 'fsv-mini-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:172;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(5,9,18,0.84);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);';
     const cardBg = parchment
-      ? "background:linear-gradient(165deg,rgba(246,238,222,0.80),rgba(234,221,196,0.85)),url('./assets/ui/paper_grain.webp') center/280px repeat;color:#2b1f15;border:1px solid #a88248;border-radius:3px;box-shadow:0 32px 84px rgba(0,0,0,0.74);"
-      : 'background:linear-gradient(180deg,rgba(14,20,32,0.96),rgba(8,13,22,0.98));color:#f3eadb;border-top:1px solid rgba(230,189,118,0.52);border-bottom:1px solid rgba(230,189,118,0.34);border-radius:2px;box-shadow:0 32px 84px rgba(0,0,0,0.76);';
+      ? "background:linear-gradient(165deg,rgba(246,238,222,0.96),rgba(234,221,196,0.97)),url('./assets/ui/paper_grain.webp') center/280px repeat;color:#2b1f15;border:1px solid #a88248;border-radius:4px;box-shadow:0 32px 84px rgba(0,0,0,0.74);"
+      : 'background:linear-gradient(180deg,#251b14 0%,#17110d 100%);color:#f3eadb;border:1px solid rgba(214,179,126,0.44);outline:1px solid rgba(214,179,126,0.14);outline-offset:-5px;border-radius:5px;box-shadow:0 32px 84px rgba(0,0,0,0.78);';
     wrap.innerHTML = `
-      <div class="fsv-mini-card" style="position:relative;width:min(${maxW}px,94vw);max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:24px 26px 20px;${cardBg}">
-        <button type="button" class="fsv-mini-x" aria-label="关闭" style="position:absolute;top:10px;right:12px;width:30px;height:30px;border:none;background:transparent;color:inherit;opacity:0.72;font-size:22px;cursor:pointer;">×</button>
-        <div style="font-family:var(--font-serif,Georgia,serif);font-size:11px;letter-spacing:0.22em;color:${parchment ? '#8a6230' : '#e6bd76'};">${kicker}</div>
-        <h3 style="margin:5px 0 12px;font-family:var(--font-serif,Georgia,serif);font-size:20px;font-weight:600;letter-spacing:0.06em;">${title}</h3>
+      <div class="fsv-mini-card" style="width:min(${maxW}px,95vw);${cardBg}">
+        <button type="button" class="fsv-mini-x" aria-label="关闭" style="position:absolute;top:10px;right:12px;width:32px;height:32px;border:1px solid ${parchment ? 'rgba(138,98,48,0.28)' : 'rgba(214,179,126,0.26)'};border-radius:3px;background:transparent;color:inherit;opacity:0.82;font-size:19px;line-height:1;cursor:pointer;">×</button>
+        <div style="font-size:11px;letter-spacing:0.20em;color:${parchment ? '#8a6230' : '#dfba7c'};">${kicker}</div>
+        <h3 style="margin:4px 0 11px;font-size:19px;font-weight:600;letter-spacing:0.06em;">${title}</h3>
         <div class="fsv-mini-body">${bodyHtml}</div>
       </div>
     `;
+    const onEsc = (e) => {
+      if (e.code === 'Escape' || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeActive();
+      }
+    };
+    window.addEventListener('keydown', onEsc, true);
+    activeCleanup = () => window.removeEventListener('keydown', onEsc, true);
     wrap.querySelector('.fsv-mini-x').addEventListener('click', (e) => { e.stopPropagation(); closeActive(); });
     wrap.addEventListener('click', (e) => { if (e.target === wrap) closeActive(); });
     document.body.appendChild(wrap);
@@ -58,299 +319,1367 @@ export function createStoryMinigames(engine, { onModalChange = null } = {}) {
     return wrap;
   }
 
-  // ── 1. 测绘仪测量小游戏（三点测绘 → 桥段永远差一截） ───────────────────────
-  function openTheodoliteSurvey() {
-    const measured = new Set();
-    const wrap = makeShell(
-      '黄铜测绘仪 · 山谷等高线测绘',
-      '第三年验证 · 桥段测量',
-      `
-        <canvas id="fsv-survey-cv" width="520" height="230" style="width:100%;height:auto;border-radius:10px;border:1px solid rgba(226,198,144,0.28);background:#151d30;display:block;margin-bottom:12px;"></canvas>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <button type="button" class="fsv-jbtn" data-pt="cabin">📐 测绘木屋高程</button>
-          <button type="button" class="fsv-jbtn" data-pt="ridge">🏔️ 测绘北岭山脊</button>
-          <button type="button" class="fsv-jbtn" data-pt="bridge">🌉 测绘跨河木桥</button>
-        </div>
-        <div id="fsv-survey-log" style="font-size:13.5px;line-height:1.7;min-height:44px;color:#e9dfc9;">转动黄铜照准部，依次对准三处地标记录等高线。</div>
-      `,
-    );
-    const cv = wrap.querySelector('#fsv-survey-cv');
-    const ctx = cv.getContext('2d');
-    const logEl = wrap.querySelector('#fsv-survey-log');
-
-    function redraw() {
-      ctx.fillStyle = '#f2e8d4';
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      // 淡网格与等高线
-      ctx.strokeStyle = 'rgba(130,104,68,0.16)';
-      ctx.lineWidth = 1;
-      for (let x = 20; x < cv.width; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke(); }
-      for (let y = 20; y < cv.height; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke(); }
-
-      // 河道
-      ctx.fillStyle = 'rgba(116,158,196,0.28)';
-      ctx.beginPath();
-      ctx.moveTo(220, 0); ctx.quadraticCurveTo(260, 115, 210, 230);
-      ctx.lineTo(295, 230); ctx.quadraticCurveTo(340, 115, 300, 0); ctx.closePath();
-      ctx.fill();
-
-      ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#5d472f';
-      ctx.fillText('初雪河', 246, 206);
-
-      if (measured.has('cabin')) {
-        ctx.strokeStyle = '#6c4223'; ctx.lineWidth = 2;
-        ctx.strokeRect(72, 112, 54, 42);
-        ctx.fillStyle = '#4a2e19'; ctx.fillText('木屋 1,624m ✓', 58, 170);
-      }
-      if (measured.has('ridge')) {
-        ctx.strokeStyle = '#2d4b72'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(30, 56); ctx.lineTo(260, 38); ctx.lineTo(490, 58); ctx.stroke();
-        ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = '#9a6e38';
-        ctx.beginPath(); ctx.moveTo(260, 12); ctx.lineTo(260, 74); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#2d4b72'; ctx.fillText('北岭直折线 !', 218, 28);
-      }
-      if (measured.has('bridge')) {
-        // 桥段永远在河中央断开，差一截到不了对岸
-        ctx.strokeStyle = '#8b2e26'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(132, 126); ctx.lineTo(256, 126); ctx.stroke();
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(139,46,38,0.45)';
-        ctx.beginPath(); ctx.moveTo(262, 126); ctx.lineTo(368, 126); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#8b2e26'; ctx.fillText('纸页中缝 · 差 4.2m', 238, 114);
-        ctx.fillStyle = '#5f4b36'; ctx.fillText('对岸（空白）', 376, 130);
-      }
-    }
-    redraw();
-
-    wrap.querySelectorAll('[data-pt]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const pt = btn.dataset.pt;
-        measured.add(pt);
-        redraw();
-        if (pt === 'cabin') logEl.textContent = '木屋坐标闭合：1,624 m，门廊与壁炉尺寸严丝合缝。';
-        else if (pt === 'ridge') {
-          logEl.textContent = '北岭山脊线笔直得像拿尺子折出来的——测绘目镜里出现一道纸白折痕。';
-          engine.addDoubt('stars_nailed', { silent: true });
-        } else if (pt === 'bridge') {
-          logEl.textContent = '跨河木桥的等高线画到河中央突然断了。无论重测几次，桥段永远差着最后四米到不了对岸。';
-          engine.addDoubt('bridge_paper_edge', { silent: true });
-        }
-        if (measured.size === 3) {
-          engine.markMinigameDone('survey');
-          logEl.textContent += '（已记入测绘怀疑日志）';
-        }
-      });
-    });
+  function addCleanup(fn) {
+    const prev = activeCleanup;
+    activeCleanup = () => {
+      try { fn?.(); } catch (_) {}
+      try { prev?.(); } catch (_) {}
+    };
   }
 
-  // ── 2. 纸偶回忆漫步（操控小纸偶埃利亚斯沿小路相遇挂灯）───────────────────────
+  // ── 1. 黄铜经纬仪目镜瞄准 + 合像调焦测绘（三点测绘 → 桥段永远差 4.2m） ─────────
+  function openTheodoliteSurvey() {
+    const targets = [
+      {
+        id: 'cabin',
+        label: '极光木屋',
+        az: -38,
+        el: -2,
+        focusTrue: 34,
+        doneLog: '木屋高程闭合：1,624.0 m。门廊、烟囱与壁炉石基严丝合缝。',
+      },
+      {
+        id: 'ridge',
+        label: '北岭山脊',
+        az: 2,
+        el: 18,
+        focusTrue: 76,
+        doneLog: '合焦瞬间，北岭雪峰脊线竟然直得像用裁纸尺折过——目镜深处浮出一道淡白书脊折痕。',
+      },
+      {
+        id: 'bridge',
+        label: '跨河木桥',
+        az: 40,
+        el: -8,
+        focusTrue: 55,
+        doneLog: '十字分划板反复校准，桥墩等高线画到河心突然中断：无论重测几次，桥段永远差 4.2m 到不了对岸。',
+      },
+    ];
+    const measured = new Set();
+    let curAz = -18;
+    let curEl = 2;
+    let focusVal = 12;
+    let animAz = curAz;
+    let animEl = curEl;
+    let lockedId = null;
+    let drawAnim = { cabin: 0, ridge: 0, bridge: 0 };
+
+    const wrap = makeShell(
+      '黄铜测绘仪 · 目镜合焦测绘',
+      '第三年验证 · 光学合像测距',
+      `
+        <div class="fsv-mg-grid2">
+          <div class="fsv-mg-canvas-box">
+            <canvas id="fsv-survey-scope" width="320" height="252" style="cursor:grab;"></canvas>
+          </div>
+          <div class="fsv-mg-canvas-box" style="background:#efe4cc;">
+            <canvas id="fsv-survey-map" width="300" height="252"></canvas>
+          </div>
+        </div>
+        <div class="fsv-mg-slider-bar">
+          <label for="fsv-survey-focus">合焦旋钮</label>
+          <input id="fsv-survey-focus" class="fsv-mg-range" type="range" min="0" max="100" value="12" />
+          <span id="fsv-survey-status" class="fsv-mg-badge">寻找地标</span>
+        </div>
+        <div class="fsv-mg-controls">
+          <div class="fsv-mg-btn-row">
+            <button type="button" class="fsv-mg-btn" data-aim="cabin">瞄准木屋</button>
+            <button type="button" class="fsv-mg-btn" data-aim="ridge">瞄准北岭</button>
+            <button type="button" class="fsv-mg-btn" data-aim="bridge">瞄准木桥</button>
+          </div>
+          <button type="button" class="fsv-mg-btn is-primary" id="fsv-survey-record" disabled>合焦后记入测绘簿</button>
+        </div>
+        <p id="fsv-survey-log" class="fsv-mg-log">在左镜中拖拽转动照准部（或点击下方方位按钮）对准地标，再微调「合焦旋钮」使双影完全重叠。</p>
+      `,
+      { maxW: 690 },
+    );
+
+    const scopeCv = wrap.querySelector('#fsv-survey-scope');
+    const sCtx = scopeCv.getContext('2d');
+    const mapCv = wrap.querySelector('#fsv-survey-map');
+    const mCtx = mapCv.getContext('2d');
+    const focusEl = wrap.querySelector('#fsv-survey-focus');
+    const statusEl = wrap.querySelector('#fsv-survey-status');
+    const recBtn = wrap.querySelector('#fsv-survey-record');
+    const logEl = wrap.querySelector('#fsv-survey-log');
+
+    let dragging = false;
+    let dragStart = null;
+    scopeCv.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      dragging = true;
+      scopeCv.style.cursor = 'grabbing';
+      scopeCv.setPointerCapture?.(e.pointerId);
+      dragStart = { x: e.clientX, y: e.clientY, az: curAz, el: curEl };
+    });
+    scopeCv.addEventListener('pointermove', (e) => {
+      if (!dragging || !dragStart) return;
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      curAz = Math.max(-56, Math.min(56, dragStart.az - dx * 0.28));
+      curEl = Math.max(-22, Math.min(30, dragStart.el + dy * 0.22));
+    });
+    const stopDrag = () => { dragging = false; scopeCv.style.cursor = 'grab'; dragStart = null; };
+    scopeCv.addEventListener('pointerup', stopDrag);
+    scopeCv.addEventListener('pointercancel', stopDrag);
+
+    focusEl.addEventListener('input', () => {
+      focusVal = Number(focusEl.value);
+    });
+
+    function getAimedTarget() {
+      let best = null;
+      let bestD = 999;
+      for (const t of targets) {
+        const d = Math.hypot(animAz - t.az, animEl - t.el);
+        if (d < 13 && d < bestD) { best = t; bestD = d; }
+      }
+      return best;
+    }
+
+    function recordTarget(t) {
+      if (!t) return;
+      const wasNew = !measured.has(t.id);
+      measured.add(t.id);
+      playMiniSfx('focus_lock');
+      setTimeout(() => playMiniSfx('pen_tick'), 110);
+      logEl.textContent = t.doneLog;
+      if (t.id === 'ridge') engine.addDoubt('stars_nailed', { silent: true });
+      if (t.id === 'bridge') engine.addDoubt('bridge_paper_edge', { silent: true });
+      wrap.querySelectorAll('[data-aim]').forEach((b) => {
+        if (measured.has(b.dataset.aim)) b.classList.add('is-done');
+      });
+      if (measured.size === 3) {
+        engine.markMinigameDone('survey');
+        if (wasNew) logEl.textContent += '（三处等高线已全部记入测绘手记）';
+      }
+    }
+
+    recBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const t = getAimedTarget();
+      if (t && Math.abs(focusVal - t.focusTrue) <= 8) recordTarget(t);
+    });
+
+    wrap.querySelectorAll('[data-aim]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const t = targets.find((x) => x.id === btn.dataset.aim);
+        if (!t) return;
+        curAz = t.az;
+        curEl = t.el;
+        playMiniSfx('screw');
+        logEl.textContent = `照准部已转向「${t.label}」，请滑动合焦旋钮使目镜双影叠合清晰。`;
+      });
+    });
+
+    function drawScopeWorld(ctx, cx, cy, ox, oy, alpha) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // 远山与极光幕
+      const ridgeY = cy - (18 - oy) * 3.1;
+      ctx.strokeStyle = 'rgba(130, 214, 198, 0.34)';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(cx - 220, ridgeY - 38);
+      ctx.quadraticCurveTo(cx - ox * 3, ridgeY - 62, cx + 220, ridgeY - 32);
+      ctx.stroke();
+
+      // 北岭山脊（中间刻意呈现纸页直折痕）
+      ctx.fillStyle = '#24354f';
+      ctx.beginPath();
+      ctx.moveTo(cx - 240, cy + 140);
+      ctx.lineTo(cx - 125 - ox * 3.1, ridgeY + 26);
+      ctx.lineTo(cx + (2 - ox) * 3.1, ridgeY - 6);
+      ctx.lineTo(cx + 135 - ox * 3.1, ridgeY + 24);
+      ctx.lineTo(cx + 240, cy + 140);
+      ctx.closePath();
+      ctx.fill();
+      // 折痕白线（合焦时明显）
+      ctx.strokeStyle = 'rgba(248, 236, 206, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(cx + (2 - ox) * 3.1, ridgeY - 22);
+      ctx.lineTo(cx + (2 - ox) * 3.1, ridgeY + 46);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 木屋（az = -38, el = -2）
+      const cabX = cx + (-38 - ox) * 3.2;
+      const cabY = cy - (-2 - oy) * 3.1;
+      ctx.fillStyle = '#4f311d';
+      ctx.fillRect(cabX - 24, cabY - 4, 48, 28);
+      ctx.fillStyle = '#dce6f2';
+      ctx.beginPath();
+      ctx.moveTo(cabX - 31, cabY - 3);
+      ctx.lineTo(cabX, cabY - 25);
+      ctx.lineTo(cabX + 31, cabY - 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f8ba58';
+      ctx.fillRect(cabX - 11, cabY + 4, 9, 10);
+      ctx.fillRect(cabX + 4, cabY + 4, 9, 10);
+
+      // 跨河木桥（az = 40, el = -8，右侧断口）
+      const brX = cx + (40 - ox) * 3.2;
+      const brY = cy - (-8 - oy) * 3.1;
+      ctx.fillStyle = 'rgba(72, 118, 162, 0.56)';
+      ctx.fillRect(brX - 42, brY + 8, 84, 34);
+      ctx.strokeStyle = '#c89b62';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(brX - 42, brY + 6);
+      ctx.quadraticCurveTo(brX - 16, brY - 6, brX + 4, brY - 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(220, 96, 78, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(brX + 6, brY - 2);
+      ctx.lineTo(brX + 40, brY + 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    function drawNotebook() {
+      const w = mapCv.width, h = mapCv.height;
+      mCtx.fillStyle = '#efe4cc';
+      mCtx.fillRect(0, 0, w, h);
+      // 纸格与手绘外框
+      mCtx.strokeStyle = 'rgba(136, 104, 64, 0.16)';
+      mCtx.lineWidth = 1;
+      for (let x = 18; x < w; x += 22) { mCtx.beginPath(); mCtx.moveTo(x, 0); mCtx.lineTo(x, h); mCtx.stroke(); }
+      for (let y = 18; y < h; y += 22) { mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(w, y); mCtx.stroke(); }
+      mCtx.strokeStyle = 'rgba(132, 96, 52, 0.45)';
+      mCtx.strokeRect(8, 8, w - 16, h - 16);
+
+      // 冰川河道淡蓝水彩
+      mCtx.fillStyle = 'rgba(104, 146, 184, 0.25)';
+      mCtx.beginPath();
+      mCtx.moveTo(136, 10); mCtx.quadraticCurveTo(164, 126, 126, h - 10);
+      mCtx.lineTo(186, h - 10); mCtx.quadraticCurveTo(222, 126, 192, 10);
+      mCtx.closePath();
+      mCtx.fill();
+
+      mCtx.fillStyle = '#5c4328';
+      mCtx.font = 'italic 11px Georgia, serif';
+      mCtx.fillText('SURVEY LOG · 1965', 16, 24);
+      mCtx.font = '11px "Songti SC", Georgia, serif';
+      mCtx.fillText('初雪河', 148, h - 18);
+
+      // 逐笔绘制已测绘目标
+      if (drawAnim.cabin > 0.01) {
+        const p = drawAnim.cabin;
+        mCtx.strokeStyle = '#5b361a';
+        mCtx.lineWidth = 2;
+        mCtx.strokeRect(32, 124, 46 * p, 34 * p);
+        if (p > 0.6) {
+          mCtx.fillStyle = '#472a14';
+          mCtx.fillText('木屋 1,624m ✓', 24, 174);
+        }
+      }
+      if (drawAnim.ridge > 0.01) {
+        const p = drawAnim.ridge;
+        mCtx.strokeStyle = '#29486e';
+        mCtx.lineWidth = 2;
+        mCtx.beginPath();
+        mCtx.moveTo(20, 68);
+        mCtx.lineTo(20 + 132 * p, 68 - 22 * p);
+        if (p > 0.5) mCtx.lineTo(152 + 126 * ((p - 0.5) * 2), 46 + 24 * ((p - 0.5) * 2));
+        mCtx.stroke();
+        if (p > 0.7) {
+          mCtx.setLineDash([4, 3]);
+          mCtx.strokeStyle = '#9a6830';
+          mCtx.beginPath(); mCtx.moveTo(152, 26); mCtx.lineTo(152, 86); mCtx.stroke();
+          mCtx.setLineDash([]);
+          mCtx.fillStyle = '#29486e';
+          mCtx.fillText('北岭直折线 !', 118, 40);
+        }
+      }
+      if (drawAnim.bridge > 0.01) {
+        const p = drawAnim.bridge;
+        mCtx.strokeStyle = '#8b2b22';
+        mCtx.lineWidth = 3;
+        mCtx.beginPath();
+        mCtx.moveTo(84, 140);
+        mCtx.lineTo(84 + 78 * p, 140);
+        mCtx.stroke();
+        if (p > 0.75) {
+          mCtx.setLineDash([4, 4]);
+          mCtx.strokeStyle = 'rgba(139, 43, 34, 0.52)';
+          mCtx.beginPath(); mCtx.moveTo(166, 140); mCtx.lineTo(234, 140); mCtx.stroke();
+          mCtx.setLineDash([]);
+          mCtx.fillStyle = '#8b2b22';
+          mCtx.fillText('中缝断口 · 差 4.2m', 132, 128);
+          mCtx.fillStyle = '#6c563e';
+          mCtx.fillText('对岸（空白）', 214, 156);
+        }
+      }
+    }
+
+    let rafId = 0;
+    const renderFrame = () => {
+      if (!document.body.contains(wrap)) return;
+      animAz += (curAz - animAz) * 0.14;
+      animEl += (curEl - animEl) * 0.14;
+      for (const id of ['cabin', 'ridge', 'bridge']) {
+        if (measured.has(id) && drawAnim[id] < 1) drawAnim[id] = Math.min(1, drawAnim[id] + 0.06);
+      }
+
+      const w = scopeCv.width, h = scopeCv.height;
+      const cx = w * 0.5, cy = h * 0.5, r = Math.min(w, h) * 0.44;
+      sCtx.fillStyle = '#120d0a';
+      sCtx.fillRect(0, 0, w, h);
+
+      const aimed = getAimedTarget();
+      const focusErr = aimed ? Math.abs(focusVal - aimed.focusTrue) : 28;
+      const focused = !!(aimed && focusErr <= 8);
+
+      // 圆形光学目镜剪裁
+      sCtx.save();
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      sCtx.clip();
+      const skyG = sCtx.createLinearGradient(0, cy - r, 0, cy + r);
+      skyG.addColorStop(0, '#0c1628');
+      skyG.addColorStop(0.65, '#192a44');
+      skyG.addColorStop(1, '#223146');
+      sCtx.fillStyle = skyG;
+      sCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+      // 光学合像双影偏移（越接近合焦，左右重影越重合）
+      const splitPx = Math.min(22, focusErr * 0.42);
+      drawScopeWorld(sCtx, cx - splitPx * 0.5, cy, animAz, animEl, 0.85);
+      if (splitPx > 1.2) {
+        drawScopeWorld(sCtx, cx + splitPx * 0.5, cy, animAz, animEl, 0.46);
+      }
+
+      // 十字丝分划板
+      sCtx.strokeStyle = focused ? 'rgba(246, 212, 134, 0.88)' : 'rgba(220, 200, 166, 0.48)';
+      sCtx.lineWidth = focused ? 1.4 : 1;
+      sCtx.beginPath();
+      sCtx.moveTo(cx - r, cy); sCtx.lineTo(cx - 12, cy);
+      sCtx.moveTo(cx + 12, cy); sCtx.lineTo(cx + r, cy);
+      sCtx.moveTo(cx, cy - r); sCtx.lineTo(cx, cy - 12);
+      sCtx.moveTo(cx, cy + 12); sCtx.lineTo(cx, cy + r);
+      sCtx.stroke();
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, focused ? 14 : 18, 0, Math.PI * 2);
+      sCtx.stroke();
+      sCtx.restore();
+
+      // 黄铜目镜外圈 + 刻度
+      sCtx.strokeStyle = focused ? '#e4b86a' : '#9c7844';
+      sCtx.lineWidth = 5;
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+      sCtx.stroke();
+
+      // 顶部方位角读数与底部水平气泡
+      sCtx.fillStyle = '#dec494';
+      sCtx.font = '11px Georgia, serif';
+      sCtx.textAlign = 'center';
+      sCtx.fillText(`AZ ${animAz >= 0 ? '+' : ''}${animAz.toFixed(1)}°  ·  EL ${animEl.toFixed(1)}°`, cx, 16);
+
+      const bubW = 76;
+      sCtx.fillStyle = 'rgba(30, 22, 16, 0.9)';
+      sCtx.fillRect(cx - bubW / 2, h - 18, bubW, 10);
+      sCtx.strokeStyle = 'rgba(218, 182, 122, 0.5)';
+      sCtx.strokeRect(cx - bubW / 2, h - 18, bubW, 10);
+      const bubX = cx + Math.max(-28, Math.min(28, (focusVal - (aimed ? aimed.focusTrue : 50)) * 0.55));
+      sCtx.fillStyle = focused ? '#b8e08a' : '#d6a456';
+      sCtx.beginPath();
+      sCtx.arc(bubX, h - 13, 3.8, 0, Math.PI * 2);
+      sCtx.fill();
+
+      if (aimed) {
+        if (focused) {
+          statusEl.textContent = `${aimed.label} · 已合焦`;
+          recBtn.disabled = false;
+          if (lockedId !== aimed.id) {
+            lockedId = aimed.id;
+            playMiniSfx('focus_lock');
+          }
+        } else {
+          statusEl.textContent = `${aimed.label} · 调焦中`;
+          recBtn.disabled = true;
+          lockedId = null;
+        }
+      } else {
+        statusEl.textContent = '拖拽搜寻地标';
+        recBtn.disabled = true;
+        lockedId = null;
+      }
+
+      drawNotebook();
+      rafId = requestAnimationFrame(renderFrame);
+    };
+    rafId = requestAnimationFrame(renderFrame);
+    addCleanup(() => cancelAnimationFrame(rafId));
+  }
+
+  // ── 2. 纸偶回忆漫步（三层剪纸立体推拉剧场：丝滑拉条 + 围巾/提灯摆动 + 点灯）────
   function openPaperDollMemory() {
     const st = engine.getState();
     const soloMode = st.year >= 4 || st.phase === 'truth' || st.phase === 'ending';
     const wrap = makeShell(
-      soloMode ? '纸偶回忆 · 空着的位置' : '纸偶回忆 · 那年的雪夜小径',
-      '茶几微缩剧场 · 纸偶漫步',
+      soloMode ? '纸艺微缩剧场 · 空着的位置' : '纸艺微缩剧场 · 那年的雪夜木桥',
+      '茶几手造纸偶戏 · 推拉条互动',
       `
-        <canvas id="fsv-doll-cv" width="520" height="220" style="width:100%;height:auto;border-radius:10px;border:1px solid rgba(226,198,144,0.3);background:#17223a;display:block;margin-bottom:10px;"></canvas>
-        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
-          <div style="display:flex;gap:8px;">
-            <button type="button" class="fsv-jbtn" id="fsv-doll-left">◀ 往回走</button>
-            <button type="button" class="fsv-jbtn is-primary" id="fsv-doll-right">往前走 ▶</button>
-            <button type="button" class="fsv-jbtn" id="fsv-doll-lamp">🏮 一起挂灯</button>
-          </div>
-          <span id="fsv-doll-msg" style="font-size:13px;color:#eadfc9;">${soloMode ? '小径尽头只留着浅浅的纸面压痕。' : '带着小埃利亚斯往前走，去桥边遇见莉娜。'}</span>
+        <div class="fsv-mg-canvas-box">
+          <canvas id="fsv-doll-cv" width="580" height="236" style="cursor:ew-resize;"></canvas>
         </div>
+        <div class="fsv-mg-slider-bar">
+          <label for="fsv-doll-slider">纸艺推拉条</label>
+          <input id="fsv-doll-slider" class="fsv-mg-range" type="range" min="0" max="100" value="8" />
+          <button type="button" class="fsv-mg-btn is-primary" id="fsv-doll-lamp">点亮近处路灯</button>
+        </div>
+        <p id="fsv-doll-msg" class="fsv-mg-log">${
+          soloMode
+            ? '拖动纸艺拉条（或按 ← / →），带着小埃利亚斯走过木桥。桥尾只留着浅浅的纸面人形压痕。'
+            : '拖动纸艺拉条（或按 ← / →）牵引纸偶埃利亚斯穿过雪夜木桥，沿途点亮三盏路灯去见莉娜。'
+        }</p>
       `,
+      { maxW: 640 },
     );
+
     const cv = wrap.querySelector('#fsv-doll-cv');
     const ctx = cv.getContext('2d');
+    const sliderEl = wrap.querySelector('#fsv-doll-slider');
+    const lampBtn = wrap.querySelector('#fsv-doll-lamp');
     const msgEl = wrap.querySelector('#fsv-doll-msg');
-    let eliasX = 88;
-    let lenaX = 410;
-    let lanternsLit = 0;
-    let stepT = 0;
 
-    function drawDoll(x, y, coat, accent, isLena, ghost = false) {
+    const lamps = [
+      { x: 185, lit: false },
+      { x: 305, lit: false },
+      { x: 420, lit: false },
+    ];
+    const flakes = Array.from({ length: 34 }, (_, i) => ({
+      x: (i * 53) % 580,
+      y: (i * 29) % 210,
+      r: 1.1 + (i % 3) * 0.75,
+      sp: 0.25 + (i % 5) * 0.14,
+      ph: i * 0.9,
+    }));
+    const footprints = [];
+
+    let targetProgress = 0.08;
+    let curProgress = 0.08;
+    let prevX = 76;
+    let walkPhase = 0;
+    let velSmooth = 0;
+    let metNotified = false;
+
+    function syncProgress(p) {
+      targetProgress = Math.max(0.04, Math.min(0.96, p));
+      sliderEl.value = String(Math.round(targetProgress * 100));
+    }
+
+    sliderEl.addEventListener('input', () => {
+      targetProgress = Math.max(0.04, Math.min(0.96, Number(sliderEl.value) / 100));
+    });
+
+    let dragCv = false;
+    cv.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      const r = cv.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width;
+      const py = ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height;
+      // 点击灯柱可直接点亮
+      for (const lm of lamps) {
+        if (!lm.lit && Math.abs(px - lm.x) < 28 && py > 72 && py < 176) {
+          lightLamp(lm);
+          return;
+        }
+      }
+      dragCv = true;
+      cv.setPointerCapture?.(e.pointerId);
+      syncProgress((px - 56) / 410);
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!dragCv) return;
+      const r = cv.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width;
+      syncProgress((px - 56) / 410);
+    });
+    const endCv = () => { dragCv = false; };
+    cv.addEventListener('pointerup', endCv);
+    cv.addEventListener('pointercancel', endCv);
+
+    const onKey = (e) => {
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); syncProgress(targetProgress + 0.06); }
+      else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); syncProgress(targetProgress - 0.06); }
+      else if (e.code === 'Space') { e.preventDefault(); lightNearestLamp(); }
+    };
+    window.addEventListener('keydown', onKey);
+    addCleanup(() => window.removeEventListener('keydown', onKey));
+
+    function lightLamp(lm) {
+      if (!lm || lm.lit) return;
+      lm.lit = true;
+      playMiniSfx('lantern_on');
+      const litCnt = lamps.filter((l) => l.lit).length;
+      msgEl.textContent = litCnt >= 3
+        ? '三盏桥灯在雪夜依次亮起，暖黄光晕映在剪纸雪坡上。'
+        : `点亮了第 ${litCnt} 盏木桥路灯，继续向右推拉前行吧。`;
+      if (litCnt >= 3) engine.markMinigameDone('doll_walk');
+    }
+
+    function lightNearestLamp() {
+      const eliasX = 62 + curProgress * 400;
+      const unlit = lamps.filter((l) => !l.lit).sort((a, b) => Math.abs(a.x - eliasX) - Math.abs(b.x - eliasX));
+      if (unlit.length) lightLamp(unlit[0]);
+    }
+    lampBtn.addEventListener('click', (e) => { e.stopPropagation(); lightNearestLamp(); });
+
+    function drawCutoutDoll(x, y, { isLena = false, ghost = false, tilt = 0, bob = 0, sway = 0 }) {
       ctx.save();
-      ctx.translate(x, y + Math.sin(stepT * 0.5) * 2.5);
+      ctx.translate(x, y + bob);
+      ctx.rotate(tilt);
+
       if (ghost) {
-        ctx.strokeStyle = 'rgba(232,208,166,0.45)';
+        // 第 4–5 年对岸纸面空人形压痕（立体凹槽阴影 + 虚线裁边）
+        ctx.fillStyle = 'rgba(244, 232, 206, 0.09)';
+        ctx.strokeStyle = 'rgba(232, 204, 154, 0.56)';
+        ctx.lineWidth = 1.4;
         ctx.setLineDash([4, 3]);
-        ctx.strokeRect(-14, -46, 28, 46);
-        ctx.beginPath(); ctx.arc(0, -58, 12, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-13, 0); ctx.lineTo(-9, -40); ctx.lineTo(9, -40); ctx.lineTo(13, 0); ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -52, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.setLineDash([]);
         ctx.restore();
         return;
       }
-      // 白色纸艺模切边
-      ctx.fillStyle = '#fbf7ee';
-      ctx.fillRect(-16, -48, 32, 50);
-      ctx.beginPath(); ctx.arc(0, -60, 14, 0, Math.PI * 2); ctx.fill();
-      // 衣服
-      ctx.fillStyle = coat;
+
+      // 纸模底部压槽接触影
+      ctx.fillStyle = 'rgba(10, 8, 6, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 14, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 手工厚卡纸白边剪影
+      ctx.fillStyle = '#f8f0df';
+      ctx.beginPath();
       if (isLena) {
-        ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.lineTo(8, -42); ctx.lineTo(-8, -42); ctx.closePath(); ctx.fill();
+        ctx.moveTo(-16, 1); ctx.lineTo(-10, -44); ctx.lineTo(10, -44); ctx.lineTo(16, 1);
       } else {
-        ctx.fillRect(-12, -44, 24, 44);
+        ctx.roundRect?.(-14, -46, 28, 47, 4) || ctx.rect(-14, -46, 28, 47);
       }
-      ctx.fillStyle = accent;
-      ctx.fillRect(-12, -44, 24, 7);
-      // 脸 + 腮红
-      ctx.fillStyle = '#f3d4bc';
-      ctx.beginPath(); ctx.arc(0, -60, 11, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#2a2220';
-      ctx.fillRect(-4, -62, 2.5, 2.5); ctx.fillRect(2.5, -62, 2.5, 2.5);
-      ctx.fillStyle = 'rgba(218,120,112,0.55)';
-      ctx.beginPath(); ctx.arc(-6, -57, 2.5, 0, Math.PI * 2); ctx.arc(6, -57, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -55, 13, 0, Math.PI * 2); ctx.fill();
+
+      // 暖铜/深蓝大衣
+      ctx.fillStyle = isLena ? '#8e282e' : '#253954';
+      ctx.beginPath();
+      if (isLena) {
+        ctx.moveTo(-13, -1); ctx.lineTo(-8, -41); ctx.lineTo(8, -41); ctx.lineTo(13, -1); ctx.closePath();
+      } else {
+        ctx.roundRect?.(-11, -43, 22, 42, 3) || ctx.rect(-11, -43, 22, 42);
+      }
+      ctx.fill();
+
+      // 随行风飘动的围巾尾
+      ctx.strokeStyle = isLena ? '#e6cfa2' : '#b83c32';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-9, -41); ctx.lineTo(9, -41);
+      ctx.stroke();
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-7, -40);
+      ctx.quadraticCurveTo(-16 - sway * 6, -34, -20 - sway * 11, -26 + Math.abs(sway) * 2);
+      ctx.stroke();
+
+      // 面部与毛呢小帽
+      ctx.fillStyle = '#f2d3b8';
+      ctx.beginPath(); ctx.arc(0, -55, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isLena ? '#5a3a26' : '#2c231e';
+      ctx.beginPath(); ctx.arc(0, -58, 10.5, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+      ctx.fillStyle = '#241b16';
+      ctx.fillRect(-4, -56, 2, 2.2); ctx.fillRect(3, -56, 2, 2.2);
+
+      // 埃利亚斯手提摇曳小铜灯
+      if (!isLena) {
+        const lx = 15 + sway * 3.5;
+        const ly = -24 + Math.abs(sway) * 1.5;
+        const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 24);
+        lg.addColorStop(0, 'rgba(255, 208, 120, 0.72)');
+        lg.addColorStop(1, 'rgba(255, 184, 82, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath(); ctx.arc(lx, ly, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#c89b52';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(10, -34); ctx.lineTo(lx, ly - 4); ctx.stroke();
+        ctx.fillStyle = '#ffcf72';
+        ctx.fillRect(lx - 3.5, ly - 4, 7, 9);
+      }
       ctx.restore();
     }
 
-    function render() {
-      ctx.fillStyle = '#152036';
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      // 雪坡与纸折线
-      ctx.fillStyle = '#d8e4f0';
-      ctx.fillRect(0, 162, cv.width, 58);
-      ctx.strokeStyle = 'rgba(255,244,218,0.22)';
-      ctx.beginPath(); ctx.moveTo(260, 0); ctx.lineTo(260, 220); ctx.stroke();
-
-      // 挂灯
-      for (let i = 0; i < 3; i++) {
-        const lx = 175 + i * 85;
-        ctx.strokeStyle = '#6d5840';
-        ctx.beginPath(); ctx.moveTo(lx, 162); ctx.lineTo(lx, 96); ctx.stroke();
-        if (i < lanternsLit) {
-          const g = ctx.createRadialGradient(lx, 102, 2, lx, 102, 26);
-          g.addColorStop(0, 'rgba(255,214,128,0.95)');
-          g.addColorStop(1, 'rgba(255,190,96,0)');
-          ctx.fillStyle = g;
-          ctx.beginPath(); ctx.arc(lx, 102, 26, 0, Math.PI * 2); ctx.fill();
+    let rafId = 0;
+    const render = (nowTs) => {
+      if (!document.body.contains(wrap)) return;
+      const t = nowTs * 0.001;
+      curProgress += (targetProgress - curProgress) * 0.14;
+      const eliasX = 62 + curProgress * 400;
+      const dx = eliasX - prevX;
+      prevX = eliasX;
+      velSmooth += (dx - velSmooth) * 0.25;
+      if (Math.abs(dx) > 0.12) {
+        walkPhase += Math.abs(dx) * 0.24;
+        if (footprints.length === 0 || Math.abs(footprints[footprints.length - 1] - eliasX) > 18) {
+          footprints.push(eliasX);
+          if (footprints.length > 26) footprints.shift();
         }
-        ctx.fillStyle = i < lanternsLit ? '#ffcf76' : '#586274';
-        ctx.fillRect(lx - 4, 98, 8, 10);
       }
 
-      drawDoll(eliasX, 166, '#1f3258', '#b83730', false, false);
-      drawDoll(lenaX, 166, '#8e232e', '#dcc8a8', true, soloMode);
-    }
-    render();
+      const w = cv.width, h = cv.height;
+      // 剧场夜空与折痕背景（层 1）
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#0f1726');
+      bg.addColorStop(0.6, '#1a273d');
+      bg.addColorStop(1, '#263344');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
 
-    function move(dx) {
-      stepT += 1;
-      eliasX = Math.max(46, Math.min(378, eliasX + dx));
-      if (!soloMode && Math.abs(eliasX - lenaX) < 52) {
-        msgEl.textContent = '两个小纸偶靠在一起轻轻摇晃：“慢些，桥上滑。”';
-        engine.markMinigameDone('doll_walk');
-      } else if (soloMode && eliasX > 330) {
-        msgEl.textContent = '只剩他一个人站在纸面压痕旁。那年一起挂的灯，现在替她亮着。';
-        engine.markMinigameDone('doll_walk');
+      // 视差偏移
+      const par = (curProgress - 0.5) * 18;
+      // 远山剪纸层（层 2）
+      ctx.fillStyle = '#213148';
+      ctx.beginPath();
+      ctx.moveTo(-20, 176);
+      ctx.lineTo(95 - par * 0.4, 78);
+      ctx.lineTo(205 - par * 0.4, 128);
+      ctx.lineTo(310 - par * 0.4, 62);
+      ctx.lineTo(445 - par * 0.4, 118);
+      ctx.lineTo(600, 74);
+      ctx.lineTo(600, 190);
+      ctx.lineTo(-20, 190);
+      ctx.closePath();
+      ctx.fill();
+      // 中缝折痕
+      ctx.strokeStyle = 'rgba(248, 232, 196, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(w * 0.5, 0); ctx.lineTo(w * 0.5, h); ctx.stroke();
+
+      // 中景冷杉剪影
+      ctx.fillStyle = '#15242c';
+      for (const tx of [68, 128, 250, 368, 494, 534]) {
+        const sx = tx - par * 0.85;
+        ctx.beginPath();
+        ctx.moveTo(sx, 108); ctx.lineTo(sx - 18, 166); ctx.lineTo(sx + 18, 166); ctx.closePath();
+        ctx.fill();
       }
-      render();
-    }
 
-    wrap.querySelector('#fsv-doll-left').addEventListener('click', (e) => { e.stopPropagation(); move(-28); });
-    wrap.querySelector('#fsv-doll-right').addEventListener('click', (e) => { e.stopPropagation(); move(28); });
-    wrap.querySelector('#fsv-doll-lamp').addEventListener('click', (e) => {
-      e.stopPropagation();
-      lanternsLit = Math.min(3, lanternsLit + 1);
-      msgEl.textContent = lanternsLit >= 3
-        ? '三盏小灯全亮了，纸雪在暖光里轻轻落着。'
-        : `点亮了第 ${lanternsLit} 盏路灯。`;
-      if (lanternsLit >= 3) engine.markMinigameDone('doll_walk');
-      render();
-    });
+      // 木桥拱栏与雪坡地面（层 3）
+      ctx.fillStyle = '#d7e2ee';
+      ctx.beginPath();
+      ctx.moveTo(0, 174);
+      ctx.quadraticCurveTo(w * 0.5, 162, w, 174);
+      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+      ctx.fill();
+      // 木桥护栏细柱
+      ctx.strokeStyle = '#5e4028';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(155, 152); ctx.quadraticCurveTo(295, 144, 435, 152);
+      ctx.stroke();
+      for (let bx = 165; bx <= 425; bx += 32) {
+        ctx.beginPath(); ctx.moveTo(bx, 150); ctx.lineTo(bx, 172); ctx.stroke();
+      }
+
+      // 纸雪脚印
+      ctx.fillStyle = 'rgba(116, 134, 158, 0.42)';
+      for (const fx of footprints) {
+        ctx.beginPath(); ctx.ellipse(fx, 176, 4.5, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 三盏木桥路灯
+      for (const lm of lamps) {
+        ctx.strokeStyle = '#6c4d32';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(lm.x, 172); ctx.lineTo(lm.x, 102); ctx.lineTo(lm.x + 12, 102); ctx.stroke();
+        if (lm.lit) {
+          const glow = ctx.createRadialGradient(lm.x + 12, 110, 2, lm.x + 12, 110, 44);
+          glow.addColorStop(0, 'rgba(255, 218, 132, 0.85)');
+          glow.addColorStop(0.45, 'rgba(255, 178, 86, 0.28)');
+          glow.addColorStop(1, 'rgba(255, 166, 72, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(lm.x + 12, 110, 44, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = lm.lit ? '#ffd67a' : '#4f5868';
+        ctx.fillRect(lm.x + 8, 106, 8, 11);
+      }
+
+      // 两个纸偶
+      const lenaX = 486;
+      const groundY = (x) => 174 - Math.sin(((x) / w) * Math.PI) * 7;
+      drawCutoutDoll(lenaX, groundY(lenaX), { isLena: true, ghost: soloMode, tilt: Math.sin(t * 1.4) * 0.025 });
+      drawCutoutDoll(eliasX, groundY(eliasX), {
+        isLena: false,
+        ghost: false,
+        tilt: Math.max(-0.14, Math.min(0.14, velSmooth * 0.022)),
+        bob: Math.abs(Math.sin(walkPhase)) * -3.5,
+        sway: Math.max(-1.2, Math.min(1.2, velSmooth * 0.22)) + Math.sin(t * 2.2) * 0.14,
+      });
+
+      // 飘雪纸片
+      ctx.fillStyle = 'rgba(244, 248, 255, 0.72)';
+      for (const fl of flakes) {
+        fl.y = (fl.y + fl.sp) % (h - 28);
+        const sx = (fl.x + Math.sin(t * 1.2 + fl.ph) * 8 + w) % w;
+        ctx.beginPath(); ctx.arc(sx, fl.y, fl.r, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 剧场两侧暗红帷幕暗框（纸戏盒景深收口）
+      const curtL = ctx.createLinearGradient(0, 0, 26, 0);
+      curtL.addColorStop(0, '#2d1414'); curtL.addColorStop(1, 'rgba(45, 20, 20, 0)');
+      ctx.fillStyle = curtL; ctx.fillRect(0, 0, 26, h);
+      const curtR = ctx.createLinearGradient(w - 26, 0, w, 0);
+      curtR.addColorStop(0, 'rgba(45, 20, 20, 0)'); curtR.addColorStop(1, '#2d1414');
+      ctx.fillStyle = curtR; ctx.fillRect(w - 26, 0, 26, h);
+
+      // 走到对岸触发结局语
+      if (!metNotified && eliasX >= 426) {
+        metNotified = true;
+        engine.markMinigameDone('doll_walk');
+        playMiniSfx('lantern_on');
+        msgEl.textContent = soloMode
+          ? '桥尽头只剩一道浅浅的纸面压痕。他站定在那里，让手里这盏灯替她再亮一会儿。'
+          : '两个小纸偶在雪桥尽头轻轻并肩：“慢些，桥上滑。这一盏灯我们一起挂。”';
+      }
+
+      const unlitLeft = lamps.some((l) => !l.lit);
+      lampBtn.disabled = !unlitLeft;
+      lampBtn.textContent = unlitLeft ? '点亮近处路灯' : '三盏灯已全亮';
+
+      rafId = requestAnimationFrame(render);
+    };
+    rafId = requestAnimationFrame(render);
+    addCleanup(() => cancelAnimationFrame(rafId));
   }
 
-  // ── 3. 音乐盒补音 & 织袜节奏 & 拆钟看纸齿轮 ─────────────────────────────────
+  // ── 3. 拆钟看纸齿轮（可拆卸背板 + 真实啮合纸齿轮） / 音乐盒滚筒补音 / 织袜真针脚 ──
   function openRhythmOrClockMini(mode = 'music') {
     if (mode === 'clock') {
-      engine.addDoubt('clock_1147', { silent: true });
-      engine.markMinigameDone('clock_gears');
-      makeShell(
-        '壁炉摆钟背面 · 纸齿轮内芯',
+      const wrap = makeShell(
+        '壁炉摆钟背面 · 手工纸齿轮内芯',
         '第二年验证 · 停在 11:47',
         `
-          <div style="text-align:center;padding:14px 0 8px;">
-            <svg viewBox="0 0 220 130" width="220" height="130" style="max-width:100%;">
-              <circle cx="80" cy="68" r="36" fill="#ede1c6" stroke="#8e6d3b" stroke-width="2" stroke-dasharray="6 4"/>
-              <circle cx="80" cy="68" r="10" fill="#232c42"/>
-              <circle cx="136" cy="48" r="24" fill="#f3e8d1" stroke="#8e6d3b" stroke-width="2" stroke-dasharray="5 3"/>
-              <circle cx="136" cy="48" r="7" fill="#232c42"/>
-              <circle cx="144" cy="94" r="18" fill="#e6d6b5" stroke="#8e6d3b" stroke-width="2" stroke-dasharray="4 3"/>
-              <text x="110" y="122" text-anchor="middle" fill="#e5c589" font-size="11">11:47 · 纸剪齿轮卡在最后一格</text>
-            </svg>
+          <div class="fsv-mg-canvas-box">
+            <canvas id="fsv-clock-cv" width="560" height="248" style="cursor:pointer;"></canvas>
           </div>
-          <p style="font-size:14px;line-height:1.8;margin:6px 0 0;">他轻轻拨开胡桃木钟背板——里面没有冰冷的黄铜发条，只有三枚浅黄色厚纸剪出来的齿轮。难怪秒针永远在原地轻轻抖动。</p>
+          <div class="fsv-mg-controls">
+            <div class="fsv-mg-btn-row">
+              <button type="button" class="fsv-mg-btn is-primary" id="fsv-clock-step-btn">旋松黄铜背板螺钉</button>
+              <button type="button" class="fsv-mg-btn" id="fsv-clock-push-btn" disabled>拨动主齿轮推向 12:00</button>
+            </div>
+            <span id="fsv-clock-badge" class="fsv-mg-badge">步骤 1 / 3 · 拆开背板</span>
+          </div>
+          <p id="fsv-clock-log" class="fsv-mg-log">胡桃木摆钟的秒针一直在 11:47 处轻颤。点击背板两侧黄铜螺钉（或下方按钮），打开后盖一探究竟。</p>
         `,
+        { maxW: 620 },
       );
+
+      const cv = wrap.querySelector('#fsv-clock-cv');
+      const ctx = cv.getContext('2d');
+      const stepBtn = wrap.querySelector('#fsv-clock-step-btn');
+      const pushBtn = wrap.querySelector('#fsv-clock-push-btn');
+      const badgeEl = wrap.querySelector('#fsv-clock-badge');
+      const logEl = wrap.querySelector('#fsv-clock-log');
+
+      let screwL = 0; // 0 -> 1 拧出
+      let screwR = 0;
+      let lidOpen = 0; // 0 -> 1 掀开
+      let lidTarget = 0;
+      let mainAngle = 0;
+      let jamOffset = 0;
+      let jamVel = 0;
+      let pushTries = 0;
+      let clueUnlocked = false;
+      let dragGear = false;
+      let dragStartAngle = 0;
+
+      const screwPos = [{ x: 158, y: 124 }, { x: 402, y: 124 }];
+
+      function drawPaperGear(x, y, r, teeth, rot, fill, missingToothIdx = -1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = '#7c5b2e';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        const step = (Math.PI * 2) / teeth;
+        for (let i = 0; i < teeth; i++) {
+          const a0 = i * step;
+          const a1 = a0 + step * 0.22;
+          const a2 = a0 + step * 0.56;
+          const a3 = a0 + step * 0.78;
+          const outR = (i === missingToothIdx) ? (r - 2) : (r + 9);
+          const inR = r - 3;
+          if (i === 0) ctx.moveTo(Math.cos(a0) * inR, Math.sin(a0) * inR);
+          else ctx.lineTo(Math.cos(a0) * inR, Math.sin(a0) * inR);
+          ctx.lineTo(Math.cos(a1) * outR, Math.sin(a1) * outR);
+          ctx.lineTo(Math.cos(a2) * outR, Math.sin(a2) * outR);
+          ctx.lineTo(Math.cos(a3) * inR, Math.sin(a3) * inR);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 手工剪纸内部圆规刻线与轴孔
+        ctx.strokeStyle = 'rgba(122, 88, 44, 0.34)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#251a12';
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(7, r * 0.22), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#b48a4e';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function tryPushGear() {
+        if (lidOpen < 0.85) return;
+        pushTries += 1;
+        jamVel = 0.28;
+        playMiniSfx('paper_gear');
+        if (pushTries >= 2 && !clueUnlocked) {
+          clueUnlocked = true;
+          engine.addDoubt('clock_1147', { silent: true });
+          engine.markMinigameDone('clock_gears');
+          badgeEl.textContent = '线索落定 · 缺齿纸芯';
+          pushBtn.classList.add('is-done');
+          pushBtn.textContent = '已发现缺齿卡口';
+          logEl.textContent = '齿轮总在第 47 格弹回——里面根本没有冰冷的黄铜发条，只有三枚发黄厚纸剪出的齿轮，最后一齿被温柔剪空，让时间永远停在 11:47。';
+        } else if (!clueUnlocked) {
+          badgeEl.textContent = '步骤 3 / 3 · 卡在 11:47';
+          logEl.textContent = '厚纸齿轮发出细微沙沙摩擦声，刚转到下一格就受阻弹回！再拨一次看清卡滞点。';
+        }
+      }
+
+      function advanceLid() {
+        if (screwL < 1) {
+          screwL = 1;
+          playMiniSfx('screw');
+          logEl.textContent = '左侧黄铜螺钉已旋松，再拧开右侧螺钉即可掀开胡桃木背板。';
+          stepBtn.textContent = '旋松右侧螺钉';
+        } else if (screwR < 1) {
+          screwR = 1;
+          playMiniSfx('screw');
+          logEl.textContent = '两颗螺钉已取下，点「掀开胡桃木背板」查看机芯。';
+          stepBtn.textContent = '掀开胡桃木背板';
+        } else if (lidTarget < 1) {
+          lidTarget = 1;
+          playMiniSfx('wood_open');
+          stepBtn.disabled = true;
+          stepBtn.classList.add('is-done');
+          stepBtn.textContent = '背板已打开';
+          pushBtn.disabled = false;
+          pushBtn.classList.add('is-primary');
+          badgeEl.textContent = '步骤 2 / 3 · 拨动纸齿轮';
+          logEl.textContent = '背板掀开，里面竟是三枚发黄卡纸剪出的齿轮！拖动大齿轮或点「拨动主齿轮」试着推向 12:00。';
+        }
+      }
+
+      stepBtn.addEventListener('click', (e) => { e.stopPropagation(); advanceLid(); });
+      pushBtn.addEventListener('click', (e) => { e.stopPropagation(); tryPushGear(); });
+
+      cv.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const r = cv.getBoundingClientRect();
+        const px = ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width;
+        const py = ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height;
+        if (lidTarget < 1) {
+          if (screwL < 1 && Math.hypot(px - screwPos[0].x, py - screwPos[0].y) < 36) { advanceLid(); return; }
+          if (screwR < 1 && Math.hypot(px - screwPos[1].x, py - screwPos[1].y) < 36) { advanceLid(); return; }
+          advanceLid();
+          return;
+        }
+        if (Math.hypot(px - 210, py - 132) < 88) {
+          dragGear = true;
+          cv.setPointerCapture?.(e.pointerId);
+          dragStartAngle = Math.atan2(py - 132, px - 210);
+        } else {
+          tryPushGear();
+        }
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!dragGear) return;
+        const r = cv.getBoundingClientRect();
+        const px = ((e.clientX - r.left) / Math.max(1, r.width)) * cv.width;
+        const py = ((e.clientY - r.top) / Math.max(1, r.height)) * cv.height;
+        const a = Math.atan2(py - 132, px - 210);
+        let da = a - dragStartAngle;
+        if (da > Math.PI) da -= Math.PI * 2;
+        if (da < -Math.PI) da += Math.PI * 2;
+        dragStartAngle = a;
+        jamOffset = Math.max(-0.18, Math.min(0.32, jamOffset + da));
+        if (jamOffset > 0.24) {
+          dragGear = false;
+          tryPushGear();
+        }
+      });
+      const stopG = () => { dragGear = false; };
+      cv.addEventListener('pointerup', stopG);
+      cv.addEventListener('pointercancel', stopG);
+
+      let rafId = 0;
+      const tick = (ts) => {
+        if (!document.body.contains(wrap)) return;
+        const t = ts * 0.001;
+        lidOpen += (lidTarget - lidOpen) * 0.12;
+        if (!dragGear) {
+          jamVel += (-jamOffset * 0.26);
+          jamVel *= 0.80;
+          jamOffset += jamVel;
+        }
+        const jitter = Math.sin(t * 7.5) * 0.015;
+        mainAngle = jamOffset + jitter;
+
+        const w = cv.width, h = cv.height;
+        ctx.fillStyle = '#1b130d';
+        ctx.fillRect(0, 0, w, h);
+
+        // 摆钟深胡桃内腔
+        ctx.fillStyle = '#291c13';
+        ctx.strokeStyle = '#6f4f30';
+        ctx.lineWidth = 3;
+        ctx.fillRect(92, 22, 376, 204);
+        ctx.strokeRect(92, 22, 376, 204);
+
+        // 内部发黄底衬纸与铅笔批注
+        ctx.fillStyle = '#33251a';
+        ctx.fillRect(104, 34, 352, 180);
+        ctx.fillStyle = 'rgba(232, 204, 152, 0.42)';
+        ctx.font = 'italic 11px Georgia, serif';
+        ctx.fillText('L. · 11:47  DO NOT WIND', 116, 52);
+
+        // 三枚啮合的手工厚纸剪纸齿轮（大主轮 + 右上过桥轮 + 右下缺齿秒轮）
+        drawPaperGear(212, 134, 54, 16, mainAngle, '#eadcc0', -1);
+        drawPaperGear(314, 96, 36, 12, -mainAngle * (16 / 12) + 0.18, '#f2e5cb', -1);
+        drawPaperGear(338, 168, 28, 10, mainAngle * (16 / 10) + 0.12, '#e2cfa8', 2);
+
+        // 若线索解锁，红色铅笔圈标出缺齿卡口 + 右侧迷你 11:47 钟面读数
+        if (clueUnlocked) {
+          ctx.strokeStyle = '#c94a38';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.arc(356, 152, 22, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#f2c47c';
+          ctx.font = '11.5px "Songti SC", Georgia, serif';
+          ctx.fillText('← 第 47 格缺齿', 382, 156);
+        }
+
+        // 右上角同步小表盘（实时受阻停在 11:47）
+        const dx = 418, dy = 74;
+        ctx.fillStyle = '#f4ead2';
+        ctx.beginPath(); ctx.arc(dx, dy, 26, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#8b6532'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.strokeStyle = '#2a1d13'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(dx, dy); ctx.lineTo(dx - 5, dy - 12); ctx.stroke(); // 时针近 12
+        const minA = -Math.PI * 0.5 + ((47 + jamOffset * 6) / 60) * Math.PI * 2;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(dx, dy); ctx.lineTo(dx + Math.cos(minA) * 19, dy + Math.sin(minA) * 19); ctx.stroke();
+
+        // 胡桃木背板盖（向左侧铰链缓缓掀开）
+        if (lidOpen < 0.99) {
+          ctx.save();
+          const slideX = -lidOpen * 265;
+          ctx.globalAlpha = Math.max(0, 1 - lidOpen * 0.92);
+          ctx.translate(slideX, 0);
+          ctx.fillStyle = '#472d1c';
+          ctx.fillRect(98, 28, 364, 192);
+          ctx.strokeStyle = '#876038';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(106, 36, 348, 176);
+          ctx.fillStyle = '#d4b37c';
+          ctx.font = '13px "Songti SC", Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('胡桃木摆钟背板 · 1892', 280, 118);
+          ctx.font = '11px "Songti SC", Georgia, serif';
+          ctx.fillStyle = 'rgba(232, 206, 162, 0.72)';
+          ctx.fillText('轻点左右两颗黄铜螺钉拆开查看', 280, 140);
+          ctx.textAlign = 'left';
+
+          // 两颗黄铜一字螺钉
+          screwPos.forEach((sp, i) => {
+            const out = i === 0 ? screwL : screwR;
+            ctx.save();
+            ctx.translate(sp.x, sp.y - out * 10);
+            ctx.rotate(out * 2.2);
+            ctx.globalAlpha = 1 - out * 0.55;
+            ctx.fillStyle = '#cfa052';
+            ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#5c3f18'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(7, 0); ctx.stroke();
+            ctx.restore();
+          });
+          ctx.restore();
+        }
+
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+      addCleanup(() => cancelAnimationFrame(rafId));
       return;
     }
 
-    const isKnit = mode === 'knitting';
-    let hits = 0;
-    const targetHits = 4;
-    const wrap = makeShell(
-      isKnit ? '壁炉边 · 帮她织完这一段毛线' : '旋转木马音乐盒 · 补上最后一个音',
-      isKnit ? '织袜节奏' : '第四年 · 缺口处的旋律',
-      `
-        <div style="padding:12px 0;">
-          <div style="height:14px;border-radius:99px;background:rgba(255,255,255,0.1);position:relative;overflow:hidden;margin-bottom:14px;">
-            <div style="position:absolute;left:42%;width:16%;top:0;bottom:0;background:rgba(240,204,130,0.34);border-left:1px solid #f0cc82;border-right:1px solid #f0cc82;"></div>
-            <div id="fsv-rhy-cursor" style="position:absolute;left:0%;top:0;bottom:0;width:8px;border-radius:99px;background:#fff4d8;"></div>
+    // ── 3B. 壁炉织袜节奏（真实红白北欧针脚逐行长成） ──
+    if (mode === 'knitting') {
+      const targetRows = 5;
+      const rows = []; // { quality: 'neat' | 'warm' }
+      const wrap = makeShell(
+        '壁炉边 · 替她织完这一段红白雪花袜',
+        '手工毛线棒针 · 呼吸节拍',
+        `
+          <div class="fsv-mg-canvas-box">
+            <canvas id="fsv-knit-cv" width="560" height="236" style="cursor:pointer;"></canvas>
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <button type="button" class="fsv-jbtn is-primary" id="fsv-rhy-tap">${isKnit ? '🧶 落针' : '🎵 轻轻哼出'}</button>
-            <span id="fsv-rhy-prog" style="font-size:13px;color:#e8d8ba;">0 / ${targetHits}</span>
+          <div class="fsv-mg-controls">
+            <button type="button" class="fsv-mg-btn is-primary" id="fsv-knit-tap">绕线收针（或按 Space）</button>
+            <span id="fsv-knit-prog" class="fsv-mg-badge">已织 0 / ${targetRows} 行</span>
           </div>
-          <p id="fsv-rhy-msg" style="font-size:13.5px;line-height:1.7;margin:12px 0 0;color:#efe5d2;">${
-            isKnit
-              ? '光点滑进暖金区间时轻点落针。织歪了也没关系，她手抖时也总织得歪歪扭扭。'
-              : '旋律每次都在缺口处停下。等光点落进暖金区间时，替她把最后一个音哼完。'
-          }</p>
-        </div>
-      `,
-    );
-    const curEl = wrap.querySelector('#fsv-rhy-cursor');
-    const progEl = wrap.querySelector('#fsv-rhy-prog');
-    const msgEl = wrap.querySelector('#fsv-rhy-msg');
-    let phase = 0;
-    let raf = 0;
-    const tick = () => {
-      if (!document.body.contains(wrap)) return;
-      phase = (phase + 0.015) % 2;
-      const pct = (phase <= 1 ? phase : 2 - phase) * 96;
-      curEl.style.left = `${pct.toFixed(1)}%`;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
+          <p id="fsv-knit-msg" class="fsv-mg-log">两根桦木棒针会随炉火呼吸轻摆，等底部毛线张力圈收拢至暖金环时轻点收针——哪怕稍微歪了一点，也带着她手织的温度。</p>
+        `,
+        { maxW: 600 },
+      );
+      const cv = wrap.querySelector('#fsv-knit-cv');
+      const ctx = cv.getContext('2d');
+      const tapBtn = wrap.querySelector('#fsv-knit-tap');
+      const progEl = wrap.querySelector('#fsv-knit-prog');
+      const msgEl = wrap.querySelector('#fsv-knit-msg');
 
-    wrap.querySelector('#fsv-rhy-tap').addEventListener('click', (e) => {
-      e.stopPropagation();
-      const pct = parseFloat(curEl.style.left) || 0;
-      const inZone = pct >= 38 && pct <= 60;
-      if (inZone) {
-        hits += 1;
-        progEl.textContent = `${hits} / ${targetHits}`;
-        if (hits >= targetHits) {
-          cancelAnimationFrame(raf);
-          engine.markMinigameDone(isKnit ? 'knitting' : 'music_note');
+      let pulse = 0;
+      let needleKick = 0;
+      let done = false;
+
+      function doStitch() {
+        if (done) return;
+        const ring = Math.sin(pulse) * 0.5 + 0.5; // 0..1, 甜区 0.32..0.72
+        const neat = ring >= 0.30 && ring <= 0.74;
+        rows.push({ quality: neat ? 'neat' : 'warm', tilt: neat ? 0 : ((Math.random() > 0.5 ? 1 : -1) * 0.14) });
+        needleKick = 1.0;
+        playMiniSfx('knit_stitch');
+        progEl.textContent = `已织 ${rows.length} / ${targetRows} 行`;
+        if (rows.length >= targetRows) {
+          done = true;
+          tapBtn.disabled = true;
+          tapBtn.classList.add('is-done');
+          tapBtn.textContent = '圣诞袜已收针完成';
+          engine.markMinigameDone('knitting');
           engine.recordAttitude('comfort', { peace: 2 });
-          msgEl.textContent = isKnit
-            ? '最后几针收好了。针脚不算工整，但摸上去很暖，像她年轻时织的那样。'
-            : '最后一个音稳稳落了下来。莉娜在远方轻声笑：“你补上了。”';
+          msgEl.textContent = '最后一行毛线轻轻打结收好了。有几处针脚微微歪着，摸上去却厚实暖和，正像她年轻时织的那样。';
         } else {
-          msgEl.textContent = isKnit ? '很好，毛线顺顺地绕过一针。' : '音符接上了，慢一点，再来一次。';
+          msgEl.textContent = neat
+            ? '顺手一绕，红白雪花纹密密实实扣紧了一行。'
+            : '这一针微微歪了一点点，没关系——“老了，手不听使唤啦”，歪针脚更暖和。';
+        }
+      }
+
+      tapBtn.addEventListener('click', (e) => { e.stopPropagation(); doStitch(); });
+      cv.addEventListener('pointerdown', (e) => { e.stopPropagation(); doStitch(); });
+      const onKey = (e) => { if (e.code === 'Space') { e.preventDefault(); doStitch(); } };
+      window.addEventListener('keydown', onKey);
+      addCleanup(() => window.removeEventListener('keydown', onKey));
+
+      let rafId = 0;
+      const draw = (ts) => {
+        if (!document.body.contains(wrap)) return;
+        pulse += 0.042;
+        needleKick *= 0.86;
+        const w = cv.width, h = cv.height;
+        // 暖炉余晖底色
+        const g = ctx.createRadialGradient(w * 0.5, h * 0.45, 24, w * 0.5, h * 0.45, 280);
+        g.addColorStop(0, '#362116');
+        g.addColorStop(1, '#19110c');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        // 织袜底部（已织好的暖红基础段）
+        const sx = w * 0.5, baseBottom = 186;
+        ctx.fillStyle = '#922a2a';
+        ctx.beginPath();
+        ctx.roundRect?.(sx - 66, baseBottom - 36, 132, 36, 10) || ctx.rect(sx - 66, baseBottom - 36, 132, 36);
+        ctx.fill();
+        ctx.fillStyle = '#efe2ca';
+        ctx.fillRect(sx - 66, baseBottom - 44, 132, 8);
+
+        // 玩家逐行织出的北欧 V 形针脚行
+        rows.forEach((row, idx) => {
+          const ry = baseBottom - 52 - idx * 18;
+          ctx.save();
+          ctx.translate(sx, ry);
+          ctx.rotate(row.tilt * 0.12);
+          ctx.fillStyle = idx % 2 === 0 ? '#a83430' : '#efe3cd';
+          ctx.fillRect(-66, -12, 132, 17);
+          // 真实毛线 V 字编织纹理
+          ctx.strokeStyle = idx % 2 === 0 ? '#f4e6ce' : '#9c2d2a';
+          ctx.lineWidth = 1.6;
+          for (let kx = -56; kx <= 56; kx += 14) {
+            const wob = row.quality === 'warm' ? Math.sin(kx + idx) * 2.0 : 0;
+            ctx.beginPath();
+            ctx.moveTo(kx - 4, -8 + wob);
+            ctx.lineTo(kx, 1 + wob);
+            ctx.lineTo(kx + 4, -8 + wob);
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+
+        // 顶部两根桦木棒针随呼吸与落针动效交错
+        const topY = baseBottom - 54 - rows.length * 18;
+        const sway = Math.sin(pulse) * 6 + needleKick * 10;
+        ctx.strokeStyle = '#d7b278';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(sx - 118, topY - 24 - sway * 0.4); ctx.lineTo(sx + 56, topY + 6 + sway * 0.3); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx + 118, topY - 24 + sway * 0.4); ctx.lineTo(sx - 56, topY + 6 - sway * 0.3); ctx.stroke();
+        // 棒针木珠头
+        ctx.fillStyle = '#8b322c';
+        ctx.beginPath(); ctx.arc(sx - 120, topY - 25 - sway * 0.4, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + 120, topY - 25 + sway * 0.4, 6.5, 0, Math.PI * 2); ctx.fill();
+
+        // 右下角呼吸毛线张力圈（引导收针时机）
+        if (!done) {
+          const rx = w - 68, ry = h - 54;
+          const ring = Math.sin(pulse) * 0.5 + 0.5;
+          const inSweet = ring >= 0.30 && ring <= 0.74;
+          ctx.strokeStyle = 'rgba(232, 194, 126, 0.35)';
+          ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.arc(rx, ry, 24, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = inSweet ? '#f6d186' : '#c68a52';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(rx, ry, 10 + ring * 26, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#ead8b8';
+          ctx.font = '10.5px "Songti SC", Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(inSweet ? '落针' : '呼吸', rx, ry + 4);
+          ctx.textAlign = 'left';
+        }
+
+        rafId = requestAnimationFrame(draw);
+      };
+      rafId = requestAnimationFrame(draw);
+      addCleanup(() => cancelAnimationFrame(rafId));
+      return;
+    }
+
+    // ── 3C. 旋转黄铜音梳滚筒 · 补齐《You and Me》4 个缺音 ──
+    const melodyNotes = [
+      { beat: 0.0, tooth: 3, freq: 523.25, missing: false },
+      { beat: 0.9, tooth: 5, freq: 587.33, missing: false },
+      { beat: 1.8, tooth: 7, freq: 659.25, missing: true, filled: false },
+      { beat: 2.8, tooth: 9, freq: 783.99, missing: false },
+      { beat: 3.7, tooth: 7, freq: 659.25, missing: false },
+      { beat: 4.6, tooth: 5, freq: 587.33, missing: true, filled: false },
+      { beat: 5.6, tooth: 3, freq: 523.25, missing: false },
+      { beat: 6.5, tooth: 6, freq: 659.25, missing: false },
+      { beat: 7.4, tooth: 9, freq: 783.99, missing: true, filled: false },
+      { beat: 8.4, tooth: 10, freq: 880.00, missing: false },
+      { beat: 9.3, tooth: 7, freq: 659.25, missing: false },
+      { beat: 10.2, tooth: 11, freq: 1046.50, missing: true, filled: false },
+    ];
+    const loopLen = 11.4;
+    const sparks = [];
+    const toothGlow = new Array(12).fill(0);
+
+    const wrap = makeShell(
+      '旋转木马音乐盒 · 补全缺齿旋律',
+      '第四年 · 黄铜音梳滚筒',
+      `
+        <div class="fsv-mg-canvas-box">
+          <canvas id="fsv-mbox-cv" width="560" height="232" style="cursor:pointer;"></canvas>
+        </div>
+        <div class="fsv-mg-controls">
+          <button type="button" class="fsv-mg-btn is-primary" id="fsv-mbox-tap">轻哼补上这一音（或按 Space）</button>
+          <span id="fsv-mbox-prog" class="fsv-mg-badge">已补缺音 0 / 4</span>
+        </div>
+        <p id="fsv-mbox-msg" class="fsv-mg-log">黄铜滚筒会弹奏《You and Me》的八音盒前拍。当发光的「缺齿空位」划过右侧音梳线时，轻点替她补上这个音。</p>
+      `,
+      { maxW: 610 },
+    );
+
+    const cv = wrap.querySelector('#fsv-mbox-cv');
+    const ctx = cv.getContext('2d');
+    const tapBtn = wrap.querySelector('#fsv-mbox-tap');
+    const progEl = wrap.querySelector('#fsv-mbox-prog');
+    const msgEl = wrap.querySelector('#fsv-mbox-msg');
+
+    let beatPos = 0;
+    let lastBeat = 0;
+    let filledCount = 0;
+    let completed = false;
+    const playLineX = 412;
+
+    function spawnSparks(x, y, col = '#ffd984') {
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = 0.8 + Math.random() * 2.2;
+        sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 0.8, life: 1.0, col });
+      }
+    }
+
+    function attemptFillNote() {
+      if (completed) return;
+      // 找到离播放线最近的未补缺音
+      let best = null;
+      let bestDiff = 99;
+      for (const n of melodyNotes) {
+        if (!n.missing || n.filled) continue;
+        let d = Math.abs(n.beat - beatPos);
+        d = Math.min(d, Math.abs(d - loopLen));
+        if (d < bestDiff) { bestDiff = d; best = n; }
+      }
+      if (best && bestDiff <= 0.78) {
+        best.filled = true;
+        filledCount += 1;
+        toothGlow[best.tooth] = 1.0;
+        playMiniSfx('music_note', best.freq);
+        const ny = 30 + best.tooth * 16;
+        spawnSparks(playLineX, ny, '#ffe294');
+        progEl.textContent = `已补缺音 ${filledCount} / 4`;
+        if (filledCount >= 4) {
+          completed = true;
+          tapBtn.disabled = true;
+          tapBtn.classList.add('is-done');
+          tapBtn.textContent = '旋律已补完整';
+          engine.markMinigameDone('music_note');
+          engine.recordAttitude('comfort', { peace: 2 });
+          msgEl.textContent = '四个空缺的铜齿全部补上了。完整的《You and Me》流淌出来，莉娜在远处轻声笑：“你补上了。”';
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+            setTimeout(() => playMiniSfx('music_note', f), 160 + idx * 140);
+          });
+        } else {
+          msgEl.textContent = `清脆的一声落进旋律缺口——还差 ${4 - filledCount} 个音。`;
         }
       } else {
-        msgEl.textContent = isKnit
-          ? '漏了一针，没关系——“老了，手不听使唤啦”，再慢慢来。'
-          : '稍微急了一拍，旋律停了一下，等你再哼。';
+        playMiniSfx('pen_tick');
+        msgEl.textContent = '稍微早了一点点，等发光的金圈接近右侧音梳拨片时再轻哼。';
       }
-    });
+    }
+
+    tapBtn.addEventListener('click', (e) => { e.stopPropagation(); attemptFillNote(); });
+    cv.addEventListener('pointerdown', (e) => { e.stopPropagation(); attemptFillNote(); });
+    const onKey = (e) => { if (e.code === 'Space') { e.preventDefault(); attemptFillNote(); } };
+    window.addEventListener('keydown', onKey);
+    addCleanup(() => window.removeEventListener('keydown', onKey));
+
+    let rafId = 0;
+    const renderBox = () => {
+      if (!document.body.contains(wrap)) return;
+      lastBeat = beatPos;
+      beatPos = (beatPos + 0.026) % loopLen;
+
+      // 自动弹奏滚筒上已有的铜针音符
+      for (const n of melodyNotes) {
+        const crossed = (lastBeat <= n.beat && beatPos >= n.beat)
+          || (lastBeat > beatPos && (n.beat >= lastBeat || n.beat <= beatPos));
+        if (crossed) {
+          if (!n.missing || n.filled) {
+            toothGlow[n.tooth] = 1.0;
+            playMiniSfx('music_note', n.freq);
+            spawnSparks(playLineX, 30 + n.tooth * 16, n.filled ? '#ffe294' : '#d6b06e');
+          }
+        }
+      }
+
+      const w = cv.width, h = cv.height;
+      ctx.fillStyle = '#18120e';
+      ctx.fillRect(0, 0, w, h);
+
+      // 左侧黄铜旋转滚筒主体
+      const cylGrad = ctx.createLinearGradient(0, 16, 0, h - 16);
+      cylGrad.addColorStop(0, '#5a4222');
+      cylGrad.addColorStop(0.28, '#9b7740');
+      cylGrad.addColorStop(0.54, '#cca55e');
+      cylGrad.addColorStop(0.82, '#7d5b2d');
+      cylGrad.addColorStop(1, '#3d2a14');
+      ctx.fillStyle = cylGrad;
+      ctx.fillRect(20, 18, playLineX - 24, h - 36);
+      ctx.strokeStyle = '#d7b272';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(20, 18, playLineX - 24, h - 36);
+
+      // 滚筒横向音轨细线
+      ctx.strokeStyle = 'rgba(42, 26, 12, 0.28)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 12; i++) {
+        const y = 30 + i * 16;
+        ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(playLineX - 4, y); ctx.stroke();
+      }
+
+      // 音符铜针与发光缺齿空位向右滚向音梳拨片线
+      for (const n of melodyNotes) {
+        let delta = n.beat - beatPos;
+        if (delta < -1.2) delta += loopLen;
+        if (delta > loopLen - 1.2) delta -= loopLen;
+        const x = playLineX - delta * 68;
+        if (x < 24 || x > playLineX + 16) continue;
+        const y = 30 + n.tooth * 16;
+        if (n.missing && !n.filled) {
+          const near = Math.abs(delta) < 0.72;
+          ctx.save();
+          ctx.strokeStyle = near ? '#fff2be' : '#f2c772';
+          ctx.lineWidth = near ? 2.6 : 1.8;
+          ctx.setLineDash([3, 2]);
+          ctx.beginPath(); ctx.arc(x, y, near ? 9 : 7, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          if (near) {
+            ctx.fillStyle = 'rgba(255, 232, 162, 0.25)';
+            ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        } else {
+          ctx.fillStyle = n.filled ? '#fff0ba' : '#2f2010';
+          ctx.beginPath(); ctx.arc(x, y, n.filled ? 5.2 : 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#f8e6bd';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      // 拨片触发判定线
+      ctx.strokeStyle = 'rgba(255, 236, 186, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(playLineX, 14); ctx.lineTo(playLineX, h - 14); ctx.stroke();
+
+      // 右侧 12 枚真实长度递减钢质音梳琴齿
+      for (let i = 0; i < 12; i++) {
+        toothGlow[i] *= 0.88;
+        const y = 30 + i * 16;
+        const tLen = 114 - i * 4.5;
+        const vib = toothGlow[i] * Math.sin(performance.now() * 0.08 + i) * 2.2;
+        ctx.fillStyle = toothGlow[i] > 0.15 ? '#ffe7aa' : '#aeb5be';
+        ctx.fillRect(playLineX + 4, y - 3.5 + vib, tLen, 7);
+        ctx.fillStyle = '#3c342b';
+        ctx.fillRect(playLineX + 4 + tLen, y - 5, 16, 10);
+      }
+
+      // 星尘火花
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const sp = sparks[i];
+        sp.x += sp.vx; sp.y += sp.vy; sp.life -= 0.035;
+        if (sp.life <= 0) { sparks.splice(i, 1); continue; }
+        ctx.globalAlpha = sp.life;
+        ctx.fillStyle = sp.col;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.4 * sp.life, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      rafId = requestAnimationFrame(renderBox);
+    };
+    rafId = requestAnimationFrame(renderBox);
+    addCleanup(() => cancelAnimationFrame(rafId));
   }
 
   // ── 4. 关键抉择二选一纸签弹窗（2026-12-17 定版：问 / 不问）───────────────────

@@ -376,9 +376,9 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 28px;
+  gap: 34px;
   min-width: max-content;
-  padding: 16px 24px 22px;
+  padding: 20px 62px 22px 26px;
   border-bottom: 10px solid #4a311e;
   box-shadow: inset 0 -2px 0 rgba(255, 224, 178, 0.14), 0 12px 24px rgba(0, 0, 0, 0.42);
 }
@@ -437,24 +437,31 @@
 }
 
 .fsv-vinyl-label {
-  width: 54px;
-  height: 54px;
+  width: 58px;
+  height: 58px;
   border-radius: 50%;
   background: var(--disc-label, #a82828);
-  border: 2px solid rgba(250, 238, 214, 0.68);
+  border: 2px solid rgba(250, 238, 214, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 0 0 5px rgba(24, 14, 10, 0.18);
+  box-shadow: inset 0 0 0 4px rgba(24, 14, 10, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.55);
   position: relative;
+  overflow: hidden;
+}
+
+.fsv-vinyl-label.has-cover {
+  box-shadow: inset 0 0 0 1.5px rgba(244, 224, 184, 0.45), inset 0 0 10px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 
 .fsv-vinyl-label::after {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: #17120e;
+  background: #14100c;
+  border: 1px solid rgba(245, 228, 198, 0.62);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.75);
 }
 
 .fsv-vinyl-sleeve {
@@ -478,7 +485,15 @@
   color: #2f2318;
 }
 
-.fsv-vinyl-sleeve-art {
+.fsv-vinyl-sleeve.has-cover {
+  padding: 0;
+  background: #1e1610;
+  border-color: rgba(214, 182, 130, 0.42);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.58), inset 0 0 0 1px rgba(255, 245, 226, 0.28);
+}
+
+.fsv-vinyl-sleeve-art,
+.fsv-vinyl-sleeve-img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -487,10 +502,35 @@
   z-index: 0;
 }
 
+.fsv-vinyl-sleeve-img {
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.fsv-vinyl-sleeve-wear {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(14, 9, 6, 0.24) 0%, rgba(14, 9, 6, 0) 24%, rgba(14, 9, 6, 0.04) 56%, rgba(12, 8, 5, 0.84) 100%),
+    radial-gradient(circle at 50% 42%, transparent 52%, rgba(20, 12, 7, 0.28) 100%);
+  box-shadow: inset 0 0 0 2px rgba(244, 232, 206, 0.16), inset 3px 0 6px rgba(255, 245, 226, 0.12);
+}
+
 .fsv-vinyl-sleeve-top,
 .fsv-vinyl-sleeve-bottom {
   position: relative;
-  z-index: 1;
+  z-index: 2;
+}
+
+.fsv-vinyl-sleeve.has-cover .fsv-vinyl-sleeve-top {
+  padding: 8px 9px 0;
+}
+
+.fsv-vinyl-sleeve.has-cover .fsv-vinyl-sleeve-bottom {
+  padding: 12px 10px 9px;
 }
 
 .fsv-vinyl-cat {
@@ -503,6 +543,12 @@
   color: #4f3a26;
 }
 
+.fsv-vinyl-sleeve.has-cover .fsv-vinyl-cat {
+  border-color: rgba(236, 206, 158, 0.45);
+  background: rgba(24, 16, 11, 0.72);
+  color: #f4e4c4;
+}
+
 .fsv-vinyl-name {
   margin: 0;
   font-size: 15px;
@@ -512,10 +558,22 @@
   text-shadow: 0 1px 0 rgba(255, 248, 236, 0.72);
 }
 
+.fsv-vinyl-sleeve.has-cover .fsv-vinyl-name {
+  font-size: 13.5px;
+  color: #fbf2e1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.82);
+}
+
 .fsv-vinyl-artist {
   margin-top: 2px;
   font-size: 10.5px;
   color: #543e2a;
+}
+
+.fsv-vinyl-sleeve.has-cover .fsv-vinyl-artist {
+  font-size: 10px;
+  color: rgba(238, 218, 186, 0.88);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.80);
 }
 
 .fsv-vinyl-playing-tag {
@@ -546,7 +604,7 @@
 .fsv-vinyl-slot:hover .fsv-vinyl-disc,
 .fsv-vinyl-slot:focus-visible .fsv-vinyl-disc,
 .fsv-vinyl-slot.is-drawn .fsv-vinyl-disc {
-  transform: translate(42px, -38px) rotate(24deg);
+  transform: translate(74px, -26px) rotate(24deg);
 }
 
 .fsv-vinyl-slot.is-drawn .fsv-vinyl-disc {
@@ -554,8 +612,8 @@
 }
 
 @keyframes fsvVinylSpin {
-  from { transform: translate(42px, -38px) rotate(0deg); }
-  to   { transform: translate(42px, -38px) rotate(360deg); }
+  from { transform: translate(74px, -26px) rotate(0deg); }
+  to   { transform: translate(74px, -26px) rotate(360deg); }
 }
 
 .fsv-vinyl-foot {

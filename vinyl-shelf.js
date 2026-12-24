@@ -105,6 +105,7 @@ export function createVinylShelf({
 
     tracks.forEach((track, i) => {
       const hex = `#${(track.labelColor || 0xa82828).toString(16).padStart(6, '0')}`;
+      const coverUrl = track.coverUrl || '';
       const tilt = ((i % 2 === 0 ? -1 : 1) * (1.2 + (i % 3) * 0.55)).toFixed(2);
       const slot = document.createElement('div');
       slot.className = 'fsv-vinyl-slot' +
@@ -114,12 +115,18 @@ export function createVinylShelf({
       slot.setAttribute('role', 'button');
       slot.setAttribute('aria-label', `${track.name} ${track.subtitle || ''}`);
       slot.dataset.trackIndex = String(i);
+      const labelStyle = coverUrl
+        ? `background-image:url('${escapeHtml(coverUrl)}');background-size:cover;background-position:center;`
+        : '';
+      const sleeveArtHtml = coverUrl
+        ? `<img class="fsv-vinyl-sleeve-img" src="${escapeHtml(coverUrl)}" alt="${escapeHtml(track.name)}" loading="eager" decoding="async" /><span class="fsv-vinyl-sleeve-wear" aria-hidden="true"></span>`
+        : makeOriginalSleeveSvg(track, i);
       slot.innerHTML = `
         <div class="fsv-vinyl-disc" style="--disc-label:${hex};">
-          <div class="fsv-vinyl-label"></div>
+          <div class="fsv-vinyl-label${coverUrl ? ' has-cover' : ''}" style="${labelStyle}"></div>
         </div>
-        <div class="fsv-vinyl-sleeve" style="--tilt:${tilt}deg;">
-          ${makeOriginalSleeveSvg(track, i)}
+        <div class="fsv-vinyl-sleeve${coverUrl ? ' has-cover' : ''}" style="--tilt:${tilt}deg;">
+          ${sleeveArtHtml}
           <span class="fsv-vinyl-playing-tag">播放中</span>
           <div class="fsv-vinyl-sleeve-top">
             <span class="fsv-vinyl-cat">LP · 0${i + 1}</span>

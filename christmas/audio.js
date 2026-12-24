@@ -1,9 +1,19 @@
 const VINYL_AUDIO_VERSION = "v20261218r16";
+const VINYL_COVER_VERSION = "v20261224r47";
+
+export function resolveVinylCoverUrl(coverKey) {
+  if (!coverKey) return "";
+  if (typeof window !== "undefined" && window.__FSV_VINYL_COVERS && window.__FSV_VINYL_COVERS[coverKey]) {
+    return window.__FSV_VINYL_COVERS[coverKey];
+  }
+  return `./assets/vinyl/${coverKey}.webp?v=${VINYL_COVER_VERSION}`;
+}
 
 // 纯数据驱动黑胶曲目配置：4 张实体黑胶（冬空 / Bird / 星が瞬くこんな夜に / EGO）
 export const VINYL_TRACK_CONFIG = [
   {
     id: "vinyl_01_fuyuzora",
+    coverKey: "cover_01_fuyuzora",
     enabled: true,
     name: "冬空",
     subtitle: "松下優也 · 绯红冬夜盘",
@@ -20,6 +30,7 @@ export const VINYL_TRACK_CONFIG = [
   },
   {
     id: "vinyl_02_bird",
+    coverKey: "cover_02_bird",
     enabled: true,
     name: "Bird",
     subtitle: "松下優也 · 松绿盘",
@@ -36,6 +47,7 @@ export const VINYL_TRACK_CONFIG = [
   },
   {
     id: "vinyl_03_hoshi",
+    coverKey: "cover_03_hoshi",
     enabled: true,
     name: "星が瞬くこんな夜に",
     subtitle: "supercell · 午夜星蓝盘",
@@ -52,6 +64,7 @@ export const VINYL_TRACK_CONFIG = [
   },
   {
     id: "vinyl_04_ego",
+    coverKey: "cover_04_ego",
     enabled: true,
     name: "EGO",
     subtitle: "小林未郁 · 暖金盘",
@@ -605,6 +618,8 @@ export class AudioEngine {
     return TRACKS.map((t, index) => ({
       index,
       id: t.id,
+      coverKey: t.coverKey || "",
+      coverUrl: resolveVinylCoverUrl(t.coverKey),
       name: t.name,
       subtitle: t.subtitle,
       hasFile: !!t.hasFile,

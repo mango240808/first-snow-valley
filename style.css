@@ -3901,7 +3901,8 @@ body.is-mobile-touch.is-indoor .door-hint {
 }
 .vinyl-now-playing {
   position: fixed;
-  left: 20px;
+  right: 64px;
+  left: auto;
   bottom: 20px;
   z-index: 64;
   display: inline-flex;
@@ -3932,6 +3933,53 @@ body.is-mobile-touch.is-indoor .door-hint {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
+}
+.vinyl-hud-dot {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, #151414 0px, #151414 1.5px, #2c2824 2px, #151414 3px);
+  box-shadow: 0 2px 6px rgba(24, 16, 10, 0.42), inset 0 0 0 1px rgba(255, 240, 212, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.vinyl-now-playing.is-visible .vinyl-hud-dot {
+  animation: vinylHudDiscSpin 7.5s linear infinite;
+}
+.vinyl-hud-art {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(252, 242, 224, 0.72);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.vinyl-hud-art::after {
+  content: "";
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #14100d;
+}
+@keyframes vinylHudDiscSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+body.is-mobile-touch .vinyl-hud-dot {
+  width: 22px;
+  height: 22px;
+}
+body.is-mobile-touch .vinyl-hud-art {
+  width: 13px;
+  height: 13px;
 }
 .vinyl-hud-btn {
   background: rgba(248, 243, 232, 0.72);
