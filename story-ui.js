@@ -1510,34 +1510,67 @@ export function createStoryUI(engine) {
     if (fxRow) {
       fxRow.innerHTML = '';
       const isFree = !st.enabled || document.body?.dataset?.playMode === 'free';
-      const canRetype = isFree || st.phase === 'truth' || st.phase === 'ending' || (st.year || 1) >= 4;
+      const canTruth = isFree || st.phase === 'truth' || st.phase === 'ending' || (st.year || 1) >= 4;
+      const canEnding = isFree || st.phase === 'ending' || (st.year || 1) >= 5;
 
-      const btnRetype = document.createElement('button');
-      btnRetype.type = 'button';
-      btnRetype.id = 'fsv-fx-btn-retype';
-      btnRetype.className = 'fsv-jbtn';
-      btnRetype.disabled = !canRetype;
-      btnRetype.innerHTML = `${UI_ICONS.quill}<span>believe → lie（改字）</span>`;
-      btnRetype.title = canRetype ? '重演 believe → lie 纸艺保留词根改字动效' : '推进至真相章节或切换自由模式即可直接观看';
-      btnRetype.addEventListener('click', (e) => {
-        e.stopPropagation();
-        setPouchOpen(false);
-        window.__fsvWordFade?.play?.('truth_reveal');
-      });
-      fxRow.appendChild(btnRetype);
+      const fxButtons = [
+        {
+          id: 'fsv-fx-btn-retype',
+          icon: UI_ICONS.quill,
+          label: 'believe → lie（改字）',
+          enabled: canTruth,
+          title: canTruth ? '重演 believe → lie 纸艺词根保留改字（32 Retype）' : '推进至真相章节或切换自由模式即可观看',
+          run: () => window.__fsvWordFade?.play?.('truth_reveal'),
+        },
+        {
+          id: 'fsv-fx-btn-alone',
+          icon: UI_ICONS.snow,
+          label: 'alone → one（散落）',
+          enabled: true,
+          title: '重演 alone → one 雪纸微粒散落解体（24 Fall Apart）',
+          run: () => window.__fsvWordFade?.play?.('year5_opening'),
+        },
+        {
+          id: 'fsv-fx-btn-friend',
+          icon: UI_ICONS.star,
+          label: 'friend → end（散落）',
+          enabled: true,
+          title: '重演 friend → end 告别纸屑散落解体（24 Fall Apart）',
+          run: () => window.__fsvWordFade?.play?.('traveler_or_teddy_farewell'),
+        },
+        {
+          id: 'fsv-fx-btn-converge',
+          icon: UI_ICONS.book || UI_ICONS.quill,
+          label: 'remember → me（合书汇聚）',
+          enabled: canEnding,
+          title: canEnding ? '重演合书雪粒向书脊中轴汇聚（25 Converge）' : '推进至第 5 年结局或切换自由模式即可观看',
+          run: () => window.__fsvWordFade?.play?.('ending_close_book'),
+        },
+        {
+          id: 'fsv-fx-btn-blurin',
+          icon: UI_ICONS.snow,
+          label: '莉娜台词柔焦',
+          enabled: true,
+          title: '体验莉娜台词按句模糊淡入（07 Blur In）',
+          run: () => showSubtitle('雪落稳了，这一页的字就会慢慢清晰起来。', { kicker: '莉娜 · 窗边低语', durationMs: 4600 }),
+        },
+      ];
 
-      const btnBlur = document.createElement('button');
-      btnBlur.type = 'button';
-      btnBlur.id = 'fsv-fx-btn-blurin';
-      btnBlur.className = 'fsv-jbtn';
-      btnBlur.innerHTML = `${UI_ICONS.snow}<span>莉娜台词柔焦</span>`;
-      btnBlur.title = '体验莉娜台词按句模糊淡入（07 Blur In）';
-      btnBlur.addEventListener('click', (e) => {
-        e.stopPropagation();
-        setPouchOpen(false);
-        showSubtitle('雪落稳了，这一页的字就会慢慢清晰起来。', { kicker: '莉娜 · 窗边低语', durationMs: 4600 });
-      });
-      fxRow.appendChild(btnBlur);
+      for (const item of fxButtons) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = item.id;
+        btn.className = 'fsv-jbtn';
+        btn.disabled = !item.enabled;
+        btn.innerHTML = `${item.icon}<span>${item.label}</span>`;
+        btn.title = item.title;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setPouchOpen(false);
+          item.run();
+        });
+        fxRow.appendChild(btn);
+      }
     }
 
     const lpBtn = pouchModal.querySelector('#fsv-pouch-to-lastpage');

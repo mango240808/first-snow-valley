@@ -1362,7 +1362,10 @@ export function createStoryEngine(hooks = {}) {
       const finishClose = () => {
         postToLedgerFrames({ type: 'fsv:ledger-word-fade-done' });
         envHooks.onCloseLedgerModal?.();
-        if (!state.enabled) return;
+        if (!state.enabled) {
+          envHooks.onToast?.('书页已轻合，微雪归于书脊');
+          return;
+        }
         applyEndingChoice('close_book', {
           linaAsked: !!d.lina_asked,
           linaAccompanied: !!d.lina_accompanied,

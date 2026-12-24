@@ -9,11 +9,23 @@
   align-items: center;
   justify-content: center;
   padding: 24px 20px;
+  overflow: hidden;
+  max-width: 100vw;
+  max-height: 100dvh;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   user-select: none;
   -webkit-user-select: none;
+}
+
+.fsv-wf-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
 }
 
 .fsv-wf-root[hidden] {
@@ -62,6 +74,7 @@
 /* 棉纸墨迹承托浅笺（旧棉纸色系、无纯白底） */
 .fsv-wf-stage {
   position: relative;
+  z-index: 1;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -117,9 +130,9 @@
   color: #261c14;
 }
 
-/* 仅在单次动画播放期间启用 will-change，结束后立即移除以保帧率 */
+/* 仅在单次动画播放期间启用 will-change，结束后立即移除以保帧率（纯 GPU 合成属性，零多节点 filter:blur） */
 .fsv-wf-root.is-animating .fsv-wf-ch {
-  will-change: opacity, transform, filter;
+  will-change: opacity, transform;
 }
 
 /* 周边字母：雪水洇墨渐淡消失（1 -> 0.35 -> 0.04 -> 0 + blur 1.5px + 微幅晕胀 + 浅灰褐水痕） */
@@ -315,8 +328,85 @@
   }
 }
 
+/* 24 Fall Apart（alone → one / friend → end）：非保留字母纸片倾裂飘散，配合 Canvas 纸屑微雪物理下落 */
+.fsv-wf-root.is-fall-apart .fsv-wf-ch.is-fade {
+  transform-origin: 50% 60%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.fsv-wf-root.is-fall-apart.is-animating .fsv-wf-ch.is-fade {
+  animation-name: fsvWfFallApartDrift;
+  animation-duration: var(--wf-fade-dur, 1800ms);
+  animation-delay: var(--wf-delay, 0ms);
+  animation-timing-function: cubic-bezier(0.32, 0.04, 0.56, 0.96);
+  animation-fill-mode: forwards;
+}
+.fsv-wf-root.is-fall-apart.is-settled .fsv-wf-ch.is-fade {
+  opacity: 0;
+  transform: translate3d(var(--wf-drift-x, 12px), 16px, 0) rotate(var(--wf-tilt, 10deg)) scale(0.92);
+}
+@keyframes fsvWfFallApartDrift {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    color: #261c14;
+  }
+  32% {
+    opacity: 0.72;
+    transform: translate3d(calc(var(--wf-drift-x, 12px) * 0.35), 4px, 0) rotate(calc(var(--wf-tilt, 10deg) * 0.45)) scale(0.98);
+    color: #655240;
+  }
+  72% {
+    opacity: 0.14;
+    transform: translate3d(calc(var(--wf-drift-x, 12px) * 0.82), 12px, 0) rotate(calc(var(--wf-tilt, 10deg) * 0.85)) scale(0.94);
+    color: #8f7e6b;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--wf-drift-x, 12px), 16px, 0) rotate(var(--wf-tilt, 10deg)) scale(0.92);
+    color: #9b8c78;
+  }
+}
+
+/* 25 Converge（remember → me 合书汇聚）：外侧字母向书脊中轴微收融散，保留词 me 沉淀凝墨 */
+.fsv-wf-root.is-converge.is-animating .fsv-wf-ch.is-fade {
+  animation-name: fsvWfConvergeIn;
+  animation-duration: var(--wf-fade-dur, 1800ms);
+  animation-delay: var(--wf-delay, 0ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+.fsv-wf-root.is-converge.is-settled .fsv-wf-ch.is-fade {
+  opacity: 0;
+  transform: translate3d(var(--wf-converge-x, 0px), 2px, 0) scale(0.9);
+}
+.fsv-wf-root.is-converge.is-settled .fsv-wf-ch.is-keep {
+  color: #140d09;
+  text-shadow: 0 2px 12px rgba(186, 146, 82, 0.34), 0 1px 0 rgba(250, 242, 224, 0.68);
+}
+@keyframes fsvWfConvergeIn {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    color: #261c14;
+  }
+  45% {
+    opacity: 0.48;
+    transform: translate3d(calc(var(--wf-converge-x, 0px) * 0.52), 1px, 0) scale(0.96);
+    color: #6b5947;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--wf-converge-x, 0px), 2px, 0) scale(0.9);
+    color: #9b8c78;
+  }
+}
+
 /* 无障碍减动效：直接展示最终保留词，仅保留柔和原位淡入淡出 */
 @media (prefers-reduced-motion: reduce) {
+  .fsv-wf-fx-canvas {
+    display: none !important;
+  }
   .fsv-wf-root,
   .fsv-wf-whisper {
     transition-duration: 150ms !important;

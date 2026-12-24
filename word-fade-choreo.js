@@ -27,6 +27,7 @@ export const WORD_FADE_NODES = Object.freeze({
     node: 'ending_close_book',
     word: 'remember',
     keepIndices: Object.freeze([2, 3]), // me
+    effectStyle: 'converge', // 25 Converge 合书微粒汇聚：左右页微雪纸尘向书脊中轴收合凝拢
     durationMs: 3600,
     holdMs: 1500,
     exitMs: 1800, // 与主窗口 8s 慢合书前 1.8s 纸背压暗同步溶入纸纹
@@ -42,6 +43,7 @@ export const WORD_FADE_NODES = Object.freeze({
     node: 'year5_opening',
     word: 'alone',
     keepIndices: Object.freeze([2, 3, 4]), // one
+    effectStyle: 'fall_apart', // 24 Fall Apart 纸屑雪粒解体散落
     durationMs: 2200,
     holdMs: 1000,
     exitMs: 600,
@@ -57,16 +59,17 @@ export const WORD_FADE_NODES = Object.freeze({
     node: 'traveler_or_teddy_farewell',
     word: 'friend',
     keepIndices: Object.freeze([3, 4, 5]), // end
+    effectStyle: 'fall_apart', // 24 Fall Apart 纸屑雪粒解体散落（自由模式直触 + 告别节点复用）
     durationMs: 2400,
     holdMs: 1200,
     exitMs: 600,
     staggerMs: 120,
     placement: 'center',
     veil: false,
-    modal: false,
+    modal: true,
     sinkPx: 0,
-    enabled: false, // 仅预留接口，默认关闭、不挂载 UI
-    chineseWhisper: '',
+    enabled: true,
+    chineseWhisper: '走到冬夜尽头，仍留这半程光',
   }),
 });
 
@@ -108,6 +111,21 @@ function isLeibox2Enabled() {
   return true;
 }
 
+function isFxPackEnabled() {
+  if (typeof window === 'undefined') return true;
+  try {
+    const p = new URLSearchParams(window.location.search || '').get('fxPack');
+    if (p === '0' || p === 'false' || p === 'off') return false;
+  } catch (_) {}
+  if (typeof window.__FSV_FX_PACK_ENABLED === 'boolean') return window.__FSV_FX_PACK_ENABLED;
+  return true;
+}
+
+function isCompactViewport() {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth <= 920 || window.innerHeight <= 520;
+}
+
 export function createWordFadeChoreo() {
   readInitialEnabled();
 
@@ -116,7 +134,9 @@ export function createWordFadeChoreo() {
   let wordEl = null;
   let whisperEl = null;
   let bloomCanvas = null;
+  let fxCanvas = null;
   let bloomRafId = 0;
+  let fxRafId = 0;
 
   let activeRun = null;
   let runSeq = 0;
@@ -130,6 +150,10 @@ export function createWordFadeChoreo() {
     rootEl.setAttribute('role', 'status');
     rootEl.setAttribute('aria-live', 'polite');
     rootEl.hidden = true;
+
+    fxCanvas = document.createElement('canvas');
+    fxCanvas.className = 'fsv-wf-fx-canvas';
+    fxCanvas.setAttribute('aria-hidden', 'true');
 
     stageEl = document.createElement('div');
     stageEl.className = 'fsv-wf-stage';
@@ -145,7 +169,7 @@ export function createWordFadeChoreo() {
     whisperEl.className = 'fsv-wf-whisper';
 
     stageEl.append(bloomCanvas, wordEl, whisperEl);
-    rootEl.appendChild(stageEl);
+    rootEl.append(fxCanvas, stageEl);
     document.body.appendChild(rootEl);
 
     // 防穿透拦截：保护期内吸收点击，350ms 后允许点击跳过（绝不透传底层 3D/机关/二次合书）
@@ -193,6 +217,282 @@ export function createWordFadeChoreo() {
       const ctx = bloomCanvas.getContext('2d');
       if (ctx) ctx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
     }
+  }
+
+  function stopFxCanvas() {
+    if (fxRafId) {
+      cancelAnimationFrame(fxRafId);
+      fxRafId = 0;
+    }
+    if (fxCanvas) {
+      const ctx = fxCanvas.getContext('2d');
+      if (ctx) ctx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    }
+  }
+
+  // 24 Fall Apart：非保留字母解体为纸屑微雪与淡墨点，物理重力+风阻摆动+翻面飘落（严格视口裁切零滚动条）
+  function startFallApartCanvas(run, singleFadeDur, fadeOrderMap) {
+    stopFxCanvas();
+    if (!fxCanvas || !wordEl || run.reduced || !isFxPackEnabled()) return;
+
+    const vw = Math.max(320, window.innerWidth || 1280);
+    const vh = Math.max(240, window.innerHeight || 720);
+    const mobile = isCompactViewport();
+    const dpr = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    fxCanvas.width = Math.round(vw * dpr);
+    fxCanvas.height = Math.round(vh * dpr);
+    const ctx = fxCanvas.getContext('2d');
+    if (!ctx) return;
+
+    const perChar = mobile ? 20 : 34;
+    const spans = wordEl.querySelectorAll('.fsv-wf-ch.is-fade');
+    let seed = (run.cfg.word.length * 3571 + run.id * 131 + 19) >>> 0;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // 低饱和绘本纸艺色板：铁胆墨屑、深棕纤维、浅金纸屑、旧羊皮纸片、微雪粒（在浅纸卡与雪夜底上均清晰）
+    const palette = ['#2d1f15', '#5a4532', '#9b7b4c', '#efe5cf', '#f7f2e7'];
+    const particles = [];
+
+    spans.forEach((sp, spIdx) => {
+      const r = sp.getBoundingClientRect();
+      const idx = Number(sp.dataset.charIndex || 0);
+      const baseDelay = fadeOrderMap.get(idx) || 0;
+      const sideBias = spIdx < spans.length * 0.5 ? -1 : 1;
+      for (let i = 0; i < perChar; i++) {
+        const isPaperChip = rnd() < 0.62;
+        const px = r.left + r.width * (0.10 + rnd() * 0.80);
+        const py = r.top + r.height * (0.14 + rnd() * 0.72);
+        particles.push({
+          x: px,
+          y: py,
+          vx: sideBias * (22 + rnd() * 58) + (rnd() - 0.5) * 48,
+          vy: -(16 + rnd() * 34),
+          gravity: isPaperChip ? (44 + rnd() * 48) : (24 + rnd() * 28),
+          drag: isPaperChip ? 0.968 : 0.982,
+          swayAmp: 12 + rnd() * 24,
+          swayFreq: 2.2 + rnd() * 2.8,
+          phase: rnd() * Math.PI * 2,
+          rot: rnd() * Math.PI * 2,
+          vRot: (rnd() - 0.5) * 5.6,
+          w: isPaperChip ? (3.0 + rnd() * 4.8) : (1.7 + rnd() * 2.2),
+          h: isPaperChip ? (1.5 + rnd() * 2.6) : (1.7 + rnd() * 2.2),
+          isPaperChip,
+          color: palette[Math.floor(rnd() * palette.length)],
+          delay: baseDelay + Math.round(rnd() * Math.min(280, singleFadeDur * 0.28)),
+          life: 1150 + rnd() * 1050,
+          alphaMax: isPaperChip ? (0.82 + rnd() * 0.16) : (0.72 + rnd() * 0.22),
+        });
+      }
+    });
+
+    if (!particles.length) return;
+    run.fxParticleCount = particles.length;
+    let lastTs = performance.now();
+
+    const step = (now) => {
+      if (activeRun !== run || run.finalized) {
+        stopFxCanvas();
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) / 1000));
+      lastTs = now;
+      const elapsed = now - run.startedAt;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+
+      let alive = false;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const age = elapsed - p.delay;
+        if (age < 0) { alive = true; continue; }
+        const t = age / p.life;
+        if (t >= 1) continue;
+        alive = true;
+
+        p.vy += p.gravity * dt;
+        const dragPow = Math.pow(p.drag, dt * 60);
+        p.vx *= dragPow;
+        p.vy *= dragPow;
+        p.x += (p.vx + Math.sin(age * 0.001 * p.swayFreq + p.phase) * p.swayAmp) * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vRot * dt;
+
+        if (p.x < -16 || p.x > vw + 16 || p.y > vh + 16) continue;
+
+        const fadeIn = Math.min(1, t / 0.12);
+        const fadeOut = 1 - Math.pow(Math.max(0, (t - 0.58) / 0.42), 1.4);
+        const alpha = fadeIn * fadeOut * p.alphaMax;
+        if (alpha <= 0.01) continue;
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        if (p.isPaperChip) {
+          const c = Math.cos(p.rot);
+          const s = Math.sin(p.rot);
+          const flipScale = 0.35 + 0.65 * Math.abs(Math.cos(p.rot * 1.4 + p.phase));
+          ctx.setTransform(dpr * c, dpr * s, -dpr * s * flipScale, dpr * c * flipScale, dpr * p.x, dpr * p.y);
+          ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+        } else {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.w * 0.52, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      if (alive) {
+        fxRafId = requestAnimationFrame(step);
+      } else {
+        stopFxCanvas();
+      }
+    };
+    fxRafId = requestAnimationFrame(step);
+  }
+
+  // 25 Converge：合书汇聚——左右两页微雪与羊皮纸尘沿阻尼弧线向垂直书脊中轴及保留词 me 轻柔凝拢（高性能无 save/restore 批绘）
+  function startConvergeCanvas(run) {
+    stopFxCanvas();
+    if (!fxCanvas || !wordEl || run.reduced || !isFxPackEnabled()) return;
+
+    const vw = Math.max(320, window.innerWidth || 1280);
+    const vh = Math.max(240, window.innerHeight || 720);
+    const mobile = isCompactViewport();
+    const dpr = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    fxCanvas.width = Math.round(vw * dpr);
+    fxCanvas.height = Math.round(vh * dpr);
+    const ctx = fxCanvas.getContext('2d');
+    if (!ctx) return;
+
+    const keepSpans = Array.from(wordEl.querySelectorAll('.fsv-wf-ch.is-keep'));
+    let targetX = vw * 0.5;
+    let targetY = vh * 0.72;
+    if (keepSpans.length > 0) {
+      let sx = 0; let sy = 0;
+      keepSpans.forEach((sp) => {
+        const r = sp.getBoundingClientRect();
+        sx += r.left + r.width * 0.5;
+        sy += r.top + r.height * 0.5;
+      });
+      targetX = sx / keepSpans.length;
+      targetY = sy / keepSpans.length;
+    }
+
+    const count = mobile ? 180 : 360;
+    let seed = (run.id * 977 + 5025) >>> 0;
+    const rnd = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const colors = ['#f3ead8', '#e6dac3', '#d8bc86', '#c9b496', '#f8f4eb'];
+    const particles = [];
+    for (let i = 0; i < count; i++) {
+      const side = (i % 2 === 0 ? -1 : 1);
+      const fromWordBand = rnd() < 0.34;
+      const sx = fromWordBand
+        ? targetX + side * (48 + rnd() * Math.min(vw * 0.38, 340))
+        : (side < 0 ? rnd() * vw * 0.44 : vw * 0.56 + rnd() * vw * 0.44);
+      const sy = fromWordBand
+        ? targetY + (rnd() - 0.5) * 140
+        : vh * (0.08 + rnd() * 0.84);
+      const spinePull = rnd() < 0.58;
+      const ex = targetX + (rnd() - 0.5) * (spinePull ? 10 : 54);
+      const ey = spinePull
+        ? (vh * 0.14 + rnd() * vh * 0.72) * 0.45 + targetY * 0.55
+        : targetY + (rnd() - 0.5) * 26;
+      const ctrlX = (sx + ex) * 0.5 + side * (16 + rnd() * 44);
+      const ctrlY = (sy + ey) * 0.5 - (18 + rnd() * 52);
+      particles.push({
+        sx, sy, ctrlX, ctrlY, ex, ey,
+        r: 1.2 + rnd() * 2.0,
+        isFiber: rnd() < 0.32,
+        rot: rnd() * Math.PI,
+        colorIdx: Math.floor(rnd() * colors.length),
+        delay: Math.round(rnd() * 880),
+        dur: 1750 + rnd() * 1450,
+        alphaMax: 0.44 + rnd() * 0.38,
+      });
+    }
+
+    run.fxParticleCount = particles.length;
+    const totalSpan = run.cfg.durationMs + run.cfg.holdMs + 600;
+    const halfH = vh * 0.44;
+    const spineGrad = ctx.createLinearGradient(targetX, Math.max(0, targetY - halfH), targetX, Math.min(vh, targetY + halfH));
+    spineGrad.addColorStop(0, 'rgba(232, 214, 178, 0)');
+    spineGrad.addColorStop(0.5, 'rgba(226, 200, 148, 1)');
+    spineGrad.addColorStop(1, 'rgba(232, 214, 178, 0)');
+
+    const step = (now) => {
+      if (activeRun !== run || run.finalized) {
+        stopFxCanvas();
+        return;
+      }
+      const elapsed = now - run.startedAt;
+      if (elapsed > totalSpan + 1200) {
+        stopFxCanvas();
+        return;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+
+      const spineP = Math.max(0, Math.min(1, elapsed / (run.cfg.durationMs * 0.92)));
+      const spineExit = run.exiting ? Math.max(0, 1 - (now - (run.exitStartedAt || now)) / Math.max(240, run.cfg.exitMs)) : 1;
+      const spineAlpha = Math.sin(Math.min(1, spineP) * Math.PI * 0.85) * 0.28 * spineExit;
+      if (spineAlpha > 0.008) {
+        ctx.globalAlpha = spineAlpha;
+        ctx.fillStyle = spineGrad;
+        ctx.fillRect(targetX - 1.3, Math.max(0, targetY - halfH), 2.6, Math.min(vh, halfH * 2));
+      }
+
+      let anyAlive = false;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const age = elapsed - p.delay;
+        if (age < 0) { anyAlive = true; continue; }
+        const rawT = age / p.dur;
+        if (rawT > 1.28) continue;
+        anyAlive = true;
+
+        const t = Math.min(1, rawT);
+        const e = 1 - Math.pow(1 - t, 3);
+        const inv = 1 - e;
+        const x = inv * inv * p.sx + 2 * inv * e * p.ctrlX + e * e * p.ex;
+        const y = inv * inv * p.sy + 2 * inv * e * p.ctrlY + e * e * p.ey;
+
+        const fadeIn = Math.min(1, rawT / 0.16);
+        const settleFade = rawT > 0.86 ? Math.max(0, 1 - (rawT - 0.86) / 0.42) : 1;
+        const alpha = fadeIn * settleFade * p.alphaMax * spineExit;
+        if (alpha <= 0.01) continue;
+
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colors[p.colorIdx];
+        if (p.isFiber) {
+          const ang = p.rot + e * 1.1;
+          const c = Math.cos(ang);
+          const s = Math.sin(ang);
+          ctx.setTransform(dpr * c, dpr * s, -dpr * s, dpr * c, dpr * x, dpr * y);
+          ctx.fillRect(-p.r * 1.35, -p.r * 0.42, p.r * 2.7, p.r * 0.84);
+        } else {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          const rad = p.r * (1 - e * 0.25);
+          ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      if (anyAlive && spineExit > 0.01) {
+        fxRafId = requestAnimationFrame(step);
+      } else {
+        stopFxCanvas();
+      }
+    };
+    fxRafId = requestAnimationFrame(step);
   }
 
   // ② LeiBox 灵感 · 单词消失节点「钢笔墨线冬花开花再散」（仅作用于消失字母，保留词凝实钉死原位）
@@ -373,8 +673,13 @@ export function createWordFadeChoreo() {
     run.finalized = true;
     clearTimers(run);
     stopBloomCanvas();
+    stopFxCanvas();
     if (rootEl) {
-      rootEl.classList.remove('is-visible', 'is-animating', 'is-settled', 'is-exiting', 'is-whisper-visible', 'has-veil', 'is-modal', 'is-lower-third', 'is-center-upper', 'is-retype');
+      rootEl.classList.remove(
+        'is-visible', 'is-animating', 'is-settled', 'is-exiting',
+        'is-whisper-visible', 'has-veil', 'is-modal', 'is-lower-third',
+        'is-center-upper', 'is-retype', 'is-fall-apart', 'is-converge',
+      );
       rootEl.hidden = true;
       rootEl.dataset.node = '';
       rootEl.dataset.phase = 'idle';
@@ -391,6 +696,7 @@ export function createWordFadeChoreo() {
   function beginExitPhase(run, { skipped = false } = {}) {
     if (!run || run.exiting || run.finalized) return;
     run.exiting = true;
+    run.exitStartedAt = performance.now();
     clearTimers(run);
     if (rootEl) {
       rootEl.classList.remove('is-animating');
@@ -401,9 +707,9 @@ export function createWordFadeChoreo() {
       run.beginExitFired = true;
       try { run.onBeginExit?.({ node: run.cfg.node, skipped }); } catch (_) {}
     }
-    const exitDur = skipped ? Math.min(260, run.cfg.exitMs) : (prefersReducedMotion() ? 120 : run.cfg.exitMs);
+    const exitDur = skipped ? Math.min(180, run.cfg.exitMs) : (prefersReducedMotion() ? 120 : run.cfg.exitMs);
     if (rootEl) rootEl.style.setProperty('--wf-exit-ms', `${exitDur}ms`);
-    run.doneTimer = setTimeout(() => finalizeCleanup(run, { skipped }), exitDur + 30);
+    run.doneTimer = setTimeout(() => finalizeCleanup(run, { skipped }), exitDur + 20);
   }
 
   function finishActiveRun({ skipped = false } = {}) {
@@ -458,13 +764,18 @@ export function createWordFadeChoreo() {
     const singleFadeDur = Math.max(850, cfg.durationMs - maxDelay);
 
     wordEl.innerHTML = '';
+    const midIdx = (chars.length - 1) * 0.5;
     chars.forEach((ch, idx) => {
       const sp = document.createElement('span');
       sp.className = `fsv-wf-ch ${keepSet.has(idx) ? 'is-keep' : 'is-fade'}`;
       sp.textContent = ch;
       sp.dataset.charIndex = String(idx);
       if (!keepSet.has(idx)) {
+        const dir = idx < midIdx ? -1 : 1;
         sp.style.setProperty('--wf-delay', `${fadeOrderMap.get(idx) || 0}ms`);
+        sp.style.setProperty('--wf-drift-x', `${Math.round(dir * (10 + (idx % 3) * 6))}px`);
+        sp.style.setProperty('--wf-tilt', `${dir * (8 + (idx % 3) * 5)}deg`);
+        sp.style.setProperty('--wf-converge-x', `${Math.round(-dir * (8 + (idx % 2) * 5))}px`);
       }
       wordEl.appendChild(sp);
     });
@@ -472,12 +783,15 @@ export function createWordFadeChoreo() {
     const whisperText = typeof opts.chineseWhisper === 'string' ? opts.chineseWhisper : (cfg.chineseWhisper || '');
     whisperEl.textContent = whisperText;
 
+    const activeStyle = isFxPackEnabled() ? (cfg.effectStyle || 'ink') : 'ink';
     el.className = 'fsv-wf-root';
     if (cfg.veil) el.classList.add('has-veil');
     if (cfg.modal) el.classList.add('is-modal');
     if (cfg.placement === 'lower-third') el.classList.add('is-lower-third');
     if (cfg.placement === 'center-upper') el.classList.add('is-center-upper');
-    if (cfg.effectStyle === 'retype') el.classList.add('is-retype');
+    if (activeStyle === 'retype') el.classList.add('is-retype');
+    if (activeStyle === 'fall_apart') el.classList.add('is-fall-apart');
+    if (activeStyle === 'converge') el.classList.add('is-converge');
 
     el.style.setProperty('--wf-fade-dur', `${singleFadeDur}ms`);
     el.style.setProperty('--wf-keep-dur', `${cfg.durationMs}ms`);
@@ -486,6 +800,7 @@ export function createWordFadeChoreo() {
     el.dataset.node = cfg.node;
     el.dataset.word = cfg.word;
     el.dataset.kept = chars.filter((_, i) => keepSet.has(i)).join('');
+    el.dataset.effectStyle = activeStyle;
     el.dataset.phase = reduced ? 'settled' : 'animating';
     el.hidden = false;
 
@@ -495,6 +810,8 @@ export function createWordFadeChoreo() {
     const run = {
       id: ++runSeq,
       cfg,
+      effectStyle: activeStyle,
+      fxParticleCount: 0,
       reduced,
       startedAt: performance.now(),
       guardUntil: performance.now() + GUARD_MS,
@@ -503,6 +820,7 @@ export function createWordFadeChoreo() {
       onAudioCue: opts.onAudioCue || null,
       beginExitFired: false,
       exiting: false,
+      exitStartedAt: 0,
       finalized: false,
       settleTimer: null,
       whisperTimer: null,
@@ -525,7 +843,13 @@ export function createWordFadeChoreo() {
       }, Math.max(900, cfg.holdMs));
     } else {
       el.classList.add('is-animating');
-      startLetterBlooms(run, singleFadeDur, fadeOrderMap);
+      if (activeStyle === 'fall_apart') {
+        startFallApartCanvas(run, singleFadeDur, fadeOrderMap);
+      } else if (activeStyle === 'converge') {
+        startConvergeCanvas(run);
+      } else {
+        startLetterBlooms(run, singleFadeDur, fadeOrderMap);
+      }
       // 在洇散完成约 72% 时轻轻浮现底部淡墨中文余韵
       if (whisperText) {
         run.whisperTimer = setTimeout(() => {
@@ -564,11 +888,14 @@ export function createWordFadeChoreo() {
     getConfig: () => WORD_FADE_NODES,
     getState: () => ({
       enabled: isEnabled(),
+      fxPackEnabled: isFxPackEnabled(),
       active: !!activeRun,
       node: activeRun?.cfg?.node || null,
+      effectStyle: activeRun?.effectStyle || rootEl?.dataset?.effectStyle || null,
       phase: rootEl?.dataset?.phase || 'idle',
       reducedMotion: prefersReducedMotion(),
       bloomCount: activeRun?.bloomCount || 0,
+      fxParticleCount: activeRun?.fxParticleCount || 0,
       leibox2Enabled: isLeibox2Enabled(),
       guardRemainingMs: activeRun ? Math.max(0, Math.round(activeRun.guardUntil - performance.now())) : 0,
     }),
