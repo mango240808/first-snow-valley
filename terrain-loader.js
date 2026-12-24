@@ -110,33 +110,40 @@ export async function loadGlacierTerrain(basePath = './assets/terrain', { onProg
 
   const metaUrl = `${basePath}/terrain-meta.json`;
   const binUrl = `${basePath}/heightmap.bin`;
-  const normUrl = injected?.normalMacroUrl || `${basePath}/normal_macro.png`;
-  const splatUrl = injected?.splatMapUrl || `${basePath}/splatmap.png`;
+  const normUrl = injected?.normalMacroUrl || `${basePath}/normal_macro.webp`;
+  const normFallbackUrl = `${basePath}/normal_macro.png`;
+  const splatUrl = injected?.splatMapUrl || `${basePath}/splatmap.webp`;
+  const splatFallbackUrl = `${basePath}/splatmap.png`;
   const shadowCoarseUrl = injected?.shadowCoarseUrl || `${basePath}/shadow_coarse.png`;
   const shadowFineUrl = injected?.shadowFineUrl || `${basePath}/shadow_fine.png`;
 
   const texLoader = new THREE.TextureLoader();
-  const loadTex = async (url, fallbackRGBA = [128, 128, 255, 255]) => {
+  const loadTex = async (url, fallbackRGBA = [128, 128, 255, 255], altUrl = null) => {
     if (typeof url === 'string' && url.startsWith('data:')) {
       return new Promise((resolve, reject) => texLoader.load(url, resolve, undefined, reject));
     }
-    try {
-      const blob = await fetchWithTimeoutRetry(url, 'blob', 15000, 2);
-      const objUrl = URL.createObjectURL(blob);
-      return await new Promise((resolve, reject) => {
-        texLoader.load(
-          objUrl,
-          (t) => { URL.revokeObjectURL(objUrl); resolve(t); },
-          undefined,
-          (e) => { URL.revokeObjectURL(objUrl); reject(e); },
-        );
-      });
-    } catch (err) {
-      console.warn(`[terrain-loader] Texture ${url} failed, using fallback:`, err);
-      const fb = new THREE.DataTexture(new Uint8Array(fallbackRGBA), 1, 1, THREE.RGBAFormat);
-      fb.needsUpdate = true;
-      return fb;
+    const tryUrls = altUrl && altUrl !== url ? [url, altUrl] : [url];
+    for (const u of tryUrls) {
+      try {
+        const blob = await fetchWithTimeoutRetry(u, 'blob', 15000, 1);
+        const objUrl = URL.createObjectURL(blob);
+        return await new Promise((resolve, reject) => {
+          texLoader.load(
+            objUrl,
+            (t) => { URL.revokeObjectURL(objUrl); resolve(t); },
+            undefined,
+            (e) => { URL.revokeObjectURL(objUrl); reject(e); },
+          );
+        });
+      } catch (err) {
+        if (u === tryUrls[tryUrls.length - 1]) {
+          console.warn(`[terrain-loader] Texture ${u} failed, using fallback:`, err);
+        }
+      }
     }
+    const fb = new THREE.DataTexture(new Uint8Array(fallbackRGBA), 1, 1, THREE.RGBAFormat);
+    fb.needsUpdate = true;
+    return fb;
   };
 
   let doneCount = 0;
@@ -157,8 +164,8 @@ export async function loadGlacierTerrain(basePath = './assets/terrain', { onProg
       ? Promise.resolve(base64ToArrayBuffer(injected.heightmapB64))
       : fetchWithTimeoutRetry(binUrl, 'arrayBuffer', 20000, 2)
     ).then((v) => { stepDone('已下载 16-bit 冰川高度场…'); return v; }),
-    loadTex(normUrl, [128, 128, 255, 255]).then((v) => { stepDone('已载入山脉法线贴图…'); return v; }),
-    loadTex(splatUrl, [255, 0, 0, 140]).then((v) => { stepDone('已载入林线与雪地分布图…'); return v; }),
+    loadTex(normUrl, [128, 128, 255, 255], normFallbackUrl).then((v) => { stepDone('已载入山脉法线贴图…'); return v; }),
+    loadTex(splatUrl, [255, 0, 0, 140], splatFallbackUrl).then((v) => { stepDone('已载入林线与雪地分布图…'); return v; }),
     loadImageOptional(shadowCoarseUrl, 7000).then((v) => { stepDone('已载入远山光影贴图…'); return v; }),
     loadImageOptional(shadowFineUrl, 7000).then((v) => { stepDone('已载入河谷光影贴图…'); return v; }),
   ]);

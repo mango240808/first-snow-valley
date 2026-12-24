@@ -27,9 +27,9 @@ import { createTitleParticlesFx } from './title-particles-fx.js?v=20261224r50b5'
 import { initHelpGuide } from './ui-help-guide.js?v=20261224r51b1';
 import { createSeamlessTransitions } from './seamless-transitions.js?v=20261224r51b3';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
-import { loadGlacierTerrain } from './terrain-loader.js';
+import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r48';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r51b4';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -357,6 +357,7 @@ function gridTexture(grid, visM, visE){
 
 // ── Main init ────────────────────────────────────────────────────────────────
 async function init(){
+  window.__BOOT_TIMINGS = startupTimings;
   const markStage = (k) => { startupTimings.stages[k] = Math.round(performance.now() - startupTimings.tStart); };
   await tick('正在初始化极光雪谷渲染引擎…', 0.04, { forceYield: false });
 
@@ -593,12 +594,13 @@ async function init(){
   const csmLightDirTmp = new THREE.Vector3();
   const moonShadowDir = new THREE.Vector3(-0.42, 0.62, 0.66).normalize();
 
-  // ── T=0 同步并发拉起 5 路首屏必需资产（命中 index.html preload，彻底消除串行瀑布流）──
+  // ── T=0 同步并发拉起 6 路首屏必需资产（含 5.25MB 环境针叶林套件，彻底消除二级串行瀑布流）──
   let iblSystemRef = null;
   const terrainPromise = loadGlacierTerrain('./assets/terrain', {
     onProgress: (f, label) => tick(label || '正在下载冰川山谷地貌…', 0.05 + f * 0.25, { forceYield: false }),
   });
   const pbrPromise = loadScannedPBRSuite(renderer, './assets/pbr');
+  const envKitPromise = loadEnvRealisticKit({ renderer, timeoutMs: 12000 });
   const iblPromise = createOfflineIBLSystem(renderer, scene, './assets/hdri', { deferSecondary: true })
     .then((sys) => { iblSystemRef = sys; return sys; });
   const cabinModelPromise = (async () => {
@@ -641,12 +643,15 @@ async function init(){
   const coarse = makeGrid(COARSE_RES, bakedTerrain.meta.originX, bakedTerrain.meta.originZ, coarseHalf, 1);
   if (bakedTerrain.res === COARSE_RES && bakedTerrain.heights?.length === coarse.h.length) {
     coarse.h.set(bakedTerrain.heights);
-  } else {
+  } else if (!bakedTerrain.bakedShadows) {
     await coarse.fill(0.05, 0.09, '正在展开远山冰川高度场…');
   }
   coarse.sample = bakedTerrain.sampleHeight;
   const fine = makeGrid(FINE_RES, 0, 60, FINE_HALF, 0);
-  await fine.fill(0.09, 0.14, '正在校准峡谷微地形…');
+  // Round 51 首屏革命：预烘焙阴影就绪时跳过 105 万次无效 CPU fine.h 填充（fine.sample 直接复用 bakedTerrain 16-bit 采样）
+  if (!bakedTerrain.bakedShadows) {
+    await fine.fill(0.09, 0.14, '正在校准峡谷微地形…');
+  }
   fine.sample = bakedTerrain.sampleHeight;
   markStage('heightGrids');
 
@@ -1270,7 +1275,7 @@ async function init(){
   }
 
   // 加载 Hyper3D Gen-2.5-High + Blender 烘焙写实北欧压雪云杉林与覆雪花岗岩巨石套件（失败自动回退程序化）
-  const envKit = await loadEnvRealisticKit({ renderer, timeoutMs: 12000 });
+  const envKit = await envKitPromise;
   window.__dbg = window.__dbg || {};
   window.__dbg.envKit = envKit ? {
     loadedCount: envKit.loadedCount,
@@ -4961,6 +4966,7 @@ float deckNoise(vec2 p){
     },
   });
   snowOverlayPass.bindSnow(snowValley.snowScene, snowValley.setSnowDepthInfo);
+  markStage('snowValleyAndUi');
 
   // ── 室内外严格互斥裁剪列表（进屋后彻底隐藏大地形、森林、河水等，三角形立降 99.8%；绝不隐藏 camera 及其子物体）──
   const outdoorNodes = [];
@@ -4983,11 +4989,13 @@ float deckNoise(vec2 p){
     scale: 0.54,
     planterR: islandDeckInfo.planterR,
     heroAssets,
+    lowSpec: initialResolvedTier === 'performance',
   });
   scene.add(islandTree.root);
   outdoorNodes.push(islandTree.root);
   // 河心平台圣诞树保持纯粒子树冠 + 彩灯/彩球/礼盒，不叠加实体插片树叶模型避免近看边缘穿帮
   U.uTreePos.value.set(ISL.x, islandDeckInfo.deckY, ISL.z);
+  markStage('islandTree');
 
   // 轻量室外 WebAudio 烟花音效回退（优先复用室内 Audio，否则独立极简合成不报错）
   let fwAudioCtx = null;
@@ -5054,6 +5062,7 @@ float deckNoise(vec2 p){
   });
   scene.add(islandFireworks.points);
   outdoorNodes.push(islandFireworks.points);
+  markStage('islandFireworks');
 
   // 圣诞树手势交互 HUD 与控制器（按 E 懒加载启停，支持全部 6 项手势 + G/T/Y 键鼠标完整替代）
   const treePromptEl = document.getElementById('tree-prompt');
@@ -5530,6 +5539,7 @@ float deckNoise(vec2 p){
   });
   outdoorNodes.push(islandSnowman.root);
   window.__snowman = islandSnowman;
+  markStage('teddyAndSnowman');
 
   // 《书里的人》延迟加载 3D 剧情世界（纸边、莉娜 16 骨五档老化手、年份老化联动、书外房间尾声）
   const story3D = createStory3DWorld({
@@ -5561,6 +5571,7 @@ float deckNoise(vec2 p){
   });
   window.__story3D = story3D;
   window.__story3d = story3D;
+  markStage('story3D');
 
   // 五阶段渐进故事 BGM + 拟真环境音效（零体积 WebAudio + 三轨滑块联动）
   const ambientAudio = createAmbientBgmAudio({ storyEngine });
@@ -6090,6 +6101,7 @@ float deckNoise(vec2 p){
   }
   const outdoorLightPool = createOutdoorLightPool();
   window.__dbg.outdoorLightPool = outdoorLightPool;
+  markStage('trailGamesAndLightPool');
 
   function triggerEchoShout() {
     echoCount += 1;
@@ -7246,6 +7258,7 @@ float deckNoise(vec2 p){
   });
   // 按持久化或默认画质档位初始化渲染管线（默认 high）
   qualityManager.init();
+  markStage('qualityInit');
 
   // 提前初始化遥测状态变量（外层作用域），避免 await tick 期间调用 getQualityTelemetry() 触发 TDZ ReferenceError
   const FRAME_RING_LEN = 120;
@@ -7515,20 +7528,46 @@ float deckNoise(vec2 p){
   }
 
   // 方案二升级：两阶段视锥精准 KHR_parallel_shader_compile 异步预编译 + 单帧轻量预热
-  // Three.js r170 compileAsync 内部走 traverse()（忽略 visible=false），通过代理仅向首屏送入可见且入视锥的核心对象，
-  // 永久隐藏节点零编译；离屏可见室外对象移入 startPostFirstScreenStreaming() 静默补编译
+  // Round 51 首屏革命（重大更新 #1）：两段式多核并行渐进首屏架构
+  // 1) 首帧仅让出生点正视野核心世界（地形/雪山/极光/河水/云杉林/木桥/河心平台与圣诞树/近岸许愿灯台）走 KHR_parallel_shader_compile 多核并行预编译 + 1 帧预热，
+  //    暂缓出生点正背后 58m 的木屋(28 个 90KB CSM Shader)/背后雪径与篝火/42m+ 河心岛细小站点，将首屏冷编译 Program 数从 69 个直压至 ~24 个；
+  // 2) 首帧就绪弹出「翻开圣诞书」后 60ms，立即在后台多核 compileAsync 分 3 组静默编译并秒速亮出剩余 8 组节点（玩家点进谷/转身前即 100% 就绪，零卡顿、零画质妥协）。
   let warmupFramesDone = 0;
   let _deferredCompileTargets = [];
   const isShotMode = qs.has('shot');
   const targetWarmupFrames = 1;
+  const _progressiveMountGroups = (!noRender && !isShotMode) ? [
+    [teddyNpc?.root, islandSnowman?.root, snowballGame?.root, christmasPostbox?.root, fireworkStation?.root].filter(Boolean),
+    [cabinTrail?.root, snowCampfire?.root].filter(Boolean),
+    [cabin?.root].filter(Boolean),
+  ].filter((g) => g.length > 0) : [];
+  let _progressiveMounted = _progressiveMountGroups.length === 0;
+  function ensureAllProgressiveMounted() {
+    if (_progressiveMounted) return;
+    _progressiveMounted = true;
+    for (const grp of _progressiveMountGroups) {
+      for (const n of grp) {
+        if (n && !n.visible && !snowValley?.indoor) n.visible = true;
+      }
+    }
+    _stillShadowFrames = 0;
+  }
   if (!noRender) {
-    await tick('正在并行编译冬夜着色器…', 0.96);
+    // 暂隐非首帧正视野的 8 组高变体对象（避免首帧 CSM 阴影贴图与 compileAsync 一次性爆破 45+ 个 90KB Shader）
+    for (const grp of _progressiveMountGroups) {
+      for (const n of grp) n.visible = false;
+    }
+    await tick('正在并行编译冬夜核心光影…', 0.95, { forceYield: false });
     camera.position.copy(player);
     fwd.set(Math.cos(yaw)*Math.cos(pitch), Math.sin(pitch), Math.sin(yaw)*Math.cos(pitch));
     camera.lookAt(player.x + fwd.x, player.y + fwd.y, player.z + fwd.z);
     camera.updateMatrixWorld(true);
     updateDayNight(snowValley.clockT * CYCLE);
     syncIndoorCulling(false);
+    // 恢复暂隐状态（syncIndoorCulling 会把 outdoorNodes 全部设 visible=true）
+    for (const grp of _progressiveMountGroups) {
+      for (const n of grp) n.visible = false;
+    }
     outdoorLightPool.update(camera.position, fwd, 1.0);
     if (typeof renderer.compileAsync === 'function' && !isShotMode) {
       try {
@@ -7536,40 +7575,50 @@ float deckNoise(vec2 p){
         const _projScreen = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         const _initFrustum = new THREE.Frustum().setFromProjectionMatrix(_projScreen);
         const _tmpSphere = new THREE.Sphere();
-        const _initCompileList = [];
-        const _deferList = [];
+        const _coreCompileList = [];
+        const _seenMats = new Set();
         scene.traverseVisible((obj) => {
           if (!(obj.isMesh || obj.isPoints || obj.isLine || obj.isSprite)) return;
           if (!obj.material) return;
-          if (obj.isInstancedMesh || obj.frustumCulled === false || !obj.geometry) {
-            _initCompileList.push(obj);
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          let hasNewMat = false;
+          for (const m of mats) {
+            if (m && !_seenMats.has(m.uuid)) {
+              hasNewMat = true;
+              break;
+            }
+          }
+          if (!hasNewMat) return;
+          let inView = obj.frustumCulled === false || !obj.geometry;
+          if (!inView) {
+            if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+            const bs = obj.geometry.boundingSphere;
+            if (!bs) {
+              inView = true;
+            } else {
+              _tmpSphere.copy(bs).applyMatrix4(obj.matrixWorld);
+              inView = _tmpSphere.radius > 45 || _initFrustum.intersectsSphere(_tmpSphere) || _tmpSphere.center.distanceToSquared(camera.position) < 35 * 35;
+            }
+          }
+          if (!inView) {
+            _deferredCompileTargets.push(obj);
             return;
           }
-          if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-          const bs = obj.geometry.boundingSphere;
-          if (!bs) {
-            _initCompileList.push(obj);
-            return;
-          }
-          _tmpSphere.copy(bs).applyMatrix4(obj.matrixWorld);
-          if (_tmpSphere.radius > 45 || _initFrustum.intersectsSphere(_tmpSphere) || _tmpSphere.center.distanceToSquared(camera.position) < 35 * 35) {
-            _initCompileList.push(obj);
-          } else {
-            _deferList.push(obj);
-          }
+          for (const m of mats) { if (m) _seenMats.add(m.uuid); }
+          _coreCompileList.push(obj);
         });
-        _deferredCompileTargets = _deferList;
-        const _initCompileProxy = {
+        const _coreProxy = {
           traverseVisible() {},
-          traverse(cb) { for (let i = 0; i < _initCompileList.length; i++) cb(_initCompileList[i]); },
+          traverse(cb) { for (let i = 0; i < _coreCompileList.length; i++) cb(_coreCompileList[i]); },
         };
         await Promise.race([
-          renderer.compileAsync(_initCompileProxy, camera, scene),
-          new Promise((r) => setTimeout(r, 2200)),
+          renderer.compileAsync(_coreProxy, camera, scene),
+          new Promise((r) => setTimeout(r, 1400)),
         ]);
       } catch (_) {}
     }
-    await tick('正在预热首帧画面…', 0.98);
+    markStage('compileAsync');
+    await tick('正在预热首帧画面…', 0.98, { forceYield: false });
     for (let wf = 0; wf < targetWarmupFrames; wf++) {
       try {
         if (activeUseRefraction) {
@@ -7578,9 +7627,12 @@ float deckNoise(vec2 p){
           renderRefractionPass();
           renderer.shadowMap.autoUpdate = prevShadowAuto;
         }
+        markStage('warm_afterRefr');
         syncCsmUniforms(false);
         syncPhase5Passes(false, 0.016 * wf);
+        markStage('warm_beforeComposer');
         renderComposerWithStats();
+        markStage('warm_afterComposer');
         if (csm.lights[0]?.shadow?.map?.texture) U.uCsmMap0.value = csm.lights[0].shadow.map.texture;
         if (csm.lights[1]?.shadow?.map?.texture) U.uCsmMap1.value = csm.lights[1].shadow.map.texture;
         const map2Lt = csm.lights[Math.min(2, Math.max(0, activeCsmCascades - 1))];
@@ -7600,6 +7652,7 @@ float deckNoise(vec2 p){
       }
       warmupFramesDone++;
       await tick('正在预热首帧画面…', 0.96 + ((wf + 1) / targetWarmupFrames) * 0.04);
+      markStage('warm_afterFinalTick');
     }
   }
   markStage('warmupAndCompile');
@@ -7633,6 +7686,8 @@ float deckNoise(vec2 p){
     watchdog.enteredAt = lastT;
     watchdog.samples = 0;
     watchdog.dtSum = 0;
+    // 确保玩家点进谷后最晚 1.5s 内全量渐进节点全部就绪
+    window.setTimeout(() => ensureAllProgressiveMounted(), 1500);
     // 任务书：点击「翻开圣诞书 / 进入」后才解锁音频，进谷约 4 秒淡入主线探索 BGM
     ambientAudio.onEnterValley?.();
     if (!FAST_INIT_YIELD && !qs.has('shot')) {
@@ -8446,8 +8501,35 @@ float deckNoise(vec2 p){
     }
   }
 
-  // 首屏就绪后错峰启动后台室外热插拔 GLB、木屋门廊木纹升级、次级昼夜 HDRI 与离屏着色器补编译
+  // 首屏就绪后错峰启动：优先多核静默并行编译并亮出暂缓的 8 组节点（木屋/雪径/篝火/岛上交互站），再启动后台英雄 GLB 与次级 HDRI
   const startPostFirstScreenStreaming = async () => {
+    if (!_progressiveMounted && _progressiveMountGroups.length > 0) {
+      for (const grp of _progressiveMountGroups) {
+        if (!noRender && typeof renderer.compileAsync === 'function') {
+          const objs = [];
+          const seenM = new Set();
+          for (const rootNode of grp) {
+            rootNode.traverse((o) => {
+              if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.material) return;
+              const ms = Array.isArray(o.material) ? o.material : [o.material];
+              let fresh = false;
+              for (const m of ms) { if (m && !seenM.has(m.uuid)) { seenM.add(m.uuid); fresh = true; } }
+              if (fresh) objs.push(o);
+            });
+          }
+          if (objs.length > 0) {
+            const pxy = { traverseVisible() {}, traverse(cb) { for (let i = 0; i < objs.length; i++) cb(objs[i]); } };
+            try { await Promise.race([renderer.compileAsync(pxy, camera, scene), new Promise((r) => setTimeout(r, 420))]); } catch (_) {}
+          }
+        }
+        for (const rootNode of grp) {
+          if (rootNode && (!snowValley?.indoor || rootNode === cabin?.root)) rootNode.visible = true;
+        }
+        _stillShadowFrames = 0;
+        await new Promise((r) => setTimeout(r, 24));
+      }
+      _progressiveMounted = true;
+    }
     heroAssets.startOutdoorBackground?.();
     iblSystem.warmSecondaryIBLs?.();
     try {
@@ -8461,22 +8543,28 @@ float deckNoise(vec2 p){
           });
         }
         if (bgList.length > 0) {
-          const bgProxy = {
-            traverseVisible() {},
-            traverse(cb) { for (let i = 0; i < bgList.length; i++) cb(bgList[i]); },
-          };
-          await renderer.compileAsync(bgProxy, camera, scene);
+          const CHUNK = 8;
+          for (let ci = 0; ci < bgList.length; ci += CHUNK) {
+            const slice = bgList.slice(ci, ci + CHUNK);
+            const bgProxy = {
+              traverseVisible() {},
+              traverse(cb) { for (let i = 0; i < slice.length; i++) cb(slice[i]); },
+            };
+            await renderer.compileAsync(bgProxy, camera, scene);
+            await new Promise((r) => setTimeout(r, 32));
+          }
         }
       }
     } catch (_) {}
   };
   if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startPostFirstScreenStreaming, 160)));
+    requestAnimationFrame(() => setTimeout(startPostFirstScreenStreaming, 60));
   } else {
-    setTimeout(startPostFirstScreenStreaming, 160);
+    setTimeout(startPostFirstScreenStreaming, 60);
   }
 
   window.__mergedRender = () => {
+    ensureAllProgressiveMounted();
     cabin.ensurePorchWoodPBRSync?.();
     const sc = cabin.getTelescopeState?.();
     const scOn = !!(snowValley.indoor && sc && sc.active);

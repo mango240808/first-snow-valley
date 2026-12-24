@@ -341,6 +341,7 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     adjacentPrefetchTimers = [];
     const len = PLAYABLE_PLAYLIST.length;
     const base = ((Number(centerIdx) || 0) % len + len) % len;
+    const curItem = PLAYABLE_PLAYLIST[base];
     const neighborIndices = [
       (base + 1) % len,
       (base - 1 + len) % len,
@@ -348,7 +349,9 @@ export function createAmbientBgmAudio({ storyEngine = null } = {}) {
     neighborIndices.forEach((nIdx, order) => {
       const item = PLAYABLE_PLAYLIST[nIdx];
       if (!item) return;
-      const delayMs = order === 0 ? 350 : 900;
+      // Round 51 首屏革命：黑胶唱片严格按需下载（不抢占进谷前 6 秒室外英雄模型带宽），除非当前已在切黑胶歌单
+      if (item.group === 'vinyl' && curItem?.group !== 'vinyl') return;
+      const delayMs = order === 0 ? 6500 : 12000;
       const tid = window.setTimeout(() => {
         if (disposed || !valleyEntered) return;
         const el = ensureAudioElement(item.id);

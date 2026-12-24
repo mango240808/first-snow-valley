@@ -269,21 +269,21 @@ function makeRadialCanvasTex(stops) {
 
 /** 构造圆润软萌 Q 萌毛绒 3D 泰迪熊公仔（双脚严密踩平 y = 0，总高含超大帽顶绒球约 1.24 m） */
 function buildTeddy3DMesh() {
-  // 1. 细腻温暖焦糖棕毛绒 PBR + 浅奶油肚皮/嘴套/肉垫毛绒 PBR
+  // 1. 细腻温暖焦糖棕毛绒 PBR + 浅奶油肚皮/嘴套/肉垫毛绒 PBR（轻量化 128px 首屏零卡顿，主力由 teddy_bear.glb 接管）
   const furPBR = buildPlushPBR(
-    512,
-    (ctx, s) => drawPlushFur(ctx, s, '#a66b3c', '#7c4b24', '#bc7e4c', '#d89f6d', 26000),
+    128,
+    (ctx, s) => drawPlushFur(ctx, s, '#a66b3c', '#7c4b24', '#bc7e4c', '#d89f6d', 2400),
     { repeat: [3.2, 3.2], normalStrength: 1.45, roughMin: 0.88, roughMax: 0.99 },
   );
   const creamPBR = buildPlushPBR(
-    256,
-    (ctx, s) => drawPlushFur(ctx, s, '#f2dcbe', '#d8bc97', '#f7e6ce', '#fff4e3', 9000),
+    128,
+    (ctx, s) => drawPlushFur(ctx, s, '#f2dcbe', '#d8bc97', '#f7e6ce', '#fff4e3', 1400),
     { repeat: [2.4, 2.4], normalStrength: 1.1, roughMin: 0.88, roughMax: 0.98 },
   );
-  const scarfPBR = buildPlushPBR(256, drawCozyScarf, {
+  const scarfPBR = buildPlushPBR(128, drawCozyScarf, {
     repeat: [2.2, 2.0], normalStrength: 1.55, roughMin: 0.86, roughMax: 0.98,
   });
-  const hatPBR = buildPlushPBR(256, drawSantaHatKnit, {
+  const hatPBR = buildPlushPBR(128, drawSantaHatKnit, {
     repeat: [2.8, 2.2], normalStrength: 1.7, roughMin: 0.86, roughMax: 0.98,
   });
 

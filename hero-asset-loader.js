@@ -621,8 +621,8 @@ export async function createHeroAssetSystem({
     }
   }
 
-  // 分批限流并发加载（支持实时进度汇报，杜绝网址首屏并发解析或单文件超时卡在 59%）
-  async function loadBatchList(entries, concurrency = 4, progressCb = null) {
+  // 分批限流并发加载（后台批次间让出渲染呼吸间隙，根治进谷前 10 秒 1500ms 解码掉帧卡顿）
+  async function loadBatchList(entries, concurrency = 4, progressCb = null, yieldMs = 0) {
     let done = 0;
     const total = entries.length;
     for (let i = 0; i < entries.length; i += concurrency) {
@@ -633,7 +633,17 @@ export async function createHeroAssetSystem({
           try { progressCb(done, total); } catch (_) {}
         }
       })));
-      await new Promise((r) => setTimeout(r, 0));
+      if (yieldMs > 0) {
+        await new Promise((r) => {
+          if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(() => setTimeout(r, yieldMs), { timeout: yieldMs + 120 });
+          } else {
+            setTimeout(r, yieldMs);
+          }
+        });
+      } else {
+        await new Promise((r) => setTimeout(r, 0));
+      }
     }
   }
 
@@ -687,7 +697,7 @@ export async function createHeroAssetSystem({
       outdoorBgPromise = priorityPromise;
       return outdoorBgPromise;
     }
-    outdoorBgPromise = priorityPromise.then(() => loadBatchList(bgOutdoorEntries, 2));
+    outdoorBgPromise = priorityPromise.then(() => loadBatchList(bgOutdoorEntries, 2, null, 110));
     return outdoorBgPromise;
   }
 
@@ -697,7 +707,7 @@ export async function createHeroAssetSystem({
       indoorBgPromise = startOutdoorBackground();
       return indoorBgPromise;
     }
-    indoorBgPromise = priorityPromise.then(() => loadBatchList(deferredEntries, 2));
+    indoorBgPromise = priorityPromise.then(() => loadBatchList(deferredEntries, 2, null, 95));
     return indoorBgPromise;
   }
 

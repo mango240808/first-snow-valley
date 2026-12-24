@@ -44,7 +44,7 @@ function _fbm2D(x, y) {
 // 纹理 A：R=柔和星核晕, G=高锐度十字星芒(4-Point Starburst), B=高能中心锐点
 function getStarburstTexture() {
   if (_starburstTexCache) return _starburstTexCache;
-  const S = 128;
+  const S = 96;
   const data = new Uint8Array(S * S * 4);
   for (let py = 0; py < S; py++) {
     for (let px = 0; px < S; px++) {
@@ -84,7 +84,7 @@ function getStarburstTexture() {
 // 纹理 B：有机多倍频 FBM 软雾斑（Procedural Nebula Puff）
 function getNebulaPuffTexture() {
   if (_nebulaPuffTexCache) return _nebulaPuffTexCache;
-  const S = 128;
+  const S = 64;
   const data = new Uint8Array(S * S * 4);
   for (let py = 0; py < S; py++) {
     for (let px = 0; px < S; px++) {
@@ -249,8 +249,9 @@ function branchPoint(br, s, out) {
   return out.set(Math.cos(br.ang) * r, y, Math.sin(br.ang) * r);
 }
 
-function createFoliage(rand, branches, pxScale, scale) {
-  const COUNT = 52000;
+function createFoliage(rand, branches, pxScale, scale, lowSpec = false) {
+  const COUNT = lowSpec ? 32000 : 52000;
+  const sizeBoost = lowSpec ? 1.14 : 1.0;
   const pos = new Float32Array(COUNT * 3);
   const sc = new Float32Array(COUNT * 3);
   const col = new Float32Array(COUNT * 3);
@@ -277,34 +278,39 @@ function createFoliage(rand, branches, pxScale, scale) {
       tmp.set(-Math.sin(br.ang), 0, Math.cos(br.ang));
       v.addScaledVector(tmp, Math.cos(ang) * rr);
       v.y += Math.sin(ang) * rr * 0.6;
-      pos.set([v.x, v.y, v.z], i * 3);
+      const i3 = i * 3;
+      pos[i3] = v.x; pos[i3 + 1] = v.y; pos[i3 + 2] = v.z;
       const outer = s;
       c.copy(dark).lerp(mid, Math.min(1, outer * 1.4)).lerp(tip, Math.max(0, outer - 0.55) * 1.6);
       c.multiplyScalar(0.82 + rand() * 0.42);
       c.offsetHSL((rand() - 0.5) * 0.03, 0, 0);
       if (s > 0.55 && Math.sin(ang) > 0.5 && rand() < 0.08 + br.t * 0.06) c.copy(snow).multiplyScalar(0.48 + rand() * 0.25);
-      col.set([c.r, c.g, c.b], i * 3);
-      size[i] = (0.055 + rand() * 0.06) * scale;
+      col[i3] = c.r; col[i3 + 1] = c.g; col[i3 + 2] = c.b;
+      size[i] = (0.055 + rand() * 0.06) * scale * sizeBoost;
       const h = Math.hypot(v.x, v.z) + 1e-4;
-      normal.set([v.x / h, 0.35, v.z / h], i * 3);
-      scatterPoint(rand, tmp, 22); sc.set([tmp.x, tmp.y, tmp.z], i * 3);
+      normal[i3] = v.x / h; normal[i3 + 1] = 0.35; normal[i3 + 2] = v.z / h;
+      scatterPoint(rand, tmp, 22);
+      sc[i3] = tmp.x; sc[i3 + 1] = tmp.y; sc[i3 + 2] = tmp.z;
       delay[i] = br.t * 0.75 + rand() * 0.25;
       glow[i] = rand() < 0.09 ? 1.0 + rand() * 1.2 : 0.08 + rand() * 0.22;
     }
   }
-  const TRUNK_N = 3000;
-  const STRAY_N = SOFT_EDGE ? 2600 : 0;
+  const TRUNK_N = lowSpec ? 1800 : 3000;
+  const STRAY_N = SOFT_EDGE ? (lowSpec ? 1500 : 2600) : 0;
   for (; i < COUNT - TRUNK_N - STRAY_N; i++) {
     const t = rand();
     const y = TREE.bottom + t * (TREE.top - TREE.bottom);
     const r = rand() * envelope(t) * 0.55;
     const a = rand() * Math.PI * 2;
-    pos.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const i3 = i * 3;
+    pos[i3] = ca * r; pos[i3 + 1] = y; pos[i3 + 2] = sa * r;
     c.copy(dark).multiplyScalar(0.65 + rand() * 0.5);
-    col.set([c.r, c.g, c.b], i * 3);
-    size[i] = (0.1 + rand() * 0.08) * scale;
-    normal.set([Math.cos(a), 0.3, Math.sin(a)], i * 3);
-    scatterPoint(rand, tmp, 22); sc.set([tmp.x, tmp.y, tmp.z], i * 3);
+    col[i3] = c.r; col[i3 + 1] = c.g; col[i3 + 2] = c.b;
+    size[i] = (0.1 + rand() * 0.08) * scale * sizeBoost;
+    normal[i3] = ca; normal[i3 + 1] = 0.3; normal[i3 + 2] = sa;
+    scatterPoint(rand, tmp, 22);
+    sc[i3] = tmp.x; sc[i3 + 1] = tmp.y; sc[i3 + 2] = tmp.z;
     delay[i] = t * 0.75 + rand() * 0.25;
     glow[i] = 0.15 + rand() * 0.3;
   }
@@ -314,12 +320,15 @@ function createFoliage(rand, branches, pxScale, scale) {
     const out = Math.pow(rand(), 2.2);
     const r = envelope(t) * (0.96 + out * 0.2);
     const a = rand() * Math.PI * 2;
-    pos.set([Math.cos(a) * r, y - out * 0.25, Math.sin(a) * r], i * 3);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const i3 = i * 3;
+    pos[i3] = ca * r; pos[i3 + 1] = y - out * 0.25; pos[i3 + 2] = sa * r;
     c.copy(mid).lerp(tip, rand() * 0.6).multiplyScalar(0.75 - out * 0.35 + rand() * 0.2);
-    col.set([c.r, c.g, c.b], i * 3);
-    size[i] = (0.045 + rand() * 0.04) * (1 - out * 0.4) * scale;
-    normal.set([Math.cos(a), 0.35, Math.sin(a)], i * 3);
-    scatterPoint(rand, tmp, 22); sc.set([tmp.x, tmp.y, tmp.z], i * 3);
+    col[i3] = c.r; col[i3 + 1] = c.g; col[i3 + 2] = c.b;
+    size[i] = (0.045 + rand() * 0.04) * (1 - out * 0.4) * scale * sizeBoost;
+    normal[i3] = ca; normal[i3 + 1] = 0.35; normal[i3 + 2] = sa;
+    scatterPoint(rand, tmp, 22);
+    sc[i3] = tmp.x; sc[i3 + 1] = tmp.y; sc[i3 + 2] = tmp.z;
     delay[i] = rand();
     glow[i] = rand() < 0.08 ? 1.0 + rand() * 1.2 : 0.06 + rand() * 0.2;
   }
@@ -330,12 +339,15 @@ function createFoliage(rand, branches, pxScale, scale) {
     const y = 0.42 + h * 2.15;
     const r = (0.50 - 0.18 * h) * (0.92 + rand() * 0.1);
     const a = rand() * Math.PI * 2;
-    pos.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const i3 = i * 3;
+    pos[i3] = ca * r; pos[i3 + 1] = y; pos[i3 + 2] = sa * r;
     c.copy(bark).multiplyScalar(0.72 + rand() * 0.68);
-    col.set([c.r, c.g, c.b], i * 3);
-    size[i] = (0.07 + rand() * 0.05) * scale;
-    normal.set([Math.cos(a), 0.0, Math.sin(a)], i * 3);
-    scatterPoint(rand, tmp, 22); sc.set([tmp.x, tmp.y, tmp.z], i * 3);
+    col[i3] = c.r; col[i3 + 1] = c.g; col[i3 + 2] = c.b;
+    size[i] = (0.07 + rand() * 0.05) * scale * sizeBoost;
+    normal[i3] = ca; normal[i3 + 1] = 0.0; normal[i3 + 2] = sa;
+    scatterPoint(rand, tmp, 22);
+    sc[i3] = tmp.x; sc[i3 + 1] = tmp.y; sc[i3 + 2] = tmp.z;
     delay[i] = h * 0.15 + rand() * 0.1;
     glow[i] = 0.06 + rand() * 0.15;
   }
@@ -1560,7 +1572,7 @@ function createTreeEnvMap(renderer) {
   return tex;
 }
 
-export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0.58, planterR = 2.35, heroAssets = null }) {
+export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0.58, planterR = 2.35, heroAssets = null, lowSpec = false }) {
   const rand = createRandom(2024);
   const envMap = createTreeEnvMap(renderer);
   const root = new THREE.Group();
@@ -1574,7 +1586,7 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
   root.add(group);
 
   const branches = buildBranches(rand);
-  const foliagePack = createFoliage(rand, branches, pxScale, scale);
+  const foliagePack = createFoliage(rand, branches, pxScale, scale, lowSpec);
   const foliage = foliagePack.foliage;
   const nebulaMorphPoints = foliagePack.nebulaMorphPoints;
   const nebula = createNebulaClouds(rand, pxScale, scale);
@@ -2012,7 +2024,17 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
       if (loadedSaved > 0) setTimeout(persistPhotos, 1500);
     }
   }
-  if (loadedSaved === 0) seedDefaultPostcards();
+  if (loadedSaved === 0) {
+    // Round 51 首屏革命：将 3 张 512px 默认明信片 Canvas 生成与 JPEG 编码延后至首帧就绪后的空闲片，消除首屏同步卡顿
+    const deferSeed = () => {
+      if (photoItems.length === 0) seedDefaultPostcards();
+    };
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(deferSeed, { timeout: 1400 });
+    } else {
+      setTimeout(deferSeed, 650);
+    }
+  }
 
   group.add(trunk, foliage, nebulaMorphPoints, nebula, nebulaSparkles, ...ornaments.meshes, lights, spiral, topStar.group, gifts.group, photoGroup, innerGlow, shyRippleMesh);
 
