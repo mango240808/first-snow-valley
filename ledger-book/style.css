@@ -228,6 +228,44 @@ html, body {
   letter-spacing: 0.14em;
   margin-top: 2px;
 }
+
+.ledger-read-root-wrap {
+  margin-bottom: 6px;
+  border: 1px solid rgba(138, 102, 66, 0.34);
+  border-radius: 3px;
+  overflow: hidden;
+  background: #ece1ca;
+}
+.ledger-read-root-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  color: #5b3f27;
+  background: rgba(138, 102, 66, 0.10);
+  border-bottom: 1px dashed rgba(138, 102, 66, 0.28);
+}
+.ledger-read-root-replay {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-family: var(--font-serif);
+  color: #5a2622;
+  background: rgba(244, 234, 214, 0.88);
+  border: 1px solid rgba(138, 98, 62, 0.42);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ledger-read-root-replay:hover {
+  background: #f8efdc;
+}
+.ledger-read-root-canvas {
+  display: block;
+  width: 100%;
+  height: 224px;
+  cursor: pointer;
+}
 .ledger-read-line {
   margin: 0;
   font-size: 14px;

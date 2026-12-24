@@ -10,7 +10,7 @@ import { paperTextures, PAPER_LIGHT, paperMaterial, enableSoftShadows } from './
 import { LEDGER_PAGES } from './ledger-spec-data.js';
 import { createLedgerState } from './ledger-state.js?v=20261217q';
 import { createLedgerAudio } from './ledger-audio.js';
-import { createSpreadTypographyPair } from './ledger-typography.js?v=20261222r26';
+import { createSpreadTypographyPair } from './ledger-typography.js?v=20261224r50b3';
 import { loadLedgerCutouts, makeSoftGlowHalo, makeGroundWarmDecal, getGlowTexture } from './ledger-cutouts.js';
 import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
@@ -21,6 +21,7 @@ import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
 } from './ledger-pages-b.js?v=20261223r38';
 import { createPage5ParticleTitle } from './page5-particle-title.js?v=20261224r49';
+import { createPage5RootGrowthController, renderPage5RootPreviewCanvas } from './page5-root-text-fx.js?v=20261224r50b3';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -64,6 +65,24 @@ const sigConfirmBtn = document.getElementById('btn-sig-confirm');
 const store = createLedgerState();
 const audio = createLedgerAudio();
 const page5TitleFx = createPage5ParticleTitle();
+const page5RootFx = createPage5RootGrowthController({
+  onFrame(growth) {
+    if (currentIndex !== 5) return;
+    const st = store.get();
+    const cond = !!(st.lina_asked && st.lina_accompanied);
+    typographies.get(5)?.render({ rootGrowth: growth, showConditionalFinalLine: cond, rootOnly: true });
+    if (closeReadMode && readCard && !readCard.hidden) {
+      const rCanvas = readBodyEl?.querySelector('#ledger-read-root-canvas');
+      if (rCanvas) {
+        const def = pageDefsByIndex.get(5);
+        renderPage5RootPreviewCanvas(rCanvas, growth, {
+          ledgerLines: def?.ledgerLines || [],
+          conditionalText: (cond && def?.conditionalFinalLine?.text) ? def.conditionalFinalLine.text : '',
+        });
+      }
+    }
+  },
+});
 
 // ── 字幕系统（页底无气泡小字，呈现近/远/隔纸方向感）──────────────────────────
 let subTimer = null;
@@ -86,8 +105,10 @@ function clearLine() {
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 const computeLedgerDpr = (w, h) => {
   const cssPx = Math.max(1, w * h);
-  const pixelCapPr = Math.sqrt(1600000 / cssPx);
-  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, 2.25, pixelCapPr));
+  const isCompact = Math.min(w, h) <= 500 || w <= 900;
+  const pixelBudget = isCompact ? 820000 : 1600000;
+  const pixelCapPr = Math.sqrt(pixelBudget / cssPx);
+  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, isCompact ? 1.65 : 2.25, pixelCapPr));
 };
 renderer.setPixelRatio(computeLedgerDpr(window.innerWidth, window.innerHeight));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1263,6 +1284,7 @@ function postAudioCue(cue, extra = {}) {
 function commitPageSwitch(idx, { keepLeftTex = false, keepRightTex = false } = {}) {
   stopAccompany(false);
   page5TitleFx.cancel();
+  page5RootFx.stop();
   clearLine();
   clickAssistCount = 0;
   if (page4IdleTimer) { clearTimeout(page4IdleTimer); page4IdleTimer = null; }
@@ -1358,9 +1380,10 @@ function commitPageSwitch(idx, { keepLeftTex = false, keepRightTex = false } = {
     postAudioCue('leave_special');
     audio.playPopStagger(4, 0.14);
     pageScenes.get(5).onEnter(st.placed_items, st.signature_done);
-    typographies.get(5).render({ showConditionalFinalLine: st.lina_asked && st.lina_accompanied });
+    typographies.get(5).render({ rootGrowth: 0, showConditionalFinalLine: st.lina_asked && st.lina_accompanied });
     if (!currentWasSeen) showLine(def.lines.enter);
     page5TitleFx.trigger();
+    page5RootFx.start();
   } else if (idx === 6) {
     const showNote = st.ending_choice === 'close' || (store.isDemoAll() && st.ending_choice !== 'turn_page');
     pageScenes.get(6).onEnter(showNote);
@@ -1558,6 +1581,19 @@ function renderMechDock() {
       mechDock.append(b);
     });
 
+    // 树根文字重播按钮（自由模式与剧情模式零门槛直触，点击随时重播树冠与避字树根生长）
+    const rootBtn = document.createElement('button');
+    rootBtn.type = 'button';
+    rootBtn.id = 'ledger-root-replay-btn';
+    rootBtn.className = 'mech-chip';
+    rootBtn.textContent = '重播树根';
+    rootBtn.title = '重播第五页「树上是节、根下是账」树根文字生长';
+    rootBtn.addEventListener('click', () => {
+      audio.playPaperFlutter(2);
+      page5RootFx.replay();
+    });
+    mechDock.append(rootBtn);
+
     // 描名字按钮
     const sigBtn = document.createElement('button');
     sigBtn.type = 'button';
@@ -1566,9 +1602,9 @@ function renderMechDock() {
     sigBtn.addEventListener('click', () => openSignaturePad());
     mechDock.append(sigBtn);
 
-    // 描完名字后出现：先问她（未问时）/ 合上书 / 再翻一页
-    if (st.signature_done) {
-      if (!st.lina_asked) {
+    // 描完名字或自由模式（demo=all）均直接显示「合上书」/「再翻一页」（自由模式零门槛可触 Converge 合书汇聚）
+    if (st.signature_done || store.isDemoAll()) {
+      if (st.signature_done && !st.lina_asked) {
         const askBtn = document.createElement('button');
         askBtn.type = 'button';
         askBtn.className = 'mech-chip is-breath';
@@ -1578,6 +1614,7 @@ function renderMechDock() {
       }
       const closeBookBtn = document.createElement('button');
       closeBookBtn.type = 'button';
+      closeBookBtn.id = 'ledger-close-book-btn';
       closeBookBtn.className = 'mech-chip is-primary';
       closeBookBtn.textContent = '合上书';
       closeBookBtn.addEventListener('click', () => triggerEnding('close'));
@@ -1826,6 +1863,15 @@ canvas.addEventListener('pointerdown', (e) => {
     } else if (hit.type === 'night_sky' && currentIndex === 5) {
       pg?.triggerStarsMoon?.();
     }
+  } else if (currentIndex === 5) {
+    // 第五页轻点左页树冠/账面可直接重播「树根文字」生长
+    setNDCFromEvent(e);
+    raycaster.setFromCamera(pointerNDC, camera);
+    const leftHits = raycaster.intersectObject(leftPageMesh, false);
+    if (leftHits.length > 0) {
+      audio.playPaperFlutter(2);
+      page5RootFx.replay();
+    }
   }
 });
 
@@ -2029,7 +2075,35 @@ function renderCloseReadCard() {
   }
 
   if (def.id === 'spread5_lastline') {
-    if (st.asked_in_book && st.accompanied_in_book && def.conditionalFinalLine?.text) {
+    const rootWrap = document.createElement('div');
+    rootWrap.className = 'ledger-read-root-wrap';
+    rootWrap.innerHTML = `
+      <div class="ledger-read-root-bar">
+        <span>树上是节 · 根下是账</span>
+        <button type="button" class="ledger-read-root-replay" id="ledger-read-root-replay">重播生长</button>
+      </div>
+      <canvas class="ledger-read-root-canvas" id="ledger-read-root-canvas" title="轻点重播树根生长"></canvas>
+    `;
+    readBodyEl.prepend(rootWrap);
+    const rCanvas = rootWrap.querySelector('#ledger-read-root-canvas');
+    const rReplay = rootWrap.querySelector('#ledger-read-root-replay');
+    const triggerReplay = (ev) => {
+      ev.stopPropagation();
+      audio.playPaperFlutter(2);
+      page5RootFx.replay();
+    };
+    rReplay?.addEventListener('click', triggerReplay);
+    rCanvas?.addEventListener('click', triggerReplay);
+    requestAnimationFrame(() => {
+      const curG = page5RootFx.getState().growth;
+      const condTxt = (st.lina_asked && st.lina_accompanied && def.conditionalFinalLine?.text) ? def.conditionalFinalLine.text : '';
+      renderPage5RootPreviewCanvas(rCanvas, curG > 0.02 ? curG : 1.0, {
+        ledgerLines: def.ledgerLines || [],
+        conditionalText: condTxt,
+      });
+    });
+
+    if (st.lina_asked && st.lina_accompanied && def.conditionalFinalLine?.text) {
       appendReadLine(readBodyEl, def.conditionalFinalLine.text);
     }
     if (Array.isArray(def.rightPageLargeNote) && def.rightPageLargeNote.length > 0) {
@@ -2391,4 +2465,6 @@ window.__ledgerDebug = {
   getCutoutStatus: () => ({ ready: cutouts.ready, count: cutouts.count, manifest: cutouts.manifest }),
   getPage5TitleFxState: () => page5TitleFx.getState(),
   triggerPage5TitleFx: (opts) => page5TitleFx.trigger(opts),
+  getPage5RootState: () => page5RootFx.getState(),
+  replayPage5Roots: () => { page5RootFx.replay(); return true; },
 };

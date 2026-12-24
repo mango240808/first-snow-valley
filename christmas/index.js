@@ -1002,7 +1002,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r50b1";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r50b3";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }

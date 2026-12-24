@@ -4841,7 +4841,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r49';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r50b3';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);

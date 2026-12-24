@@ -7,10 +7,12 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { LEDGER_HANDWRITING_TIERS } from './ledger-spec-data.js';
+import { drawPage5RootTextSpread } from './page5-root-text-fx.js?v=20261224r50b3';
 
 const LOGIC_W = 768;
 const LOGIC_H = 860;
-const SUPERSAMPLE = 2; // 1536 x 1720 physical canvas
+// 桌面维持 2× 超采样 (1536×1720)；手机横屏 (<=900px) 单页仅占 ~340px 屏幕宽度，1× (768×860) 已超 2.2× 像素密度且纹理上传带宽减 75%
+const SUPERSAMPLE = (typeof window !== 'undefined' && (window.innerWidth <= 900 || window.innerHeight <= 500)) ? 1 : 2;
 
 const DEEPENED_INK = {
   boyhood: '#1F1711',
@@ -340,9 +342,7 @@ function drawAmbientLedgerEntries(ctx, pageIdx, side, { aged = false, darkStop =
       ],
     },
     5: {
-      left: [
-        { item: '新备松木柴', amt: '肆捆', y: 156 },
-      ],
+      left: [],
       right: [
         { item: '今年雪大', amt: '记讫', y: 156 },
       ],
@@ -562,6 +562,9 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null, maxAnisotr
   let p4InkKey = '';
   let p4LeftWithInk = null;
   let p4RightHadSpot = false;
+  // 第五开页左页静态纸底 + 暖台灯离屏缓存（支持树根文字生长 O(1) blit 流畅重绘）
+  let p5LeftStatic = null;
+  let p5RightRendered = false;
 
   function render(opts = {}) {
     const lg = leftCanvas.getContext('2d');
@@ -574,7 +577,7 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null, maxAnisotr
     const aged = id === 'spread4_unopened' || id === 'spread5_lastline';
     const darkStop = id === 'spread4_unopened' && !opts.allRevealed;
 
-    if (id !== 'spread4_unopened') {
+    if (id !== 'spread4_unopened' && id !== 'spread5_lastline') {
       drawLedgerBase(lg, W, H, { aged, darkStop, side: 'left', pageIdx });
       drawLedgerBase(rg, W, H, { aged, darkStop, side: 'right', pageIdx });
       drawPaperEphemera(lg, W, H, { pageIdx, side: 'left', darkStop });
@@ -940,51 +943,70 @@ export function createSpreadTypographyPair(pageDef, { cutouts = null, maxAnisotr
       }
       return;
     } else if (id === 'spread5_lastline') {
-      // 左页左上 2700K 暖黄台灯斜射柔光晕
-      lg.save();
-      const lampGrad = lg.createRadialGradient(130, 155, 24, 245, 260, 560);
-      lampGrad.addColorStop(0, 'rgba(255, 218, 144, 0.34)');
-      lampGrad.addColorStop(0.45, 'rgba(248, 198, 114, 0.16)');
-      lampGrad.addColorStop(1, 'rgba(248, 198, 114, 0)');
-      lg.fillStyle = lampGrad;
-      lg.fillRect(0, 0, W, H);
-      const beam = lg.createLinearGradient(0, 0, W * 0.85, H * 0.72);
-      beam.addColorStop(0, 'rgba(255, 224, 156, 0.22)');
-      beam.addColorStop(0.55, 'rgba(255, 210, 130, 0.07)');
-      beam.addColorStop(1, 'rgba(255, 210, 130, 0)');
-      lg.fillStyle = beam;
-      lg.fillRect(0, 0, W, H);
-      lg.restore();
-
-      // 左页：大而抖两行 + 条件满足时浮现墨迹未干的新字「今年，他问我了。」
-      drawHandwrittenLine(lg, pageDef.ledgerLines[0], 96, 260, 'large_shaky', { fontScale: 1.12, seed: 601, aged, darkStop, maxWidth: 600 });
-      drawHandwrittenLine(lg, pageDef.ledgerLines[1], 96, 340, 'large_shaky', { fontScale: 1.12, seed: 602, aged, darkStop, maxWidth: 600 });
-      // 最后一行横线提示留白
-      lg.strokeStyle = 'rgba(130, 108, 86, 0.48)';
-      lg.lineWidth = 1.6;
-      lg.beginPath(); lg.moveTo(96, 466); lg.lineTo(660, 466); lg.stroke();
-      if (opts.showConditionalFinalLine) {
-        lg.save();
-        lg.fillStyle = 'rgba(42, 30, 22, 0.08)';
-        lg.fillRect(92, 420, 356, 52);
-        drawHandwrittenLine(lg, pageDef.conditionalFinalLine.text, 98, 456, 'large_shaky', {
-          fontScale: 1.20,
-          bold: true,
-          colorOverride: '#160E09',
-          seed: 609,
-          aged,
-          darkStop,
-          maxWidth: 590,
-        });
-        lg.restore();
+      // 1) 构建/复用左页静态旧纸 + 2700K 暖台灯柔光缓存（树根生长期间零重复噪点绘制）
+      if (!p5LeftStatic) {
+        p5LeftStatic = document.createElement('canvas');
+        p5LeftStatic.width = PW;
+        p5LeftStatic.height = PH;
+        const slg = p5LeftStatic.getContext('2d');
+        slg.setTransform(SUPERSAMPLE, 0, 0, SUPERSAMPLE, 0, 0);
+        drawLedgerBase(slg, W, H, { aged, darkStop, side: 'left', pageIdx });
+        drawPaperEphemera(slg, W, H, { pageIdx, side: 'left', darkStop });
+        slg.save();
+        const lampGrad = slg.createRadialGradient(130, 155, 24, 245, 260, 560);
+        lampGrad.addColorStop(0, 'rgba(255, 218, 144, 0.34)');
+        lampGrad.addColorStop(0.45, 'rgba(248, 198, 114, 0.16)');
+        lampGrad.addColorStop(1, 'rgba(248, 198, 114, 0)');
+        slg.fillStyle = lampGrad;
+        slg.fillRect(0, 0, W, H);
+        const beam = slg.createLinearGradient(0, 0, W * 0.85, H * 0.72);
+        beam.addColorStop(0, 'rgba(255, 224, 156, 0.22)');
+        beam.addColorStop(0.55, 'rgba(255, 210, 130, 0.07)');
+        beam.addColorStop(1, 'rgba(255, 210, 130, 0)');
+        slg.fillStyle = beam;
+        slg.fillRect(0, 0, W, H);
+        slg.restore();
       }
-      // 右页下部大字
-      rg.save();
-      rg.translate(144, 712);
-      rg.rotate(-1.8 * Math.PI / 180);
-      drawHandwrittenLine(rg, pageDef.rightPageLargeNote[0], 0, 0, 'large_shaky', { fontScale: 1.04, seed: 615, aged, darkStop, maxWidth: 520 });
-      drawHandwrittenLine(rg, pageDef.rightPageLargeNote[1], 24, 48, 'large_shaky', { fontScale: 1.04, seed: 616, aged, darkStop, maxWidth: 520 });
-      rg.restore();
+
+      // O(1) 拷贝静态左页底纸并绘「树上是节、根下是账」树根文字
+      lg.setTransform(1, 0, 0, 1, 0, 0);
+      lg.drawImage(p5LeftStatic, 0, 0);
+      lg.setTransform(SUPERSAMPLE, 0, 0, SUPERSAMPLE, 0, 0);
+      const rootGrowth = typeof opts.rootGrowth === 'number' ? opts.rootGrowth : 1.0;
+      drawPage5RootTextSpread(lg, {
+        growth: rootGrowth,
+        pageDef,
+        drawHandwrittenLine,
+        aged,
+        darkStop,
+        showConditionalFinalLine: !!opts.showConditionalFinalLine,
+      });
+      // 动态生长期间关闭 Mipmap 重算以保护移动端帧率，定格满长时恢复最高锐度 Mipmap
+      const isGrowing = rootGrowth < 0.999;
+      if (isGrowing && leftTex.generateMipmaps) {
+        leftTex.generateMipmaps = false;
+        leftTex.minFilter = THREE.LinearFilter;
+      } else if (!isGrowing && !leftTex.generateMipmaps) {
+        leftTex.generateMipmaps = true;
+        leftTex.minFilter = THREE.LinearMipmapLinearFilter;
+      }
+      leftTex.needsUpdate = true;
+
+      // 仅首次或非 rootOnly 时绘制右页底纸与大字，动画期间零右页纹理上传开销
+      if (!opts.rootOnly || !p5RightRendered) {
+        drawLedgerBase(rg, W, H, { aged, darkStop, side: 'right', pageIdx });
+        drawPaperEphemera(rg, W, H, { pageIdx, side: 'right', darkStop });
+        drawAmbientLedgerEntries(rg, pageIdx, 'right', { aged, darkStop });
+        rg.save();
+        rg.translate(144, 712);
+        rg.rotate(-1.8 * Math.PI / 180);
+        drawHandwrittenLine(rg, pageDef.rightPageLargeNote[0], 0, 0, 'large_shaky', { fontScale: 1.04, seed: 615, aged, darkStop, maxWidth: 520 });
+        drawHandwrittenLine(rg, pageDef.rightPageLargeNote[1], 24, 48, 'large_shaky', { fontScale: 1.04, seed: 616, aged, darkStop, maxWidth: 520 });
+        rg.restore();
+        p5RightRendered = true;
+        rightTex.needsUpdate = true;
+      }
+      return;
     }
 
     leftTex.needsUpdate = true;
