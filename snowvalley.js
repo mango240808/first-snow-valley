@@ -2608,177 +2608,185 @@ export function setupSnowValley(ctx) {
 
     const windStrength = weather.wind + gust * 1.1;
     if (U.uWindStrength) U.uWindStrength.value = windStrength;
-    snow.uniforms.uTime.value = elapsed;
-    snow.uniforms.uWind.value = weather.wind + gust * 0.9;
-    // 真相揭晓演出：雪花短暂逆升并缓缓停滞
-    let effSnowSpeed = weather.speed;
-    if (snowReverseTimer > 0) {
-      const revNorm = Math.min(1, snowReverseTimer / 3.0);
-      effSnowSpeed = lerp(0.05, -0.45, revNorm);
-    }
-    snow.uniforms.uSpeed.value = effSnowSpeed;
-    snow.uniforms.uSize.value = weather.size;
-    snow.uniforms.uOpacity.value = weather.opacity;
-    snow.uniforms.uGust.value = gust;
-    snow.uniforms.uPixelRatio.value = renderer.getPixelRatio();
-    snow.uniforms.uCamPos.value.copy(camera.position);
-    if (snow.uniforms.uWarmLightPos) {
-      snow.uniforms.uWarmLightPos.value.copy(cabin.doorWorld());
-      snow.uniforms.uWarmLightPos.value.y += 1.8;
-      if (ctx.islandPos) {
-        snow.uniforms.uWarmLightPos2.value.set(ctx.islandPos.x, (ctx.islandDeckY ?? 3.2) + 3.2, ctx.islandPos.z);
-      }
-      if (ctx.bridgeMidPos) {
-        snow.uniforms.uWarmLightPos3.value.set(ctx.bridgeMidPos.x, ctx.bridgeMidPos.y + 2.2, ctx.bridgeMidPos.z);
-      }
-      const dlNight = 1.0 - lerp(
-        ({ night: 0, dawn: 0.45, noon: 1, dusk: 0.35 })[PHASES[phase.from].key] ?? 0,
-        ({ night: 0, dawn: 0.45, noon: 1, dusk: 0.35 })[PHASES[phase.to].key] ?? 0,
-        phase.blend,
-      );
-      snow.uniforms.uWarmScatter.value = Math.max(0, dlNight);
-    }
-    if (snow.driftUniforms) {
-      const groundH = typeof ctx.sample === "function" ? ctx.sample(camera.position.x, camera.position.z) : 0.5;
-      snow.driftUniforms.uGroundY.value = Math.max(0.05, groundH);
-      snow.spindrift.visible = snowMode !== "stopped";
-    }
-    const effSnowScale = perfSnowScale * externalSnowScale;
-    const drawCount = effSnowScale <= 0.005 ? 0 : Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * effSnowScale)));
-    snow.geometry.setDrawRange(0, drawCount);
-    if (snow.spindrift) snow.spindrift.visible = snowMode !== "stopped" && externalSnowScale > 0.05;
 
-    if (snowStreaksEnabled && (!cabin.isInside() || scopeActive)) {
-      const linePos = snow.lineGeo.attributes.position.array;
-      const baseList = snow.base;
-      const camX = camera.position.x, camY = camera.position.y + 2, camZ = camera.position.z;
-      const windX = elapsed * (3 + weather.wind * 5);
-      const streakSlope = 0.2 + weather.wind * 0.25;
-      for (let i = 0; i < baseList.length; i++) {
-        const flake = baseList[i];
-        const o = i * 6;
-        const x = ((flake.x + windX) % 240 + 240) % 240 - 120;
-        const y = ((flake.y - elapsed * flake.speed) % 120 + 120) % 120;
-        linePos[o] = camX + x;
-        linePos[o + 1] = camY + y;
-        linePos[o + 2] = camZ + flake.z;
-        linePos[o + 3] = camX + x - flake.length * streakSlope;
-        linePos[o + 4] = camY + y - flake.length * 0.86;
-        linePos[o + 5] = camZ + flake.z + flake.length * 0.14;
-      }
-      snow.lineGeo.attributes.position.needsUpdate = true;
-    }
-    snow.lineUniforms.uOpacity.value = weather.streak;
-    snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
-
-    // footprints（分级双通道靴印 + 跳跃落地双坑 + 统一踏雪音效与柔边雪粉 + 指数回雪与叙事联动）
-    const justLanded = !wasGrounded && rig.player.grounded && !cabin.isInside() && !tween;
-    wasGrounded = !!rig.player.grounded;
-    if (justLanded && !rig.isOnBridge?.()) {
-      const fx = rig.player.x, fz = rig.player.z, yw = rig.getYaw();
-      stampFootprint(fx - Math.sin(yw) * 0.15, fz + Math.cos(yw) * 0.15, fx, fz, -1, 1.32, true);
-      stampFootprint(fx + Math.sin(yw) * 0.15, fz - Math.cos(yw) * 0.15, fx, fz, 1, 1.32, false);
-      lastTrackX = fx; lastTrackZ = fz; lastTrackWorld = { x: fx, z: fz };
-    }
-    const moving =
-      !tween &&
-      rig.player.grounded &&
-      Math.hypot(rig.player.x - lastTrackX, rig.player.z - lastTrackZ) > 0.52;
-    if (moving && !cabin.isInside()) {
-      const fx = rig.player.x;
-      const fz = rig.player.z;
-      if (!rig.isOnBridge?.()) {
-        footSide = -footSide;
-        const yw = rig.getYaw();
-        stampFootprint(fx - Math.sin(yw) * 0.14 * footSide, fz + Math.cos(yw) * 0.14 * footSide, fx, fz, footSide, 1.0, true);
-      }
-      lastTrackX = fx;
-      lastTrackZ = fz;
-      lastTrackWorld = { x: fx, z: fz };
-    } else if (moving && cabin.isInside()) {
-      // 室内实木地板行走轻踏与木板咯吱声
-      if (Math.hypot(rig.player.x - lastTrackX, rig.player.z - lastTrackZ) > 0.68) {
+    // Round 51 提帧：木屋室内非望远镜态跳过全部室外雪粒、风雪条纹、踢雪微粒与脚印画布重算
+    const skipOutdoorSnow = cabin.isInside() && !scopeActive;
+    if (skipOutdoorSnow) {
+      if (snow.points) snow.points.visible = false;
+      if (snow.lines) snow.lines.visible = false;
+      if (snow.spindrift) snow.spindrift.visible = false;
+      const movingIn = !tween && rig.player.grounded && Math.hypot(rig.player.x - lastTrackX, rig.player.z - lastTrackZ) > 0.68;
+      if (movingIn) {
         window.__christmas?.audio?.playFloorCreak?.();
         lastTrackX = rig.player.x;
         lastTrackZ = rig.player.z;
       }
-    }
-    // 更新脚边碎雪飞溅微粒
-    let anyKick = false;
-    for (let i = 0; i < kickCount; i++) {
-      if (kickLife[i] > 0) {
-        kickLife[i] -= dt;
-        kickVel[i * 3 + 1] -= 3.6 * dt;
-        kickPos[i * 3] += kickVel[i * 3] * dt;
-        kickPos[i * 3 + 1] += kickVel[i * 3 + 1] * dt;
-        kickPos[i * 3 + 2] += kickVel[i * 3 + 2] * dt;
-        if (kickLife[i] <= 0) kickPos[i * 3 + 1] = -999;
-        anyKick = true;
+      wasGrounded = !!rig.player.grounded;
+    } else {
+      if (snow.points) snow.points.visible = true;
+      snow.uniforms.uTime.value = elapsed;
+      snow.uniforms.uWind.value = weather.wind + gust * 0.9;
+      // 真相揭晓演出：雪花短暂逆升并缓缓停滞
+      let effSnowSpeed = weather.speed;
+      if (snowReverseTimer > 0) {
+        const revNorm = Math.min(1, snowReverseTimer / 3.0);
+        effSnowSpeed = lerp(0.05, -0.45, revNorm);
       }
-    }
-    if (anyKick) kickGeo.attributes.position.needsUpdate = true;
+      snow.uniforms.uSpeed.value = effSnowSpeed;
+      snow.uniforms.uSize.value = weather.size;
+      snow.uniforms.uOpacity.value = weather.opacity;
+      snow.uniforms.uGust.value = gust;
+      snow.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+      snow.uniforms.uCamPos.value.copy(camera.position);
+      if (snow.uniforms.uWarmLightPos) {
+        snow.uniforms.uWarmLightPos.value.copy(cabin.doorWorld());
+        snow.uniforms.uWarmLightPos.value.y += 1.8;
+        if (ctx.islandPos) {
+          snow.uniforms.uWarmLightPos2.value.set(ctx.islandPos.x, (ctx.islandDeckY ?? 3.2) + 3.2, ctx.islandPos.z);
+        }
+        if (ctx.bridgeMidPos) {
+          snow.uniforms.uWarmLightPos3.value.set(ctx.bridgeMidPos.x, ctx.bridgeMidPos.y + 2.2, ctx.bridgeMidPos.z);
+        }
+        const dlNight = 1.0 - lerp(
+          ({ night: 0, dawn: 0.45, noon: 1, dusk: 0.35 })[PHASES[phase.from].key] ?? 0,
+          ({ night: 0, dawn: 0.45, noon: 1, dusk: 0.35 })[PHASES[phase.to].key] ?? 0,
+          phase.blend,
+        );
+        snow.uniforms.uWarmScatter.value = Math.max(0, dlNight);
+      }
+      if (snow.driftUniforms) {
+        const groundH = typeof ctx.sample === "function" ? ctx.sample(camera.position.x, camera.position.z) : 0.5;
+        snow.driftUniforms.uGroundY.value = Math.max(0.05, groundH);
+        snow.spindrift.visible = snowMode !== "stopped";
+      }
+      const effSnowScale = perfSnowScale * externalSnowScale;
+      const drawCount = effSnowScale <= 0.005 ? 0 : Math.min(snow.count, Math.max(8, Math.floor(snow.count * weather.density * effSnowScale)));
+      snow.geometry.setDrawRange(0, drawCount);
+      if (snow.spindrift) snow.spindrift.visible = snowMode !== "stopped" && externalSnowScale > 0.05;
 
-    // 真相后平滑切入米白纸面压痕
-    if (Math.abs(paperIndentCur - paperIndentTarget) > 0.0005) {
-      paperIndentCur = lerp(paperIndentCur, paperIndentTarget, Math.min(1, dt * 1.8));
-      if (Math.abs(paperIndentCur - paperIndentTarget) <= 0.001) paperIndentCur = paperIndentTarget;
-      if (terrainMat.uniforms.uPaperIndent) terrainMat.uniforms.uPaperIndent.value = paperIndentCur;
-    }
+      if (snowStreaksEnabled) {
+        const linePos = snow.lineGeo.attributes.position.array;
+        const baseList = snow.base;
+        const camX = camera.position.x, camY = camera.position.y + 2, camZ = camera.position.z;
+        const windX = elapsed * (3 + weather.wind * 5);
+        const streakSlope = 0.2 + weather.wind * 0.25;
+        for (let i = 0; i < baseList.length; i++) {
+          const flake = baseList[i];
+          const o = i * 6;
+          const x = ((flake.x + windX) % 240 + 240) % 240 - 120;
+          const y = ((flake.y - elapsed * flake.speed) % 120 + 120) % 120;
+          linePos[o] = camX + x;
+          linePos[o + 1] = camY + y;
+          linePos[o + 2] = camZ + flake.z;
+          linePos[o + 3] = camX + x - flake.length * streakSlope;
+          linePos[o + 4] = camY + y - flake.length * 0.86;
+          linePos[o + 5] = camZ + flake.z + flake.length * 0.14;
+        }
+        snow.lineGeo.attributes.position.needsUpdate = true;
+      }
+      snow.lineUniforms.uOpacity.value = weather.streak;
+      snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
 
-    // 真指数回雪：trail *= exp(-refill * Δt) + 随机舍入防 uint8 低值截断卡死
-    // 细雪 ~105s、大雪 ~65s、风雪 ~32s、停雪不填、第 5 年填平速率 ×0.45
-    const baseRefillRate =
-      snowMode === "stopped" ? 0 :
-      snowMode === "blizzard" ? (3.91 / 32) :
-      snowMode === "heavy" ? (3.91 / 65) :
-      (3.91 / 105);
-    const refillRate = baseRefillRate * (narrativeYear >= 5 ? 0.45 : 1.0);
-    if (refillRate > 0 && trackStampCount > 0) {
-      trackFadeTimer += dt;
-      if (trackFadeTimer >= 0.16) {
-        if (trackFadeSlice === 0) trackPassDt = trackFadeTimer;
-        else trackPassDt += trackFadeTimer;
-        trackFadeTimer = 0;
-        const stepDt = Math.max(0.16, trackPassDt * 0.25);
-        const factor = Math.exp(-refillRate * stepDt * 4.0);
-        const chunk = trackData.length >> 2;
-        const start = trackFadeSlice * chunk;
-        const end = trackFadeSlice === 3 ? trackData.length : start + chunk;
-        trackFadeSlice = (trackFadeSlice + 1) & 3;
-        if (trackFadeSlice === 0) trackPassDt = 0;
-        let changed = false;
-        let rng = trackRngState;
-        for (let i = start; i < end; i++) {
-          const v = trackData[i];
-          if (v > 0) {
-            const exact = v * factor;
-            const flo = exact | 0;
-            const frac = exact - flo;
-            rng = (Math.imul(rng, 1664525) + 1013904223) | 0;
-            const nextV = flo + ((((rng >>> 8) & 0xffff) / 65536) < frac ? 1 : 0);
-            if (nextV !== v) {
-              trackData[i] = nextV;
-              changed = true;
+      // footprints（分级双通道靴印 + 跳跃落地双坑 + 统一踏雪音效与柔边雪粉 + 指数回雪与叙事联动）
+      const justLanded = !wasGrounded && rig.player.grounded && !tween;
+      wasGrounded = !!rig.player.grounded;
+      if (justLanded && !rig.isOnBridge?.()) {
+        const fx = rig.player.x, fz = rig.player.z, yw = rig.getYaw();
+        stampFootprint(fx - Math.sin(yw) * 0.15, fz + Math.cos(yw) * 0.15, fx, fz, -1, 1.32, true);
+        stampFootprint(fx + Math.sin(yw) * 0.15, fz - Math.cos(yw) * 0.15, fx, fz, 1, 1.32, false);
+        lastTrackX = fx; lastTrackZ = fz; lastTrackWorld = { x: fx, z: fz };
+      }
+      const moving =
+        !tween &&
+        rig.player.grounded &&
+        Math.hypot(rig.player.x - lastTrackX, rig.player.z - lastTrackZ) > 0.52;
+      if (moving) {
+        const fx = rig.player.x;
+        const fz = rig.player.z;
+        if (!rig.isOnBridge?.()) {
+          footSide = -footSide;
+          const yw = rig.getYaw();
+          stampFootprint(fx - Math.sin(yw) * 0.14 * footSide, fz + Math.cos(yw) * 0.14 * footSide, fx, fz, footSide, 1.0, true);
+        }
+        lastTrackX = fx;
+        lastTrackZ = fz;
+        lastTrackWorld = { x: fx, z: fz };
+      }
+      // 更新脚边碎雪飞溅微粒
+      let anyKick = false;
+      for (let i = 0; i < kickCount; i++) {
+        if (kickLife[i] > 0) {
+          kickLife[i] -= dt;
+          kickVel[i * 3 + 1] -= 3.6 * dt;
+          kickPos[i * 3] += kickVel[i * 3] * dt;
+          kickPos[i * 3 + 1] += kickVel[i * 3 + 1] * dt;
+          kickPos[i * 3 + 2] += kickVel[i * 3 + 2] * dt;
+          if (kickLife[i] <= 0) kickPos[i * 3 + 1] = -999;
+          anyKick = true;
+        }
+      }
+      if (anyKick) kickGeo.attributes.position.needsUpdate = true;
+
+      // 真相后平滑切入米白纸面压痕
+      if (Math.abs(paperIndentCur - paperIndentTarget) > 0.0005) {
+        paperIndentCur = lerp(paperIndentCur, paperIndentTarget, Math.min(1, dt * 1.8));
+        if (Math.abs(paperIndentCur - paperIndentTarget) <= 0.001) paperIndentCur = paperIndentTarget;
+        if (terrainMat.uniforms.uPaperIndent) terrainMat.uniforms.uPaperIndent.value = paperIndentCur;
+      }
+
+      // 真指数回雪：trail *= exp(-refill * Δt) + 随机舍入防 uint8 低值截断卡死
+      const baseRefillRate =
+        snowMode === "stopped" ? 0 :
+        snowMode === "blizzard" ? (3.91 / 32) :
+        snowMode === "heavy" ? (3.91 / 65) :
+        (3.91 / 105);
+      const refillRate = baseRefillRate * (narrativeYear >= 5 ? 0.45 : 1.0);
+      if (refillRate > 0 && trackStampCount > 0) {
+        trackFadeTimer += dt;
+        if (trackFadeTimer >= 0.16) {
+          if (trackFadeSlice === 0) trackPassDt = trackFadeTimer;
+          else trackPassDt += trackFadeTimer;
+          trackFadeTimer = 0;
+          const stepDt = Math.max(0.16, trackPassDt * 0.25);
+          const factor = Math.exp(-refillRate * stepDt * 4.0);
+          const chunk = trackData.length >> 2;
+          const start = trackFadeSlice * chunk;
+          const end = trackFadeSlice === 3 ? trackData.length : start + chunk;
+          trackFadeSlice = (trackFadeSlice + 1) & 3;
+          if (trackFadeSlice === 0) trackPassDt = 0;
+          let changed = false;
+          let rng = trackRngState;
+          for (let i = start; i < end; i++) {
+            const v = trackData[i];
+            if (v > 0) {
+              const exact = v * factor;
+              const flo = exact | 0;
+              const frac = exact - flo;
+              rng = (Math.imul(rng, 1664525) + 1013904223) | 0;
+              const nextV = flo + ((((rng >>> 8) & 0xffff) / 65536) < frac ? 1 : 0);
+              if (nextV !== v) {
+                trackData[i] = nextV;
+                changed = true;
+              }
             }
           }
+          trackRngState = rng;
+          if (changed) trackTexture.needsUpdate = true;
         }
-        trackRngState = rng;
-        if (changed) trackTexture.needsUpdate = true;
       }
+      const shiftX = rig.player.x - trackCenter.x;
+      const shiftZ = rig.player.z - trackCenter.z;
+      const shiftThresh = TRACK_HALF * 0.28;
+      if (Math.abs(shiftX) > TRACK_HALF || Math.abs(shiftZ) > TRACK_HALF) {
+        trackData.fill(0);
+        trackCenter.x = alignToTrackTexel(rig.player.x);
+        trackCenter.z = alignToTrackTexel(rig.player.z);
+        trackTexture.needsUpdate = true;
+      } else if (Math.abs(shiftX) > shiftThresh || Math.abs(shiftZ) > shiftThresh) {
+        shiftTracks(shiftX, shiftZ);
+      }
+      updateTrackReg();
     }
-    const shiftX = rig.player.x - trackCenter.x;
-    const shiftZ = rig.player.z - trackCenter.z;
-    const shiftThresh = TRACK_HALF * 0.28;
-    if (Math.abs(shiftX) > TRACK_HALF || Math.abs(shiftZ) > TRACK_HALF) {
-      // 大距离传送/切换视角时一步重居中脚印窗口并整像素对齐
-      trackData.fill(0);
-      trackCenter.x = alignToTrackTexel(rig.player.x);
-      trackCenter.z = alignToTrackTexel(rig.player.z);
-      trackTexture.needsUpdate = true;
-    } else if (Math.abs(shiftX) > shiftThresh || Math.abs(shiftZ) > shiftThresh) {
-      shiftTracks(shiftX, shiftZ);
-    }
-    updateTrackReg();
 
     // cabin（透传统一风场与室外四时段日照强度给室内窗光与窗帘）
     const phaseDaylightMap = { night: 0.0, dawn: 0.45, noon: 1.0, dusk: 0.35 };

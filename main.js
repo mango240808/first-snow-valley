@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
-import { setupSnowValley } from './snowvalley.js?v=20261224r42';
+import { setupSnowValley } from './snowvalley.js?v=20261224r51b1';
 import { buildCabin } from './cabin.js?v=20261224r50b4';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -24,6 +24,7 @@ import { createStory3DWorld } from './story-3d-world.js?v=20261224r49';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261224r50b2';
 import { createStarburstFx } from './starburst-fx.js?v=20261224r50b5';
 import { createTitleParticlesFx } from './title-particles-fx.js?v=20261224r50b5';
+import { initHelpGuide } from './ui-help-guide.js?v=20261224r51b1';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -34,7 +35,7 @@ import {
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261224r46';
+} from './quality.js?v=20261224r51b1';
 import { SSRPass } from './ssr-pass.js?v=20261224r46';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js?v=20261224r46';
@@ -534,8 +535,8 @@ async function init(){
     } catch (_) {}
   }
   const getMobileTierDprCap = (tier) => (tier === 'performance' ? 1.5 : (tier === 'high' ? 1.85 : 2.25));
-  const getMobileTierMaxPixels = (tier) => (tier === 'performance' ? 760000 : (tier === 'high' ? 1150000 : 1700000));
-  const getMobileSafariCap = (tier) => (tier === 'performance' ? 720000 : (tier === 'high' ? 1050000 : 1500000));
+  const getMobileTierMaxPixels = (tier) => (tier === 'performance' ? 620000 : (tier === 'high' ? 1050000 : 1550000));
+  const getMobileSafariCap = (tier) => (tier === 'performance' ? 580000 : (tier === 'high' ? 960000 : 1400000));
   let baseDpr = Math.min(
     devicePixelRatio,
     isMobileResolutionBoost
@@ -1034,8 +1035,8 @@ async function init(){
   let terrain = null;
   let terrainVertexCount = 0;
   const activeTerrainSeg = initialResolvedTier === 'performance'
-    ? 360
-    : (initialResolvedTier === 'high' ? 460 : 720);
+    ? (isMobileMode ? 260 : 300)
+    : (initialResolvedTier === 'high' ? 380 : 520);
   {
     const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
@@ -2077,17 +2078,17 @@ async function init(){
 
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 58 : (initialResolvedTier === 'high' ? 78 : 165))
-      : (initialResolvedTier === 'performance' ? 165 : 240);
+      ? (initialResolvedTier === 'performance' ? 42 : (initialResolvedTier === 'high' ? 68 : 135))
+      : (initialResolvedTier === 'performance' ? 140 : 220);
     const LOD1_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 175 : (initialResolvedTier === 'high' ? 240 : 420))
-      : (initialResolvedTier === 'performance' ? 360 : 520);
+      ? (initialResolvedTier === 'performance' ? 132 : (initialResolvedTier === 'high' ? 210 : 360))
+      : (initialResolvedTier === 'performance' ? 320 : 480);
     const LOD2_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 360 : (initialResolvedTier === 'high' ? 480 : 960))
+      ? (initialResolvedTier === 'performance' ? 310 : (initialResolvedTier === 'high' ? 440 : 840))
       : 9999;
     const SHADOW_MAX_R = initialResolvedTier === 'performance'
-      ? 150
-      : (initialResolvedTier === 'high' ? 250 : 680);
+      ? 125
+      : (initialResolvedTier === 'high' ? 220 : 560);
 
     const setChunkBounds = (mesh, list, treeH) => {
       let minX = Infinity, minY = Infinity, minZ = Infinity;
@@ -2201,7 +2202,7 @@ async function init(){
         const d = distToCore(tr.x, tr.z);
         const lod = d < LOD0_R ? 0 : (d < LOD1_R ? 1 : (d < LOD2_R ? 2 : 3));
         forestLodStats.lodCounts[lod] += 1;
-        const cell = lod === 0 ? 150 : (lod === 1 ? 380 : (lod === 2 ? 960 : 1500));
+        const cell = lod === 0 ? 240 : (lod === 1 ? 560 : (lod === 2 ? 1200 : 2000));
         const key = `${lod}|${Math.floor(tr.x / cell)}|${Math.floor(tr.z / cell)}`;
         let bucket = chunkMap.get(key);
         if (!bucket) { bucket = { lod, list: [] }; chunkMap.set(key, bucket); }
@@ -4153,7 +4154,15 @@ float deckNoise(vec2 p){
   composer.addPass(volumetricPass);
 
   const gradeEffect = new GradeEffect();
-  const bloomEffect = new BloomEffect({ mipmapBlur: true, intensity: 0.15, luminanceThreshold: 1.38, luminanceSmoothing: 0.24, radius: 0.48 });
+  const bloomEffect = new BloomEffect({
+    mipmapBlur: true,
+    intensity: 0.15,
+    luminanceThreshold: 1.38,
+    luminanceSmoothing: 0.24,
+    radius: 0.48,
+    levels: isMobileMode ? 4 : 5,
+    resolutionScale: isMobileMode ? 0.35 : 0.5,
+  });
   // 消除 MSAA 4 + SMAA 双重抗锯齿冗余：保留 WebGL2 硬件 MSAA 4，单次 AgX + Linear->sRGB 输出
   const finalEffectPass = new EffectPass(camera, bloomEffect, gradeEffect);
   composer.addPass(finalEffectPass);
@@ -4569,7 +4578,27 @@ float deckNoise(vec2 p){
     out.set(ax + (bx - ax)*t, ay + (by - ay)*t, az + (bz - az)*t);
   }
   let snowValley = null;
-  function updateDayNight(sc){
+  const r51PerfStats = {
+    csmFrozenFrames: 0,
+    csmNearUpdates: 0,
+    csmFarUpdates: 0,
+    csmFarSkipped: 0,
+    dayNightSkipped: 0,
+  };
+  let _lastDnSc = -999;
+  let _lastDnIndoor = null;
+  let _dnCallTick = 0;
+  let _lastDnTick = -99;
+  function updateDayNight(sc, force = false){
+    _dnCallTick += 1;
+    const isInNow = !!snowValley?.indoor;
+    if (!force && _lastDnIndoor === isInNow && Math.abs(sc - _lastDnSc) < 0.00018 && (_dnCallTick - _lastDnTick) < 4) {
+      r51PerfStats.dayNightSkipped += 1;
+      return;
+    }
+    _lastDnSc = sc;
+    _lastDnIndoor = isInNow;
+    _lastDnTick = _dnCallTick;
     const T = ((sc/CYCLE) % 1 + 1) % 1;
     const half = T < 0.5 ? 0 : 1;
     const local = (T*2) % 1;
@@ -4773,6 +4802,21 @@ float deckNoise(vec2 p){
   const wordFadeChoreo = createWordFadeChoreo();
   const starburstFx = createStarburstFx();
   const titleParticlesFx = createTitleParticlesFx();
+  const helpGuide = initHelpGuide({
+    isIndoor: () => !!snowValley?.indoor,
+    isMobile: () => !!isMobileMode,
+    getPlayMode: () => (storyEngine.isEnabled() ? 'story' : 'free'),
+    onOpenPouch: () => storyUI.openPouch?.(),
+    onTriggerSnowPot: () => {
+      if (window.__fsvSnowPotFx?.open) {
+        window.__fsvSnowPotFx.open({ title: '雪夜花盆', subtitle: '雪粒从盆口升起 · 破框飘向冬夜' });
+      } else {
+        window.__christmas?.openBouquetSnowPot?.();
+      }
+    },
+    onTriggerTitleFx: () => titleParticlesFx.play(),
+    onTriggerStarburst: () => starburstFx.play({ source: 'help-guide' }),
+  });
   // 左上角《圣诞书》标题自由模式轻点即可随时重播「26 Particles 雪粒聚字」
   const brandLinkEl = document.querySelector('a.brand');
   if (brandLinkEl) {
@@ -6773,19 +6817,31 @@ float deckNoise(vec2 p){
   };
 
   let activeCsmCascades = 3;
-  function syncCsmUniforms(isIn) {
+  const _lastFarCsmSun = new THREE.Vector3(9, 9, 9);
+  let _csmDirtyAll = true;
+  let _stillShadowFrames = 0;
+  function syncCsmUniforms(isIn, { forceAll = false, skipMatrixUpdate = false } = {}) {
     const active = !isIn;
     csmActive = active;
     U.uCsmEnabled.value = active ? 1.0 : 0.0;
     const count = Math.min(csm.lights.length, Math.max(1, activeCsmCascades));
+    // 严格保持 castShadow 仅随室内外/级联档位变化，绝不逐帧开关以免触发 WebGL 全场景 GLSL 重编
     for (let i = 0; i < csm.lights.length; i++) {
       const on = active && i < count;
-      csm.lights[i].castShadow = on;
-      csm.lights[i].visible = on;
+      if (csm.lights[i].castShadow !== on) csm.lights[i].castShadow = on;
+      if (csm.lights[i].visible !== on) csm.lights[i].visible = on;
     }
-    if (!active) return;
-    camera.updateMatrixWorld(true);
-    csm.update();
+    if (!active) {
+      _csmDirtyAll = true;
+      return;
+    }
+    if (!skipMatrixUpdate || forceAll || _csmDirtyAll) {
+      camera.updateMatrixWorld(true);
+      csm.update();
+      _lastFarCsmSun.copy(SUN_DIR);
+      _csmDirtyAll = false;
+      r51PerfStats.csmNearUpdates += 1;
+    }
     const far = Math.min(camera.far, csm.maxFar);
     const b0 = (csm.breaks[0] || 0.08) * far;
     const b1 = (count === 2 ? 1.0 : (csm.breaks[1] || 0.30)) * far;
@@ -6878,11 +6934,12 @@ float deckNoise(vec2 p){
       pulseCabinTransitionVeil(!!isIn);
     }
     document.body.classList.toggle('is-indoor', !!isIn);
+    try { window.dispatchEvent(new CustomEvent('fsv:context-changed', { detail: { indoor: !!isIn } })); } catch (_) {}
     for (const node of outdoorNodes) {
       if (csm.lights.includes(node) || csm.lights.some((l) => l.target === node)) continue;
       node.visible = !isIn;
     }
-    syncCsmUniforms(isIn);
+    syncCsmUniforms(isIn, { forceAll: true });
     ssrPass.setIndoor(isIn);
     snowOverlayPass.setIndoor(isIn);
     volumetricPass.setIndoor(isIn);
@@ -6999,7 +7056,8 @@ float deckNoise(vec2 p){
     }
     csm.updateFrustums();
     csm._updateUniforms?.();
-    syncCsmUniforms(!!lastIndoorFlag);
+    _stillShadowFrames = 0;
+    syncCsmUniforms(!!lastIndoorFlag, { forceAll: true });
   }
 
   let userManuallyPickedQuality = !!(urlQuality || savedQuality || loaderPickedQuality);
@@ -8215,23 +8273,40 @@ float deckNoise(vec2 p){
             _lastRefrPitch = pitch;
           }
         }
-        syncCsmUniforms(false);
+        // pass 2 准备：判定本帧是否跳过 CSM 阴影重绘（静止 4 帧彻底冻结；移动期错峰）
       }
 
       // pass 2: composer (RenderPass + CSM -> N8AO -> SSR -> Volumetric -> Bloom -> AgX) to screen
       syncPhase5Passes(useIndoorRender, t);
       let restoreShadowAuto = null;
+      let skipShadowThisFrame = false;
       const freezeR17Shadows = r17Active && qualityManager.getTier() === 'performance';
-      if (!useIndoorRender && (activeCsmSkip > 1 || freezeR17Shadows) && shotFrames > 4) {
-        // 严格保持 CSM 阴影偶数帧 / 折射奇数帧错峰；仅大步位移或视角跃迁时才立即强刷，避免转鼠标触发双 Pass 掉帧顿挫
-        const camJumped = camera.position.distanceToSquared(_lastShadowCamPos) > 1.4 || Math.abs(yaw - _lastShadowYaw) > 0.72;
-        if (!camJumped && (freezeR17Shadows || (shotFrames % activeCsmSkip !== 0))) {
-          restoreShadowAuto = renderer.shadowMap.autoUpdate;
-          renderer.shadowMap.autoUpdate = false;
+      if (!useIndoorRender) {
+        if (shotFrames > 4) {
+          const camDistSq = camera.position.distanceToSquared(_lastShadowCamPos);
+          const yawDiff = Math.abs(yaw - _lastShadowYaw);
+          const sunMoved = SUN_DIR.distanceToSquared(_lastFarCsmSun) > 0.00008;
+          const snowmanMoving = islandSnowman?.getState?.()?.state !== 'standing';
+          const isSceneStill = camDistSq < 0.00025 && yawDiff < 0.012 && !sunMoved && !snowmanMoving && !fwShow.on && !r17Active;
+          if (isSceneStill) _stillShadowFrames += 1;
+          else _stillShadowFrames = 0;
+
+          const camJumped = camDistSq > 1.4 || yawDiff > 0.72;
+          skipShadowThisFrame = !camJumped && (_stillShadowFrames >= 4 || freezeR17Shadows || (activeCsmSkip > 1 && (shotFrames % activeCsmSkip !== 0)));
+          if (skipShadowThisFrame) {
+            restoreShadowAuto = renderer.shadowMap.autoUpdate;
+            renderer.shadowMap.autoUpdate = false;
+            if (_stillShadowFrames >= 4) r51PerfStats.csmFrozenFrames += 1;
+            else r51PerfStats.csmFarSkipped += 1;
+          } else {
+            _lastShadowCamPos.copy(camera.position);
+            _lastShadowYaw = yaw;
+          }
         } else {
           _lastShadowCamPos.copy(camera.position);
           _lastShadowYaw = yaw;
         }
+        syncCsmUniforms(false, { skipMatrixUpdate: skipShadowThisFrame });
       }
       renderComposerWithStats();
       if (restoreShadowAuto !== null) renderer.shadowMap.autoUpdate = restoreShadowAuto;
@@ -8449,6 +8524,9 @@ float deckNoise(vec2 p){
     }
   };
   window.__dbg.csm = csm;
+  window.__dbg.scene = scene;
+  window.__dbg.getR51PerfStats = () => ({ ...r51PerfStats, stillShadowFrames: _stillShadowFrames });
+  window.__dbg.helpGuide = helpGuide;
   window.__dbg.ssrPass = ssrPass;
   window.__dbg.volumetricPass = volumetricPass;
   window.__dbg.qualityManager = qualityManager;

@@ -3009,11 +3009,17 @@ function animate() {
     }
     updateTeddyBubblePos();
   }
-  // 低配模式隔帧刷新阴影贴图（镜头静止或微移时跳过一半 Shadow Pass）
+  // Round 51 提帧：全端镜头静止 >= 6 帧彻底冻结阴影贴图重绘，低配运动期间亦隔帧刷新阴影
   let restoreShadow = null;
-  if (isLowSpec && pcFrameCounter > 4 && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) {
-    const camMoved = camera.position.distanceToSquared(_pcLastShadowCam) > 0.16;
-    if (!camMoved && (pcFrameCounter & 1) === 1) {
+  if (pcFrameCounter > 4 && cabinFSM.state === CABIN_STATES.EXTERIOR_ROAM) {
+    const camMovedSq = camera.position.distanceToSquared(_pcLastShadowCam);
+    if (camMovedSq < 0.001 && !player.moving) {
+      window.__pcShadowStillFrames = (window.__pcShadowStillFrames || 0) + 1;
+    } else {
+      window.__pcShadowStillFrames = 0;
+    }
+    const shouldSkipShadow = window.__pcShadowStillFrames >= 6 || (isLowSpec && camMovedSq <= 0.16 && (pcFrameCounter & 1) === 1);
+    if (shouldSkipShadow) {
       restoreShadow = renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate = false;
     } else {

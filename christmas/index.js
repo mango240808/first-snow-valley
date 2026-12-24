@@ -495,7 +495,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           sgWrap?.classList.remove("is-loading-veil");
         };
         if (!curSrc || curSrc === "about:blank") {
-          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261224r50b6";
+          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261224r51b1";
           snowglobeIframeEl.addEventListener("load", liftVeil, { once: true });
           sgVeilTimer = setTimeout(liftVeil, 340);
           snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));

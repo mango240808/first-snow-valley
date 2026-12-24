@@ -2292,7 +2292,7 @@
     }
   }, 2000);
 
-  // 底部三行说明自动收纳成右下角 ? 铜钮（进谷 3.5 秒后收起，点击随时展开查看）
+  // 底部三行说明自动收纳成右下角 ? 铜钮（若 ui-help-guide.js R51 已接管则让位，避免重复绑定）
   (function initHelpHintAutoCollapse() {
     const helpBtn = document.getElementById('fsv-help-toggle');
     if (!helpBtn || helpBtn.dataset.boundR40) return;
@@ -2300,16 +2300,19 @@
     let manualOpen = false;
     let timerId = 0;
     const sync = (collapsed) => {
+      if (helpBtn.dataset.boundR51) return;
       document.body.classList.toggle('fsv-hints-collapsed', collapsed && !manualOpen);
       document.body.classList.toggle('fsv-help-open', manualOpen);
       helpBtn.setAttribute('aria-expanded', manualOpen ? 'true' : 'false');
       helpBtn.classList.toggle('is-active', manualOpen);
     };
     const schedule = () => {
+      if (helpBtn.dataset.boundR51) return;
       if (timerId) clearTimeout(timerId);
       timerId = setTimeout(() => sync(true), 3500);
     };
     helpBtn.addEventListener('click', (e) => {
+      if (helpBtn.dataset.boundR51) return;
       e.stopPropagation();
       manualOpen = !manualOpen;
       sync(true);

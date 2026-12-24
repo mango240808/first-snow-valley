@@ -39,10 +39,10 @@ const getViewportWH = () => {
 const isSgSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent || '');
 const computeSgDpr = (w, h) => {
   const isNarrowMob = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(w, h) < 520;
-  const maxPx = isSgSafari ? 920000 : (isNarrowMob ? 900000 : 1380000);
+  const maxPx = isSgSafari ? 820000 : (isNarrowMob ? 760000 : 1320000);
   const cssPx = Math.max(1, w * h);
   const pixelCapPr = Math.sqrt(maxPx / cssPx);
-  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, isNarrowMob ? 1.75 : 2.0, pixelCapPr));
+  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, isNarrowMob ? 1.6 : 2.0, pixelCapPr));
 };
 const vpInit = getViewportWH();
 renderer.setPixelRatio(computeSgDpr(vpInit.w, vpInit.h));
@@ -1443,7 +1443,7 @@ function getDioramaSurfaceY(x, z) {
 }
 
 // 7A) 球内 1,400 粒真实物理雪花（重力/浮力/流体粘滞阻力/涡旋离心/球面内壁弹性反弹/自然沉降堆积）
-const INNER_SNOW_COUNT = 1400;
+const INNER_SNOW_COUNT = isMobileSG ? 720 : 1400;
 const innerSnowPos = new Float32Array(INNER_SNOW_COUNT * 3);
 const innerSnowVel = new Float32Array(INNER_SNOW_COUNT * 3);
 const innerSnowMass = new Float32Array(INNER_SNOW_COUNT);    // 决定终端沉降速度 v_term
@@ -1541,7 +1541,7 @@ innerSnowPts.renderOrder = 5;
 globeFxGroup.add(innerSnowPts);
 
 // 7A-2) 球内 420 粒璀璨金粉 & 冰晶星芒亮片（高对比闪烁星辉，同样遵循真实球腔流体物理！）
-const INNER_GLITTER_COUNT = 420;
+const INNER_GLITTER_COUNT = isMobileSG ? 220 : 420;
 const glitterPos = new Float32Array(INNER_GLITTER_COUNT * 3);
 const glitterVel = new Float32Array(INNER_GLITTER_COUNT * 3);
 const glitterMass = new Float32Array(INNER_GLITTER_COUNT);
@@ -1687,9 +1687,9 @@ const ambPts = new THREE.Points(ambGeo, ambMat);
 scene.add(ambPts);
 
 const SNOW_PRESETS = {
-  light:    { label: '轻雪', count: 1150, windX: 0.42, speedMul: 0.90, size: 0.120, innerConvect: 0.08 },
-  medium:   { label: '中雪', count: 2600, windX: 1.65, speedMul: 1.50, size: 0.138, innerConvect: 0.28 },
-  blizzard: { label: '暴雪', count: 4200, windX: 5.10, speedMul: 2.65, size: 0.168, innerConvect: 0.68 },
+  light:    { label: '轻雪', count: isMobileSG ? 680 : 1150, windX: 0.42, speedMul: 0.90, size: 0.120, innerConvect: 0.08 },
+  medium:   { label: '中雪', count: isMobileSG ? 1450 : 2600, windX: 1.65, speedMul: 1.50, size: 0.138, innerConvect: 0.28 },
+  blizzard: { label: '暴雪', count: isMobileSG ? 2200 : 4200, windX: 5.10, speedMul: 2.65, size: 0.168, innerConvect: 0.68 },
 };
 let curSnowCfg = { ...SNOW_PRESETS.light };
 
@@ -2005,13 +2005,17 @@ const bloomEffect = new BloomEffect({
   luminanceSmoothing: 0.26,
   intensity: 0.48,
   mipmapBlur: true,
+  levels: isMobileSG ? 4 : 5,
   radius: 0.56,
-  resolutionScale: isMobileSG ? 0.35 : 0.5,
+  resolutionScale: isMobileSG ? 0.30 : 0.48,
 });
 const frostEffect = new FrostGlassEffect();
 const effectPass = new EffectPass(camera, bloomEffect, frostEffect);
+const bloomOnlyPass = new EffectPass(camera, bloomEffect);
+bloomOnlyPass.enabled = false;
 composer.addPass(renderPass);
 composer.addPass(effectPass);
+composer.addPass(bloomOnlyPass);
 
 // ── 9. 丝滑 360° 轨道视角控制 + 4 机位微距巡游 + 擦霜 / 摇雪球交互 ──────────────────
 const TOUR_PRESETS = {
@@ -2591,6 +2595,11 @@ function animate(now) {
     }
   }
   frostEffect.uniforms.get('uFrostGlobal').value = frostGlobalOpacity;
+  const needFrostPass = frostGlobalOpacity > 0.004 || frostState !== 'clear';
+  if (effectPass.enabled !== needFrostPass) {
+    effectPass.enabled = needFrostPass;
+    bloomOnlyPass.enabled = !needFrostPass;
+  }
 
   // 平滑插值降雪预设参数
   const targetCfg = SNOW_PRESETS[snowMode];
