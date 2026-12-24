@@ -2245,9 +2245,27 @@ export function setupSnowValley(ctx) {
   // ── door flow ──────────────────────────────────────────────────────────────
   let doorBusy = false;
   let doorCooldownUntil = 0;
-  function fadeTo(callback) {
+  function fadeTo(callback, goingIndoor = null) {
     if (doorBusy) return;
     doorBusy = true;
+    const seamless = typeof window !== "undefined" ? window.__fsvSeamless : null;
+    if (seamless && typeof seamless.startDoorTransition === "function" && typeof goingIndoor === "boolean") {
+      const ok = seamless.startDoorTransition(goingIndoor, {
+        doorPos: cabin.doorWorld?.(),
+        onMidpoint: () => {
+          try {
+            callback();
+          } catch (err) {
+            console.error("[door-transition]", err);
+          }
+        },
+        onDone: () => {
+          doorBusy = false;
+          if (isMobileValley()) doorCooldownUntil = performance.now() + 900;
+        },
+      });
+      if (ok) return;
+    }
     el.fade.style.opacity = "1";
     window.setTimeout(() => {
       try {
@@ -2274,7 +2292,7 @@ export function setupSnowValley(ctx) {
         rig.player.z = p.z;
         rig.player.vy = 0;
         rig.player.grounded = true;
-      });
+      }, false);
       toast("已出门");
     } else {
       fadeTo(() => {
@@ -2285,7 +2303,7 @@ export function setupSnowValley(ctx) {
         rig.player.z = p.z;
         rig.player.vy = 0;
         rig.player.grounded = true;
-      });
+      }, true);
       if (!isMobileValley()) {
         rig.requestLookLock?.();
       }
@@ -2973,6 +2991,7 @@ export function setupSnowValley(ctx) {
       visible: santaSleigh.root.visible,
       arm: santaSleigh.getArmRotation(),
     }),
+    toggleDoor,
   };
 
   function setSnowDepthInfo(depthTex, width, height, near, far) {

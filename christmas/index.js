@@ -510,6 +510,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: false }, "*"); } catch (_) {}
       }
       finishOverlayClose(snowglobeIframeEl);
+      window.__fsvSeamless?.returnFromDive?.();
       if (sgLastTrigger && document.contains(sgLastTrigger)) {
         try { sgLastTrigger.focus({ preventScroll: true }); } catch (_) {}
         sgLastTrigger = null;
@@ -1032,6 +1033,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       ledgerPendingOpenPage = null;
       window.__story?.onLedgerClosed?.();
       finishOverlayClose(ledgerIframeEl);
+      window.__fsvSeamless?.returnFromDive?.();
       if (ledgerLastTrigger && document.contains(ledgerLastTrigger)) {
         try { ledgerLastTrigger.focus({ preventScroll: true }); } catch (_) {}
         ledgerLastTrigger = null;
@@ -1100,6 +1102,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       invoke(table, "flipDiaryPage");
       window.__story?.onPapercraftClosed?.();
       finishOverlayClose(papercraftIframeEl);
+      window.__fsvSeamless?.returnFromDive?.();
     }
   }
 
@@ -1537,7 +1540,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       case "snowglobe": {
         invoke(fireplace, "shakeSnowGlobe");
         audio.unlock().then((ready) => ready && audio.bell());
-        if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SG_HTML) {
+        if (typeof window !== "undefined" && (window.__HERO_GLB_ASSETS || window.location.protocol === "file:") && !window.__SNOWGLOBE_HTML && !window.__SG_HTML) {
           if (window.__story?.isEnabled?.()) {
             window.__story.trigger("crystal_ball", { fallback: "❄️ 水晶球内飘起冬夜细雪" });
           } else {
@@ -1547,7 +1550,16 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           if (window.__story?.isEnabled?.()) {
             window.__story.trigger("crystal_ball");
           }
-          setSnowglobeOpen(!sharedState.snowglobeOpen);
+          if (!sharedState.snowglobeOpen && hit?.point && window.__fsvSeamless?.diveToPoint) {
+            window.__fsvSeamless.diveToPoint(hit.point, {
+              kind: "globe",
+              targetFov: 35,
+              durationMs: 340,
+              onApex: () => setSnowglobeOpen(true),
+            });
+          } else {
+            setSnowglobeOpen(!sharedState.snowglobeOpen);
+          }
         }
         break;
       }
@@ -1661,12 +1673,30 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         break;
       }
       case "open-diary":
-        setDiaryOpen(!sharedState.diaryOpen);
         audio.unlock().then((r) => r && audio.playWipe());
+        if (!sharedState.diaryOpen && hit?.point && window.__fsvSeamless?.diveToPoint) {
+          window.__fsvSeamless.diveToPoint(hit.point, {
+            kind: "book",
+            targetFov: 36,
+            durationMs: 340,
+            onApex: () => setDiaryOpen(true),
+          });
+        } else {
+          setDiaryOpen(!sharedState.diaryOpen);
+        }
         break;
       case "open-ledger-book":
-        setLedgerOpen(!ledgerBookOpen);
         audio.unlock().then((r) => r && audio.playWipe());
+        if (!ledgerBookOpen && hit?.point && window.__fsvSeamless?.diveToPoint) {
+          window.__fsvSeamless.diveToPoint(hit.point, {
+            kind: "book",
+            targetFov: 36,
+            durationMs: 340,
+            onApex: () => setLedgerOpen(true),
+          });
+        } else {
+          setLedgerOpen(!ledgerBookOpen);
+        }
         break;
       case "clock-chime": {
         invoke(fireplace, "chimeClock");

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
-import { setupSnowValley } from './snowvalley.js?v=20261224r51b1';
-import { buildCabin } from './cabin.js?v=20261224r50b4';
+import { setupSnowValley } from './snowvalley.js?v=20261224r51b3';
+import { buildCabin } from './cabin.js?v=20261224r51b3';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -25,6 +25,7 @@ import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261224r50b2';
 import { createStarburstFx } from './starburst-fx.js?v=20261224r50b5';
 import { createTitleParticlesFx } from './title-particles-fx.js?v=20261224r50b5';
 import { initHelpGuide } from './ui-help-guide.js?v=20261224r51b1';
+import { createSeamlessTransitions } from './seamless-transitions.js?v=20261224r51b3';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -4802,6 +4803,7 @@ float deckNoise(vec2 p){
   const wordFadeChoreo = createWordFadeChoreo();
   const starburstFx = createStarburstFx();
   const titleParticlesFx = createTitleParticlesFx();
+  const seamlessFx = createSeamlessTransitions();
   const helpGuide = initHelpGuide({
     isIndoor: () => !!snowValley?.indoor,
     isMobile: () => !!isMobileMode,
@@ -8215,7 +8217,8 @@ float deckNoise(vec2 p){
       }
     } else {
       window.__shredMacroCamInit = false;
-      if (camera.fov < 54.8) {
+      const seamlessHandled = seamlessFx.applyCamera(camera, fwd, dt);
+      if (!seamlessHandled && camera.fov < 54.8) {
         camera.fov += (55 - camera.fov) * Math.min(1, dt * 8);
         if (Math.abs(camera.fov - 55) < 0.15) camera.fov = 55;
         camera.updateProjectionMatrix();
