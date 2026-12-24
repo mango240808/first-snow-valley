@@ -470,7 +470,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         window.__story?.registerIframe?.(snowglobeIframeEl);
         const curSrc = snowglobeIframeEl.getAttribute("src");
         if (!curSrc || curSrc === "about:blank") {
-          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261217q";
+          const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261224r49";
           snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
         } else {
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
@@ -957,7 +957,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261222r33";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r49";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }

@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r42';
-import { buildCabin } from './cabin.js?v=20261224r48';
+import { buildCabin } from './cabin.js?v=20261224r49';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -20,7 +20,7 @@ import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
 import { createMobileControls } from './mobile-controls.js?v=20261224r46';
 import { createStoryEngine } from './story-engine.js?v=20261222r27';
 import { createStoryUI } from './story-ui.js?v=20261224r47';
-import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
+import { createStory3DWorld } from './story-3d-world.js?v=20261224r49';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
@@ -4841,7 +4841,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261223r38';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r49';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -5633,19 +5633,11 @@ float deckNoise(vec2 p){
       ambientAudio.onYearAdvanced?.(year);
       snowValley.setNarrativeState?.({ year });
       if (year >= 2 && year <= 5) {
-        // Round 17 动作 1：32x18 天空纸艺真翻卷 + 四拍神之手演出（第 5 年翻完后自动切入动作 4 悬停）
+        // Round 17 动作 1：32x18 天空纸艺真翻卷 + 四拍神之手演出
+        // C1 修复：严禁在翻页尚未收手前抢跑切入无限期 finale_hover（原 1.6s 定时器会打断第 4->5 年 10s 翻页、令全屏纸页复现并锁死手部抽搐）
         story3D.playR17TurnYear({
           fromYear: prevYear,
           toYear: year,
-          onYearApplied: (yNow) => {
-            if (yNow >= 5) {
-              setTimeout(() => {
-                if (storyEngine.getState?.()?.year >= 5 && !storyEngine.getState?.()?.endingChoice) {
-                  story3D.playR17Finale({ phase: 'hover' });
-                }
-              }, 1600);
-            }
-          },
         });
       }
     },

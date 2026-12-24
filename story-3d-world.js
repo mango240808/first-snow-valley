@@ -1101,21 +1101,32 @@ export function createStory3DWorld({
     year: 1,
     yearApplied: false,
     onYearApplied: null,
+    onComplete: null,
     cuesFired: new Set(),
     lastActionSummary: null,
   };
   const _fingerWorldTmp = new THREE.Vector3();
   const _cloudCenterTmp = new THREE.Vector3();
 
-  function finishR17Sequence({ restoreSnow = true } = {}) {
+  function finishR17Sequence({ restoreSnow = true, completed = false } = {}) {
     if (!r17Seq.active) return;
+    const doneCb = completed ? r17Seq.onComplete : null;
     r17Seq.active = false;
     r17Seq.kind = null;
+    r17Seq.onYearApplied = null;
+    r17Seq.onComplete = null;
     skyPageCurl.setState({ visible: false, opacity: 0, curlProgress: 0, pinchWeight: 0, riftOpen: 0, riftWarmth: 0, closeDarken: 0 });
     cloudDentVeil.setCloudState({ visible: false, dentActive: 0, opacity: 0 });
     window.__fsvAudio?.setSkyTurnAudioState?.({ active: false });
     if (restoreSnow) onSnowScale?.(1.0);
     onSkyAssistPitch?.({ active: false });
+    if (handMixer) {
+      try { handMixer.stopAllAction(); } catch (_) {}
+    }
+    handCurrentClipAction = null;
+    if (typeof doneCb === 'function') {
+      try { doneCb(); } catch (_) {}
+    }
   }
 
   async function startR17Clip(clipName, { loop = false, speedScale = 1.0 } = {}) {
@@ -1142,7 +1153,7 @@ export function createStory3DWorld({
   }
 
   // 动作 1：蜡印翻年（四拍 6.5s / yearSpeedScale）
-  async function playR17TurnYear({ fromYear = 1, toYear = 2, onYearApplied = null } = {}) {
+  async function playR17TurnYear({ fromYear = 1, toYear = 2, onYearApplied = null, onComplete = null } = {}) {
     const tok = ++handCueToken;
     finishR17Sequence();
     const yFrom = Math.max(1, Math.min(5, Number(fromYear) || 1));
@@ -1161,6 +1172,7 @@ export function createStory3DWorld({
     r17Seq.year = yFrom;
     r17Seq.yearApplied = false;
     r17Seq.onYearApplied = onYearApplied;
+    r17Seq.onComplete = onComplete;
     r17Seq.cuesFired.clear();
     r17Seq.lastActionSummary = `turn_year:${yFrom}->${yTo}`;
     skyPageCurl.clearTaps();
@@ -1319,24 +1331,24 @@ export function createStory3DWorld({
       window.__fsvAudio?.playPaperTurnYear?.(2.8);
       return true;
     }
-    // phase === 'hover'
-    const ok = await startR17Clip('r17_finale_hover_idle', { loop: true, speedScale: 0.72 });
+    // phase === 'hover'（有界温柔悬停 5.5s 后自动滑出退场，绝不设 9999 死锁，也不重新盖满全屏纸页）
+    const ok = await startR17Clip('r17_finale_hover_idle', { loop: true, speedScale: 0.55 });
     if (!ok || tok !== handCueToken) return false;
     r17Seq.active = true;
     r17Seq.kind = 'finale_hover';
     r17Seq.elapsed = 0;
-    r17Seq.duration = 9999; // 持续悬停循环直至玩家选择结局
-    r17Seq.speedScale = 0.72;
+    r17Seq.duration = 5.5;
+    r17Seq.speedScale = 0.55;
     r17Seq.cuesFired.clear();
     r17Seq.lastActionSummary = 'finale_hover_idle';
     skyPageCurl.setState({
-      visible: true,
-      opacity: 0.36,
+      visible: false,
+      opacity: 0,
       yearFrom: 5,
       yearTo: 5,
-      riftOpen: 0.45,
-      riftWarmth: 0.68,
-      reanchor: true,
+      curlProgress: 0,
+      riftOpen: 0,
+      riftWarmth: 0,
     });
     return true;
   }
@@ -1509,16 +1521,21 @@ export function createStory3DWorld({
       dPos.x = (1 - k) * 0.72;
       dPos.y = (1 - k) * 0.42;
     } else if (r17Seq.kind === 'finale_hover') {
-      const breath = Math.sin(tReal * 1.57) * 0.04;
+      // 有界温柔入画-呼吸-滑出退场（绝不重新盖满全屏天空纸页，也不死锁抽搐）
+      const enter = THREE.MathUtils.smoothstep(tReal, 0.0, 0.75);
+      const exit = 1.0 - THREE.MathUtils.smoothstep(tReal, Math.max(0.8, r17Seq.duration - 0.95), r17Seq.duration);
+      const breath = Math.sin(tReal * 1.15) * 0.024 * enter * exit;
       skyPageCurl.setState({
-        visible: true,
-        opacity: 0.34 + 0.08 * Math.sin(tReal * 1.2),
+        visible: false,
+        opacity: 0,
         yearFrom: 5,
         yearTo: 5,
-        riftOpen: 0.44 + 0.06 * Math.sin(tReal * 1.1),
-        riftWarmth: 0.66 + 0.10 * Math.sin(tReal * 1.3),
+        curlProgress: 0,
+        riftOpen: 0,
+        riftWarmth: 0,
       });
-      dPos.y = breath;
+      dPos.x = (1 - enter) * 0.90 + (1 - exit) * 1.05;
+      dPos.y = breath + (1 - enter) * 0.45 + (1 - exit) * 0.55;
     } else if (r17Seq.kind === 'finale_close') {
       // 8.0s 全游最慢合书：天空纸面缓缓合拢压暗 + 假雪 8s 同步停雪（1.0 -> 0.0）
       const p = THREE.MathUtils.clamp(tReal / 8.0, 0, 1);
@@ -1592,10 +1609,17 @@ export function createStory3DWorld({
 
     if (r17Seq.elapsed >= r17Seq.duration) {
       const keepStoppedSnow = r17Seq.kind === 'finale_close';
-      finishR17Sequence({ restoreSnow: !keepStoppedSnow });
+      finishR17Sequence({ restoreSnow: !keepStoppedSnow, completed: true });
       if (handRoot) {
         handRoot.visible = false;
         handPhase = 'hidden';
+        handVisibleTimer = 0;
+        activeProceduralGesture = null;
+      }
+      if (pendingHandLod && pendingHandLod !== handLoadedLod) {
+        const nextLod = pendingHandLod;
+        pendingHandLod = null;
+        ensureHandMounted(nextLod);
       }
       return null;
     }
@@ -2163,16 +2187,30 @@ export function createStory3DWorld({
       pageStormObj.visible = pageStormTimer > 0.02;
     }
 
-    // Round 17 演出导演每帧驱动（天空 32x18 翻卷 / 云层凹痕 / 5 大动作时间轴）
-    const r17Override = updateR17Director(dt, elapsed);
+    // 室内安全隔离：进入木屋后立刻收起室外天空纸页与莉娜巨手，避免穿入室内贴脸
+    if (indoor) {
+      if (r17Seq.active) {
+        finishR17Sequence({ restoreSnow: r17Seq.kind !== 'finale_close' });
+      } else {
+        skyPageCurl.setState({ visible: false, opacity: 0 });
+      }
+      if (handRoot?.visible) {
+        handRoot.visible = false;
+        handPhase = 'hidden';
+        handVisibleTimer = 0;
+      }
+    }
 
-    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 + Round 14B 程序化手势 + Round 17 5大演出 + 第5年 8Hz 2-3px 轻颤
-    if (handMixer && handRoot?.visible) {
+    // Round 17 演出导演每帧驱动（天空 32x18 翻卷 / 云层凹痕 / 5 大动作时间轴）
+    const r17Override = indoor ? null : updateR17Director(dt, elapsed);
+
+    // 莉娜之手平滑入画 -> 停留/微颤交叉淡入 + Round 14B 程序化手势 + Round 17 5大演出 + 温和老年呼吸微颤
+    if (!indoor && handMixer && handRoot?.visible) {
       handMixer.update(dt);
       computeHandAnchor(_handAnchor);
       proceduralElapsed += dt;
 
-      // 第 5 年老年手柔和双频微颤（3.4 Hz + 4.3 Hz，避免 8 Hz 在 25-40fps 设备上发生采样频闪抽搐）
+      // 第 5 年老年手极柔和低频微颤（1.5 Hz + 2.1 Hz × 0.72px，消除 30fps 采样频闪导致的生硬抽搐感）
       let yr5TremX = 0;
       let yr5TremY = 0;
       const curStoryYear = r17Seq.active ? r17Seq.year : (storyEngine?.getState?.()?.year || lastAppliedHandYear || 1);
@@ -2180,9 +2218,9 @@ export function createStory3DWorld({
         const fovRad = THREE.MathUtils.degToRad(camera?.fov || 55);
         const vpH = Math.max(320, typeof window !== 'undefined' ? window.innerHeight : 720);
         const worldPerPx = (2 * Math.tan(fovRad * 0.5) * Math.abs(_handAnchor.z || 2.24)) / vpH;
-        const amp = 1.65 * worldPerPx;
-        yr5TremX = (Math.sin(elapsed * Math.PI * 2 * 3.4) * 0.65 + Math.sin(elapsed * Math.PI * 2 * 4.3 + 1.1) * 0.35) * amp;
-        yr5TremY = (Math.cos(elapsed * Math.PI * 2 * 3.7 + 0.85) * 0.65 + Math.sin(elapsed * Math.PI * 2 * 2.6) * 0.35) * amp * 0.8;
+        const amp = 0.72 * worldPerPx;
+        yr5TremX = (Math.sin(elapsed * Math.PI * 2 * 1.5) * 0.65 + Math.sin(elapsed * Math.PI * 2 * 2.1 + 1.1) * 0.35) * amp;
+        yr5TremY = (Math.cos(elapsed * Math.PI * 2 * 1.7 + 0.85) * 0.65 + Math.sin(elapsed * Math.PI * 2 * 1.2) * 0.35) * amp * 0.8;
       }
 
       if (r17Override) {

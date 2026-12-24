@@ -462,6 +462,48 @@ body.is-sg-mobile-standalone .sg-fs-pill {
   display: inline-flex;
 }
 
+/* 顶部微距巡游 4 机位细签栏（零 backdrop-filter，暗胡桃暖铜绘本风） */
+.tour-bar {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px;
+  border-radius: 3px;
+  border: 1px solid var(--vellum-border);
+  background: var(--vellum-dark);
+  box-shadow: 0 4px 14px rgba(18, 12, 8, 0.38);
+}
+body.is-sg-mobile-standalone .tour-bar {
+  right: max(52px, calc(env(safe-area-inset-right) + 44px));
+}
+.tour-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: rgba(245, 239, 228, 0.82);
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 0.22s var(--ease-paper-out), color 0.22s var(--ease-paper-out), border-color 0.22s var(--ease-paper-out);
+  -webkit-touch-callout: none;
+}
+.tour-chip:hover {
+  color: #fff8ea;
+  background: rgba(212, 197, 172, 0.14);
+}
+.tour-chip.is-active {
+  background: var(--thread-red);
+  border-color: rgba(236, 198, 134, 0.55);
+  color: #fffaf0;
+}
+
 @media (max-width: 780px) {
   .music-capsule {
     bottom: max(54px, calc(env(safe-area-inset-bottom) + 46px));
@@ -478,6 +520,17 @@ body.is-sg-mobile-standalone .sg-fs-pill {
 @media (max-height: 500px), (pointer: coarse) and (max-width: 960px) {
   .top-hint {
     display: none !important;
+  }
+  .tour-bar {
+    top: max(10px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 3px;
+    padding: 2px;
+  }
+  .tour-chip {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 12px;
   }
   .exit-pill {
     top: max(10px, env(safe-area-inset-top));
@@ -566,7 +619,8 @@ body.is-sg-mobile-standalone .sg-fs-pill {
   .mc-btn,
   .glass-pill,
   .snow-popover,
-  .sp-item {
-    transition-duration: 0.01ms !important;
+  .sp-item,
+  .tour-chip {
+    transition-duration: 150ms !important;
   }
 }

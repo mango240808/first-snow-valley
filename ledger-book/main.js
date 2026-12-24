@@ -20,6 +20,7 @@ import {
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
 } from './ledger-pages-b.js?v=20261223r38';
+import { createPage5ParticleTitle } from './page5-particle-title.js?v=20261224r49';
 
 const canvas = document.getElementById('ledger-canvas');
 const pageTagEl = document.getElementById('ledger-page-tag');
@@ -62,6 +63,7 @@ const sigConfirmBtn = document.getElementById('btn-sig-confirm');
 
 const store = createLedgerState();
 const audio = createLedgerAudio();
+const page5TitleFx = createPage5ParticleTitle();
 
 // ── 字幕系统（页底无气泡小字，呈现近/远/隔纸方向感）──────────────────────────
 let subTimer = null;
@@ -1260,6 +1262,7 @@ function postAudioCue(cue, extra = {}) {
 
 function commitPageSwitch(idx, { keepLeftTex = false, keepRightTex = false } = {}) {
   stopAccompany(false);
+  page5TitleFx.cancel();
   clearLine();
   clickAssistCount = 0;
   if (page4IdleTimer) { clearTimeout(page4IdleTimer); page4IdleTimer = null; }
@@ -1357,6 +1360,7 @@ function commitPageSwitch(idx, { keepLeftTex = false, keepRightTex = false } = {
     pageScenes.get(5).onEnter(st.placed_items, st.signature_done);
     typographies.get(5).render({ showConditionalFinalLine: st.lina_asked && st.lina_accompanied });
     if (!currentWasSeen) showLine(def.lines.enter);
+    page5TitleFx.trigger();
   } else if (idx === 6) {
     const showNote = st.ending_choice === 'close' || (store.isDemoAll() && st.ending_choice !== 'turn_page');
     pageScenes.get(6).onEnter(showNote);
@@ -1594,6 +1598,7 @@ let sigDrawing = false;
 let sigStrokes = 0;
 
 function openSignaturePad() {
+  page5TitleFx.cancel();
   sigOverlay.hidden = false;
   sigStrokes = 0;
   const g = sigCanvas.getContext('2d');
@@ -1683,6 +1688,7 @@ function setWordFadeChoreoUiLocked(locked) {
 
 function triggerEnding(choice) {
   if (endingChoreoInFlight) return;
+  page5TitleFx.cancel();
   stopAccompany(false);
 
   // 合书结局：先平滑收起细读卡片并还原视角、隐藏下三分之一 HUD 并禁用按钮，同步淡隐星月层，通知主窗口播放顶层「remember → me」
@@ -2360,4 +2366,6 @@ window.__ledgerDebug = {
     leafVisible: turnLeafPivot.visible,
   } : null),
   getCutoutStatus: () => ({ ready: cutouts.ready, count: cutouts.count, manifest: cutouts.manifest }),
+  getPage5TitleFxState: () => page5TitleFx.getState(),
+  triggerPage5TitleFx: (opts) => page5TitleFx.trigger(opts),
 };

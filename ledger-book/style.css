@@ -498,6 +498,103 @@ html, body {
   .ledger-subtitle { bottom: 8px; font-size: 13px; }
 }
 
+/* 第五开页「致一页前的你」微雪羊皮纸星粒聚字与真实衬线文本交接层（零毛玻璃、防溢出、防长按复制选区） */
+.ledger-p5-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 27;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ledger-p5-fx[hidden] { display: none; }
+
+.ledger-p5-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.ledger-p5-fx-real {
+  position: absolute;
+  left: 27.5%;
+  top: 21%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 14px 32px 12px;
+  max-width: min(44vw, calc(100vw - 48px));
+  background: radial-gradient(ellipse 78% 76% at 50% 50%, rgba(18, 12, 8, 0.42) 0%, rgba(18, 12, 8, 0.14) 62%, rgba(18, 12, 8, 0) 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ledger-p5-fx-main {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: clamp(22px, 2.65vw, 35px);
+  line-height: 1.25;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: #f3ead8;
+  text-shadow: 0 2px 14px rgba(10, 6, 4, 0.82), 0 0 1px rgba(217, 193, 150, 0.42);
+  white-space: nowrap;
+}
+
+.ledger-p5-fx-rule {
+  width: 108px;
+  height: 1px;
+  margin: 8px 0 6px;
+  background: linear-gradient(90deg, rgba(217, 193, 150, 0) 0%, rgba(217, 193, 150, 0.62) 50%, rgba(217, 193, 150, 0) 100%);
+}
+
+.ledger-p5-fx-sub {
+  font-family: var(--font-serif);
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: rgba(226, 207, 178, 0.86);
+  text-shadow: 0 1px 8px rgba(10, 6, 4, 0.90);
+  white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+  .ledger-p5-fx-real {
+    left: 29.5%;
+    top: 22.5%;
+    max-width: min(52vw, calc(100vw - 36px));
+  }
+}
+
+@media (max-height: 460px) {
+  .ledger-p5-fx-real {
+    left: 29.5%;
+    top: 21.5%;
+    padding: 6px 18px;
+  }
+  .ledger-p5-fx-main {
+    font-size: clamp(19px, 2.9vw, 25px);
+    letter-spacing: 0.18em;
+    text-indent: 0.18em;
+  }
+  .ledger-p5-fx-rule {
+    width: 80px;
+    margin: 5px 0 4px;
+  }
+  .ledger-p5-fx-sub {
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-indent: 0.18em;
+  }
+}
+
 /* 合书结局「remember → me」演出期间防下三分之一重叠与防误触 */
 body.is-word-fade-choreo .ledger-mech-dock,
 body.is-word-fade-choreo .ledger-subtitle,

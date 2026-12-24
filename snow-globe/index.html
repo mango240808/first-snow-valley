@@ -15,7 +15,7 @@
     <meta name="theme-color" content="#040d1d" />
     <title>冬日极光水晶球 · Snow Globe - Winter Dream</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='25' fill='%23c8ecff'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./style.css?v=20261215e" />
+    <link rel="stylesheet" href="./style.css?v=20261224r49" />
     <script type="importmap">
       {
         "imports": {
@@ -67,6 +67,14 @@
         360° 拖拽环绕观赏 · 滚轮缩放 · 双击摇晃雪球
       </div>
 
+      <!-- 顶部微距巡游 4 机位细签栏（零毛玻璃，暗胡桃暖铜绘本装帧） -->
+      <div class="tour-bar" id="sg-tour-bar" role="tablist" aria-label="微距巡游视角">
+        <button type="button" class="tour-chip is-active" data-tour="overview" role="tab" aria-selected="true">全景</button>
+        <button type="button" class="tour-chip" data-tour="cabin" role="tab" aria-selected="false">暖窗木屋</button>
+        <button type="button" class="tour-chip" data-tour="bridge" role="tab" aria-selected="false">雪人与桥</button>
+        <button type="button" class="tour-chip" data-tour="back" role="tab" aria-selected="false">后山发条</button>
+      </div>
+
       <!-- 底部居中悬浮毛玻璃音乐播放器胶囊 -->
       <div class="music-capsule" id="music-capsule" role="region" aria-label="冬日音乐播放器">
         <button type="button" class="mc-btn mc-play" id="mc-play-btn" title="播放 / 暂停" aria-label="播放或暂停">
@@ -111,6 +119,6 @@
       </div>
     </div>
 
-    <script type="module" src="./main.js?v=20261218r18"></script>
+    <script type="module" src="./main.js?v=20261224r49"></script>
   </body>
 </html>
