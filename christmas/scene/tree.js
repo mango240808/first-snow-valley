@@ -108,33 +108,33 @@ export function createTree(materials, textures, heroAssets = null) {
   frondGeo.translate(0, 0.16, 0);
   frondGeo.computeVertexNormals();
 
-  const frondCount = 540;
+  const frondCount = 920;
   const fronds = new THREE.InstancedMesh(frondGeo, materials.needleMat, frondCount);
   fronds.castShadow = true;
   fronds.receiveShadow = true;
   const col = new THREE.Color();
   let fi = 0;
   for (const limb of limbList) {
-    const perLimb = Math.max(4, Math.round(9 * (1 - limb.t * 0.55)));
+    const perLimb = Math.max(7, Math.round(16 * (1 - limb.t * 0.48)));
     for (let j = 0; j < perLimb && fi < frondCount; j++) {
-      const u = 0.22 + (j / perLimb) * 0.82;
+      const u = 0.14 + (j / perLimb) * 0.90;
       p.copy(limb.dir).multiplyScalar(limb.len * u);
-      p.y += limb.y;
+      p.y += limb.y + (rand() - 0.5) * 0.06;
       const fanDir = limb.dir.clone();
-      fanDir.x += (rand() - 0.5) * 0.65;
-      fanDir.z += (rand() - 0.5) * 0.65;
-      fanDir.y += (rand() - 0.35) * 0.45;
+      fanDir.x += (rand() - 0.5) * 0.78;
+      fanDir.z += (rand() - 0.5) * 0.78;
+      fanDir.y += (rand() - 0.38) * 0.52;
       fanDir.normalize();
       q.setFromUnitVectors(up, fanDir);
-      const roll = new THREE.Quaternion().setFromAxisAngle(up, (rand() - 0.5) * 1.4);
+      const roll = new THREE.Quaternion().setFromAxisAngle(up, (rand() - 0.5) * 1.8);
       q.multiply(roll);
-      const sc = (0.78 + rand() * 0.52) * (1.0 - limb.t * 0.35);
-      s.set(sc, sc * (0.85 + rand() * 0.3), sc);
+      const sc = (0.84 + rand() * 0.58) * (1.02 - limb.t * 0.32);
+      s.set(sc, sc * (0.88 + rand() * 0.32), sc);
       m4.compose(p, q, s);
       fronds.setMatrixAt(fi, m4);
-      // 树冠内部深绿，外缘与顶部略亮，自然层次
-      const shade = 0.55 + u * 0.42 + limb.t * 0.12;
-      col.setRGB(shade * 0.72, shade * 1.0, shade * 0.78);
+      // 树冠内芯深冷杉墨绿（强层次暗影），外缘青翠承接炉火暖光绝不枯黄
+      const shade = 0.36 + u * 0.58 + limb.t * 0.10;
+      col.setRGB(shade * 0.38, shade * 1.02, shade * 0.62);
       fronds.setColorAt(fi, col);
       fi++;
     }

@@ -390,7 +390,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261224r42`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261224r43`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';

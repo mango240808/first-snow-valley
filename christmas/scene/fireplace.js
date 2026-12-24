@@ -1054,17 +1054,63 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(box(0.64, 0.02, 0.02, materials.wroughtIron, 0, hearthH + 0.05, 0.49, { cast: false }));
   fp.add(box(0.64, 0.02, 0.02, materials.wroughtIron, 0, hearthH + 0.18, 0.49, { cast: false }));
 
-  // 碳化发光余烬原木 + 底部炽红碳床（立体层次更丰富）
+  // 4b. Round 43: 拱形炉口正上方柴火烟熏焦黑渐变贴花（赋予壁炉岁月烟火真实感，边缘彻底羽化零硬边）
+  {
+    const sootC = document.createElement("canvas");
+    sootC.width = 256; sootC.height = 192;
+    const sCtx = sootC.getContext("2d");
+    const sg = sCtx.createRadialGradient(128, 178, 10, 128, 138, 124);
+    sg.addColorStop(0.0, "rgba(12, 8, 6, 0.72)");
+    sg.addColorStop(0.38, "rgba(18, 12, 9, 0.44)");
+    sg.addColorStop(0.72, "rgba(24, 16, 12, 0.14)");
+    sg.addColorStop(1.0, "rgba(24, 16, 12, 0.0)");
+    sCtx.fillStyle = sg;
+    sCtx.fillRect(0, 0, 256, 192);
+    const sootTex = new THREE.CanvasTexture(sootC);
+    const sootMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.16, 0.58),
+      new THREE.MeshBasicMaterial({
+        map: sootTex, transparent: true, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }),
+    );
+    sootMesh.position.set(0, hearthH + 1.08, 0.488);
+    sootMesh.renderOrder = 2;
+    sootMesh.userData.noBatch = true;
+    sootMesh.userData.noLightmap = true;
+    fp.add(sootMesh);
+  }
+
+  // 碳化发光余烬原木 + 真实凹凸立体炽红燃炭块与细木灰堆（替代扁平 BoxGeometry 炭床！）
   const hearthHit = group("hearth-fire-hit");
   const emberMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uIntensity: { value: 1.0 } },
     vertexShader: FIRE_VERT,
     fragmentShader: EMBER_LOG_FRAG,
   });
-  const coalBed = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.18), emberMat);
-  coalBed.position.set(0, hearthH + 0.055, 0.465);
-  coalBed.userData.noBatch = true;
-  hearthHit.add(coalBed);
+  // 灰白细木灰底丘
+  const ashMat = new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.98, metalness: 0.0 });
+  const ashMound = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 0.055, 16), ashMat);
+  ashMound.scale.set(1.22, 1.0, 0.55);
+  ashMound.position.set(0, hearthH + 0.028, 0.468);
+  hearthHit.add(ashMound);
+  // 28 块不规则发红余烬燃炭块（InstancedMesh 合批，零 Draw Call 负担）
+  const coalChunkGeo = new THREE.DodecahedronGeometry(0.036, 0);
+  const coalChunks = new THREE.InstancedMesh(coalChunkGeo, emberMat, 28);
+  coalChunks.userData.noBatch = true;
+  const cm4 = new THREE.Matrix4(), cq = new THREE.Quaternion(), cp = new THREE.Vector3(), cs = new THREE.Vector3();
+  for (let c = 0; c < 28; c++) {
+    const cx = (rnd() - 0.5) * 0.52;
+    const cz = 0.44 + (rnd() - 0.5) * 0.14;
+    const cy = hearthH + 0.045 + Math.max(0, 0.28 - Math.abs(cx)) * 0.12 + rnd() * 0.025;
+    cp.set(cx, cy, cz);
+    cq.setFromEuler(new THREE.Euler(rnd() * 6.28, rnd() * 6.28, rnd() * 6.28));
+    cs.set(0.75 + rnd() * 0.75, 0.45 + rnd() * 0.45, 0.65 + rnd() * 0.65);
+    cm4.compose(cp, cq, cs);
+    coalChunks.setMatrixAt(c, cm4);
+  }
+  coalChunks.instanceMatrix.needsUpdate = true;
+  hearthHit.add(coalChunks);
   for (let i = 0; i < 4; i++) {
     const log = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.46, 10), emberMat);
     log.rotation.z = Math.PI / 2 + (i === 3 ? 0.32 : (i - 1) * 0.10);
@@ -1286,6 +1332,15 @@ export function createFireplace(materials, textures, heroAssets = null) {
     frame.add(sphere(0.032, materials.gold, cx, cy, 0.034, { cast: false, ws: 10, hs: 8 }));
   }
   frame.add(plane(0.84, 0.56, materials.painting, 0, 0, 0.042));
+  // Round 43: 画框顶部精致复古黄铜油画射灯（柔暖下照，烘托博物馆油画油彩质感）
+  frame.add(bevelBox(0.09, 0.042, 0.026, 0.005, materials.brass, 0, 0.39, 0.025, { cast: false }));
+  frame.add(tube([[0, 0.39, 0.032], [0, 0.425, 0.105], [0, 0.415, 0.158]], 0.0065, materials.brass, 10, 6, { cast: false }));
+  const picLampHead = cylinder(0.018, 0.022, 0.28, materials.brass, 0, 0.412, 0.165, 14, { cast: false });
+  picLampHead.rotation.z = Math.PI / 2;
+  frame.add(picLampHead);
+  const picGlow = createGlowSprite(textures.glow, 0xffd28c, 0.32, 0.26);
+  picGlow.position.set(0, 0.382, 0.155);
+  frame.add(picGlow);
   frame.position.set(0, 2.15, 0.458);
   fp.add(frame);
 

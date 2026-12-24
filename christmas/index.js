@@ -1,18 +1,18 @@
 // 北欧电影感写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）
 import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
-import { createProceduralTextures } from "./scene/textures.js?v=20261219r20";
-import { createInteriorEnvMap, createMaterials } from "./scene/materials.js";
-import { createRoom } from "./scene/room.js?v=20261223r40";
+import { createProceduralTextures } from "./scene/textures.js?v=20261224r43";
+import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r43";
+import { createRoom } from "./scene/room.js?v=20261224r43";
 import { createBouquetStudio } from "../bouquet-studio.js?v=20261223r40";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261222r33";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
-import { createFireplace } from "./scene/fireplace.js";
-import { createTree } from "./scene/tree.js";
+import { createFireplace } from "./scene/fireplace.js?v=20261224r43";
+import { createTree } from "./scene/tree.js?v=20261224r43";
 import { createTable } from "./scene/table.js?v=20261222r26";
-import { createOutside } from "./outside.js?v=20261223r36";
-import { createLighting } from "./lighting.js";
+import { createOutside } from "./outside.js?v=20261224r43";
+import { createLighting } from "./lighting.js?v=20261224r43";
 import { AudioEngine } from "./audio.js?v=20261222r33";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
 import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
@@ -115,7 +115,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
 
   const audio = new AudioEngine();
   const room = createRoom(materials, textures, heroAssets);
-  const outside = createOutside(materials, textures);
+  const outside = createOutside(materials, textures, heroAssets);
   const fireplace = createFireplace(materials, textures, heroAssets);
   const tree = createTree(materials, textures, heroAssets);
   let onShredTreeStateProxy = () => {};

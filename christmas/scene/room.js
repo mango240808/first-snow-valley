@@ -98,7 +98,7 @@ function createDeepWindow(materials, w = 0.96, h = 1.18, extraSillDepth = 0) {
   return win;
 }
 
-function createEntryDoor(materials) {
+function createEntryDoor(materials, heroAssets = null) {
   const door = group("entry-door");
   const w = 1.02, h = 2.10;
   door.add(bevelBox(w + 0.18, 0.10, 0.16, 0.01, materials.darkOak, 0, h + 0.05, 0));
@@ -118,11 +118,37 @@ function createEntryDoor(materials) {
   knob.rotation.x = Math.PI / 2;
   knob.position.set(w / 2 - 0.12, 1.02, 0.035);
   door.add(knob);
+  const wreathProc = group("door-wreath-proc");
   const wreath = torus(0.22, 0.045, materials.forestFabric, 0, 1.62, 0.065, 7, 24);
-  door.add(wreath);
+  wreathProc.add(wreath);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    door.add(sphere(0.016, materials.ornamentRed, Math.cos(a) * 0.21, 1.62 + Math.sin(a) * 0.21, 0.11, { cast: false }));
+    wreathProc.add(sphere(0.016, materials.ornamentRed, Math.cos(a) * 0.21, 1.62 + Math.sin(a) * 0.21, 0.11, { cast: false }));
+  }
+  const wreathGlb = group("door-wreath-glb");
+  wreathGlb.position.set(0, 1.62, 0.068);
+  wreathGlb.userData.noBatch = true;
+  wreathGlb.userData.noLightmap = true;
+  wreathGlb.visible = false;
+  door.add(wreathProc, wreathGlb);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("cabin_wreath", {
+      proceduralGroup: wreathProc,
+      glbGroup: wreathGlb,
+      attachRoot: false,
+      onLoaded: (root) => {
+        if (!root || wreathGlb.children.length > 0) return;
+        const c = root.clone(true);
+        const b3 = new THREE.Box3().setFromObject(c);
+        const cen = b3.getCenter(new THREE.Vector3());
+        const sz = b3.getSize(new THREE.Vector3());
+        const sc = 0.48 / Math.max(0.1, Math.max(sz.x, sz.y));
+        c.scale.setScalar(sc);
+        c.position.set(-cen.x * sc, -cen.y * sc, -cen.z * sc + 0.02);
+        c.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+        wreathGlb.add(c);
+      },
+    });
   }
   return door;
 }
@@ -976,7 +1002,7 @@ export function createRoom(materials, textures, heroAssets = null) {
   room.add(bevelBox(W - 0.28, 0.09, 0.07, 0.006, materials.timberBeam, 0, EAVE_H - 0.045, hd - 0.035, { cast: false }));
 
   // 5. 对齐 cabin.glb 的入口木门、前/侧深凹六格窗、门口衣帽钩、墙面雪谷等高线地图
-  const entryDoor = createEntryDoor(materials);
+  const entryDoor = createEntryDoor(materials, heroAssets);
   entryDoor.position.set(0, 0, hd - 0.03);
   entryDoor.rotation.y = Math.PI;
   room.add(entryDoor);

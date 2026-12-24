@@ -239,7 +239,7 @@ function createDrapedCurtain(width, height, material) {
   return mesh;
 }
 
-export function createOutside(materials, textures) {
+export function createOutside(materials, textures, heroAssets = null) {
   const out = group("aurora-window");
 
   // 1. 窗外极光雪夜背景
@@ -271,13 +271,14 @@ export function createOutside(materials, textures) {
     fg.add(bevelBox(0.018, 0.075, 0.016, 0.002, materials.brass, -WIN.w / 2 + 0.012, hy, 0.014, { cast: false }));
     fg.add(bevelBox(0.018, 0.075, 0.016, 0.002, materials.brass, WIN.w / 2 - 0.012, hy, 0.014, { cast: false }));
   }
-  // 窗心垂挂自然深邃松针圣诞花环（哑光松枝针叶簇 + 冬青红果 + 暗红丝绒蝴蝶结，告别青绿荧光圈）
+  // 窗心垂挂高精 3A 真松针圣诞花环（优先挂载 14.5k 面 Hyper3D cabin_wreath.glb，零额外包体成本，保留程序化兜底）
   const winWreath = group("window-center-wreath");
   winWreath.position.set(0, WIN.h * 0.16, 0.042);
   winWreath.add(cylinder(0.005, 0.005, WIN.h * 0.34, materials.crimsonFabric, 0, WIN.h * 0.17, -0.006, 8, { cast: false }));
+
+  const wreathProc = group("window-wreath-proc");
   const darkPineMat = new THREE.MeshStandardMaterial({ color: 0x163222, roughness: 0.94, metalness: 0.0 });
-  winWreath.add(torus(0.19, 0.030, darkPineMat, 0, 0, 0, 8, 24));
-  // 环绕真实松针小簇形成自然蓬松花环轮廓（单次 InstancedMesh 合批，22 Draw Calls -> 1）
+  wreathProc.add(torus(0.19, 0.030, darkPineMat, 0, 0, 0, 8, 24));
   const twigCount = 22;
   const twigGeo = new THREE.PlaneGeometry(0.095, 0.125);
   const twigInst = new THREE.InstancedMesh(twigGeo, materials.needleMat, twigCount);
@@ -298,16 +299,41 @@ export function createOutside(materials, textures) {
   twigInst.castShadow = false;
   twigInst.receiveShadow = true;
   twigInst.userData.noBatch = true;
-  winWreath.add(twigInst);
+  wreathProc.add(twigInst);
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2 + 0.15;
-    winWreath.add(sphere(0.014, i % 3 === 0 ? materials.ornamentGold : materials.ornamentRed, Math.cos(a) * 0.195, Math.sin(a) * 0.195, 0.036, { cast: false, ws: 8, hs: 6 }));
+    wreathProc.add(sphere(0.014, i % 3 === 0 ? materials.ornamentGold : materials.ornamentRed, Math.cos(a) * 0.195, Math.sin(a) * 0.195, 0.036, { cast: false, ws: 8, hs: 6 }));
   }
   const bowL = torus(0.040, 0.012, materials.crimsonFabric, -0.036, 0.195, 0.034, 6, 14, { cast: false });
   bowL.rotation.z = 0.4;
   const bowR = torus(0.040, 0.012, materials.crimsonFabric, 0.036, 0.195, 0.034, 6, 14, { cast: false });
   bowR.rotation.z = -0.4;
-  winWreath.add(bowL, bowR, sphere(0.016, materials.crimsonFabric, 0, 0.190, 0.042, { cast: false }));
+  wreathProc.add(bowL, bowR, sphere(0.016, materials.crimsonFabric, 0, 0.190, 0.042, { cast: false }));
+
+  const wreathGlb = group("window-wreath-glb");
+  wreathGlb.userData.noBatch = true;
+  wreathGlb.userData.noLightmap = true;
+  wreathGlb.visible = false;
+  winWreath.add(wreathProc, wreathGlb);
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("cabin_wreath", {
+      proceduralGroup: wreathProc,
+      glbGroup: wreathGlb,
+      attachRoot: false,
+      onLoaded: (root) => {
+        if (!root || wreathGlb.children.length > 0) return;
+        const c = root.clone(true);
+        const b3 = new THREE.Box3().setFromObject(c);
+        const cen = b3.getCenter(new THREE.Vector3());
+        const sz = b3.getSize(new THREE.Vector3());
+        const sc = 0.46 / Math.max(0.1, Math.max(sz.x, sz.y));
+        c.scale.setScalar(sc);
+        c.position.set(-cen.x * sc, -cen.y * sc, -cen.z * sc + 0.018);
+        c.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+        wreathGlb.add(c);
+      },
+    });
+  }
   fg.add(winWreath);
   out.add(fg);
 
@@ -648,19 +674,89 @@ export function createOutside(materials, textures) {
   const rightOpenX = WIN.x + WIN.w / 2 + 0.02;
   const rightClosedX = WIN.x + WIN.w * 0.24;
 
+  // 双容器深勃艮第丝绒垂褶窗帘：优先挂载 Blender 5.3 雕塑级束带垂褶窗帘 cabin_curtains.glb，保留程序化兜底
+  const leftWrap = group("curtain-left-wrap");
+  leftWrap.position.set(leftOpenX, 0.06, rodZ - 0.02);
+  leftWrap.userData.noBatch = true;
   const leftC = createDrapedCurtain(0.46, cH, materials.curtainFabric);
   leftC.name = "curtain-left";
-  leftC.position.set(leftOpenX, 0.06, rodZ - 0.02);
-  setInteractive(leftC, "toggle-curtains");
-  out.add(leftC);
-  curtains.push({ mesh: leftC, phase: 0.0, openX: leftOpenX, closedX: leftClosedX });
+  const leftGlb = group("curtain-left-glb");
+  leftGlb.userData.noBatch = true;
+  leftGlb.userData.noLightmap = true;
+  leftGlb.visible = false;
+  leftWrap.add(leftC, leftGlb);
+  setInteractive(leftWrap, "toggle-curtains");
+  out.add(leftWrap);
+  curtains.push({ mesh: leftC, wrap: leftWrap, glb: leftGlb, phase: 0.0, openX: leftOpenX, closedX: leftClosedX, side: -1 });
 
+  const rightWrap = group("curtain-right-wrap");
+  rightWrap.position.set(rightOpenX, 0.06, rodZ - 0.02);
+  rightWrap.userData.noBatch = true;
   const rightC = createDrapedCurtain(0.44, cH, materials.curtainFabric);
   rightC.name = "curtain-right";
-  rightC.position.set(rightOpenX, 0.06, rodZ - 0.02);
-  setInteractive(rightC, "toggle-curtains");
-  out.add(rightC);
-  curtains.push({ mesh: rightC, phase: 1.8, openX: rightOpenX, closedX: rightClosedX });
+  const rightGlb = group("curtain-right-glb");
+  rightGlb.userData.noBatch = true;
+  rightGlb.userData.noLightmap = true;
+  rightGlb.visible = false;
+  rightWrap.add(rightC, rightGlb);
+  setInteractive(rightWrap, "toggle-curtains");
+  out.add(rightWrap);
+  curtains.push({ mesh: rightC, wrap: rightWrap, glb: rightGlb, phase: 1.8, openX: rightOpenX, closedX: rightClosedX, side: 1 });
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    const enhanceVelvetGlb = (node) => {
+      node.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+        const mn = (o.material?.name || "").toLowerCase();
+        if (mn.includes("velvet") || mn.includes("curtain")) {
+          const velMat = new THREE.MeshPhysicalMaterial({
+            vertexColors: true,
+            color: 0xffffff,
+            normalMap: textures.linen.normalMap,
+            normalScale: new THREE.Vector2(0.42, 0.42),
+            roughness: 0.80,
+            metalness: 0.0,
+            sheen: 0.78,
+            sheenRoughness: 0.58,
+            sheenColor: new THREE.Color(0x9e2b36),
+            side: THREE.DoubleSide,
+            envMap: materials.curtainFabric.envMap || null,
+            envMapIntensity: 0.22,
+          });
+          o.material = velMat;
+        }
+      });
+    };
+    heroAssets.bindSlot("cabin_curtains", {
+      attachRoot: false,
+      onLoaded: (root) => {
+        if (!root) return;
+        const lNode = root.getObjectByName("Curtain_Left");
+        const rNode = root.getObjectByName("Curtain_Right");
+        if (lNode && leftGlb.children.length === 0) {
+          const cl = lNode.clone(true);
+          cl.position.set(0, -0.025, 0);
+          enhanceVelvetGlb(cl);
+          leftGlb.add(cl);
+        }
+        if (rNode && rightGlb.children.length === 0) {
+          const cr = rNode.clone(true);
+          cr.position.set(0, -0.025, 0);
+          enhanceVelvetGlb(cr);
+          rightGlb.add(cr);
+        }
+      },
+      onModeChange: (mode) => {
+        const useGlb = mode === "glb" && leftGlb.children.length > 0;
+        leftC.visible = !useGlb;
+        rightC.visible = !useGlb;
+        leftGlb.visible = useGlb;
+        rightGlb.visible = useGlb;
+      },
+    });
+  }
 
   let curtainsOpen = true;
   let curtainProgress = 1.0; // 1 = 完全拉开, 0 = 完全合上
@@ -815,21 +911,29 @@ export function createOutside(materials, textures) {
       condensationMat.opacity += (targetCondOp - condensationMat.opacity) * Math.min(1, dt * 2.4);
 
       const amp = 0.006 + Math.min(wStr, 2.5) * 0.010;
-      for (const { mesh, phase, openX, closedX } of curtains) {
-        mesh.position.x = closedX + (openX - closedX) * curtainProgress;
-        mesh.scale.x = 1.84 - 0.84 * curtainProgress;
-        const pos = mesh.geometry.attributes.position;
-        const base = mesh.userData.curtainBase;
-        const h = mesh.userData.curtainHeight;
-        for (let i = 0; i < pos.count; i++) {
-          const bx = base[i * 3], by = base[i * 3 + 1], bz = base[i * 3 + 2];
-          const drop = Math.max(0, Math.min(1, 1 - by / h));
-          const flex = drop * drop;
-          const sx = Math.sin(elapsed * 1.25 + by * 1.6 + phase) * amp * flex;
-          const sz = (Math.sin(elapsed * 1.6 + bx * 4.2 + by * 1.3 + phase) * 0.5 + 0.5) * amp * 1.15 * flex;
-          pos.setXYZ(i, bx + sx, by, Math.max(0.0, bz + sz));
+      for (const { mesh, wrap, glb, phase, openX, closedX } of curtains) {
+        wrap.position.x = closedX + (openX - closedX) * curtainProgress;
+        const sxCurtain = 1.68 - 0.68 * curtainProgress;
+        if (glb && glb.visible) {
+          glb.scale.set(sxCurtain, 1.0, 1.0);
+          // 柔和微风轻微摇曳（零每帧顶点遍历，性能更高）
+          glb.rotation.y = Math.sin(elapsed * 1.15 + phase) * amp * 1.4;
+          glb.rotation.x = Math.cos(elapsed * 0.85 + phase) * amp * 0.55;
+        } else {
+          mesh.scale.x = 1.84 - 0.84 * curtainProgress;
+          const pos = mesh.geometry.attributes.position;
+          const base = mesh.userData.curtainBase;
+          const h = mesh.userData.curtainHeight;
+          for (let i = 0; i < pos.count; i++) {
+            const bx = base[i * 3], by = base[i * 3 + 1], bz = base[i * 3 + 2];
+            const drop = Math.max(0, Math.min(1, 1 - by / h));
+            const flex = drop * drop;
+            const sx = Math.sin(elapsed * 1.25 + by * 1.6 + phase) * amp * flex;
+            const sz = (Math.sin(elapsed * 1.6 + bx * 4.2 + by * 1.3 + phase) * 0.5 + 0.5) * amp * 1.15 * flex;
+            pos.setXYZ(i, bx + sx, by, Math.max(0.0, bz + sz));
+          }
+          pos.needsUpdate = true;
         }
-        pos.needsUpdate = true;
       }
     },
   };

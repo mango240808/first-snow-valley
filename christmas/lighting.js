@@ -109,6 +109,116 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   dust.userData.noBatch = true;
   group.add(dust);
 
+  // ── Round 43: 六格窗棂冷月/极光地板投影 Gobo + 3 层极柔和体积月光光束（随窗帘与四时段动态同步！） ──
+  const goboCanvas = document.createElement("canvas");
+  goboCanvas.width = 256; goboCanvas.height = 256;
+  const gCtx = goboCanvas.getContext("2d");
+  gCtx.clearRect(0, 0, 256, 256);
+  // 整体柔和矩形外羽化遮罩（防止投影边缘出现硬切直线）
+  gCtx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  const padX = 28, padY = 26, paneW = 92, paneH = 62, barX = 14, barY = 12;
+  const drawSoftPane = (px, py, pw, ph) => {
+    const gr = gCtx.createRadialGradient(px + pw * 0.5, py + ph * 0.5, Math.min(pw, ph) * 0.1, px + pw * 0.5, py + ph * 0.5, Math.max(pw, ph) * 0.68);
+    gr.addColorStop(0.0, "rgba(255, 255, 255, 0.92)");
+    gr.addColorStop(0.76, "rgba(235, 248, 255, 0.72)");
+    gr.addColorStop(1.0, "rgba(210, 238, 255, 0.0)");
+    gCtx.fillStyle = gr;
+    gCtx.fillRect(px, py, pw, ph);
+  };
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 2; col++) {
+      drawSoftPane(padX + col * (paneW + barX), padY + row * (paneH + barY), paneW, paneH);
+    }
+  }
+  const goboTex = new THREE.CanvasTexture(goboCanvas);
+  const goboMat = new THREE.MeshBasicMaterial({
+    map: goboTex,
+    color: 0x72c6ff,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const windowGoboFloor = new THREE.Mesh(new THREE.PlaneGeometry(1.78, 2.05), goboMat);
+  windowGoboFloor.name = "window-moon-gobo-floor";
+  windowGoboFloor.rotation.x = -Math.PI / 2;
+  windowGoboFloor.rotation.z = -0.34;
+  windowGoboFloor.position.set(1.02, 0.010, -0.38);
+  windowGoboFloor.renderOrder = 2;
+  windowGoboFloor.userData.noBatch = true;
+  windowGoboFloor.userData.noLightmap = true;
+  group.add(windowGoboFloor);
+
+  // 3 层倾斜柔和体积冷月光束（Fresnel 羽化 + 窗棂条纹，零硬边不遮挡视线）
+  const shaftMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0x7acbff) },
+      uOpacity: { value: 0.075 },
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying float vFresnel;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vec3 vDir = normalize(-mvPos.xyz);
+        vec3 nDir = normalize(normalMatrix * normal);
+        vFresnel = pow(abs(dot(vDir, nDir)), 1.35);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      varying vec2 vUv;
+      varying float vFresnel;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      void main() {
+        // 沿光线传播方向渐隐（从窗洞 vUv.y=1 向地面 vUv.y=0 平滑衰减）
+        float along = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
+        float edge = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
+        // 柔和双窗棂条纹暗影
+        float mullion = 1.0 - 0.34 * exp(-pow((vUv.x - 0.50) / 0.042, 2.0));
+        float drift = 0.90 + 0.10 * sin(vUv.x * 11.0 + vUv.y * 4.0 + uTime * 0.35);
+        float a = along * edge * mullion * drift * vFresnel * uOpacity;
+        if (a < 0.002) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const moonShaftGroup = new THREE.Group();
+  moonShaftGroup.name = "window-moon-shafts";
+  moonShaftGroup.userData.noBatch = true;
+  moonShaftGroup.userData.noLightmap = true;
+  const shaftSrc = new THREE.Vector3(1.70, 1.62, -2.02);
+  const shaftDst = new THREE.Vector3(0.95, 0.18, -0.25);
+  const shaftMid = shaftSrc.clone().lerp(shaftDst, 0.5);
+  const shaftLen = shaftSrc.distanceTo(shaftDst);
+  const shaftDir = shaftDst.clone().sub(shaftSrc).normalize();
+  const shaftQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), shaftDir);
+  for (let s = 0; s < 3; s++) {
+    const planeW = 1.38 - s * 0.12;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(planeW, shaftLen), shaftMat);
+    m.position.copy(shaftMid);
+    m.position.x += (s - 1) * 0.06;
+    m.position.y += (s - 1) * 0.05;
+    m.quaternion.copy(shaftQuat);
+    m.rotateY((s - 1) * 0.22);
+    m.renderOrder = 3;
+    m.userData.noBatch = true;
+    moonShaftGroup.add(m);
+  }
+  group.add(moonShaftGroup);
+
   scene.add(group);
 
   let soundBoost = 0;
@@ -246,6 +356,16 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
           aoStrength: 0.78,
         });
       }
+
+      // 六格窗棂冷月地板投影 Gobo 与极克制体积月光束随窗帘开合、擦霜进度与室外时段平滑联动（绝不发灰雾遮视线）
+      const moonBeamFactor = Math.max(0, (curtainSmooth - 0.18) / 0.82) * (0.78 + windowMeltBoost * 0.30 + daylight * 0.20);
+      goboMat.color.copy(nightWinCol).lerp(dayWinCol, daylight * 0.72).lerp(liveWinGiTint, 0.36);
+      goboMat.opacity = 0.16 * moonBeamFactor;
+      windowGoboFloor.visible = goboMat.opacity > 0.006;
+      shaftMat.uniforms.uColor.value.copy(goboMat.color);
+      shaftMat.uniforms.uOpacity.value = (lowSpec ? 0.018 : 0.028) * moonBeamFactor;
+      shaftMat.uniforms.uTime.value = elapsed;
+      moonShaftGroup.visible = shaftMat.uniforms.uOpacity.value > 0.003;
 
       // 空气浮尘在冷暖光束中无规则缓慢漂浮（融霜后窗前光柱增强，微尘随融霜进度与画质档同步提亮）
       dustMat.opacity = (0.22 + windowMeltBoost * 0.46) * Math.min(1.4, dustDensityScale) * (0.45 + 0.55 * curtainSmooth);

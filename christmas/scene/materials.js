@@ -1,31 +1,59 @@
 import * as THREE from "../../vendor/three.module.min.js";
 
-// 使用 PMREMGenerator 在内存中动态生成暖色调北欧室内 IBL 环境贴图（零外部资源）
+// 使用 PMREMGenerator 在内存中动态构建 1:1 真实北欧木屋六面暖木盒室 IBL（壁炉炽橙火口 + 六格冷月极光窗 + 顶部 6 盏吊灯环 + 深酒红波斯地毯）
 export function createInteriorEnvMap(renderer) {
   if (!renderer) return null;
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x16110e);
+    envScene.background = new THREE.Color(0x140e0a);
 
-    // 模拟壁炉暖橙光源 + 顶部吊灯暖金 + 窗外极光冰蓝冷光球，让金属/玻璃/陶瓷/木面拥有真实冷暖反射
-    const addLightPanel = (color, pos, scale) => {
+    const addRect = (color, pos, size, rot = [0, 0, 0]) => {
       const m = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 12, 8),
-        new THREE.MeshBasicMaterial({ color }),
+        new THREE.PlaneGeometry(size[0], size[1]),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
       );
       m.position.set(pos[0], pos[1], pos[2]);
-      m.scale.set(scale[0], scale[1], scale[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
       envScene.add(m);
     };
-    addLightPanel(new THREE.Color(5.5, 2.3, 0.7), [-1.2, 0.9, -4.2], [1.6, 1.4, 0.6]); // 壁炉暖火
-    addLightPanel(new THREE.Color(3.4, 2.2, 1.1), [0.0, 4.2, 0.2], [1.8, 0.6, 1.8]);   // 顶部吊灯
-    addLightPanel(new THREE.Color(0.8, 2.1, 3.0), [3.8, 1.8, -3.5], [1.8, 2.0, 0.6]);  // 窗口冰蓝雪夜
-    addLightPanel(new THREE.Color(0.5, 1.1, 1.5), [4.5, 1.6, 1.0], [0.6, 1.6, 1.6]);   // 侧窗冷光
-    addLightPanel(new THREE.Color(0.35, 0.22, 0.14), [0.0, -3.5, 0.0], [5.0, 0.5, 5.0]); // 暖木地板漫反射
 
-    const rt = pmrem.fromScene(envScene, 0.04);
+    // 1) 六面真实木屋围合反射面（暖蜜棕原木墙 + 暗橡木人字坡顶 + 深红波斯地毯地板）
+    addRect(new THREE.Color(0.32, 0.20, 0.12), [0, 1.5, -2.5], [6.0, 3.2], [0, 0, 0]);           // 后墙
+    addRect(new THREE.Color(0.24, 0.15, 0.09), [0, 1.5,  2.5], [6.0, 3.2], [0, Math.PI, 0]);     // 前门墙
+    addRect(new THREE.Color(0.26, 0.16, 0.10), [-3.0, 1.5, 0], [5.0, 3.2], [0, Math.PI / 2, 0]); // 左书架墙
+    addRect(new THREE.Color(0.22, 0.16, 0.13), [ 3.0, 1.5, 0], [5.0, 3.2], [0, -Math.PI / 2, 0]);// 右冷月侧墙
+    addRect(new THREE.Color(0.18, 0.11, 0.07), [0, 3.3, 0], [6.0, 5.0], [Math.PI / 2, 0, 0]);    // 人字木吊顶
+    addRect(new THREE.Color(0.28, 0.14, 0.10), [0, -0.2, 0], [6.0, 5.0], [-Math.PI / 2, 0, 0]);  // 磨损木地板
+    addRect(new THREE.Color(0.38, 0.10, 0.11), [0.05, -0.18, 0.2], [3.1, 2.3], [-Math.PI / 2, 0, 0]); // 波斯红地毯
+
+    // 2) 高动态壁炉火焰双层发射窗（暖金炽核心 + 橘红余晖晕，在黄铜/玻璃/磨损地板上打出逼真火光倒影）
+    addRect(new THREE.Color(7.5, 2.8, 0.55), [-0.35, 0.55, -2.42], [0.85, 0.72]);
+    addRect(new THREE.Color(2.4, 0.92, 0.24), [-0.35, 0.85, -2.45], [1.65, 1.45]);
+
+    // 3) 后墙右侧六格观景窗清冷极光+冷月冰蓝反射面（带真实十字窗棂暗条）
+    addRect(new THREE.Color(0.95, 2.45, 3.45), [1.70, 1.58, -2.42], [1.56, 1.42]);
+    addRect(new THREE.Color(0.35, 1.55, 1.45), [1.70, 2.02, -2.40], [1.46, 0.44]); // 窗上部翡翠极光带
+    addRect(new THREE.Color(0.12, 0.08, 0.05), [1.70, 1.58, -2.38], [0.05, 1.44]); // 竖窗棂
+    addRect(new THREE.Color(0.12, 0.08, 0.05), [1.70, 1.80, -2.38], [1.56, 0.04]); // 上横棂
+    addRect(new THREE.Color(0.12, 0.08, 0.05), [1.70, 1.32, -2.38], [1.56, 0.04]); // 下横棂
+
+    // 4) 右侧插花窗冷蓝天光反射面
+    addRect(new THREE.Color(0.65, 1.45, 2.10), [2.92, 1.50, 0.35], [0.96, 1.18], [0, -Math.PI / 2, 0]);
+
+    // 5) 顶部锻铁大吊灯 6 盏暖金烛光点环（在茶几瓷杯/铜壶/胡桃木面上呈现星点高光）
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const orb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 6),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(5.2, 3.1, 1.25) }),
+      );
+      orb.position.set(0.05 + Math.cos(a) * 0.44, 2.58, Math.sin(a) * 0.44);
+      envScene.add(orb);
+    }
+
+    const rt = pmrem.fromScene(envScene, 0.025);
     pmrem.dispose();
     return rt.texture;
   } catch {
@@ -94,48 +122,70 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
   };
   woodFloor.customProgramCacheKey = () => "cabin-oak-floor-wear-v1";
 
+  // Round 43: 全面接入离线 PolyHaven 扫描 PBR（原木墙、橡木家具、屋架大梁、壁炉粗凿花岗岩毛石）
+  const scannedLog = pbrSuite?.wood_log ? pbrSuite.wood_log.cloneWithRepeat(2.4, 1.6) : null;
+  const scannedDarkWood = (pbrSuite?.deck_planks || pbrSuite?.wood_floor)
+    ? (pbrSuite.deck_planks || pbrSuite.wood_floor).cloneWithRepeat(2.0, 2.0)
+    : null;
+  const scannedBeam = pbrSuite?.wood_log ? pbrSuite.wood_log.cloneWithRepeat(3.2, 1.2) : null;
+  const scannedRock = pbrSuite?.rock ? pbrSuite.rock.cloneWithRepeat(1.8, 2.2) : null;
+  if (scannedLog) scannedLog.orm.channel = 0;
+  if (scannedDarkWood) scannedDarkWood.orm.channel = 0;
+  if (scannedBeam) scannedBeam.orm.channel = 0;
+  if (scannedRock) scannedRock.orm.channel = 0;
+
+  // 原木内墙：保留北欧清晰 Chinking 浅米泥灰填缝与半圆原木走向 Albedo，叠加扫描原木高频真实木纤维法线与粗糙度！
   const spruceWall = std({
     map: textures.wall.map,
-    normalMap: textures.wall.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
-    roughnessMap: textures.wall.roughnessMap,
+    normalMap: scannedLog ? scannedLog.normal_gl : textures.wall.normalMap,
+    normalScale: new THREE.Vector2(1.18, 1.18),
+    roughnessMap: scannedLog ? scannedLog.orm : textures.wall.roughnessMap,
+    aoMap: scannedLog ? scannedLog.orm : null,
+    aoMapIntensity: scannedLog ? 0.52 : 0.0,
     color: 0xdccab6,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.44,
   });
 
   const darkOak = std({
-    map: textures.oak.map,
-    normalMap: textures.oak.normalMap,
-    normalScale: new THREE.Vector2(0.65, 0.65),
-    roughnessMap: textures.oak.roughnessMap,
-    color: 0x5d3e29,
+    map: scannedDarkWood ? scannedDarkWood.albedo : textures.oak.map,
+    normalMap: scannedDarkWood ? scannedDarkWood.normal_gl : textures.oak.normalMap,
+    normalScale: new THREE.Vector2(0.88, 0.88),
+    roughnessMap: scannedDarkWood ? scannedDarkWood.orm : textures.oak.roughnessMap,
+    aoMap: scannedDarkWood ? scannedDarkWood.orm : null,
+    aoMapIntensity: scannedDarkWood ? 0.58 : 0.0,
+    color: scannedDarkWood ? 0x9b7252 : 0x5d3e29,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.42,
+    envMapIntensity: 0.48,
   });
 
   const timberBeam = std({
-    map: textures.oak.map,
-    normalMap: textures.oak.normalMap,
-    normalScale: new THREE.Vector2(0.75, 0.75),
-    roughnessMap: textures.oak.roughnessMap,
-    color: 0x422a1b,
+    map: scannedBeam ? scannedBeam.albedo : textures.oak.map,
+    normalMap: scannedBeam ? scannedBeam.normal_gl : textures.oak.normalMap,
+    normalScale: new THREE.Vector2(1.02, 1.02),
+    roughnessMap: scannedBeam ? scannedBeam.orm : textures.oak.roughnessMap,
+    aoMap: scannedBeam ? scannedBeam.orm : null,
+    aoMapIntensity: scannedBeam ? 0.65 : 0.0,
+    color: scannedBeam ? 0x6e4a32 : 0x422a1b,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.34,
   });
 
+  // 壁炉粗凿毛石：全面升级为离线扫描花岗岩毛石 PBR，呈现真石矿颗粒凹凸与哑光石肌理
   const stone = std({
-    map: textures.stone.map,
-    normalMap: textures.stone.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
-    roughnessMap: textures.stone.roughnessMap,
-    color: 0xd0c7bc,
+    map: scannedRock ? scannedRock.albedo : textures.stone.map,
+    normalMap: scannedRock ? scannedRock.normal_gl : textures.stone.normalMap,
+    normalScale: new THREE.Vector2(1.25, 1.25),
+    roughnessMap: scannedRock ? scannedRock.orm : textures.stone.roughnessMap,
+    aoMap: scannedRock ? scannedRock.orm : null,
+    aoMapIntensity: scannedRock ? 0.68 : 0.0,
+    color: scannedRock ? 0xb5aba0 : 0xd0c7bc,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.22,
+    envMapIntensity: 0.24,
   });
 
   const rug = physFabric({
@@ -150,14 +200,17 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
     envMapIntensity: 0.16,
   });
 
-  const wainscotGreen = std({
-    normalMap: textures.wall.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: textures.wall.roughnessMap,
-    color: 0x22543c, // 纯正浓郁复古祖母墨绿护墙板（不叠乘深棕原木色图，清晰优雅）
-    roughness: 0.78,
-    metalness: 0.04,
-    envMapIntensity: 0.30,
+  const wainscotGreen = new THREE.MeshPhysicalMaterial({
+    normalMap: scannedDarkWood ? scannedDarkWood.normal_gl : textures.wall.normalMap,
+    normalScale: new THREE.Vector2(0.46, 0.46),
+    roughnessMap: scannedDarkWood ? scannedDarkWood.orm : textures.wall.roughnessMap,
+    color: 0x1e4b35, // 浓郁北欧手刷祖母墨绿护墙板 + 温润清漆微光
+    roughness: 0.76,
+    metalness: 0.03,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.56,
+    envMap,
+    envMapIntensity: 0.34,
   });
 
   const linenCream = physFabric({
@@ -175,14 +228,14 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
   const curtainFabric = physFabric({
     map: textures.linen.map,
     normalMap: textures.linen.normalMap,
-    normalScale: new THREE.Vector2(0.55, 0.55),
+    normalScale: new THREE.Vector2(0.62, 0.62),
     roughnessMap: textures.linen.roughnessMap,
-    color: 0x821822, // 浓郁复古深红丝绒长窗帘，搭配窗外清冷极光蓝形成顶级电影冷暖对比
-    sheen: 0.96,
-    sheenRoughness: 0.52,
-    sheenColor: 0xe66a74,
+    color: 0x62131b, // 醇厚勃艮第酒红重磅天鹅绒（彻底消除冷光泛粉红塑料感）
+    sheen: 0.86,
+    sheenRoughness: 0.58,
+    sheenColor: 0x9c2832,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.16,
+    envMapIntensity: 0.18,
   });
 
   const sofaFabric = physFabric({
@@ -290,12 +343,12 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
   const needleMat = new THREE.MeshStandardMaterial({
     map: textures.needleMap,
     alphaTest: 0.35,
-    color: 0x8fb598, // 沉稳北欧松针深绿，避免受暗梁附近灯光照射产生亮绿荧光感
-    roughness: 0.90,
+    color: 0x4e9b6c, // 深邃青翠北欧冷杉墨绿，在 2200K 壁炉暖橙火光下依然翠绿不发枯黄
+    roughness: 0.88,
     metalness: 0.0,
     side: THREE.DoubleSide,
     envMap,
-    envMapIntensity: 0.18,
+    envMapIntensity: 0.16,
   });
 
   const paper = std({
@@ -349,7 +402,18 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
       roughnessMap: textures.linen.roughnessMap, sheen: 0.94, sheenRoughness: 0.70, sheenColor: 0xd8a882,
     }),
     castIron: std({ color: 0x1a1a1d, metalness: 0.78, roughness: 0.56, envMapIntensity: 0.72 }),
-    wax: std({ color: 0xf4e4c1, roughness: 0.62, metalness: 0.0, envMapIntensity: 0.35 }),
+    wax: new THREE.MeshPhysicalMaterial({
+      color: 0xf4e3be,
+      emissive: 0x6b3a12,
+      emissiveIntensity: 0.24, // 蜡烛顶部温润暖透光 SSS 质感
+      roughness: 0.52,
+      metalness: 0.0,
+      sheen: 0.42,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color(0xffe4b4),
+      envMap,
+      envMapIntensity: 0.38,
+    }),
     cocoa: new THREE.MeshPhysicalMaterial({
       color: 0x3b1f12, roughness: 0.14, metalness: 0.0, clearcoat: 0.85, clearcoatRoughness: 0.12, envMap, envMapIntensity: 0.95,
     }),
@@ -376,7 +440,17 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
     ornamentSilver: new THREE.MeshPhysicalMaterial({
       color: 0xcfd6dc, roughness: 0.15, metalness: 0.88, clearcoat: 0.85, clearcoatRoughness: 0.1, envMap, envMapIntensity: 1.3,
     }),
-    painting: std({ map: textures.painting, roughness: 0.72, metalness: 0.0, envMapIntensity: 0.3 }),
+    painting: new THREE.MeshPhysicalMaterial({
+      map: textures.painting,
+      normalMap: textures.linen.normalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.58,
+      metalness: 0.0,
+      clearcoat: 0.20,
+      clearcoatRoughness: 0.44, // 古董博物馆油画薄清漆光泽 + 亚麻画布细纹
+      envMap,
+      envMapIntensity: 0.38,
+    }),
     // 克制的自发光材质（略高于 Bloom 阈值 1.05 产生柔和辉光，不过曝发白）
     filamentGlow: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.45, 0.52), toneMapped: false }),
     fairyBulb: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.55, 0.55), toneMapped: false }),

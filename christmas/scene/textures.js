@@ -755,6 +755,19 @@ export function createProceduralTextures({ lowSpec = false } = {}) {
   const painting = wrapTex(makeCanvas(lowSpec ? 512 : 768, lowSpec ? 342 : 512, (c, w, h) => drawPainting(c, w, h, 97)), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: aniso,
   });
+  // Round 43: 异步无闪替换为 19 世纪古典北欧厚涂油画《初雪山谷》（兼容单文件 data URL 内联）
+  try {
+    const paintSrc = (typeof window !== "undefined" && window.__FSV_PHOTO_ASSETS?.mantelPainting)
+      || "./assets/photos/mantel_oil_painting.webp?v=20261224r43";
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      painting.image = img;
+      painting.colorSpace = THREE.SRGBColorSpace;
+      painting.needsUpdate = true;
+    };
+    img.src = paintSrc;
+  } catch (_) {}
   const glow = wrapTex(makeCanvas(128, 128, drawGlow), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: true,
   });
