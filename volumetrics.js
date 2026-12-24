@@ -32,6 +32,8 @@ uniform float uNear;
 uniform float uFar;
 uniform float uTime;
 uniform float uSnowIntensity;
+uniform float uCinematic;
+uniform float uNightScatter;
 
 float linearizeDepth(float d) {
   float z = d * 2.0 - 1.0;
@@ -46,7 +48,7 @@ float hgPhase(float cosTheta, float g) {
 
 void main() {
   vec4 base = texture2D(tScene, vUv);
-  if (uScatterStrength <= 0.001) {
+  if (uScatterStrength <= 0.001 && uNightScatter <= 0.001) {
     gl_FragColor = base;
     return;
   }
@@ -60,19 +62,28 @@ void main() {
   vec3 viewDir = normalize(vRay.xyz / max(vRay.w, 1e-5));
   vec3 worldDir = normalize((uCamWorldMat * vec4(viewDir, 0.0)).xyz);
 
-  // Henyey-Greenstein 前向散射（g = 0.68）：沿 U 形山口与低角度太阳方向劈开柔和体积天光
+  // Henyey-Greenstein 前向散射（g = 0.68 / 电影级双瓣 0.74+0.32）：沿 U 形山口与低角度太阳方向劈开柔和体积天光
   float cosT = clamp(dot(worldDir, normalize(uSunDir)), -1.0, 1.0);
-  float phase = hgPhase(cosT, 0.68);
-  // 距离光学厚度：近中景 95m 内完全清透不糊远景，深远山口处柔和累积纵深光幕
-  float distFactor = smoothstep(95.0, 420.0, linZ);
+  float phase = mix(hgPhase(cosT, 0.68), hgPhase(cosT, 0.74) * 0.75 + hgPhase(cosT, 0.34) * 0.25, uCinematic);
+  // 距离光学厚度：高画质 95m 起距保持清透；电影级拉近至 32m 增强近中景山谷空气透视纵深光幕
+  float nearDist = mix(95.0, 32.0, uCinematic);
+  float farDist = mix(420.0, 360.0, uCinematic);
+  float distFactor = smoothstep(nearDist, farDist, linZ);
   // 低空山谷约束：限制在山口与低空仰角，不污染高空天顶
-  float elevMask = smoothstep(-0.12, 0.04, worldDir.y) * smoothstep(0.56, 0.08, worldDir.y);
+  float elevMask = smoothstep(-0.12, 0.04, worldDir.y) * smoothstep(0.58, 0.08, worldDir.y);
   // 轻微低频流动雾纹
   float mist = 0.85 + 0.15 * sin(worldDir.x * 9.0 + uTime * 0.18) * cos(worldDir.z * 7.0 - uTime * 0.14);
 
-  float snowBoost = 1.0 + uSnowIntensity * 0.35;
-  vec3 godRay = uScatterColor * (phase * 0.55 + 0.05) * distFactor * elevMask * mist * snowBoost * uScatterStrength;
-  gl_FragColor = vec4(base.rgb + clamp(godRay, vec3(0.0), vec3(0.32)), base.a);
+  float snowBoost = 1.0 + uSnowIntensity * 0.38;
+  vec3 godRay = uScatterColor * (phase * (0.55 + 0.18 * uCinematic) + 0.055) * distFactor * elevMask * mist * snowBoost * uScatterStrength;
+  // 电影级雪夜远山 U 形山口极克制翡翠青极光体积微雾（拉开近山/远脊纵深层次，不糊前景）
+  if (uNightScatter > 0.001) {
+    float nightDist = smoothstep(42.0, 340.0, linZ);
+    float ridgeMist = smoothstep(-0.08, 0.06, worldDir.y) * smoothstep(0.42, 0.04, worldDir.y);
+    vec3 auroraMistCol = mix(vec3(0.14, 0.36, 0.56), vec3(0.16, 0.58, 0.54), 0.45 + 0.35 * sin(worldDir.x * 5.0 + uTime * 0.12));
+    godRay += auroraMistCol * nightDist * ridgeMist * mist * snowBoost * uNightScatter;
+  }
+  gl_FragColor = vec4(base.rgb + clamp(godRay, vec3(0.0), vec3(0.42)), base.a);
 }
 `;
 
@@ -119,6 +130,7 @@ uniform float uTime;
 uniform float uVisibility;
 uniform float uSnowIntensity;
 uniform vec2 uWindDir;
+uniform float uCinematic;
 
 float linearizeDepth(float d) {
   float z = d * 2.0 - 1.0;
@@ -189,16 +201,20 @@ void main() {
   float botSoft = smoothstep(1.0, 0.52, hFrac);
   float vertAtten = pow(1.0 - hFrac, 0.95) * topSoft * botSoft;
 
-  // 3D 飘雪雾气噪声扰动：随风飘移，雪势增大时增强丁达尔散射纹理
+  // 3D 飘雪雾气噪声扰动：随风飘移，雪势增大时增强丁达尔散射纹理；电影级叠加高频飘雪折射星光层
   vec3 noiseP = vWorldPos * 0.95 - vec3(uWindDir.x * uTime * 0.55, -uTime * 0.36, uWindDir.y * uTime * 0.55);
   float n1 = vnoise3(noiseP);
   float n2 = vnoise3(noiseP * 2.2 + vec3(3.7, -2.1, 5.4));
   float snowMist = mix(0.72, 1.32, n1 * 0.65 + n2 * 0.35);
+  if (uCinematic > 0.5) {
+    float n3 = vnoise3(noiseP * 5.4 - vec3(uWindDir.x * uTime * 1.1, -uTime * 0.85, uWindDir.y * uTime * 1.1));
+    snowMist += pow(max(n3, 0.0), 4.5) * (0.28 + uSnowIntensity * 0.42);
+  }
   float snowGain = 1.0 + uSnowIntensity * 0.65;
 
-  float alpha = vertAtten * radialGauss * softDepth * nearCamFade * snowMist * uVisibility * snowGain * vConeColorInt.a * 1.35;
+  float alpha = vertAtten * radialGauss * softDepth * nearCamFade * snowMist * uVisibility * snowGain * vConeColorInt.a * (1.35 + 0.18 * uCinematic);
   // 顶部灯芯附近偏亮暖金，向下柔和过渡至暖琥珀雾色
-  vec3 col = mix(vConeColorInt.rgb, vec3(1.0, 0.93, 0.78), pow(max(1.0 - hFrac, 1e-4), 2.2) * 0.42);
+  vec3 col = mix(vConeColorInt.rgb, vec3(1.0, 0.94, 0.80), pow(max(1.0 - hFrac, 1e-4), 2.1) * (0.42 + 0.14 * uCinematic));
   gl_FragColor = vec4(col * alpha, 1.0);
 }
 `;
@@ -388,6 +404,8 @@ export class VolumetricPass extends Pass {
         uFar: { value: camera.far || 5000 },
         uTime: { value: 0 },
         uSnowIntensity: { value: 0.35 },
+        uCinematic: { value: 0.0 },
+        uNightScatter: { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -434,6 +452,7 @@ export class VolumetricPass extends Pass {
         uVisibility: { value: 1.0 },
         uSnowIntensity: { value: 0.35 },
         uWindDir: { value: new THREE.Vector2(1, 0) },
+        uCinematic: { value: 0.0 },
       },
       transparent: true,
       depthTest: false,
@@ -590,6 +609,9 @@ export class VolumetricPass extends Pass {
     this.windowShaftsEnabled = cfg.windowShafts !== false;
     this.valleyScatterScale = cfg.valleyScatter ?? 0.48;
     this.windowIntensityScale = cfg.windowIntensity ?? 1.0;
+    const isCin = this.mode === 'cinematic' ? 1.0 : 0.0;
+    this.scatterMat.uniforms.uCinematic.value = isCin;
+    this.coneMat.uniforms.uCinematic.value = isCin;
   }
 
   updateEnvironment({
@@ -606,9 +628,11 @@ export class VolumetricPass extends Pass {
     this.scatterMat.uniforms.uSnowIntensity.value = snowIntensity;
     if (sunDir) this.scatterMat.uniforms.uSunDir.value.copy(sunDir);
 
-    // 室外冰川山口前向散射强度（dawn / dusk 最具电影感，noon 清冽克制，night 极弱）
-    const baseScatter = phaseKey === 'dusk' ? 0.30 : (phaseKey === 'dawn' ? 0.24 : (phaseKey === 'noon' ? 0.14 : 0.0));
+    // 室外冰川山口前向散射强度（dawn / dusk 最具电影感，noon 清冽克制，电影级雪夜增设极克制极光远山微雾）
+    const isCin = this.mode === 'cinematic';
+    const baseScatter = phaseKey === 'dusk' ? (isCin ? 0.38 : 0.30) : (phaseKey === 'dawn' ? (isCin ? 0.30 : 0.24) : (phaseKey === 'noon' ? (isCin ? 0.18 : 0.14) : 0.0));
     this.scatterMat.uniforms.uScatterStrength.value = this.isIndoor ? 0.0 : (baseScatter * this.valleyScatterScale);
+    this.scatterMat.uniforms.uNightScatter.value = (!this.isIndoor && isCin && phaseKey === 'night') ? (0.14 * this.valleyScatterScale) : 0.0;
     if (phaseKey === 'dusk') {
       this.scatterMat.uniforms.uScatterColor.value.setRGB(1.0, 0.56, 0.30);
     } else if (phaseKey === 'dawn') {

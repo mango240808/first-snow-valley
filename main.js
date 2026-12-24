@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261224r44';
+import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r42';
-import { buildCabin } from './cabin.js?v=20261224r44';
+import { buildCabin } from './cabin.js?v=20261224r46';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -17,9 +17,9 @@ import { createChristmasPostbox } from './christmas-postbox.js?v=20261223r40';
 import { createFireworkStation } from './firework-station.js?v=20261223r40';
 import { createSnowCampfire } from './campfire-marshmallow.js?v=20261223r40';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
-import { createMobileControls } from './mobile-controls.js?v=20261220r22p1';
+import { createMobileControls } from './mobile-controls.js?v=20261224r46';
 import { createStoryEngine } from './story-engine.js?v=20261222r27';
-import { createStoryUI } from './story-ui.js?v=20261223r40';
+import { createStoryUI } from './story-ui.js?v=20261224r46';
 import { createStory3DWorld } from './story-3d-world.js?v=20261219r20';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
@@ -32,10 +32,10 @@ import {
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261220r22p1';
-import { SSRPass } from './ssr-pass.js?v=20261219r20';
+} from './quality.js?v=20261224r46';
+import { SSRPass } from './ssr-pass.js?v=20261224r46';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
-import { VolumetricPass } from './volumetrics.js';
+import { VolumetricPass } from './volumetrics.js?v=20261224r46';
 import { CSM } from './vendor/addons/csm/CSM.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
@@ -1085,7 +1085,7 @@ async function init(){
         uTrackTexel: { value: 1 / (initialResolvedTier === 'cinematic' ? 1536 : (isMobileMode && initialResolvedTier === 'performance' ? 512 : 1024)) },
         uTrackDispEnable: { value: (isMobileMode && initialResolvedTier === 'performance') ? 0.0 : 1.0 },
         uPaperIndent: { value: 0.0 },
-        uGlintMaxDist: { value: initialResolvedTier === 'cinematic' ? 26.0 : 15.0 },
+        uGlintMaxDist: { value: initialResolvedTier === 'cinematic' ? 34.0 : (initialResolvedTier === 'high' ? 24.0 : 15.0) },
       }),
       vertexShader: SH.terrainVert(COMMON), fragmentShader: SH.terrainFrag(COMMON),
     });
@@ -4017,11 +4017,11 @@ float deckNoise(vec2 p){
           color = pow(max(color * slope, vec3(0.0)), power);
           float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
           color = luma + uSat * (color - luma);
-          // 电影级写实光学微调：保留纯白雪地与自然木色，仅对暗部叠加极细腻冷透视、高光柔和胶片滚降
-          vec3 shadowTint = vec3(0.97, 0.99, 1.035);
-          vec3 hiTint = vec3(1.025, 1.005, 0.978);
-          vec3 splitCol = color * mix(shadowTint, hiTint, smoothstep(0.18, 0.78, luma));
-          color = mix(color, splitCol, uCinematic * 0.48);
+          // 电影级写实光学微调：保留纯白雪地与自然木色，暗部叠加细腻冷青电影透视、高光柔润暖金胶片滚降
+          vec3 shadowTint = vec3(0.955, 0.988, 1.048);
+          vec3 hiTint = vec3(1.035, 1.008, 0.968);
+          vec3 splitCol = color * mix(shadowTint, hiTint, smoothstep(0.16, 0.76, luma));
+          color = mix(color, splitCol, uCinematic * 0.58);
           color = AGX_OUTSET * color;
           color = pow(max(vec3(0.0), color), vec3(2.2));
           return clamp(color, 0.0, 1.0);
@@ -4048,6 +4048,17 @@ float deckNoise(vec2 p){
           raw.r = (raw.r >= 0.0 && raw.r <= 1e4) ? raw.r : 0.0;
           raw.g = (raw.g >= 0.0 && raw.g <= 1e4) ? raw.g : 0.0;
           raw.b = (raw.b >= 0.0 && raw.b <= 1e4) ? raw.b : 0.0;
+          // Round 45: 电影级专属 35mm 胶片高光红橙 Halation（仅对线性亮度 > 1.35 的炽亮火源/灯芯/星芒微渗，纯白雪面零泛红）
+          if (uCinematic > 0.5) {
+            vec2 hStep = max(texelSize, vec2(1.0 / 4096.0)) * 3.8;
+            vec3 h1 = max(vec3(0.0), clamp(texture2D(inputBuffer, clamp(uv + vec2(hStep.x, hStep.y), 0.001, 0.999)).rgb, vec3(0.0), vec3(12.0)) - vec3(1.35));
+            vec3 h2 = max(vec3(0.0), clamp(texture2D(inputBuffer, clamp(uv + vec2(-hStep.x, hStep.y), 0.001, 0.999)).rgb, vec3(0.0), vec3(12.0)) - vec3(1.35));
+            vec3 h3 = max(vec3(0.0), clamp(texture2D(inputBuffer, clamp(uv + vec2(hStep.x, -hStep.y), 0.001, 0.999)).rgb, vec3(0.0), vec3(12.0)) - vec3(1.35));
+            vec3 h4 = max(vec3(0.0), clamp(texture2D(inputBuffer, clamp(uv + vec2(-hStep.x, -hStep.y), 0.001, 0.999)).rgb, vec3(0.0), vec3(12.0)) - vec3(1.35));
+            vec3 hal = (h1 + h2 + h3 + h4) * 0.25;
+            float halEnergy = min(dot(hal, vec3(0.38, 0.42, 0.20)), 2.4);
+            raw += vec3(1.0, 0.34, 0.10) * (halEnergy * 0.11 * uCinematic);
+          }
           // 零额外 Pass 轻量 4-tap 对比度自适应微锐化（CAS，移动端高 PPI 小屏显著提锐、高光区防白边）
           if (uSharpen > 0.001) {
             vec2 px = max(texelSize, vec2(1.0 / 4096.0));
@@ -4132,7 +4143,7 @@ float deckNoise(vec2 p){
 
   // Phase 5：严格位于 Linear HDR 空间、Bloom 与 AgX 之前的 SSR -> 独立后置降雪 -> 深度感知体积光 Pass
   // 将飘雪放在 SSRPass 之后叠绘，彻底消除河面反光中的刺眼雪花噪点，同时享受全分辨率深度遮挡与 AgX/Bloom 光感
-  const ssrPass = new SSRPass(scene, camera, { pbrSuite });
+  const ssrPass = new SSRPass(scene, camera, { pbrSuite, waterNormalTex });
   composer.addPass(ssrPass);
   const snowOverlayPass = new SnowOverlayPass(camera);
   composer.addPass(snowOverlayPass);
@@ -4666,7 +4677,9 @@ float deckNoise(vec2 p){
     if (ch.root) volumetricPass.bindCabinRoot(ch.root);
     try {
       const dustScale = (typeof qualityManager !== 'undefined' && qualityManager?.getPreset?.()?.volumetrics?.dustScale) ?? 1.0;
+      const tierId = (typeof qualityManager !== 'undefined' && qualityManager?.getTier?.()) || activeTierId || 'high';
       ch.setDustScale?.(dustScale);
+      ch.setQualityTier?.(tierId);
     } catch (_) {}
   }
 
@@ -5502,24 +5515,31 @@ float deckNoise(vec2 p){
     bindAudioSlider('fsv-vol-music', 'fsv-vol-music-val', 'music');
     bindAudioSlider('fsv-vol-sfx', 'fsv-vol-sfx-val', 'sfx');
 
-    // 常驻静音开关（顶栏 >=44px 热区 + 记住用户选择）
+    // 常驻静音开关（顶栏 + 手机右上角 >=44px 热区 + 记住用户选择）
     const muteBtn = document.getElementById('hud-mute-toggle');
     const syncMuteBtnUI = (isMuted) => {
-      if (!muteBtn) return;
-      muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
-      muteBtn.classList.toggle('is-muted', !!isMuted);
-      muteBtn.title = isMuted ? '取消静音（恢复音乐与环境声）' : '静音（记住选择）';
-      const lbl = muteBtn.querySelector('.mute-label');
-      if (lbl) lbl.textContent = isMuted ? '已静音' : '声音';
+      if (muteBtn) {
+        muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+        muteBtn.classList.toggle('is-muted', !!isMuted);
+        muteBtn.title = isMuted ? '取消静音（恢复音乐与环境声）' : '静音（记住选择）';
+        const lbl = muteBtn.querySelector('.mute-label');
+        if (lbl) lbl.textContent = isMuted ? '已静音' : '声音';
+      }
+      window.__mobileControls?.setMuteUI?.(!!isMuted);
     };
-    syncMuteBtnUI(ambientAudio.isMuted());
-    muteBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
+    const handleToggleMute = () => {
       const nextMuted = ambientAudio.toggleMute();
       syncMuteBtnUI(nextMuted);
       if (!nextMuted && !window.FirstSnowLoader?.isVisible?.()) {
         ambientAudio.onEnterValley();
       }
+      window.__merged?.toast?.(nextMuted ? '已静音（可在右上角随时恢复声音）' : '已恢复声音与山谷配乐');
+      return nextMuted;
+    };
+    syncMuteBtnUI(ambientAudio.isMuted());
+    muteBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      handleToggleMute();
     });
     window.addEventListener('fsv:audio-mute-change', (ev) => syncMuteBtnUI(!!ev?.detail?.muted));
 
@@ -5596,7 +5616,14 @@ float deckNoise(vec2 p){
     bgmPrevBtn?.addEventListener('click', (e) => { e.stopPropagation(); handlePrevTrack(); });
     bgmNextBtn?.addEventListener('click', (e) => { e.stopPropagation(); handleNextTrack(); });
     bgmLoopBtn?.addEventListener('click', (e) => { e.stopPropagation(); handleCycleLoop(); });
-    window.__fsvBgmActions = { prev: handlePrevTrack, next: handleNextTrack, cycleLoop: handleCycleLoop, syncUI: syncBgmPlayerUI };
+    window.__fsvBgmActions = {
+      prev: handlePrevTrack,
+      next: handleNextTrack,
+      cycleLoop: handleCycleLoop,
+      toggleMute: handleToggleMute,
+      isMuted: () => !!ambientAudio.isMuted(),
+      syncUI: syncBgmPlayerUI,
+    };
   }
   storyEngine.setHooks({
     onYearChanged: (year, _cfg, meta = {}) => {
@@ -6522,20 +6549,33 @@ float deckNoise(vec2 p){
     U.uTreeGlowColor.value.copy(islandTree.glowColor);
     U.uFireworkFlash.value.copy(islandFireworks.flash);
 
+    // Round 46 P2: 室外远距河心模块智能降频（木屋门口/雪径远距时降低远景静止物理与微动画轮询，肉眼零差异省 CPU）
+    const dIsl = Math.hypot(player.x - ISL.x, player.z - ISL.z);
+    const farFromIsland = !isIn && !ridgeOrbit.active && dIsl > 55.0;
+    const farStep4 = !farFromIsland || ((shotFrames & 3) === 0);
+    const dtIsl = farFromIsland ? (dt * 4) : dt;
+
     // 更新河心小岛守林小熊泰迪 NPC（Billboard 面向、提灯暖光、头顶 <3.5m 气泡）
-    teddyNpc.update(dt, t, player, camera, {
-      indoor: isIn,
-      ridgeActive: ridgeOrbit.active,
-      dayFactor: dayF,
-    });
-    // 更新 Phase 4 物理雪人 + 雪径风铃 + 雪球 + 圣诞许愿河灯 + 圣诞邮筒 + 圣诞烟花发射站 + 雪地篝火
-    islandSnowman.update(dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
+    if (farStep4 || teddyNpc.isDialogOpen?.()) {
+      teddyNpc.update(farFromIsland ? dtIsl : dt, t, player, camera, {
+        indoor: isIn,
+        ridgeActive: ridgeOrbit.active,
+        dayFactor: dayF,
+      });
+    }
+    // 更新 Phase 4 物理雪人（远距 >48m 且静止站立时 8 帧轻巡检）+ 雪径风铃 + 雪球 + 河心 4 套互动装置
+    const snowmanStandingFar = !isIn && dIsl > 48.0 && islandSnowman.getState?.()?.state === 'standing';
+    if (!snowmanStandingFar || ((shotFrames & 7) === 0)) {
+      islandSnowman.update(snowmanStandingFar ? (dt * 8) : dt, t, player, !!(keys.ShiftLeft || keys.ShiftRight), isIn);
+    }
     cabinTrail.update(t, snowValley.weather?.wind ?? 1.0, player, isIn);
     snowballGame.update(dt, t, { playerPos: player, indoor: isIn, windStrength: snowValley.weather?.wind ?? 0.5 });
-    wishingLanterns.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
-    christmasPostbox.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
-    fireworkStation.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
-    snowCampfire.update(dt, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+    if (farStep4) {
+      wishingLanterns.update(dtIsl, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+      christmasPostbox.update(dtIsl, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+      fireworkStation.update(dtIsl, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+      snowCampfire.update(dtIsl, t, { playerPos: player, indoor: isIn, ridgeActive: ridgeOrbit.active });
+    }
 
     // 更新 5 颗高空许愿流星雨轨迹
     for (const m of meteors) {
@@ -6778,6 +6818,26 @@ float deckNoise(vec2 p){
     });
   }
 
+  function syncIndoorN8AO(isIn) {
+    try {
+      const preset = qualityManager?.getPreset?.();
+      if (!preset?.n8ao) return;
+      const cfg = aoPass.configuration;
+      cfg.aoRadius = isIn ? 1.15 : 1.45;
+      // Round 46 P5: 木屋高画质启用 Cycles Lightmap 后轻量化实时 N8AO 采样避免 AO 重复耗损（电影级保持全量，出门立即复原）
+      const lmOn = !!(isIn && window.__christmas?.lightmapRuntime?.isActive?.());
+      if (lmOn && preset.id === 'high') {
+        cfg.aoSamples = 5;
+        cfg.denoiseSamples = 2;
+        cfg.intensity = 0.78;
+      } else {
+        cfg.aoSamples = preset.n8ao.aoSamples;
+        cfg.denoiseSamples = preset.n8ao.denoiseSamples;
+        if (typeof preset.n8ao.intensity === 'number') cfg.intensity = preset.n8ao.intensity;
+      }
+    } catch (_) {}
+  }
+
   function syncIndoorCulling(isIn) {
     if (isIn === lastIndoorFlag) return;
     lastIndoorFlag = isIn;
@@ -6790,9 +6850,7 @@ float deckNoise(vec2 p){
     ssrPass.setIndoor(isIn);
     snowOverlayPass.setIndoor(isIn);
     volumetricPass.setIndoor(isIn);
-    try {
-      aoPass.configuration.aoRadius = isIn ? 1.15 : 1.45;
-    } catch (_) {}
+    syncIndoorN8AO(isIn);
   }
 
   // ── 轻量性能监控浮层（按 P 键或 URL ?perf=1 显示）+ 集中式三档画质调度 ────────
@@ -6959,15 +7017,12 @@ float deckNoise(vec2 p){
       // 4. CSM 级联数量、贴图尺寸与最大覆盖距离（零泄漏复用 3 盏灯）
       applyCsmQuality(preset.csm);
 
-      // 5. N8AO 半分辨率与采样数热更新
+      // 5. N8AO 半分辨率与采样数热更新（室内启用 Lightmap 时由 syncIndoorN8AO 协同轻量化）
       aoPass.enabled = !!preset.n8ao.enabled;
       try {
-        const cfg = aoPass.configuration;
-        cfg.halfRes = !!preset.n8ao.halfRes;
-        cfg.aoSamples = preset.n8ao.aoSamples;
-        cfg.denoiseSamples = preset.n8ao.denoiseSamples;
-        if (typeof preset.n8ao.intensity === 'number') cfg.intensity = preset.n8ao.intensity;
+        aoPass.configuration.halfRes = !!preset.n8ao.halfRes;
       } catch (_) {}
+      syncIndoorN8AO(!!lastIndoorFlag);
 
       if (preset.bloom) {
         bloomEffect.intensity = preset.bloom.intensity;
@@ -6992,6 +7047,9 @@ float deckNoise(vec2 p){
       if (U.uCinematicOptics) {
         U.uCinematicOptics.value = typeof preset.optics === 'number' ? preset.optics : 0.0;
       }
+      if (terrainMat?.uniforms?.uGlintMaxDist) {
+        terrainMat.uniforms.uGlintMaxDist.value = preset.id === 'cinematic' ? 34.0 : (preset.id === 'high' ? 24.0 : 15.0);
+      }
 
       // 6. 飘雪密度倍率、雪花限径与雪线开关、5.2 万粒子圣诞树抽稀密度与室内空气微尘倍率
       snowValley.setPerfScale?.(preset.snowScale, {
@@ -7003,6 +7061,7 @@ float deckNoise(vec2 p){
       });
       islandTree.setParticleDensity?.(preset.treeDensity ?? 1.0);
       window.__christmas?.setDustScale?.(preset.volumetrics.dustScale);
+      window.__christmas?.setQualityTier?.(preset.id);
       story3D.setQualityTier?.(preset.id);
       heroAssets.setQualityTier?.(preset.id);
 
@@ -7735,6 +7794,7 @@ float deckNoise(vec2 p){
         case 'bgm:prev': window.__fsvBgmActions?.prev?.(); break;
         case 'bgm:next': window.__fsvBgmActions?.next?.(); break;
         case 'bgm:loop': window.__fsvBgmActions?.cycleLoop?.(); break;
+        case 'bgm:mute': window.__fsvBgmActions?.toggleMute?.(); break;
         default: break;
       }
     },
@@ -7777,6 +7837,9 @@ float deckNoise(vec2 p){
     mobileControls.setQualityUI(qualityManager.getTier());
   }
   window.__fsvBgmActions?.syncUI?.();
+  if (mobileControls?.setMuteUI && window.__fsvBgmActions?.isMuted) {
+    mobileControls.setMuteUI(window.__fsvBgmActions.isMuted());
+  }
 
   // ── 帧时间分位数（P50 / P95 / P99，零 GC 环形缓冲）+ LongTask 监测（状态变量已在 getQualityTelemetry 前提前声明）─
   if (typeof PerformanceObserver !== 'undefined') {
@@ -7831,6 +7894,9 @@ float deckNoise(vec2 p){
 
   const _lastShadowCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
   let _lastShadowYaw = 999;
+  const _lastRefrCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
+  let _lastRefrYaw = 999;
+  let _lastRefrPitch = 999;
   const uiLayerEl = document.querySelector('.ui-layer');
   const _scopeEyeW = new THREE.Vector3();
   const _scopeTargetW = new THREE.Vector3();
@@ -8089,15 +8155,25 @@ float deckNoise(vec2 p){
     if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen && !window.__bouquetModalOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
-        // P0 错峰调度：流畅档彻底跳过折射 Pass；高画质档折射落奇数帧（% 2 === 1），与 CSM 阴影偶数帧（% 2 === 0）完全错开消除锯齿尖峰
-        if (activeUseRefraction) {
-          const refrSkip = qualityManager.getPreset().refractionSkip || 1;
+        // Round 46 P1: 折射 Pass 冰河冻结/仰天视锥早退 + 静置延帧（流畅档关闭；高画质动时奇帧刷新、静置每 4 帧刷新，零画面损失）
+        const riverFrozen = (waterMat?.uniforms?.uIceOn?.value ?? 0) > 0.5;
+        const skyLookAway = fwd.y > 0.36 && camera.position.y > 0.8;
+        if (activeUseRefraction && !riverFrozen && !skyLookAway) {
+          const baseRefrSkip = qualityManager.getPreset().refractionSkip || 1;
+          const camStill =
+            camera.position.distanceToSquared(_lastRefrCamPos) < 0.0005 &&
+            Math.abs(yaw - _lastRefrYaw) < 0.002 &&
+            Math.abs(pitch - _lastRefrPitch) < 0.002;
+          const refrSkip = (baseRefrSkip > 1 && camStill && shotFrames > 6) ? 4 : baseRefrSkip;
           const refrPhase = refrSkip > 1 ? 1 : 0;
           if (shotFrames % refrSkip === refrPhase || shotFrames <= 2) {
             const prevShadowAuto = renderer.shadowMap.autoUpdate;
             renderer.shadowMap.autoUpdate = false;
             renderRefractionPass();
             renderer.shadowMap.autoUpdate = prevShadowAuto;
+            _lastRefrCamPos.copy(camera.position);
+            _lastRefrYaw = yaw;
+            _lastRefrPitch = pitch;
           }
         }
         syncCsmUniforms(false);

@@ -768,6 +768,75 @@ export function createProceduralTextures({ lowSpec = false } = {}) {
     };
     img.src = paintSrc;
   } catch (_) {}
+
+  // Round 45: 高清写实木屋室内 PBR 贴图加载助手（优先读离线单文件 data URL，异步无闪替换程序化占位）
+  const CABIN_TEX_VER = "v=20261224r45";
+  const bindCabinAsset = (tex, key, file, isLinear = false) => {
+    try {
+      const src = (typeof window !== "undefined" && window.__FSV_CABIN_INDOOR_ASSETS?.[key])
+        || `./assets/cabin_indoor/${file}?${CABIN_TEX_VER}`;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        tex.image = img;
+        tex.colorSpace = isLinear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+      };
+      img.src = src;
+    } catch (_) {}
+    return tex;
+  };
+  const makeSolidPlaceholder = (hex, opts = {}) => {
+    const c = makeCanvas(4, 4, (ctx, w, h) => {
+      ctx.fillStyle = hex;
+      ctx.fillRect(0, 0, w, h);
+    });
+    return wrapTex(c, opts);
+  };
+
+  // 1) 原木 + 粗灰泥内墙（对齐 PBR：world-scale UV 平铺，故贴图 repeat 置 1,1）
+  wall.map.repeat.set(1, 1);
+  wall.normalMap.repeat.set(1, 1);
+  wall.roughnessMap.repeat.set(1, 1);
+  wall.ormMap = makeSolidPlaceholder("#d8b000", { repeatX: 1, repeatY: 1, linear: true, anisotropy: aniso });
+  wall.ormMap.channel = 0;
+  bindCabinAsset(wall.map, "spruce_log_wall_albedo", "spruce_log_wall_albedo.webp", false);
+  bindCabinAsset(wall.normalMap, "spruce_log_wall_normal", "spruce_log_wall_normal.webp", true);
+  bindCabinAsset(wall.ormMap, "spruce_log_wall_orm", "spruce_log_wall_orm.webp", true);
+
+  // 2) 复古祖母墨绿手刷企口护墙板（对齐 PBR）
+  const wainscot = {
+    map: makeSolidPlaceholder("#1e4b35", { repeatX: 1, repeatY: 1, linear: false, anisotropy: aniso }),
+    normalMap: makeSolidPlaceholder("#8080ff", { repeatX: 1, repeatY: 1, linear: true, anisotropy: aniso }),
+    ormMap: makeSolidPlaceholder("#dc9600", { repeatX: 1, repeatY: 1, linear: true, anisotropy: aniso }),
+  };
+  wainscot.ormMap.channel = 0;
+  bindCabinAsset(wainscot.map, "wainscot_green_albedo", "wainscot_green_albedo.webp", false);
+  bindCabinAsset(wainscot.normalMap, "wainscot_green_normal", "wainscot_green_normal.webp", true);
+  bindCabinAsset(wainscot.ormMap, "wainscot_green_orm", "wainscot_green_orm.webp", true);
+
+  // 3) 16 本北欧古典精装书脊 + 底部泛黄书页切口图集（对齐 Normal + Roughness）
+  const bookAtlas = {
+    map: makeSolidPlaceholder("#5a3228", {
+      wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: false, anisotropy: aniso,
+    }),
+    normalMap: makeSolidPlaceholder("#8080ff", {
+      wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: true, anisotropy: aniso,
+    }),
+    roughnessMap: makeSolidPlaceholder("#b8b8b8", {
+      wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: true, anisotropy: aniso,
+    }),
+  };
+  bindCabinAsset(bookAtlas.map, "book_atlas_albedo", "book_atlas_albedo.webp", false);
+  bindCabinAsset(bookAtlas.normalMap, "book_atlas_normal", "book_atlas_normal.webp", true);
+  bindCabinAsset(bookAtlas.roughnessMap, "book_atlas_roughness", "book_atlas_roughness.webp", true);
+
+  // 4) 19 世纪复古铜版水彩《初雪山谷》真实高程地形测绘图
+  const valleyMap = makeSolidPlaceholder("#dfd0b4", {
+    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: false, anisotropy: aniso,
+  });
+  bindCabinAsset(valleyMap, "valley_topo_map", "valley_topo_map.webp", false);
+
   const glow = wrapTex(makeCanvas(128, 128, drawGlow), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, linear: true,
   });
@@ -778,6 +847,9 @@ export function createProceduralTextures({ lowSpec = false } = {}) {
   return {
     oak,
     wall,
+    wainscot,
+    bookAtlas,
+    valleyMap,
     stone,
     rug,
     linen,

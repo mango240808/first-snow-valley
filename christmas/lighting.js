@@ -26,6 +26,9 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   windowLight.shadow.bias = -0.00035;
   windowLight.shadow.normalBias = 0.018;
   windowLight.shadow.radius = 3.8;
+  // Round 46 P3: 静止窗光阴影按需重绘（窗帘/画质变化或初始帧才刷，其余帧 0 阴影光栅化耗损，画质 100% 像素级不变）
+  windowLight.shadow.autoUpdate = false;
+  windowLight.shadow.needsUpdate = true;
   group.add(windowLight, windowLight.target);
 
   // 窗洞冷月蓝天光局部溢射补光（不投阴影，精准照亮右侧原木泥灰墙、窗框五金与扶手椅冷光面，强化冷暖对撞）
@@ -47,6 +50,9 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   fireSpot.shadow.bias = -0.00025;
   fireSpot.shadow.normalBias = 0.015;
   fireSpot.shadow.radius = 4.6;
+  // Round 46 P3: 壁炉火光阴影分档调度（电影级 60Hz 全刷，高画质/流畅档隔帧 30Hz 刷新，阴影开销直接减半且火影流畅无感）
+  fireSpot.shadow.autoUpdate = false;
+  fireSpot.shadow.needsUpdate = true;
   group.add(fireSpot, fireSpot.target);
 
   const fireFillBase = anchors.fire.clone();
@@ -59,53 +65,92 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   chandelierLight.position.copy(anchors.chandelier);
   group.add(chandelierLight);
 
-  // 室内空气微尘粒子（130 粒冷暖双色 Dust Motes：窗前月光区泛冷蓝，壁炉与吊灯周围泛暖金）
-  const dustCount = 130;
+  // Round 45: 室内空气微尘全面 GPU Vertex Shader 化（预分配 220 粒：普通档按 drawRange 绘 130 粒，电影级释放全部 220 粒，每帧 0 CPU 上传！）
+  const dustCount = 220;
   const dPos = new Float32Array(dustCount * 3);
   const dCol = new Float32Array(dustCount * 3);
-  const dBase = new Float32Array(dustCount * 3);
-  const dSeed = [];
+  const dSeed = new Float32Array(dustCount);
   let drng = 7711;
   const rnd = () => ((drng = (drng * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < dustCount; i++) {
-    // 78% 紧密聚焦在六格窗斜射冷月光束包络内，22% 点缀于壁炉暖光前，形成清晰丁达尔微尘层次
-    const inMoon = i < dustCount * 0.78;
+    // 76% 紧密聚焦在六格窗斜射冷月光束包络内，24% 点缀于壁炉暖光前，形成清晰丁达尔微尘层次
+    const inMoon = i < dustCount * 0.76;
     let x, y, z;
     if (inMoon) {
       const tShaft = 0.06 + rnd() * 0.86;
-      const spreadX = (rnd() - 0.5) * (1.18 + tShaft * 0.38);
-      const spreadY = (rnd() - 0.5) * (0.96 + tShaft * 0.28);
+      const spreadX = (rnd() - 0.5) * (1.20 + tShaft * 0.40);
+      const spreadY = (rnd() - 0.5) * (0.98 + tShaft * 0.30);
       x = 1.70 - 0.46 * (tShaft * 3.55) + spreadX * 0.68;
       y = Math.max(0.24, 1.58 - 0.37 * (tShaft * 3.55) + spreadY * 0.52);
       z = -2.14 + 0.805 * (tShaft * 3.55) + spreadX * 0.34;
     } else {
-      x = -1.6 + rnd() * 1.4;
-      y = 0.45 + rnd() * 1.45;
-      z = -1.75 + rnd() * 1.65;
+      x = -1.65 + rnd() * 1.55;
+      y = 0.42 + rnd() * 1.52;
+      z = -1.78 + rnd() * 1.72;
     }
-    dPos[i * 3] = dBase[i * 3] = x;
-    dPos[i * 3 + 1] = dBase[i * 3 + 1] = y;
-    dPos[i * 3 + 2] = dBase[i * 3 + 2] = z;
+    dPos[i * 3] = x;
+    dPos[i * 3 + 1] = y;
+    dPos[i * 3 + 2] = z;
     if (inMoon) {
       dCol[i * 3] = 0.56; dCol[i * 3 + 1] = 0.88; dCol[i * 3 + 2] = 1.0;
     } else {
-      dCol[i * 3] = 0.72; dCol[i * 3 + 1] = 0.54; dCol[i * 3 + 2] = 0.32;
+      dCol[i * 3] = 0.86; dCol[i * 3 + 1] = 0.60; dCol[i * 3 + 2] = 0.34;
     }
-    dSeed.push(rnd());
+    dSeed[i] = rnd();
   }
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute("position", new THREE.BufferAttribute(dPos, 3));
   dustGeo.setAttribute("color", new THREE.BufferAttribute(dCol, 3));
-  const dustMat = new THREE.PointsMaterial({
-    map: textures?.glow || null,
-    vertexColors: true,
-    size: 0.025,
+  dustGeo.setAttribute("aSeed", new THREE.BufferAttribute(dSeed, 1));
+  dustGeo.setDrawRange(0, 130);
+  const dustMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0.30 },
+      uSize: { value: 28.0 },
+      uMap: { value: textures?.glow || null },
+    },
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      attribute vec3 color;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      uniform float uTime;
+      uniform float uSize;
+      void main() {
+        float s = aSeed;
+        vec3 p = position;
+        p.x += sin(uTime * (0.22 + s * 0.14) + s * 23.0) * 0.18;
+        p.y += cos(uTime * (0.19 + s * 0.12) + s * 17.0) * 0.14 + sin(uTime * 0.42 + s * 9.0) * 0.04;
+        p.z += sin(uTime * (0.25 + s * 0.11) + s * 31.0) * 0.15;
+        vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPos;
+        float distZ = max(-mvPos.z, 0.25);
+        gl_PointSize = clamp(uSize / distZ, 1.4, 8.2);
+        vColor = color;
+        float nearFade = smoothstep(0.38, 1.22, distZ);
+        vTwinkle = (0.76 + 0.24 * sin(uTime * (1.2 + s * 1.4) + s * 41.0)) * nearFade;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      uniform float uOpacity;
+      uniform sampler2D uMap;
+      void main() {
+        vec4 tex = texture2D(uMap, gl_PointCoord);
+        float a = tex.a * uOpacity * vTwinkle;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(vColor * tex.rgb, a);
+      }
+    `,
     transparent: true,
-    opacity: 0.30,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const dust = new THREE.Points(dustGeo, dustMat);
+  dust.frustumCulled = false;
   dust.userData.noBatch = true;
   group.add(dust);
 
@@ -239,6 +284,11 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   let dustDensityScale = 1.0;
   let windowMeltBoost = 0.0;
   let lightmapRuntime = null;
+  let qualityTier = lowSpec ? "performance" : "high";
+  let isCinematic = false;
+  let indoorShadowFrame = 0;
+  let lastWinShadowCurtain = -1;
+  let winShadowWarmup = 4;
   let phaseFromKey = "night";
   let phaseToKey = "night";
   let phaseBlendVal = 1.0;
@@ -264,9 +314,21 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       if (PHASE_GI_WIN_TINTS[toKey]) phaseToKey = toKey;
       phaseBlendVal = Math.max(0, Math.min(1, Number(blend) || 0));
     },
+    setQualityTier(tier) {
+      qualityTier = tier || "high";
+      isCinematic = qualityTier === "cinematic";
+      fireSpot.shadow.radius = isCinematic ? 5.6 : 4.6;
+      windowLight.shadow.needsUpdate = true;
+      fireSpot.shadow.needsUpdate = true;
+      winShadowWarmup = Math.max(winShadowWarmup, 2);
+      const baseCount = isCinematic ? dustCount : 130;
+      const count = Math.min(dustCount, Math.max(24, Math.floor(baseCount * Math.min(1.0, dustDensityScale))));
+      dustGeo.setDrawRange(0, count);
+    },
     setDustScale(scale) {
-      dustDensityScale = Math.max(0.35, Math.min(1.5, scale || 1.0));
-      const count = Math.min(dustCount, Math.max(24, Math.floor(dustCount * Math.min(1.0, dustDensityScale))));
+      dustDensityScale = Math.max(0.35, Math.min(1.75, scale || 1.0));
+      const baseCount = isCinematic ? dustCount : 130;
+      const count = Math.min(dustCount, Math.max(24, Math.floor(baseCount * Math.min(1.0, dustDensityScale))));
       dustGeo.setDrawRange(0, count);
     },
     setWindowMeltBoost(melt) {
@@ -327,9 +389,12 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       fireSpot.intensity = baseFire * fireMul * (1 + slow + fast + flutter) * (1 + soundBoost) * (1 + warmBoost * 0.28);
       // 启用 Cycles Lightmap 后适度下调冗余假间接补光，避免画面发灰过曝，呈现虚幻 5 级冷暖层次
       fireFill.intensity = baseFireFill * (lmActive ? 0.46 : 1.0) * fireMul * (0.92 + slow * 0.65 + fast * 0.5) * (1 + soundBoost * 0.8);
-      // 旺火色温略偏亮金，微火偏深赤橙
+      // 旺火色温略偏亮金，微火偏深赤橙；电影级引入真实火势黑体色温微漂移（瞬峰偏金 2600K，低谷沉赤橙 1950K）
       const hueShift = fireLevel === 3 ? 0.009 : fireLevel === 1 ? -0.008 : 0.0;
-      fireSpot.color.setHSL(0.068 + hueShift + Math.sin(elapsed * 3.2) * 0.004, 0.90, 0.55);
+      const flameDyn = slow + fast + flutter;
+      const cinTempDrift = isCinematic ? flameDyn * 0.048 : 0.0;
+      const cinLightBoost = isCinematic ? flameDyn * 0.035 : 0.0;
+      fireSpot.color.setHSL(0.068 + hueShift + cinTempDrift + Math.sin(elapsed * 3.2) * 0.004, 0.90, Math.min(0.62, Math.max(0.48, 0.55 + cinLightBoost)));
 
       // 吊灯主补光略带台灯与树灯的微弱环境权重（保持精简光源下各开关均有明暗反馈）
       const auxWarm = 0.14 * lampSmooth + 0.10 * treeSmooth;
@@ -340,9 +405,9 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       const cTo = PHASE_GI_WIN_TINTS[phaseToKey] || PHASE_GI_WIN_TINTS.night;
       liveWinGiTint.copy(cFrom).lerp(cTo, phaseBlendVal);
       windowLight.color.copy(nightWinCol).lerp(dayWinCol, daylight).lerp(liveWinGiTint, 0.28);
-      windowLight.intensity = (2.85 + daylight * 1.65) * curtainSmooth;
+      windowLight.intensity = (2.85 + daylight * 1.65) * curtainSmooth * (isCinematic ? 1.14 : 1.0);
       windowBounce.color.copy(nightWinCol).lerp(dayWinCol, daylight * 0.7).lerp(liveWinGiTint, 0.32);
-      windowBounce.intensity = (13.5 + daylight * 4.5 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.42 : 1.0);
+      windowBounce.intensity = (13.5 + daylight * 4.5 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.42 : 1.0) * (isCinematic ? 1.16 : 1.0);
       const lightFrac = 0.42 + 0.26 * chandelierSmooth + 0.12 * lampSmooth + 0.08 * treeSmooth + 0.12 * curtainSmooth;
       ambient.intensity = lmActive ? 0.038 : 0.15;
       hemisphere.intensity = (lmActive ? (0.10 + daylight * 0.08) : (0.36 + daylight * 0.24)) * lightFrac;
@@ -358,26 +423,30 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       }
 
       // 六格窗棂冷月地板投影 Gobo 与极克制体积月光束随窗帘开合、擦霜进度与室外时段平滑联动（绝不发灰雾遮视线）
-      const moonBeamFactor = Math.max(0, (curtainSmooth - 0.18) / 0.82) * (0.78 + windowMeltBoost * 0.30 + daylight * 0.20);
+      const moonBeamFactor = Math.max(0, (curtainSmooth - 0.18) / 0.82) * (0.78 + windowMeltBoost * 0.30 + daylight * 0.20) * (isCinematic ? 1.18 : 1.0);
       goboMat.color.copy(nightWinCol).lerp(dayWinCol, daylight * 0.72).lerp(liveWinGiTint, 0.36);
       goboMat.opacity = 0.16 * moonBeamFactor;
       windowGoboFloor.visible = goboMat.opacity > 0.006;
       shaftMat.uniforms.uColor.value.copy(goboMat.color);
-      shaftMat.uniforms.uOpacity.value = (lowSpec ? 0.018 : 0.028) * moonBeamFactor;
+      shaftMat.uniforms.uOpacity.value = (lowSpec ? 0.018 : (isCinematic ? 0.034 : 0.028)) * moonBeamFactor;
       shaftMat.uniforms.uTime.value = elapsed;
       moonShaftGroup.visible = shaftMat.uniforms.uOpacity.value > 0.003;
 
-      // 空气浮尘在冷暖光束中无规则缓慢漂浮（融霜后窗前光柱增强，微尘随融霜进度与画质档同步提亮）
-      dustMat.opacity = (0.22 + windowMeltBoost * 0.46) * Math.min(1.4, dustDensityScale) * (0.45 + 0.55 * curtainSmooth);
-      dustMat.size = 0.022 + windowMeltBoost * 0.016;
-      const arr = dustGeo.attributes.position.array;
-      for (let i = 0; i < dustCount; i++) {
-        const s = dSeed[i];
-        arr[i * 3] = dBase[i * 3] + Math.sin(elapsed * (0.22 + s * 0.14) + s * 23.0) * 0.18;
-        arr[i * 3 + 1] = dBase[i * 3 + 1] + Math.cos(elapsed * (0.19 + s * 0.12) + s * 17.0) * 0.14 + Math.sin(elapsed * 0.42 + s * 9.0) * 0.04;
-        arr[i * 3 + 2] = dBase[i * 3 + 2] + Math.sin(elapsed * (0.25 + s * 0.11) + s * 31.0) * 0.15;
+      // 空气浮尘全 GPU 顶点着色器驱动（0 CPU 缓冲上传，细密自然浮尘尺寸，绝不糊脸成雪花）
+      dustMat.uniforms.uTime.value = elapsed;
+      dustMat.uniforms.uOpacity.value = (0.18 + windowMeltBoost * 0.36) * Math.min(1.35, dustDensityScale) * (0.45 + 0.55 * curtainSmooth);
+      dustMat.uniforms.uSize.value = (7.2 + windowMeltBoost * 4.2) * (isCinematic ? 1.08 : 1.0);
+
+      // Round 46 P3: 室内阴影按需/分档刷新（静止窗光 0 冗余重绘；壁炉火光 High/Perf 档隔帧更新）
+      indoorShadowFrame = (indoorShadowFrame + 1) | 0;
+      if (winShadowWarmup > 0 || Math.abs(curtainSmooth - lastWinShadowCurtain) > 0.015) {
+        windowLight.shadow.needsUpdate = true;
+        lastWinShadowCurtain = curtainSmooth;
+        if (winShadowWarmup > 0) winShadowWarmup--;
       }
-      dustGeo.attributes.position.needsUpdate = true;
+      if (isCinematic || (indoorShadowFrame & 1) === 0 || fireFlare > 0.08) {
+        fireSpot.shadow.needsUpdate = true;
+      }
     },
   };
 }

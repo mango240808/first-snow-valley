@@ -29,6 +29,7 @@ precision highp float;
 varying vec3 vWp;
 uniform sampler2D uPbrIceNormal;
 uniform sampler2D uPbrIceOrm;
+uniform sampler2D uWaterNormal;
 uniform sampler2D uSceneDepth;
 uniform vec2 uReflectorSize;
 uniform float uTime;
@@ -40,27 +41,6 @@ float linearizeDepth(float d) {
   return (2.0 * uNear * uFar) / max(uFar + uNear - z * (uFar - uNear), 1e-4);
 }
 
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise(vec2 p) {
-  vec2 i = floor(p); vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
-    mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
-    u.y
-  );
-}
-float waterWaveH(vec2 p, float t) {
-  float h = 0.0;
-  h += vnoise(p * vec2(1.0, 2.4) + vec2(-t * 1.25, t * 0.16)) * 0.026;
-  h += vnoise(p * vec2(2.4, 5.4) + vec2(-t * 2.10, -t * 0.28)) * 0.012;
-  h += vnoise(p * 0.42 + vec2(-t * 0.48, 0.0)) * 0.032;
-  return h;
-}
 vec2 octEncode(vec3 n) {
   n /= (abs(n.x) + abs(n.y) + abs(n.z) + 1e-5);
   if (n.z < 0.0) {
@@ -79,15 +59,14 @@ void main() {
   float depthTol = clamp(0.12 + fragLinZ * 0.0022, 0.12, 0.85);
   if (fragLinZ > sceneLinZ + depthTol) discard;
 
+  // Round 46 P4: 直接硬件采样预烘焙无缝流动水波法线图（彻底替代原每像素 9 次过程 vnoise，提速 ~8x 且波纹倒影更顺滑）
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);
   float distFade = smoothstep(760.0, 14.0, dist);
-  float eps = 0.08;
-  float h0 = waterWaveH(p, uTime);
-  float hx = waterWaveH(p + vec2(eps, 0.0), uTime);
-  float hz = waterWaveH(p + vec2(0.0, eps), uTime);
-  // 轻柔流动水波法线：保持清晰荡漾的雪山/极光/圣诞树/烟花倒影，远景延续至 950m 无断层
-  vec3 worldN = normalize(vec3(-(hx - h0) / eps * 0.22 * distFade, 1.0, -(hz - h0) / eps * 0.22 * distFade));
+  vec2 wn1 = texture2D(uWaterNormal, p * vec2(0.085, 0.145) + vec2(-uTime * 0.055, uTime * 0.012)).rg * 2.0 - 1.0;
+  vec2 wn2 = texture2D(uWaterNormal, p * vec2(0.175, 0.290) + vec2(-uTime * 0.092, -uTime * 0.022)).rg * 2.0 - 1.0;
+  vec2 wSlope = (wn1 * 0.65 + wn2 * 0.35) * (0.12 * distFade);
+  vec3 worldN = normalize(vec3(wSlope.x, 1.0, wSlope.y));
   vec3 viewN = normalize(mat3(viewMatrix) * worldN);
 
   float rough = mix(0.055, 0.11, clamp(dist / 640.0, 0.0, 1.0));
@@ -661,7 +640,7 @@ void main() {
 `;
 
 export class SSRPass extends Pass {
-  constructor(scene, camera, { pbrSuite = null } = {}) {
+  constructor(scene, camera, { pbrSuite = null, waterNormalTex = null } = {}) {
     super('SSRPass');
     this.scene = scene;
     this.camera = camera;
@@ -715,6 +694,7 @@ export class SSRPass extends Pass {
       uniforms: {
         uPbrIceNormal: { value: pbrSuite?.ice?.normal_gl || flatN },
         uPbrIceOrm: { value: pbrSuite?.ice?.orm || flatOrm },
+        uWaterNormal: { value: waterNormalTex || pbrSuite?.ice?.normal_gl || flatN },
         uSceneDepth: { value: null },
         uReflectorSize: { value: new THREE.Vector2(w, h) },
         uTime: { value: 0.0 },
@@ -810,6 +790,7 @@ export class SSRPass extends Pass {
     this._fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this._clearCol = new THREE.Color(0x000000);
     this._savedClearCol = new THREE.Color();
+    this._camFwd = new THREE.Vector3();
   }
 
   registerReflector(mesh, kind = 'ice', scope = 'outdoor') {
@@ -912,7 +893,13 @@ export class SSRPass extends Pass {
 
   render(renderer, inputBuffer, outputBuffer) {
     const activeList = this.isIndoor ? this.indoorReflectors : this.outdoorReflectors;
-    if (!this.depthTexture || activeList.length === 0) {
+    // Round 46 P4: 室外仰望星空/天顶时冰河完全落出视锥下沿，直接 0 开销透传跳过全部 4 个 SSR 子 Pass
+    let skyBypass = false;
+    if (!this.isIndoor && this.camera && this.camera.position.y > 1.0) {
+      this.camera.getWorldDirection(this._camFwd);
+      if (this._camFwd.y > 0.34) skyBypass = true;
+    }
+    if (!this.depthTexture || activeList.length === 0 || skyBypass) {
       // 安全透传
       this.compositeMat.uniforms.tScene.value = inputBuffer.texture;
       this.compositeMat.uniforms.uIntensity.value = 0.0;

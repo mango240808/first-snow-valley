@@ -134,15 +134,15 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
   if (scannedBeam) scannedBeam.orm.channel = 0;
   if (scannedRock) scannedRock.orm.channel = 0;
 
-  // 原木内墙：保留北欧清晰 Chinking 浅米泥灰填缝与半圆原木走向 Albedo，叠加扫描原木高频真实木纤维法线与粗糙度！
+  // Round 45: 手削蜜棕冷杉原木 + 粗颗粒米白石灰泥缝内墙（100% 空间对齐的 Albedo / Normal / ORM，根治外部 wood_log 法线错位）
   const spruceWall = std({
     map: textures.wall.map,
-    normalMap: scannedLog ? scannedLog.normal_gl : textures.wall.normalMap,
-    normalScale: new THREE.Vector2(1.18, 1.18),
-    roughnessMap: scannedLog ? scannedLog.orm : textures.wall.roughnessMap,
-    aoMap: scannedLog ? scannedLog.orm : null,
-    aoMapIntensity: scannedLog ? 0.52 : 0.0,
-    color: 0xdccab6,
+    normalMap: textures.wall.normalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughnessMap: textures.wall.ormMap || textures.wall.roughnessMap,
+    aoMap: textures.wall.ormMap || null,
+    aoMapIntensity: textures.wall.ormMap ? 0.58 : 0.0,
+    color: 0xebdcca,
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.44,
@@ -200,17 +200,96 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
     envMapIntensity: 0.16,
   });
 
+  // Round 45: 复古祖母墨绿手刷企口护墙板（纯竖纹冷杉透漆 + V 槽包浆 AO + 边缘微磨暖木，对齐 Albedo / Normal / ORM）
   const wainscotGreen = new THREE.MeshPhysicalMaterial({
-    normalMap: scannedDarkWood ? scannedDarkWood.normal_gl : textures.wall.normalMap,
-    normalScale: new THREE.Vector2(0.46, 0.46),
-    roughnessMap: scannedDarkWood ? scannedDarkWood.orm : textures.wall.roughnessMap,
-    color: 0x1e4b35, // 浓郁北欧手刷祖母墨绿护墙板 + 温润清漆微光
-    roughness: 0.76,
-    metalness: 0.03,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.56,
+    map: textures.wainscot ? textures.wainscot.map : null,
+    normalMap: textures.wainscot ? textures.wainscot.normalMap : (scannedDarkWood ? scannedDarkWood.normal_gl : textures.wall.normalMap),
+    normalScale: new THREE.Vector2(0.88, 0.88),
+    roughnessMap: textures.wainscot ? textures.wainscot.ormMap : (scannedDarkWood ? scannedDarkWood.orm : textures.wall.roughnessMap),
+    aoMap: textures.wainscot ? textures.wainscot.ormMap : null,
+    aoMapIntensity: textures.wainscot ? 0.55 : 0.0,
+    color: textures.wainscot ? 0xd8e4dc : 0x1e4b35,
+    roughness: textures.wainscot ? 1.0 : 0.76,
+    metalness: 0.02,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.50,
     envMap,
-    envMapIntensity: 0.34,
+    envMapIntensity: 0.36,
+  });
+
+  // Round 45: 16 本北欧古典精装藏书单批次 InstancedMesh 材质（分面精准映射：+Z 书脊、±Y/-Z 泛黄书页切口、±X 同色皮革封面）
+  const bookAtlasMat = std({
+    map: textures.bookAtlas ? textures.bookAtlas.map : null,
+    normalMap: textures.bookAtlas ? textures.bookAtlas.normalMap : null,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+    roughnessMap: textures.bookAtlas ? textures.bookAtlas.roughnessMap : null,
+    color: 0xffffff,
+    roughness: 1.0,
+    metalness: 0.12,
+    envMapIntensity: 0.54,
+  });
+  bookAtlasMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        attribute float aBookSlot;
+        varying float vBookCoverEdge;
+        `,
+      )
+      .replace(
+        "#include <uv_vertex>",
+        `#include <uv_vertex>
+        {
+          float slot = floor(clamp(aBookSlot, 0.0, 15.0) + 0.5);
+          vec2 bUv = uv;
+          vBookCoverEdge = 0.0;
+          if (normal.z > 0.5) {
+            // +Z 书脊正面：严格映射至 16 槽对应高清复古精装书脊（v in [0.175, 0.992]）
+            bUv = vec2((slot + 0.03 + uv.x * 0.94) / 16.0, mix(0.175, 0.992, uv.y));
+          } else if (abs(normal.y) > 0.5 || normal.z < -0.5) {
+            // 顶部/底部/背面切口：采样下方泛黄层叠手工书页切口带（纸纹沿书厚度方向排布）
+            bUv = vec2(fract(uv.y * 0.42 + slot * 0.137), mix(0.016, 0.152, uv.x));
+          } else {
+            // 左右硬壳封面/封底：取同槽素皮/素布纹理带，绝不把书脊文字印到书壳大面
+            bUv = vec2((slot + mix(0.05, 0.17, uv.x)) / 16.0, mix(0.24, 0.54, uv.y));
+            vec2 edgeDist = min(uv, 1.0 - uv);
+            vBookCoverEdge = 1.0 - smoothstep(0.02, 0.11, min(edgeDist.x, edgeDist.y));
+          }
+          #ifdef USE_MAP
+            vMapUv = bUv;
+          #endif
+          #ifdef USE_NORMALMAP
+            vNormalMapUv = bUv;
+          #endif
+          #ifdef USE_ROUGHNESSMAP
+            vRoughnessMapUv = bUv;
+          #endif
+        }
+        `,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vBookCoverEdge;")
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        diffuseColor.rgb *= (1.0 - vBookCoverEdge * 0.16);
+        `,
+      );
+  };
+  bookAtlasMat.customProgramCacheKey = () => "cabin-book-atlas-v1";
+
+  // Round 45: 19 世纪复古铜版水彩《初雪山谷》地形测绘图材质（含微弱棉纸纤维法线与哑光纸面）
+  const valleyMap = new THREE.MeshPhysicalMaterial({
+    map: textures.valleyMap || null,
+    normalMap: textures.linen.normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
+    roughness: 0.84,
+    metalness: 0.0,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.65,
+    envMap,
+    envMapIntensity: 0.24,
   });
 
   const linenCream = physFabric({
@@ -370,6 +449,8 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
     stone,
     rug,
     wainscotGreen,
+    bookAtlasMat,
+    valleyMap,
     linenCream,
     curtainFabric,
     sofaFabric,

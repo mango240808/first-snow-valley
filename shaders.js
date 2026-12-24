@@ -805,16 +805,16 @@ void main(){
 
   float rimSnow = safePow(1.0 - max(dot(N, -vd), 0.0), 2.5);
   float backIce = (1.0 - ndlRaw * svHere);
-  float sssMul = 1.22 + 0.52 * uCinematicOptics;
-  vec3 snowSSS = vec3(0.24, 0.52, 0.96) * (0.062 + 0.138 * rimSnow + 0.088 * backIce) * (0.38 + 0.62 * wrapSun) * snowM * sssMul;
-  col += snowSSS * (uSkyZenith * 1.32 + uSunColor * 0.020 * svHere);
-  // 逆光薄雪边缘暖光前向次表面透射（晨曦/暮色/低阳下雪脊通透发光，高画质起全开）
+  float sssMul = 1.22 + 0.78 * uCinematicOptics;
+  vec3 snowSSS = vec3(0.22, 0.50, 0.96) * (0.062 + 0.148 * rimSnow + 0.096 * backIce) * (0.38 + 0.62 * wrapSun) * snowM * sssMul;
+  col += snowSSS * (uSkyZenith * 1.35 + uSunColor * 0.022 * svHere);
+  // 逆光薄雪边缘暖光前向次表面透射（晨曦/暮色/低阳下雪脊通透发光，电影级强化双瓣透脊）
   {
-    float backScatter = safePow(clamp(dot(vd, uSunDir), 0.0, 1.0), 3.6) * (0.38 + 0.62 * rimSnow) * snowM;
-    col += vec3(1.0, 0.82, 0.62) * uSunColor * backScatter * svHere * (0.075 + 0.065 * uCinematicOptics);
+    float backScatter = safePow(clamp(dot(vd, uSunDir), 0.0, 1.0), 3.4) * (0.38 + 0.62 * rimSnow) * snowM;
+    col += vec3(1.0, 0.80, 0.58) * uSunColor * backScatter * svHere * (0.075 + 0.115 * uCinematicOptics);
   }
 
-  // Round 44: 稀疏物理冰晶微面元星点闪光（仅 24% 晶粒随机激活 + 锐利高光角，彻底告别全覆盖撒盐砂纸感）
+  // Round 44/45: 稀疏物理冰晶微面元星点闪光（仅 24% 晶粒随机激活，电影级增加 34m 纵深与细腻冰棱微分光色散）
   float glintMaxD = max(uGlintMaxDist, 12.0);
   if (dist < glintMaxD) {
     float sparkM = max(snowM, wetM * 0.16) * smoothstep(glintMaxD, 1.6, dist);
@@ -823,7 +823,8 @@ void main(){
       vec3 glintLightDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
       vec3 hv = safeNorm(glintLightDir - vd);
       vec2 microCell = floor(vWp.xz * 78.0);
-      float cellOn1 = step(0.76, hash12(microCell + vec2(3.1, 7.4)));
+      float cellHash1 = hash12(microCell + vec2(3.1, 7.4));
+      float cellOn1 = step(0.76, cellHash1);
       vec2 rndN = hash22(microCell) * 2.0 - 1.0;
       vec3 facetN = safeNorm(N + vec3(rndN.x * 0.46, 0.0, rndN.y * 0.46));
       float microHit = cellOn1 * safePow(clamp(dot(facetN, hv), 0.0, 1.0), 380.0);
@@ -832,8 +833,14 @@ void main(){
       vec2 rndN2 = hash22(microCell2) * 2.0 - 1.0;
       vec3 facetN2 = safeNorm(N + vec3(rndN2.x * 0.42, 0.0, rndN2.y * 0.42));
       float microHit2 = cellOn2 * safePow(clamp(dot(facetN2, hv), 0.0, 1.0), 340.0) * 0.62;
-      float glint = (microHit + microHit2) * sparkM * (1.85 + 0.65 * uCinematicOptics);
-      vec3 glintCol = mix(uSunColor * (0.42 + 0.85 * svHere), vec3(0.68, 0.90, 1.0) * 2.15, nightS);
+      float glint = (microHit + microHit2) * sparkM * (1.85 + 0.85 * uCinematicOptics);
+      vec3 glintCol = mix(uSunColor * (0.42 + 0.85 * svHere), vec3(0.68, 0.90, 1.0) * 2.20, nightS);
+      // 电影级雪晶冰棱微弱分光色散（按晶粒相位偏移冷青/浅金/微紫，还原真实寒冬晶粒钻石星闪）
+      if (uCinematicOptics > 0.5) {
+        float dispPh = fract(cellHash1 * 19.73);
+        vec3 prismTint = mix(vec3(0.84, 0.96, 1.18), mix(vec3(1.14, 1.02, 0.86), vec3(1.06, 0.90, 1.16), smoothstep(0.5, 1.0, dispPh)), smoothstep(0.0, 0.5, dispPh));
+        glintCol *= mix(vec3(1.0), prismTint, 0.52 * uCinematicOptics);
+      }
       float nearTreeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.08) * uTreeGlow * nightS;
       glintCol = mix(glintCol, uTreeGlowColor * 2.35, clamp(nearTreeWarm * 0.82, 0.0, 0.82));
       col += glintCol * glint;
