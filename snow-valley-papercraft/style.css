@@ -744,21 +744,12 @@ body.is-pc-mobile .portal-hint,
 body.is-pc-mobile .teddy-hint {
   display: none !important;
 }
-/* 手机端靠近木屋时保留紧凑可点击进入提示（离开木屋或进入任意支线后自动隐藏） */
+/* 手机端顶栏与右下角已有「掀开木屋内景 / 进木屋」双入口，隐藏多余中间横条避免遮挡章节题卡 */
 body.is-pc-mobile .cabin-hint {
-  top: max(42px, calc(env(safe-area-inset-top) + 34px)) !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  padding: 5px 12px;
-  font-size: 12px;
-  white-space: nowrap;
-  max-width: calc(100% - 24px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  z-index: 20;
-}
-body.is-pc-mobile .cabin-hint.is-hidden {
   display: none !important;
+}
+body.is-pc-mobile .chapter-banner {
+  top: max(54px, calc(env(safe-area-inset-top) + 46px)) !important;
 }
 body.is-pc-mobile .top-bar {
   justify-content: flex-end;
@@ -847,6 +838,95 @@ body.is-pc-mobile .cib-btn {
   padding: 0 9px;
   font-size: 12px;
   flex-shrink: 0;
+}
+
+/* ===== Round 51-5：书角光影纸签 + 火漆飞印浮签 + 自定义藏书票署名（零毛玻璃纯手工纸品） ===== */
+.pill-btn.paper-corner-tab {
+  background: linear-gradient(135deg, #f3e6cc 0%, #e5d2ad 100%);
+  color: #3a2414;
+  border: 1px solid #c69a52;
+  box-shadow: 0 3px 10px rgba(18, 12, 8, 0.32), inset 0 1px 0 rgba(255, 252, 240, 0.72);
+  font-weight: 700;
+}
+.pill-btn.paper-corner-tab:hover {
+  background: linear-gradient(135deg, #fbf1dc 0%, #ebd8b4 100%);
+  border-color: #dfae58;
+}
+body.is-pc-mobile .pill-btn.paper-corner-tab .label {
+  display: inline;
+  font-size: 11px;
+}
+
+.stamp-fly-banner {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #f5ead4;
+  color: #3d2312;
+  border: 1.5px solid #cf9e46;
+  box-shadow: 0 8px 24px rgba(10, 8, 6, 0.42), inset 0 0 0 2px rgba(207, 158, 70, 0.22);
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.stamp-fly-banner.is-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(-16px);
+}
+.stamp-fly-banner .sfb-seal {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #a83028;
+  color: #fce5a2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1.5px rgba(252, 229, 162, 0.65);
+}
+
+.r5-signer-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(246, 236, 214, 0.94);
+  border: 1px solid #c9a15a;
+  color: #3f2816;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.r5-signer-wrap input {
+  width: 78px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #2c190c;
+  font-family: "Kaiti SC", "STKaiti", "Songti SC", serif;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+body.is-pc-mobile .r5-signer-wrap {
+  height: 26px;
+  padding: 0 6px;
+}
+body.is-pc-mobile .r5-signer-wrap input {
+  width: 62px;
+  font-size: 12px;
 }
 body.is-pc-mobile .chapter-banner {
   top: max(40px, calc(env(safe-area-inset-top) + 32px));

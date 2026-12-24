@@ -3,6 +3,7 @@ import {
   createPaperMat,
   makeSoftGlowHalo,
   makeGroundWarmDecal,
+  registerRouteCutoutSlot,
 } from './paper-world-core.js';
 
 /**
@@ -515,7 +516,7 @@ export function buildRoute2IceCave(scene, manager, pathCenterX) {
     icicles.push({ pivot, mat, glow, ringT: 0, baseColor: new THREE.Color(0x3a88c8) });
   }
 
-  // ── D. 左侧树根暖窝：雪白北极狐 & 雪鸮 + 暖光纸艺提灯 ──
+  // ── D. 左侧树根暖窝：雪白北极狐 & 雪鸮 + 暖光纸艺提灯（接入独立手绘厚卡纸分层立片热覆写）──
   const nookGroup = new THREE.Group();
   nookGroup.position.set(-4.1, 0.05, -4.4);
   nookGroup.rotation.y = 0.28;
@@ -531,10 +532,33 @@ export function buildRoute2IceCave(scene, manager, pathCenterX) {
   );
   nookCard.position.y = 2.1;
   nookCard.castShadow = true;
+
+  // 手绘厚卡纸双分层立片（北极狐前景层 + 雪鸮枝头后景层 + 洞顶冰棱风铃装饰），切图就绪后自动亮出取代程序化插画
+  const foxCardMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x2e2822, emissiveIntensity: 0.30 });
+  const foxCardMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.6), foxCardMat);
+  foxCardMesh.position.set(0.35, 1.32, 0.28);
+  foxCardMesh.castShadow = true;
+  foxCardMesh.visible = false;
+  registerRouteCutoutSlot('arctic_fox', foxCardMat, { onApplied: () => { foxCardMesh.visible = true; nookCard.visible = false; } });
+
+  const owlCardMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x2e2822, emissiveIntensity: 0.30 });
+  const owlCardMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.5), owlCardMat);
+  owlCardMesh.position.set(-1.15, 2.95, 0.08);
+  owlCardMesh.castShadow = true;
+  owlCardMesh.visible = false;
+  registerRouteCutoutSlot('snow_owl', owlCardMat, { onApplied: () => { owlCardMesh.visible = true; } });
+
+  const chimeCardMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x3b78b8, emissiveIntensity: 0.44 });
+  const chimeCardMesh = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 2.3), chimeCardMat);
+  chimeCardMesh.position.set(0, 7.2, -2.5);
+  chimeCardMesh.visible = false;
+  registerRouteCutoutSlot('icicle_chime', chimeCardMat, { onApplied: () => { chimeCardMesh.visible = true; } });
+  caveGroup.add(chimeCardMesh);
+
   const nookLanternHalo = makeSoftGlowHalo(2.3, 0xffcf72, 0.62);
   nookLanternHalo.position.set(1.45, 1.35, 0.16);
   const nookGround = makeGroundWarmDecal(4.2, 0xffc66e, 0.26);
-  nookGroup.add(nookCard, nookLanternHalo, nookGround);
+  nookGroup.add(nookCard, foxCardMesh, owlCardMesh, nookLanternHalo, nookGround);
   registerHit(nookGroup, 'fox-owl');
   caveGroup.add(nookGroup);
 
@@ -671,6 +695,14 @@ export function buildRoute2IceCave(scene, manager, pathCenterX) {
     flapPos: new THREE.Vector3(flapX, 0, flapZ),
     interactiveMeshes,
     setFlapOpen: (open) => { flapTarget = open ? 1 : 0; },
+    setFlapAnalog: (t) => {
+      const clamped = THREE.MathUtils.clamp(Number(t) || 0, 0, 1);
+      flapTarget = clamped;
+      flapOpenT = clamped;
+      flapHinge.rotation.x = -flapOpenT * Math.PI * 0.64;
+      return flapOpenT;
+    },
+    getFlapAnalog: () => flapOpenT,
     strikeIcicle,
     playJingleBells,
     wakeFoxAndOwl,

@@ -11,7 +11,7 @@
   <meta name="browsermode" content="application" />
   <title>圣诞书 · 3D 纸艺立体书</title>
   <link rel="icon" href="./assets/snowflake-emblem.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=20261215e" />
+  <link rel="stylesheet" href="./style.css?v=20261224r51b5" />
   <script type="importmap">
     {
       "imports": {
@@ -27,6 +27,10 @@
 
   <!-- 翻页光晕幕布 & 烫金章节切换题卡（强化阶段切入仪式感，2.3s 自动淡出不挡视野） -->
   <div id="page-turn-veil" class="page-turn-veil" aria-hidden="true"></div>
+  <div id="stamp-fly-banner" class="stamp-fly-banner is-hidden" aria-live="polite">
+    <span class="sfb-seal">✦</span>
+    <span class="sfb-text" id="sfb-text">折纸信物归位 · 已盖下第 1 / 5 枚雪花蜡印</span>
+  </div>
   <div id="chapter-banner" class="chapter-banner is-hidden" aria-live="polite">
     <span class="cb-kicker" id="cb-kicker">章节</span>
     <strong class="cb-title" id="cb-title"></strong>
@@ -48,6 +52,9 @@
       </button>
       <button id="btn-close-cabin" class="pill-btn paper-tag is-hidden" type="button">
         <span>📖 合上木屋 (Esc)</span>
+      </button>
+      <button id="btn-light-theme" class="pill-btn paper-corner-tab" type="button" title="切换三套绘本侧光与彩色阴影配方">
+        <span class="icon">🌙</span><span class="label">雪夜靛蓝</span>
       </button>
       <button id="btn-toggle-bar" class="pill-btn ghost" type="button" title="收起或展开底部导航栏">
         <span class="icon">👁️</span><span class="label">藏底栏</span>
@@ -145,6 +152,10 @@
   <div id="exlibris-bar" class="cabin-interior-bar is-hidden" aria-label="藏书票星图集章机关控制">
     <button type="button" class="cib-btn" id="btn-r5-next">✨ 寻迹盖下一枚蜡印</button>
     <button type="button" class="cib-btn" id="btn-r5-all">🎆 集齐 5 印开极光大秀</button>
+    <label class="r5-signer-wrap" title="自定义电子藏书票落款署名">
+      <span>署名</span>
+      <input type="text" id="r5-signer-input" maxlength="14" value="守灯人" placeholder="署名…" />
+    </label>
     <button type="button" class="cib-btn" id="btn-r5-export">📜 导出高清电子藏书票</button>
     <button type="button" class="cib-btn is-hidden" id="btn-r5-lastpage">📖 翻开最后一页</button>
     <button type="button" class="cib-btn" id="btn-r5-return">📖 翻回正面雪谷 (Esc)</button>
@@ -177,6 +188,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./main.js?v=20261215e"></script>
+  <script type="module" src="./main.js?v=20261224r51b5"></script>
 </body>
 </html>

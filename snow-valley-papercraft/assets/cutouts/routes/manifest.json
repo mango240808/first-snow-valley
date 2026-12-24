@@ -1,0 +1,15 @@
+{
+  "schema": "papercraft-routes-overrides-v1",
+  "note": "Hand-painted thick cardstock cutouts for routes 1-4, cabin decor, and 3D traveler (Round 51 Batch 5).",
+  "files": {
+    "gondola": "gondola.webp",
+    "windmill": "windmill.webp",
+    "observatory": "observatory.webp",
+    "bell_pavilion": "bell_pavilion.webp",
+    "arctic_fox": "arctic_fox.webp",
+    "snow_owl": "snow_owl.webp",
+    "icicle_chime": "icicle_chime.webp",
+    "wall_clock": "wall_clock.webp",
+    "stockings": "stockings.webp"
+  }
+}

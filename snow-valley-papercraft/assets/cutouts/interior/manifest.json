@@ -1,5 +1,15 @@
 {
   "schema": "papercraft-interior-overrides-v1",
-  "note": "Optional hand-painted transparent PNG overrides. Place files in assets/cutouts/interior/ and map slot names under files (fireplace, logs, tree, armchair, footstool, table, cat, bunting, lantern) to override procedural watercolor illustrations automatically with zero 404s.",
-  "files": {}
+  "note": "Hand-painted thick cardstock cutouts generated in Round 51 Batch 5.",
+  "files": {
+    "fireplace": "fireplace.webp",
+    "logs": "logs.webp",
+    "tree": "tree.webp",
+    "armchair": "armchair.webp",
+    "footstool": "footstool.webp",
+    "table": "table.webp",
+    "cat": "cat.webp",
+    "bunting": "bunting.webp",
+    "lantern": "lantern.webp"
+  }
 }

@@ -3,6 +3,7 @@ import {
   createPaperMat,
   makeSoftGlowHalo,
   makeGroundWarmDecal,
+  registerRouteCutoutSlot,
 } from './paper-world-core.js';
 
 /**
@@ -258,7 +259,19 @@ function makeOrigamiBoat() {
   const bowGlow = makeSoftGlowHalo(1.75, 0xffe08a, 0.56);
   bowGlow.position.set(0, 0.72, 1.42);
 
-  g.add(mast, boom, mainSail, jibSail, stayRope, flag, bowGlow);
+  // 船身双侧手绘厚卡纸浮雕切卡饰片（切图就绪后贴于 3D 折纸船体两侧增绘本肌理）
+  const boatSideArtMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x262018, emissiveIntensity: 0.24 });
+  const boatSideL = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.7), boatSideArtMat);
+  boatSideL.rotation.y = Math.PI * 0.5;
+  boatSideL.position.set(-0.68, 1.38, 0.04);
+  boatSideL.visible = false;
+  const boatSideR = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.7), boatSideArtMat);
+  boatSideR.rotation.y = -Math.PI * 0.5;
+  boatSideR.position.set(0.68, 1.38, 0.04);
+  boatSideR.visible = false;
+  registerRouteCutoutSlot('origami_boat', boatSideArtMat, { onApplied: () => { boatSideL.visible = true; boatSideR.visible = true; } });
+
+  g.add(mast, boom, mainSail, jibSail, stayRope, flag, bowGlow, boatSideL, boatSideR);
   return g;
 }
 
@@ -361,9 +374,11 @@ export function buildRoute4BoatCruise(scene, manager, { islandX, islandZ }) {
   const penguinGroup = new THREE.Group();
   const pFloe = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.18, 8), floeMat);
   pFloe.position.y = 0.09;
+  const pCardMat = createPaperMat({ map: makePenguinsStandeeTex(), alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x222834, emissiveIntensity: 0.26 });
+  registerRouteCutoutSlot('penguins', pCardMat);
   const pCard = new THREE.Mesh(
     new THREE.PlaneGeometry(2.65, 2.2),
-    createPaperMat({ map: makePenguinsStandeeTex(), alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x222834, emissiveIntensity: 0.26 }),
+    pCardMat,
   );
   pCard.position.y = 1.24;
   pCard.castShadow = true;
@@ -377,9 +392,11 @@ export function buildRoute4BoatCruise(scene, manager, { islandX, islandZ }) {
   const beaverGroup = new THREE.Group();
   const bFloe = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.1, 0.18, 7), floeMat);
   bFloe.position.y = 0.09;
+  const bCardMat = createPaperMat({ map: makeBeaverStandeeTex(), alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x26201a, emissiveIntensity: 0.26 });
+  registerRouteCutoutSlot('beaver', bCardMat);
   const bCard = new THREE.Mesh(
     new THREE.PlaneGeometry(2.55, 2.15),
-    createPaperMat({ map: makeBeaverStandeeTex(), alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x26201a, emissiveIntensity: 0.26 }),
+    bCardMat,
   );
   bCard.position.y = 1.20;
   bCard.castShadow = true;

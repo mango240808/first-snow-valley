@@ -23,7 +23,7 @@ export const STAMP_DEFS = [
 ];
 
 /* ==================== 1. 午夜蓝烫金星图与电子藏书票画布 ==================== */
-function drawExLibrisSpreadCanvas(collectedSet, { highRes = false } = {}) {
+function drawExLibrisSpreadCanvas(collectedSet, { highRes = false, signerName = '守灯人' } = {}) {
   const w = highRes ? 1440 : 1024;
   const h = highRes ? 960 : 680;
   const c = document.createElement('canvas');
@@ -126,19 +126,20 @@ function drawExLibrisSpreadCanvas(collectedSet, { highRes = false } = {}) {
 
   const count = collectedSet.size;
   const nowStr = new Date().toISOString().slice(0, 10);
+  const cleanSigner = String(signerName || '守灯人').trim().slice(0, 14) || '守灯人';
   ctx.fillStyle = '#3a2414';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = `bold ${highRes ? 28 : 20}px "Songti SC", "STSong", serif`;
-  ctx.fillText('EX LIBRIS · 圣诞书', cx, by + bh * 0.34);
+  ctx.fillText(`EX LIBRIS · ${cleanSigner}`, cx, by + bh * 0.34);
   ctx.font = `${highRes ? 20 : 14}px "Kaiti SC", "STKaiti", serif`;
   ctx.fillStyle = '#6c4926';
-  ctx.fillText(`雪花蜡封印章 ${count} / 5 · ${nowStr}`, cx, by + bh * 0.70);
+  ctx.fillText(`圣诞书 · 蜡印 ${count} / 5 · ${nowStr}`, cx, by + bh * 0.70);
 
   if (highRes && count === 5) {
     ctx.fillStyle = '#ffe59c';
     ctx.font = 'bold 34px "Songti SC", serif';
-    ctx.fillText('✦ 极光守灯人全印章纪念藏书票 ✦', cx, pad + 56);
+    ctx.fillText(`✦ ${cleanSigner} · 极光全印章纪念藏书票 ✦`, cx, pad + 56);
   }
 
   return c;
@@ -370,15 +371,26 @@ export function buildRoute5ExLibris(scene) {
   const dustPoints = new THREE.Points(dustGeo, dustMat);
   centerGroup.add(dustPoints);
 
-  // ── D. 状态与收集 API ──
+  // ── D. 状态与收集 API（支持自定义藏书票署名）──
   let finaleOpenT = 0;
   let finaleUnlocked = false;
   let exportCount = 0;
+  let signerName = (() => {
+    try { return window.localStorage?.getItem('fsv_exlibris_signer') || '守灯人'; } catch (_) { return '守灯人'; }
+  })();
 
   function redrawSpreadTexture() {
-    const nextCanvas = drawExLibrisSpreadCanvas(collected);
+    const nextCanvas = drawExLibrisSpreadCanvas(collected, { signerName });
     spreadTex.image = nextCanvas;
     spreadTex.needsUpdate = true;
+  }
+
+  function setSignerName(name) {
+    const next = String(name || '').trim().slice(0, 14) || '守灯人';
+    signerName = next;
+    try { window.localStorage?.setItem('fsv_exlibris_signer', next); } catch (_) {}
+    redrawSpreadTexture();
+    return signerName;
   }
 
   function unlockStamp(stampId) {
@@ -416,9 +428,10 @@ export function buildRoute5ExLibris(scene) {
     return { anyNew, count: collected.size, complete: finaleUnlocked };
   }
 
-  function exportExLibrisPng({ triggerDownload = true } = {}) {
+  function exportExLibrisPng({ triggerDownload = true, signer = null } = {}) {
     exportCount += 1;
-    const hiCanvas = drawExLibrisSpreadCanvas(collected, { highRes: true });
+    const useSigner = signer !== null ? setSignerName(signer) : signerName;
+    const hiCanvas = drawExLibrisSpreadCanvas(collected, { highRes: true, signerName: useSigner });
     const dataUrl = hiCanvas.toDataURL('image/png');
     if (triggerDownload) {
       try {
@@ -462,6 +475,8 @@ export function buildRoute5ExLibris(scene) {
     interactiveMeshes,
     unlockStamp,
     unlockAllStamps,
+    setSignerName,
+    getSignerName: () => signerName,
     exportExLibrisPng,
     getState: () => ({
       collected: [...collected],
@@ -469,6 +484,7 @@ export function buildRoute5ExLibris(scene) {
       total: STAMP_DEFS.length,
       finaleUnlocked,
       exportCount,
+      signerName,
     }),
     update,
   };

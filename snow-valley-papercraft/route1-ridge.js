@@ -7,6 +7,8 @@ import {
   makeSlottedPine,
   makeSnowHillCutout,
   Spring,
+  registerRouteCutoutSlot,
+  makeRouteCutoutCard,
 } from './paper-world-core.js';
 
 /**
@@ -619,10 +621,12 @@ function makeStarObservatory() {
     g.add(topRail, midRail, railSnow);
   }
 
-  // 中央午夜蓝烫金星空转盘（Volvelle Wheel）
+  // 中央午夜蓝烫金星空转盘（Volvelle Wheel，支持手绘星盘图热覆写与画布直接按住旋转拨盘）
+  const starWheelTopMat = createPaperMat({ map: makeStarVolvelleTex(), alphaTest: 0.32, emissive: 0x202d4c, emissiveIntensity: 0.34 });
+  registerRouteCutoutSlot('observatory', starWheelTopMat);
   const starWheel = new THREE.Mesh(
     new THREE.CylinderGeometry(1.72, 1.72, 0.09, 28),
-    [brassMat, createPaperMat({ map: makeStarVolvelleTex(), emissive: 0x202d4c, emissiveIntensity: 0.34 }), brassMat],
+    [brassMat, starWheelTopMat, brassMat],
   );
   starWheel.position.set(-0.12, deckH + 0.15, 0);
   starWheel.receiveShadow = true;
@@ -1042,6 +1046,38 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
     return mode;
   }
 
+  function setVolvelleAngle(rad) {
+    wheelTargetAngle = rad;
+    wheelAngle = rad;
+    const nextIdx = (((Math.round(rad / (Math.PI * 0.5)) % RIDGE_SKY_MODES.length) + RIDGE_SKY_MODES.length) % RIDGE_SKY_MODES.length);
+    if (nextIdx !== skyIndex) {
+      skyIndex = nextIdx;
+      const mode = RIDGE_SKY_MODES[skyIndex];
+      backdropMat.map = skyTextures[mode.id];
+      backdropMat.needsUpdate = true;
+      if (mode.id === 'meteor') {
+        meteors.forEach((m, i) => { m.active = true; m.life = -i * 0.28; });
+      }
+      return { changed: true, mode };
+    }
+    return { changed: false, mode: RIDGE_SKY_MODES[skyIndex] };
+  }
+
+  function snapVolvelleFromDrag() {
+    interactions.observatory += 1;
+    const step = Math.round(wheelTargetAngle / (Math.PI * 0.5));
+    wheelTargetAngle = step * Math.PI * 0.5;
+    const nextIdx = ((step % RIDGE_SKY_MODES.length) + RIDGE_SKY_MODES.length) % RIDGE_SKY_MODES.length;
+    skyIndex = nextIdx;
+    const mode = RIDGE_SKY_MODES[skyIndex];
+    backdropMat.map = skyTextures[mode.id];
+    backdropMat.needsUpdate = true;
+    if (mode.id === 'meteor') {
+      meteors.forEach((m, i) => { m.active = true; m.life = -i * 0.28; });
+    }
+    return mode;
+  }
+
   function triggerEchoBell() {
     interactions.bell += 1;
     bellSwing = 1.0;
@@ -1151,6 +1187,9 @@ export function buildRoute1Ridge(scene, manager, pathCenterX) {
     forceOpenRidgeLandmarks,
     triggerWindmill,
     triggerSkyVolvelle,
+    setVolvelleAngle,
+    getVolvelleAngle: () => wheelTargetAngle,
+    snapVolvelleFromDrag,
     triggerEchoBell,
     getCurrentSkyMode: () => RIDGE_SKY_MODES[skyIndex],
     getState: () => ({

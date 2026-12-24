@@ -1066,7 +1066,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         window.__story?.registerIframe?.(papercraftIframeEl);
         const currentSrc = papercraftIframeEl.getAttribute("src");
         if (!currentSrc || currentSrc === "about:blank") {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261215e";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261224r51b5";
           papercraftIframeEl.setAttribute("src", appendModeToUrl(targetSrc));
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}

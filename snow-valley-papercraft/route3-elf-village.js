@@ -5,6 +5,7 @@ import {
   makeGroundWarmDecal,
   makeSlottedPine,
   makeSnowHillCutout,
+  registerRouteCutoutSlot,
 } from './paper-world-core.js';
 
 /**
@@ -488,7 +489,13 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   chimSnow.position.set(-2.4, 9.18, -1.4);
   const wsHalo = makeSoftGlowHalo(7.8, 0xffcc75, 0.50);
   wsHalo.position.set(0, 3.3, -1.0);
-  workshop.add(backWall, leftWall, rightWall, floorWood, roofL, roofR, ridgeBeam, clockDial, clockRim, clockHandH, clockHandM, chimney, chimSnow, wsHalo);
+  // 手绘厚卡纸玩具工坊山墙牌匾饰片（切图就绪后自动贴装增强层次，保留完整 3D 剖面盒折舞台）
+  const wsFacadeMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x2c1b10, emissiveIntensity: 0.26 });
+  const wsFacade = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.8), wsFacadeMat);
+  wsFacade.position.set(0, 7.3, 3.48);
+  wsFacade.visible = false;
+  registerRouteCutoutSlot('workshop_front', wsFacadeMat, { onApplied: () => { wsFacade.visible = true; } });
+  workshop.add(backWall, leftWall, rightWall, floorWood, roofL, roofR, ridgeBeam, clockDial, clockRim, clockHandH, clockHandM, chimney, chimSnow, wsHalo, wsFacade);
 
   // B1. 拉条驱动的礼物传送带（增加木质侧护板、双滚轴与十字蝴蝶结礼盒）
   const conveyorGroup = new THREE.Group();
@@ -557,6 +564,21 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   const ncHatBadge = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), goldTrimMat);
   ncHatBadge.position.set(0, 1.82, 0.27);
   turntable.add(disc, ncBody, ncBelt, ncBuckle, ncHead, ncBeard, ncHat, ncHatBadge);
+  // 手绘厚卡纸胡桃夹子士兵双面切卡（切图就绪后替代几何小人，保持转台旋转！）
+  const ncCardMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x2a1c14, emissiveIntensity: 0.26 });
+  const ncCard = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 2.25), ncCardMat);
+  ncCard.position.set(0, 1.18, 0);
+  ncCard.castShadow = true;
+  ncCard.visible = false;
+  registerRouteCutoutSlot('nutcracker', ncCardMat, {
+    onApplied: () => {
+      ncCard.visible = true;
+      for (const ch of turntable.children) {
+        if (ch !== disc && ch !== ncCard) ch.visible = false;
+      }
+    },
+  });
+  turntable.add(ncCard);
   nutcrackerTable.add(pedestal, turntable);
   registerHit(nutcrackerTable, 'nutcracker');
   workshop.add(nutcrackerTable);
@@ -580,6 +602,17 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   const jCap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.58, 8), createPaperMat({ color: 0xd9453e }));
   jCap.position.y = 1.72;
   jClown.add(jSpring, jHead, jCap);
+  const jackCardMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x2e2016, emissiveIntensity: 0.28 });
+  const jackCard = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 2.05), jackCardMat);
+  jackCard.position.set(0, 1.12, 0.06);
+  jackCard.visible = false;
+  registerRouteCutoutSlot('jack_box', jackCardMat, {
+    onApplied: () => {
+      jackCard.visible = true;
+      jSpring.visible = jHead.visible = jCap.visible = false;
+    },
+  });
+  jClown.add(jackCard);
   jClown.scale.setScalar(0.01);
   jackBox.add(jCrate, jLidHinge, jClown);
   registerHit(jackBox, 'jack-in-box');
@@ -589,9 +622,15 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   const postOffice = new THREE.Group();
   postOffice.position.set(-9.4, 0.02, 2.2);
   postOffice.rotation.y = 0.34;
-  const poBody = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.4, 4.0), createPaperMat({ map: makePostOfficeFrontTex(), emissive: 0x2b1616, emissiveIntensity: 0.24 }));
+  const poBodyMat = createPaperMat({ map: makePostOfficeFrontTex(), emissive: 0x2b1616, emissiveIntensity: 0.24 });
+  const poBody = new THREE.Mesh(new THREE.BoxGeometry(4.4, 4.4, 4.0), poBodyMat);
   poBody.position.y = 2.2;
   poBody.castShadow = true;
+  const poCutMat = createPaperMat({ alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x2b1616, emissiveIntensity: 0.26 });
+  const poCut = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.4), poCutMat);
+  poCut.position.set(0, 2.7, 2.06);
+  poCut.visible = false;
+  registerRouteCutoutSlot('post_office', poCutMat, { onApplied: () => { poCut.visible = true; } });
   const poRoof = new THREE.Mesh(new THREE.ConeGeometry(3.55, 2.2, 4), roofMat);
   poRoof.position.y = 5.45;
   poRoof.rotation.y = Math.PI * 0.25;
@@ -599,7 +638,7 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   poBox.position.set(2.8, 0.78, 1.6);
   const poHalo = makeSoftGlowHalo(3.4, 0xffd17a, 0.50);
   poHalo.position.set(0, 2.5, 2.2);
-  postOffice.add(poBody, poRoof, poBox, poHalo);
+  postOffice.add(poBody, poCut, poRoof, poBox, poHalo);
   registerHit(postOffice, 'paper-plane');
   villageGroup.add(postOffice);
 
@@ -627,7 +666,9 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   const deerTexOff = makeReindeerStandeeTex(false);
   const deerTexOn = makeReindeerStandeeTex(true);
   const deerMat = createPaperMat({ map: deerTexOff, alphaTest: 0.35, side: THREE.DoubleSide, emissive: 0x261a12, emissiveIntensity: 0.24 });
-  const deerCard = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.0), deerMat);
+  let deerHasOverride = false;
+  registerRouteCutoutSlot('reindeer_barn', deerMat, { onApplied: () => { deerHasOverride = true; } });
+  const deerCard = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 4.2), deerMat);
   deerCard.position.set(0, 2.0, 0.3);
   const deerNoseHalo = makeSoftGlowHalo(1.6, 0xff4d42, 0.0);
   deerNoseHalo.position.set(0.68, 2.15, 0.45);
@@ -698,8 +739,10 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
   }
   function feedReindeer() {
     reindeerFedT = 4.5;
-    deerMat.map = deerTexOn;
-    deerMat.needsUpdate = true;
+    if (!deerHasOverride) {
+      deerMat.map = deerTexOn;
+      deerMat.needsUpdate = true;
+    }
     counts.reindeer += 1;
     return counts.reindeer;
   }
@@ -743,7 +786,7 @@ export function buildRoute3ElfVillage(scene, manager, pathCenterX) {
       reindeerFedT = Math.max(0, reindeerFedT - dt);
       deerNoseHalo.material.opacity = 0.65 + Math.sin(elapsed * 9.0) * 0.20;
       deerCard.rotation.z = Math.sin(elapsed * 7.5) * 0.06;
-      if (reindeerFedT === 0) {
+      if (reindeerFedT === 0 && !deerHasOverride) {
         deerMat.map = deerTexOff;
         deerMat.needsUpdate = true;
       }

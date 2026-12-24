@@ -5,6 +5,7 @@ import {
   getGlowTexture,
   makeSoftGlowHalo,
   makeGroundWarmDecal,
+  registerRouteCutoutSlot,
 } from './paper-world-core.js';
 
 /**
@@ -78,6 +79,8 @@ function applyOverrideFiles(filesMap) {
       tex.anisotropy = 8;
       for (const m of mats) {
         m.map = tex;
+        m.userData = m.userData || {};
+        m.userData.hasExternalOverride = true;
         m.needsUpdate = true;
       }
     });
@@ -1884,6 +1887,9 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
   const clockBody = createCardstockCutout(clockFaceTex, 0.56, 0.66, 0.036, {
     anchorBottom: false, renderOrder: 4,
   });
+  clockBody.traverse((ch) => {
+    if (ch.isMesh && ch.material) registerRouteCutoutSlot('wall_clock', ch.material);
+  });
   const clockPendulumPivot = new THREE.Group();
   clockPendulumPivot.position.set(0, -0.08, 0.034);
   const clockPendulum = createCardstockCutout(clockPendulumTex, 0.18, 0.34, 0.020, {
@@ -2314,15 +2320,24 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
       fl.rotation.z = Math.sin(elapsed * (4.1 + idx * 1.4) + idx) * 0.085;
     });
 
-    // 圣诞树星灯开关与微闪烁
-    const treeTex = treeLightsOn ? treeTexLit : treeTexDim;
-    if (treeBladeA.userData.frontMat.map !== treeTex) {
-      treeBladeA.userData.frontMat.map = treeTex;
-      treeBladeB.userData.frontMat.map = treeTex;
-      treeBladeA.userData.frontMat.emissiveIntensity = treeLightsOn ? 0.34 : 0.08;
-      treeBladeB.userData.frontMat.emissiveIntensity = treeLightsOn ? 0.34 : 0.08;
-      treeBladeA.userData.frontMat.needsUpdate = true;
-      treeBladeB.userData.frontMat.needsUpdate = true;
+    // 圣诞树星灯开关与微闪烁（已覆写手绘厚卡纸切图时仅调自发光亮度，不再覆盖手绘贴图！）
+    const hasCustomTree = !!treeBladeA.userData.frontMat?.userData?.hasExternalOverride;
+    if (hasCustomTree) {
+      const targetEm = treeLightsOn ? 0.34 : 0.06;
+      if (Math.abs(treeBladeA.userData.frontMat.emissiveIntensity - targetEm) > 0.01) {
+        treeBladeA.userData.frontMat.emissiveIntensity = targetEm;
+        treeBladeB.userData.frontMat.emissiveIntensity = targetEm;
+      }
+    } else {
+      const treeTex = treeLightsOn ? treeTexLit : treeTexDim;
+      if (treeBladeA.userData.frontMat.map !== treeTex) {
+        treeBladeA.userData.frontMat.map = treeTex;
+        treeBladeB.userData.frontMat.map = treeTex;
+        treeBladeA.userData.frontMat.emissiveIntensity = treeLightsOn ? 0.34 : 0.08;
+        treeBladeB.userData.frontMat.emissiveIntensity = treeLightsOn ? 0.34 : 0.08;
+        treeBladeA.userData.frontMat.needsUpdate = true;
+        treeBladeB.userData.frontMat.needsUpdate = true;
+      }
     }
     const treeTwinkle = treeLightsOn ? (0.55 + Math.sin(elapsed * 4.4) * 0.18) * openT : 0;
     treeStarHalo.material.opacity = treeTwinkle;

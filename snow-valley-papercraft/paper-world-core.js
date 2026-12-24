@@ -10,13 +10,232 @@ import * as THREE from 'three';
 
 const texLoader = new THREE.TextureLoader();
 
-/* ==================== 1. 通透暖调纸艺着色阴影（柔和冷蓝紫阴影渗色） ==================== */
+/* ==================== 1. 通透暖调纸艺着色阴影（柔和冷蓝紫阴影渗色 + 书角光影纸签 3 套配方） ==================== */
 export const PAPER_LIGHT = {
   wrap: { value: 0.5 },
   leak: { value: new THREE.Color('#7f93c9') }, // 清澈梦幻的冷蓝紫阴影，绝不灰黑
   trans: { value: 0.28 },
   transTint: { value: new THREE.Color('#ffdeb8') },
 };
+
+export const PAPER_LIGHT_THEMES = [
+  {
+    id: 'indigo',
+    label: '雪夜靛蓝',
+    icon: '🌙',
+    keyColor: 0xfff4e2,
+    keyIntensity: 1.46,
+    keyOffset: [18, 28, 14],
+    hemiSky: 0xf5f6ff,
+    hemiGround: 0x8292bf,
+    hemiIntensity: 1.18,
+    fillColor: 0xffe0b8,
+    fillIntensity: 0.42,
+    shadowLeak: '#7f93c9',
+    transTint: '#ffdeb8',
+    bgHex: 0x28385c,
+    fogHex: 0x2d3e64,
+    note: '清澈冷蓝紫纸艺投影配温润暖白主光，还原经典雪夜绘本印刷感。',
+  },
+  {
+    id: 'amber',
+    label: '烛火金暮',
+    icon: '🕯️',
+    keyColor: 0xffd7a0,
+    keyIntensity: 1.54,
+    keyOffset: [22, 19, 16],
+    hemiSky: 0xffe6cc,
+    hemiGround: 0x9c7b9e,
+    hemiIntensity: 1.08,
+    fillColor: 0xffc688,
+    fillIntensity: 0.52,
+    shadowLeak: '#9a7ba6',
+    transTint: '#ffc67e',
+    bgHex: 0x352746,
+    fogHex: 0x3d2d4e,
+    note: '低角度暖金黄昏侧光拖出修长紫褐暖影，宛如炉火与夕暮映照手工书页。',
+  },
+  {
+    id: 'aurora',
+    label: '极光翠夜',
+    icon: '✨',
+    keyColor: 0xdffcf2,
+    keyIntensity: 1.38,
+    keyOffset: [-16, 25, 16],
+    hemiSky: 0xbaf2e6,
+    hemiGround: 0x527d96,
+    hemiIntensity: 1.16,
+    fillColor: 0x9cebd8,
+    fillIntensity: 0.46,
+    shadowLeak: '#52879a',
+    transTint: '#b8f8e4',
+    bgHex: 0x163344,
+    fogHex: 0x1a3b4d,
+    note: '翡翠极光与银青月色自西侧斜切，雪地落满深青靛彩影，如梦似幻。',
+  },
+];
+
+let _activeLightThemeIdx = 0;
+export function getActiveLightTheme() {
+  return PAPER_LIGHT_THEMES[_activeLightThemeIdx] || PAPER_LIGHT_THEMES[0];
+}
+
+export function applyPaperLightTheme(themeIdOrIdx, { keyLight, hemi, warmFill, scene } = {}) {
+  let idx = _activeLightThemeIdx;
+  if (typeof themeIdOrIdx === 'number') {
+    idx = ((themeIdOrIdx % PAPER_LIGHT_THEMES.length) + PAPER_LIGHT_THEMES.length) % PAPER_LIGHT_THEMES.length;
+  } else if (typeof themeIdOrIdx === 'string') {
+    const found = PAPER_LIGHT_THEMES.findIndex((t) => t.id === themeIdOrIdx);
+    if (found >= 0) idx = found;
+  }
+  _activeLightThemeIdx = idx;
+  const th = PAPER_LIGHT_THEMES[idx];
+  PAPER_LIGHT.leak.value.set(th.shadowLeak);
+  PAPER_LIGHT.transTint.value.set(th.transTint);
+  if (keyLight) {
+    keyLight.color.setHex(th.keyColor);
+    keyLight.intensity = th.keyIntensity;
+  }
+  if (hemi) {
+    hemi.color.setHex(th.hemiSky);
+    hemi.groundColor.setHex(th.hemiGround);
+    hemi.intensity = th.hemiIntensity;
+  }
+  if (warmFill) {
+    warmFill.color.setHex(th.fillColor);
+    warmFill.intensity = th.fillIntensity;
+  }
+  if (scene?.fog) {
+    scene.fog.color.setHex(th.fogHex);
+  }
+  return th;
+}
+
+/* ==================== 1b. 支线手绘厚卡纸热覆写双通道引擎（零 404 + 离线单文件兼容） ==================== */
+const _routeOverrideTargets = new Map();
+const _routeOverrideCache = new Map();
+let _routeManifestChecked = false;
+let _routeFilesMap = null;
+
+export function registerRouteCutoutSlot(slotName, mat, { onApplied = null } = {}) {
+  if (!slotName || !mat) return;
+  if (!_routeOverrideTargets.has(slotName)) _routeOverrideTargets.set(slotName, []);
+  const rec = { mat, onApplied };
+  _routeOverrideTargets.get(slotName).push(rec);
+  if (_routeOverrideCache.has(slotName)) {
+    const tex = _routeOverrideCache.get(slotName);
+    mat.map = tex;
+    mat.needsUpdate = true;
+    if (typeof onApplied === 'function') {
+      try { onApplied(tex, mat); } catch (_) {}
+    }
+  } else if (_routeFilesMap && _routeFilesMap[slotName]) {
+    _loadRouteOverrideSlot(slotName, _routeFilesMap[slotName]);
+  }
+}
+
+function _loadRouteOverrideSlot(slotName, fileRel) {
+  if (!fileRel || _routeOverrideCache.has(slotName)) return;
+  const url = fileRel.startsWith('data:') || fileRel.startsWith('./')
+    ? fileRel
+    : `./assets/cutouts/routes/${fileRel}`;
+  texLoader.load(url, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = paperLowSpec ? 1 : 8;
+    tex.needsUpdate = true;
+    _routeOverrideCache.set(slotName, tex);
+    const list = _routeOverrideTargets.get(slotName) || [];
+    for (const rec of list) {
+      rec.mat.map = tex;
+      rec.mat.needsUpdate = true;
+      if (typeof rec.onApplied === 'function') {
+        try { rec.onApplied(tex, rec.mat); } catch (_) {}
+      }
+    }
+  });
+}
+
+export function checkRouteCutoutOverrides() {
+  if (_routeManifestChecked || typeof window === 'undefined') return;
+  _routeManifestChecked = true;
+  const memMap = window.__PAPERCRAFT_ROUTE_OVERRIDES;
+  if (memMap && typeof memMap === 'object') {
+    _routeFilesMap = memMap;
+    for (const [k, v] of Object.entries(memMap)) _loadRouteOverrideSlot(k, v);
+    return;
+  }
+  if (window.location && window.location.protocol === 'file:') return;
+  fetch('./assets/cutouts/routes/manifest.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data && data.files && Object.keys(data.files).length > 0) {
+        _routeFilesMap = data.files;
+        for (const [k, v] of Object.entries(data.files)) _loadRouteOverrideSlot(k, v);
+      }
+    })
+    .catch(() => {});
+}
+
+/** 带细褐切边纸片厚度 + 热覆写槽位的手绘厚卡纸立片（自动同步双面/背纸） */
+export function makeRouteCutoutCard(slotName, fallbackTex, width, height, {
+  thickness = 0.042,
+  emissive = 0x26221c,
+  emissiveIntensity = 0.24,
+  anchorBottom = true,
+  alphaTest = 0.35,
+  doubleSidedArt = false,
+} = {}) {
+  const g = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(width, height);
+  if (anchorBottom) geo.translate(0, height * 0.5, 0);
+
+  const frontMat = createPaperMat({
+    map: fallbackTex,
+    alphaTest,
+    side: doubleSidedArt ? THREE.DoubleSide : THREE.FrontSide,
+    emissive,
+    emissiveIntensity,
+  });
+  const front = new THREE.Mesh(geo, frontMat);
+  front.position.z = thickness * 0.5;
+  front.castShadow = true;
+  front.receiveShadow = true;
+  g.add(front);
+
+  const rimMat = createPaperMat({
+    map: fallbackTex,
+    alphaTest,
+    side: THREE.DoubleSide,
+    color: 0xe9dfd0,
+    emissive: 0x3b2c1e,
+    emissiveIntensity: 0.14,
+  });
+  const rim = new THREE.Mesh(geo, rimMat);
+  rim.scale.set(1.012, 1.008, 1);
+  g.add(rim);
+
+  let backMat = null;
+  if (!doubleSidedArt) {
+    backMat = createPaperMat({
+      map: fallbackTex,
+      alphaTest,
+      side: THREE.BackSide,
+      isBackPaper: true,
+    });
+    const back = new THREE.Mesh(geo, backMat);
+    back.position.z = -thickness * 0.5;
+    back.receiveShadow = true;
+    g.add(back);
+  }
+
+  if (slotName) {
+    registerRouteCutoutSlot(slotName, frontMat);
+    registerRouteCutoutSlot(slotName, rimMat);
+    if (backMat) registerRouteCutoutSlot(slotName, backMat);
+  }
+  g.userData.frontMat = frontMat;
+  return g;
+}
 
 const LAMBERT_PAPER_PARS = /* glsl */ `
 varying vec3 vViewPosition;
