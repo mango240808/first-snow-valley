@@ -96,6 +96,7 @@
   align-items: baseline;
   justify-content: center;
   white-space: nowrap;
+  perspective: 900px;
   font-family: 'Cormorant Garamond', 'Baskerville', 'Palatino Linotype', Georgia, 'Times New Roman', serif;
   font-style: italic;
   font-weight: 500;
@@ -240,11 +241,88 @@
   }
 }
 
-/* 无障碍减动效：直接展示最终保留词，无模糊/缩放动画 */
+/* 32 Retype（believe → lie 纸艺词根保留改字）：外侧字母先朱砂斜笔划痕再 3D 轻折隐入纸面，lie 词根钉死原槽位凝墨加温 */
+.fsv-wf-root.is-retype .fsv-wf-ch.is-fade {
+  transform-origin: 50% 82%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.fsv-wf-root.is-retype .fsv-wf-ch.is-fade::after {
+  content: '';
+  position: absolute;
+  left: -4%;
+  top: 54%;
+  width: 0%;
+  height: 2.2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(138, 42, 38, 0.86), rgba(112, 34, 30, 0.58));
+  transform: rotate(-11deg);
+  transform-origin: left center;
+  opacity: 0;
+  pointer-events: none;
+}
+.fsv-wf-root.is-retype.is-animating .fsv-wf-ch.is-fade::after {
+  animation-name: fsvWfRetypeStrike;
+  animation-duration: calc(var(--wf-fade-dur, 1800ms) * 0.62);
+  animation-delay: var(--wf-delay, 0ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+.fsv-wf-root.is-retype.is-animating .fsv-wf-ch.is-fade {
+  animation-name: fsvWfRetypeFoldAway;
+  animation-duration: var(--wf-fade-dur, 1800ms);
+  animation-delay: var(--wf-delay, 0ms);
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+.fsv-wf-root.is-retype.is-settled .fsv-wf-ch.is-fade {
+  opacity: 0;
+  filter: none;
+  transform: rotateX(-68deg) translateY(-5px) translateZ(0);
+}
+.fsv-wf-root.is-retype.is-settled .fsv-wf-ch.is-keep {
+  color: #160e09;
+  text-shadow: 0 2px 10px rgba(154, 62, 46, 0.24), 0 1px 0 rgba(250, 242, 224, 0.72);
+}
+
+@keyframes fsvWfRetypeStrike {
+  0% { width: 0%; opacity: 0; }
+  22% { opacity: 0.92; }
+  62% { width: 108%; opacity: 0.88; }
+  100% { width: 108%; opacity: 0; }
+}
+
+@keyframes fsvWfRetypeFoldAway {
+  0% {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0px) translateZ(0);
+    color: #261c14;
+  }
+  34% {
+    opacity: 0.86;
+    transform: rotateX(0deg) translateY(0px) translateZ(0);
+    color: #5b4333;
+  }
+  74% {
+    opacity: 0.26;
+    transform: rotateX(-46deg) translateY(-3px) translateZ(0);
+    color: #846f5c;
+  }
+  100% {
+    opacity: 0;
+    transform: rotateX(-68deg) translateY(-5px) translateZ(0);
+    color: #9b8c78;
+  }
+}
+
+/* 无障碍减动效：直接展示最终保留词，仅保留柔和原位淡入淡出 */
 @media (prefers-reduced-motion: reduce) {
   .fsv-wf-root,
   .fsv-wf-whisper {
-    transition-duration: 0.01ms !important;
+    transition-duration: 150ms !important;
+  }
+  .fsv-wf-root.is-retype .fsv-wf-ch.is-fade::after {
+    display: none !important;
   }
   .fsv-wf-root.is-animating .fsv-wf-ch.is-fade,
   .fsv-wf-root.is-settled .fsv-wf-ch.is-fade {
@@ -258,6 +336,6 @@
     animation: none !important;
     color: #140d09 !important;
     opacity: 1 !important;
-    transform: translateY(var(--wf-sink, 0px)) !important;
+    transform: none !important;
   }
 }

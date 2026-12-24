@@ -449,12 +449,33 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   const snowglobeIframeEl = getEl("snowglobe-iframe");
   const snowglobeCloseBtn = getEl("snowglobe-modal-close");
   sharedState.snowglobeOpen = false;
+  let sgLastTrigger = null;
+  let sgVeilTimer = null;
+  function ensureFrameVeil(modalEl) {
+    const wrap = modalEl?.querySelector?.(".papercraft-frame-wrap");
+    if (!wrap) return null;
+    let veil = wrap.querySelector(".papercraft-veil");
+    if (!veil) {
+      veil = document.createElement("div");
+      veil.className = "papercraft-veil";
+      veil.setAttribute("aria-hidden", "true");
+      wrap.appendChild(veil);
+    }
+    return wrap;
+  }
   function setSnowglobeOpen(open) {
     const next = !!open;
     if (next === sharedState.snowglobeOpen && !next) return;
+    const wasOpen = sharedState.snowglobeOpen;
     sharedState.snowglobeOpen = next;
     if (typeof window !== "undefined") window.__snowglobeModalOpen = next;
     window.__fsvAudio?.setExternalOverlay?.("snowglobe", next);
+    const sgWrap = ensureFrameVeil(snowglobeModalEl);
+    if (sgVeilTimer) { clearTimeout(sgVeilTimer); sgVeilTimer = null; }
+    if (next) {
+      sgLastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (sgWrap) sgWrap.classList.add("is-loading-veil");
+    }
     if (snowglobeModalEl) {
       snowglobeModalEl.classList.toggle("is-visible", next);
       snowglobeModalEl.setAttribute("aria-hidden", next ? "false" : "true");
@@ -469,18 +490,30 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         window.__story?.registerIframe?.(snowglobeIframeEl);
         const curSrc = snowglobeIframeEl.getAttribute("src");
+        const liftVeil = () => {
+          if (sgVeilTimer) { clearTimeout(sgVeilTimer); sgVeilTimer = null; }
+          sgWrap?.classList.remove("is-loading-veil");
+        };
         if (!curSrc || curSrc === "about:blank") {
           const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261224r49";
+          snowglobeIframeEl.addEventListener("load", liftVeil, { once: true });
+          sgVeilTimer = setTimeout(liftVeil, 340);
           snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
         } else {
+          sgVeilTimer = setTimeout(liftVeil, 110);
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
         }
       }
-    } else {
+    } else if (wasOpen) {
+      sgWrap?.classList.remove("is-loading-veil");
       if (snowglobeIframeEl) {
         try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: false }, "*"); } catch (_) {}
       }
       finishOverlayClose(snowglobeIframeEl);
+      if (sgLastTrigger && document.contains(sgLastTrigger)) {
+        try { sgLastTrigger.focus({ preventScroll: true }); } catch (_) {}
+        sgLastTrigger = null;
+      }
     }
   }
   snowglobeCloseBtn?.addEventListener("click", (e) => {
@@ -923,6 +956,8 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     });
   }
 
+  let ledgerLastTrigger = null;
+  let ledgerVeilTimer = null;
   function setLedgerOpen(open, opts = {}) {
     const next = !!open;
     const targetPageIdx = Number.isInteger(opts?.pageIdx) ? opts.pageIdx : null;
@@ -933,6 +968,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     if (typeof window !== "undefined") {
       window.__papercraftBookOpen = next;
       window.__ledgerBookOpen = next;
+    }
+    const ledgerWrap = ensureFrameVeil(ledgerModalEl);
+    if (ledgerVeilTimer) { clearTimeout(ledgerVeilTimer); ledgerVeilTimer = null; }
+    if (next) {
+      ledgerLastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      ledgerWrap?.classList.add("is-loading-veil");
     }
     if (ledgerModalEl) {
       ledgerModalEl.classList.toggle("is-visible", next);
@@ -953,16 +994,23 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         const freeNow = isStoryFreeMode();
         const curSrc = ledgerIframeEl.getAttribute("src");
         const curSrcdoc = ledgerIframeEl.getAttribute("srcdoc");
+        const liftLedgerVeil = () => {
+          if (ledgerVeilTimer) { clearTimeout(ledgerVeilTimer); ledgerVeilTimer = null; }
+          ledgerWrap?.classList.remove("is-loading-veil");
+        };
         if (!curSrcdoc && (!curSrc || curSrc === "about:blank")) {
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r49";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r50b1";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }
+          ledgerIframeEl.addEventListener("load", liftLedgerVeil, { once: true });
+          ledgerVeilTimer = setTimeout(liftLedgerVeil, 340);
           ledgerIframeEl.setAttribute("src", targetSrc);
         } else {
+          ledgerVeilTimer = setTimeout(liftLedgerVeil, 110);
           if (targetPageIdx !== null) {
             if (ledgerIframeReady) {
               try { ledgerIframeEl.contentWindow?.postMessage({ type: "fsv:ledger-open-page", pageIdx: targetPageIdx }, "*"); } catch (_) {}
@@ -980,9 +1028,14 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       clearHoverHighlight();
       if (promptEl) promptEl.classList.remove("is-visible");
     } else if (wasOpen) {
+      ledgerWrap?.classList.remove("is-loading-veil");
       ledgerPendingOpenPage = null;
       window.__story?.onLedgerClosed?.();
       finishOverlayClose(ledgerIframeEl);
+      if (ledgerLastTrigger && document.contains(ledgerLastTrigger)) {
+        try { ledgerLastTrigger.focus({ preventScroll: true }); } catch (_) {}
+        ledgerLastTrigger = null;
+      }
     }
   }
 

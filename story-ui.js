@@ -127,8 +127,39 @@ body.fsv-mode-mobile .fsv-selftalk {
   margin-left: auto;
   margin-right: auto;
   opacity: 0;
-  transform: translateY(6px);
+  transform: translateY(5px);
   transition: opacity var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)) var(--dur-stagger, 40ms), transform var(--dur-fast, 250ms) var(--ease-paper-out, cubic-bezier(0.22, 1, 0.36, 1)) var(--dur-stagger, 40ms);
+}
+/* 07 Blur In（按句级单个节点轻柔焦淡入，严禁拆字批量 blur；自由与剧情模式通用） */
+@keyframes fsvSubBlurIn {
+  0% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(5px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0px);
+  }
+}
+.fsv-subtitle.is-visible .fsv-subtitle-line.is-blur-in {
+  animation: fsvSubBlurIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+body.fsv-fx-off .fsv-subtitle.is-visible .fsv-subtitle-line.is-blur-in {
+  animation: none;
+  opacity: 1;
+  filter: none;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fsv-subtitle.is-visible .fsv-subtitle-line.is-blur-in {
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    transition: opacity 150ms ease !important;
+  }
 }
 .fsv-subtitle.is-visible {
   opacity: 1;
@@ -920,7 +951,7 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
   gap: 12px;
   margin-bottom: 18px;
 }
-/* 已收录物件：像别在亚麻布上的手工牛皮纸标本签（配右上小铜钉） */
+/* 已收录物件：像别在亚麻布上的手工牛皮纸标本签（配右上小铜钉 + 错峰轻浮入场） */
 .fsv-pouch-card {
   position: relative;
   padding: 12px 14px;
@@ -930,6 +961,44 @@ body.fsv-mode-mobile .fsv-journal-fab-group {
     url('./assets/ui/paper_grain.webp') center/240px repeat;
   color: #2b1f15;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transform: translateY(7px);
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease;
+}
+.fsv-journal-modal.is-visible .fsv-pouch-card {
+  opacity: 1;
+  transform: translateY(0);
+}
+.fsv-journal-modal.is-visible .fsv-pouch-card:nth-child(2) { transition-delay: 32ms; }
+.fsv-journal-modal.is-visible .fsv-pouch-card:nth-child(3) { transition-delay: 64ms; }
+.fsv-journal-modal.is-visible .fsv-pouch-card:nth-child(4) { transition-delay: 96ms; }
+.fsv-journal-modal.is-visible .fsv-pouch-card:nth-child(5) { transition-delay: 128ms; }
+.fsv-journal-modal.is-visible .fsv-pouch-card:nth-child(6) { transition-delay: 160ms; }
+.fsv-pouch-fx-strip {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: rgba(20, 14, 10, 0.34);
+  border: 1px dashed rgba(214, 179, 126, 0.34);
+}
+.fsv-pouch-fx-title {
+  font-size: 12px;
+  color: #e6bd76;
+  margin-bottom: 7px;
+  letter-spacing: 0.08em;
+}
+.fsv-pouch-fx-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fsv-pouch-card,
+  .fsv-journal-modal.is-visible .fsv-pouch-card {
+    transition: opacity 140ms ease !important;
+    transition-delay: 0ms !important;
+    transform: none !important;
+  }
 }
 .fsv-pouch-card::after {
   content: "";
@@ -1105,8 +1174,20 @@ export function createStoryUI(engine) {
       subEl.appendChild(k);
     }
     const body = document.createElement('span');
+    body.className = 'fsv-subtitle-line';
     body.textContent = text;
     subEl.appendChild(body);
+    const fxOff = (() => {
+      try {
+        const qs = new URLSearchParams(window.location.search || '');
+        return qs.get('fxPack') === '0' || qs.get('textFx') === '0';
+      } catch (_) { return false; }
+    })();
+    if (!fxOff) {
+      // 单句重排触发 07 Blur In 柔焦入场（仅 1 个 DOM 节点，绝不批量 blur）
+      void body.offsetWidth;
+      body.classList.add('is-blur-in');
+    }
     if (text.length > 36 || kicker) {
       const h = document.createElement('span');
       h.className = 'fsv-subtitle-hint';
@@ -1358,6 +1439,10 @@ export function createStoryUI(engine) {
         <div style="font-size:12px;color:#e6bd76;margin-bottom:7px;letter-spacing:0.06em;">精灵工坊手作礼物（3 选 1 · 逐年留在木屋角落）</div>
         <div id="fsv-gift-row" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
       </div>
+      <div class="fsv-pouch-fx-strip" id="fsv-pouch-fx-strip">
+        <div class="fsv-pouch-fx-title">书页词签 · 动效回看（自由模式直接可点）</div>
+        <div class="fsv-pouch-fx-row" id="fsv-pouch-fx-row"></div>
+      </div>
       <div class="fsv-journal-actions">
         <button type="button" class="fsv-jbtn is-primary" id="fsv-pouch-to-lastpage" hidden>翻开《边角账》最后一页</button>
       </div>
@@ -1421,15 +1506,51 @@ export function createStoryUI(engine) {
       giftRow.appendChild(b);
     }
 
+    const fxRow = pouchModal.querySelector('#fsv-pouch-fx-row');
+    if (fxRow) {
+      fxRow.innerHTML = '';
+      const isFree = !st.enabled || document.body?.dataset?.playMode === 'free';
+      const canRetype = isFree || st.phase === 'truth' || st.phase === 'ending' || (st.year || 1) >= 4;
+
+      const btnRetype = document.createElement('button');
+      btnRetype.type = 'button';
+      btnRetype.id = 'fsv-fx-btn-retype';
+      btnRetype.className = 'fsv-jbtn';
+      btnRetype.disabled = !canRetype;
+      btnRetype.innerHTML = `${UI_ICONS.quill}<span>believe → lie（改字）</span>`;
+      btnRetype.title = canRetype ? '重演 believe → lie 纸艺保留词根改字动效' : '推进至真相章节或切换自由模式即可直接观看';
+      btnRetype.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setPouchOpen(false);
+        window.__fsvWordFade?.play?.('truth_reveal');
+      });
+      fxRow.appendChild(btnRetype);
+
+      const btnBlur = document.createElement('button');
+      btnBlur.type = 'button';
+      btnBlur.id = 'fsv-fx-btn-blurin';
+      btnBlur.className = 'fsv-jbtn';
+      btnBlur.innerHTML = `${UI_ICONS.snow}<span>莉娜台词柔焦</span>`;
+      btnBlur.title = '体验莉娜台词按句模糊淡入（07 Blur In）';
+      btnBlur.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setPouchOpen(false);
+        showSubtitle('雪落稳了，这一页的字就会慢慢清晰起来。', { kicker: '莉娜 · 窗边低语', durationMs: 4600 });
+      });
+      fxRow.appendChild(btnBlur);
+    }
+
     const lpBtn = pouchModal.querySelector('#fsv-pouch-to-lastpage');
     lpBtn.hidden = !(st.enabled && (st.year >= 5 || st.phase === 'truth' || st.phase === 'ending'));
   }
 
+  let pouchLastTrigger = null;
   function setPouchOpen(open) {
     const next = !!open;
     if (next === pouchOpen) return;
     pouchOpen = next;
     if (next) {
+      pouchLastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setJournalOpen(false);
       if (document.pointerLockElement) try { document.exitPointerLock?.(); } catch (_) {}
       renderPouch();
@@ -1439,6 +1560,10 @@ export function createStoryUI(engine) {
     pouchModal.setAttribute('aria-hidden', next ? 'false' : 'true');
     topPouchBtn?.classList.toggle('is-active', next);
     mobileFabGroup.querySelector('#fsv-fab-pouch')?.classList.toggle('is-active', next);
+    if (!next && pouchLastTrigger && document.contains(pouchLastTrigger)) {
+      try { pouchLastTrigger.focus({ preventScroll: true }); } catch (_) {}
+      pouchLastTrigger = null;
+    }
   }
 
   pouchModal.querySelector('#fsv-pouch-close').addEventListener('click', (e) => { e.stopPropagation(); setPouchOpen(false); });
@@ -1617,11 +1742,13 @@ export function createStoryUI(engine) {
     journalModal.querySelector('#fsv-btn-open-lastpage').hidden = !(st.enabled && (st.phase === 'truth' || st.phase === 'ending'));
   }
 
+  let journalLastTrigger = null;
   function setJournalOpen(open) {
     const next = !!open;
     if (next === journalOpen) return;
     journalOpen = next;
     if (next) {
+      journalLastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setPouchOpen(false);
       if (document.pointerLockElement) try { document.exitPointerLock?.(); } catch (_) {}
       renderJournal();
@@ -1631,6 +1758,10 @@ export function createStoryUI(engine) {
     journalModal.setAttribute('aria-hidden', next ? 'false' : 'true');
     topJournalBtn?.classList.toggle('is-active', next);
     mobileFabGroup.querySelector('#fsv-fab-journal')?.classList.toggle('is-active', next);
+    if (!next && journalLastTrigger && document.contains(journalLastTrigger)) {
+      try { journalLastTrigger.focus({ preventScroll: true }); } catch (_) {}
+      journalLastTrigger = null;
+    }
   }
 
   // 去弹性纸艺微粒子（6–8 枚纯 CSS 蜡屑/雪屑，仅 transform+opacity，零 mojs，尊重 reduced-motion）

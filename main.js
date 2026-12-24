@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r42';
-import { buildCabin } from './cabin.js?v=20261224r49';
+import { buildCabin } from './cabin.js?v=20261224r50b1';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -19,9 +19,9 @@ import { createSnowCampfire } from './campfire-marshmallow.js?v=20261223r40';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
 import { createMobileControls } from './mobile-controls.js?v=20261224r46';
 import { createStoryEngine } from './story-engine.js?v=20261222r27';
-import { createStoryUI } from './story-ui.js?v=20261224r47';
+import { createStoryUI } from './story-ui.js?v=20261224r50b1';
 import { createStory3DWorld } from './story-3d-world.js?v=20261224r49';
-import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
+import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261224r50b1';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -6830,9 +6830,33 @@ float deckNoise(vec2 p){
     } catch (_) {}
   }
 
+  let cabinTransitionVeil = null;
+  let cabinVeilTimer = null;
+  function pulseCabinTransitionVeil(goingIndoor) {
+    if (qs.has('shot') || qs.get('fxPack') === '0') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    if (!cabinTransitionVeil) {
+      cabinTransitionVeil = document.createElement('div');
+      cabinTransitionVeil.id = 'cabin-transition-veil';
+      cabinTransitionVeil.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(cabinTransitionVeil);
+    }
+    if (cabinVeilTimer) { clearTimeout(cabinVeilTimer); cabinVeilTimer = null; }
+    cabinTransitionVeil.classList.toggle('is-outdoor', !goingIndoor);
+    cabinTransitionVeil.classList.add('is-active');
+    cabinVeilTimer = setTimeout(() => {
+      cabinTransitionVeil?.classList.remove('is-active');
+      cabinVeilTimer = null;
+    }, 150);
+  }
+
   function syncIndoorCulling(isIn) {
+    const prevIndoor = lastIndoorFlag;
     if (isIn === lastIndoorFlag) return;
     lastIndoorFlag = isIn;
+    if (typeof prevIndoor === 'boolean') {
+      pulseCabinTransitionVeil(!!isIn);
+    }
     document.body.classList.toggle('is-indoor', !!isIn);
     for (const node of outdoorNodes) {
       if (csm.lights.includes(node) || csm.lights.some((l) => l.target === node)) continue;

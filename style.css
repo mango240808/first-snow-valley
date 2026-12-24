@@ -1195,25 +1195,46 @@ body.fsv-has-subtitle .interaction-hint {
 }
 
 .xl-flip-leaf {
+  position: relative;
   width: 100%;
   transform-origin: center center;
+  transform-style: preserve-3d;
   transform: rotateY(0deg) translateZ(0);
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   will-change: transform, opacity;
   transition:
-    transform 0.24s cubic-bezier(0.45, 0, 0.2, 1),
-    opacity 0.22s ease;
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xl-flip-leaf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(8, 5, 3, 0.36) 0%, rgba(255, 236, 198, 0.08) 50%, rgba(8, 5, 3, 0.36) 100%);
+  opacity: 0;
+  transition: opacity 220ms ease;
 }
 
 .xl-flip-leaf.is-flipping-out {
-  transform: rotateY(-90deg) scale(0.97) translateZ(0);
-  opacity: 0.35;
+  transform: rotateY(-88deg) scale(0.965) translateZ(0);
+  opacity: 0.22;
+  transition:
+    transform 190ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 170ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.xl-flip-leaf.is-flipping-out::after,
+.xl-flip-leaf.is-flipping-in::after {
+  opacity: 1;
 }
 
 .xl-flip-leaf.is-flipping-in {
   transition: none;
-  transform: rotateY(90deg) scale(0.97) translateZ(0);
-  opacity: 0.35;
+  transform: rotateY(88deg) scale(0.965) translateZ(0);
+  opacity: 0.22;
 }
 
 .xl-flip-leaf.is-fading {
@@ -2072,12 +2093,29 @@ body.is-telescope-open .gesture-panel {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.28s ease, visibility 0.28s ease;
+  transition:
+    opacity 180ms cubic-bezier(0.4, 0, 1, 1),
+    visibility 0ms linear 180ms;
 }
 .diary-modal.is-visible {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+  transition:
+    opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0ms linear 0ms;
+}
+.papercraft-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse 80% 72% at 50% 45%, #241913 0%, #150e0a 100%);
+  opacity: 0;
+  transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.papercraft-frame-wrap.is-loading-veil .papercraft-veil {
+  opacity: 1;
 }
 body.is-ledger-open .door-hint,
 body.is-ledger-open .interact-prompt,
@@ -2096,12 +2134,13 @@ body.is-ledger-open .fsv-selftalk {
   overflow: hidden;
   border: 1px solid rgba(212, 164, 76, 0.45);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 244, 214, 0.08) inset;
-  background: #0d1527;
-  transform: scale(0.96);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  background: #1a120d;
+  transform: scale(0.965) translateY(8px) translateZ(0);
+  transition: transform 180ms cubic-bezier(0.4, 0, 1, 1);
 }
 .diary-modal.is-visible .papercraft-frame-wrap {
-  transform: scale(1);
+  transform: scale(1) translateY(0) translateZ(0);
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .papercraft-iframe {
   display: block;
@@ -3500,6 +3539,7 @@ body.is-mobile-touch .door-hint.is-visible {
   width: min(84vw, 296px);
   max-height: calc(100dvh - 60px);
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 11px 12px;
   border-radius: 5px;
   background: linear-gradient(180deg, rgba(32, 23, 17, 0.96), rgba(19, 13, 10, 0.98));
@@ -3510,15 +3550,37 @@ body.is-mobile-touch .door-hint.is-visible {
   backdrop-filter: none;
   font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transform: translateY(-5px) scale(0.98);
-  transition: opacity 0.16s ease, transform 0.16s ease;
+  transform-origin: top right;
+  transform: translateY(-6px) scale(0.975) translateZ(0);
+  transition:
+    opacity 160ms cubic-bezier(0.4, 0, 1, 1),
+    transform 160ms cubic-bezier(0.4, 0, 1, 1),
+    visibility 0ms linear 160ms;
 }
 .mc-drawer.is-open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
-  transform: translateY(0) scale(1);
+  transform: translateY(0) scale(1) translateZ(0);
+  transition:
+    opacity 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0ms linear 0ms;
 }
+.mc-drawer .mc-drawer-sec {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mc-drawer.is-open .mc-drawer-sec {
+  opacity: 1;
+  transform: translateY(0);
+}
+.mc-drawer.is-open .mc-drawer-sec:nth-child(2) { transition-delay: 28ms; }
+.mc-drawer.is-open .mc-drawer-sec:nth-child(3) { transition-delay: 56ms; }
+.mc-drawer.is-open .mc-drawer-sec:nth-child(4) { transition-delay: 84ms; }
 .mc-drawer-sec + .mc-drawer-sec {
   margin-top: 9px;
   padding-top: 9px;
@@ -4316,6 +4378,56 @@ body[data-story-year="5"]:not([data-play-mode="free"]):not(.fsv-hud-tools-open) 
 .fsv-craft-overlay textarea:focus {
   border-color: rgba(232, 196, 138, 0.72) !important;
   box-shadow: 0 0 0 2px rgba(214, 179, 126, 0.16);
+}
+
+/* === R50 Batch 1: 进出木屋暖暗纸帘呼吸转场 + 统一按钮轻触回弹 + 无障碍柔淡护栏 === */
+#cabin-transition-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 105;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 84% 78% at 50% 48%, rgba(36, 23, 14, 0.78) 0%, rgba(16, 10, 7, 0.94) 100%);
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#cabin-transition-veil.is-outdoor {
+  background: radial-gradient(ellipse 84% 78% at 50% 48%, rgba(14, 24, 42, 0.74) 0%, rgba(7, 13, 24, 0.92) 100%);
+}
+#cabin-transition-veil.is-active {
+  opacity: 0.72;
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.topbar .top-actions .glass-button:active,
+.topbar .top-actions > .hud-tools-wrap > .glass-button:active {
+  transform: translateY(0) scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diary-modal,
+  .mc-drawer,
+  .mc-drawer .mc-drawer-sec,
+  .papercraft-veil,
+  #cabin-transition-veil {
+    transition: opacity 150ms ease !important;
+    transform: none !important;
+  }
+  .papercraft-frame-wrap,
+  .diary-modal.is-visible .papercraft-frame-wrap,
+  .mc-drawer.is-open,
+  .xl-flip-leaf,
+  .xl-flip-leaf.is-flipping-out,
+  .xl-flip-leaf.is-flipping-in,
+  .topbar .top-actions .glass-button:hover,
+  .topbar .top-actions .glass-button:active,
+  .fsv-craft-overlay button:active,
+  .fsv-craft-overlay a:active {
+    transform: none !important;
+    animation: none !important;
+  }
+  .xl-flip-leaf::after {
+    display: none !important;
+  }
 }
 
 /* 3) 底部三行说明自动收拢成右下角极简 ? 暗铜小圆钮（把 90% 电影画面还给用户） */

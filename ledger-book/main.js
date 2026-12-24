@@ -2058,20 +2058,43 @@ function renderCloseReadCard() {
   }
 }
 
+let readCardHideTimer = null;
+let readCardHideHandler = null;
 function setCloseReadMode(enabled) {
   const canOpen = currentIndex >= 0 && currentIndex <= 5;
-  closeReadMode = !!(enabled && canOpen);
+  const next = !!(enabled && canOpen);
+  const wasOpen = closeReadMode;
+  closeReadMode = next;
   if (readBtn) {
     readBtn.classList.toggle('is-active', closeReadMode);
     readBtn.setAttribute('aria-pressed', String(closeReadMode));
     readBtn.textContent = closeReadMode ? '还原视角' : '细读文字';
   }
   if (readCard) {
+    // 可随时打断上一次退场收尾，绝不因连点卡死
+    if (readCardHideTimer) { clearTimeout(readCardHideTimer); readCardHideTimer = null; }
+    if (readCardHideHandler) { readCard.removeEventListener('transitionend', readCardHideHandler); readCardHideHandler = null; }
     if (closeReadMode) {
+      page5TitleFx.cancel();
       renderCloseReadCard();
       readCard.hidden = false;
-    } else {
-      readCard.hidden = true;
+      void readCard.offsetWidth;
+      readCard.classList.add('is-open');
+    } else if (!readCard.hidden) {
+      readCard.classList.remove('is-open');
+      const finishHide = () => {
+        if (readCardHideTimer) { clearTimeout(readCardHideTimer); readCardHideTimer = null; }
+        if (readCardHideHandler) { readCard.removeEventListener('transitionend', readCardHideHandler); readCardHideHandler = null; }
+        if (!closeReadMode) readCard.hidden = true;
+      };
+      readCardHideHandler = (ev) => {
+        if (ev.target === readCard && (ev.propertyName === 'opacity' || ev.propertyName === 'transform')) finishHide();
+      };
+      readCard.addEventListener('transitionend', readCardHideHandler);
+      readCardHideTimer = setTimeout(finishHide, 260);
+      if (wasOpen && readBtn && !readBtn.hidden) {
+        try { readBtn.focus({ preventScroll: true }); } catch (_) {}
+      }
     }
   }
 }

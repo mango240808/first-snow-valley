@@ -11,10 +11,11 @@ export const WORD_FADE_NODES = Object.freeze({
     node: 'truth_reveal',
     word: 'believe',
     keepIndices: Object.freeze([2, 3, 4]), // lie
+    effectStyle: 'retype', // 32 Retype 纸艺词根保留改字：保留 lie，斜划折隐余字
     durationMs: 2400,
-    holdMs: 1100,
-    exitMs: 520,
-    staggerMs: 120,
+    holdMs: 1200,
+    exitMs: 480,
+    staggerMs: 135,
     placement: 'center',
     veil: true,
     modal: true,
@@ -373,7 +374,7 @@ export function createWordFadeChoreo() {
     clearTimers(run);
     stopBloomCanvas();
     if (rootEl) {
-      rootEl.classList.remove('is-visible', 'is-animating', 'is-settled', 'is-exiting', 'is-whisper-visible', 'has-veil', 'is-modal', 'is-lower-third', 'is-center-upper');
+      rootEl.classList.remove('is-visible', 'is-animating', 'is-settled', 'is-exiting', 'is-whisper-visible', 'has-veil', 'is-modal', 'is-lower-third', 'is-center-upper', 'is-retype');
       rootEl.hidden = true;
       rootEl.dataset.node = '';
       rootEl.dataset.phase = 'idle';
@@ -476,6 +477,7 @@ export function createWordFadeChoreo() {
     if (cfg.modal) el.classList.add('is-modal');
     if (cfg.placement === 'lower-third') el.classList.add('is-lower-third');
     if (cfg.placement === 'center-upper') el.classList.add('is-center-upper');
+    if (cfg.effectStyle === 'retype') el.classList.add('is-retype');
 
     el.style.setProperty('--wf-fade-dur', `${singleFadeDur}ms`);
     el.style.setProperty('--wf-keep-dur', `${cfg.durationMs}ms`);
