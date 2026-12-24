@@ -1976,11 +1976,13 @@ function enterCabin({ instant = false } = {}) {
 
   // 确保木屋本身已从书页立起并保持开启
   cabin.entry.keepOpen = true;
+  cabin.entry.forceOpen = true;
   cabin.entry.spring.target = 1;
   cabin.entry.spring.x = 1;
   cabin.entry.spring.v = 0;
   cabin.entry.hinge.rotation.x = 0;
   cabin.entry.hinge.visible = true;
+  cabin.entry.hinge.updateMatrixWorld(true);
 
   // 保存外部漫游相机位姿
   if (!cabinFSM.savedPose) {
@@ -2031,6 +2033,7 @@ function exitCabin({ instant = false } = {}) {
     cabinFSM.state = CABIN_STATES.EXTERIOR_ROAM;
     cabin.ctrl.setOpenProgress(0.0, clock.elapsedTime);
     cabin.entry.keepOpen = false;
+    cabin.entry.forceOpen = false;
     if (cabinFSM.savedPose) {
       camera.position.copy(cabinFSM.savedPose.pos);
       camera.fov = cabinFSM.savedPose.fov;
@@ -2080,12 +2083,14 @@ function setCabinOpenProgress(t) {
     };
   }
   cabin.entry.keepOpen = clamped > 0;
+  cabin.entry.forceOpen = clamped > 0;
   if (clamped > 0) {
     cabin.entry.spring.target = 1;
     cabin.entry.spring.x = 1;
     cabin.entry.spring.v = 0;
     cabin.entry.hinge.rotation.x = 0;
     cabin.entry.hinge.visible = true;
+    cabin.entry.hinge.updateMatrixWorld(true);
   }
   cabinFSM.openT = clamped;
   cabinFSM.manualFreeze = clamped > 0 && clamped < 1;
@@ -3146,6 +3151,7 @@ function animate() {
       cabinFSM.openT = 0.0;
       cabinFSM.state = CABIN_STATES.EXTERIOR_ROAM;
       cabin.entry.keepOpen = false;
+      cabin.entry.forceOpen = false;
       cabinFSM.savedPose = null;
       syncCabinUI();
     }

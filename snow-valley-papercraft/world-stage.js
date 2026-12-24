@@ -503,6 +503,7 @@ export class PopUpStageManager {
     for (const it of this.items) {
       const aheadDist = playerZ - it.z;
       const shouldOpen =
+        !!it.forceOpen ||
         (aheadDist >= -it.foldBehind && aheadDist <= it.triggerAhead) ||
         (it.keepOpen && aheadDist <= it.triggerAhead);
 

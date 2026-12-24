@@ -26,6 +26,7 @@ import { createStarburstFx } from './starburst-fx.js?v=20261224r50b5';
 import { createTitleParticlesFx } from './title-particles-fx.js?v=20261224r50b5';
 import { initHelpGuide } from './ui-help-guide.js?v=20261224r51b1';
 import { createSeamlessTransitions } from './seamless-transitions.js?v=20261224r51b3';
+import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
@@ -4809,19 +4810,15 @@ float deckNoise(vec2 p){
   const starburstFx = createStarburstFx();
   const titleParticlesFx = createTitleParticlesFx();
   const seamlessFx = createSeamlessTransitions();
+  const snowPotFx = (typeof window !== 'undefined' && window.__fsvSnowPotFx) ? window.__fsvSnowPotFx : createSnowPotFx();
   const helpGuide = initHelpGuide({
     isIndoor: () => !!snowValley?.indoor,
     isMobile: () => !!isMobileMode,
     getPlayMode: () => (storyEngine.isEnabled() ? 'story' : 'free'),
     onOpenPouch: () => storyUI.openPouch?.(),
     onTriggerSnowPot: () => {
-      if (window.__fsvSnowPotFx?.openInteractive) {
-        window.__fsvSnowPotFx.openInteractive();
-      } else if (window.__fsvSnowPotFx?.open) {
-        window.__fsvSnowPotFx.open({ title: '雪夜花盆', subtitle: '雪粒从盆口升起 · 破框飘向冬夜' });
-      } else {
-        window.__christmas?.openBouquetSnowPot?.();
-      }
+      if (snowPotFx?.openInteractive) snowPotFx.openInteractive();
+      else snowPotFx?.open?.({ title: '雪夜花盆', subtitle: '雪粒从盆口升起 · 破框飘向冬夜' });
     },
     onTriggerTitleFx: () => titleParticlesFx.play(),
     onTriggerStarburst: () => starburstFx.play({ source: 'help-guide' }),

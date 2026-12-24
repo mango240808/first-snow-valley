@@ -38,18 +38,56 @@ const PULL_TAB_NAMES = ['微弱余烬', '温暖炉火', '热烈柴火'];
 /* ==================== 1. 离屏水彩手绘工具与双通道资产覆写槽 ==================== */
 const _texCache = new Map();
 const _overrideSlotTargets = new Map();
+const _overrideTexCache = new Map();
+let _overrideFilesMap = null;
 let _manifestChecked = false;
+let _overrideLoader = null;
+
+function applyOverrideToMats(slotName, fileRel, mats) {
+  if (!slotName || !fileRel || !mats || !mats.length) return;
+  const bindTex = (tex) => {
+    for (const m of mats) {
+      m.map = tex;
+      m.userData = m.userData || {};
+      m.userData.hasExternalOverride = true;
+      m.needsUpdate = true;
+    }
+  };
+  const cached = _overrideTexCache.get(slotName);
+  if (cached) {
+    bindTex(cached);
+    return;
+  }
+  const url = fileRel.startsWith('data:') || fileRel.startsWith('./')
+    ? fileRel
+    : `./assets/cutouts/interior/${fileRel}`;
+  if (!_overrideLoader) _overrideLoader = new THREE.TextureLoader();
+  _overrideLoader.load(url, (tex) => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    _overrideTexCache.set(slotName, tex);
+    const allMats = _overrideSlotTargets.get(slotName) || mats;
+    for (const m of allMats) {
+      m.map = tex;
+      m.userData = m.userData || {};
+      m.userData.hasExternalOverride = true;
+      m.needsUpdate = true;
+    }
+  });
+}
 
 function registerOverrideSlot(slotName, mat) {
   if (!slotName || !mat) return;
   if (!_overrideSlotTargets.has(slotName)) _overrideSlotTargets.set(slotName, []);
   _overrideSlotTargets.get(slotName).push(mat);
+  if (_overrideFilesMap && _overrideFilesMap[slotName]) {
+    applyOverrideToMats(slotName, _overrideFilesMap[slotName], [mat]);
+  }
 }
 
 export function checkInteriorAssetOverrides() {
   if (_manifestChecked || typeof window === 'undefined') return;
   _manifestChecked = true;
-  // 兼容 window.__PAPERCRAFT_INTERIOR_OVERRIDES 内存注入（支持 file:// 零网络报错）
   const memMap = window.__PAPERCRAFT_INTERIOR_OVERRIDES;
   if (memMap && typeof memMap === 'object') {
     applyOverrideFiles(memMap);
@@ -67,23 +105,13 @@ export function checkInteriorAssetOverrides() {
 }
 
 function applyOverrideFiles(filesMap) {
-  const loader = new THREE.TextureLoader();
+  if (!filesMap || typeof filesMap !== 'object') return;
+  _overrideFilesMap = filesMap;
   for (const [slot, fileRel] of Object.entries(filesMap)) {
     const mats = _overrideSlotTargets.get(slot);
-    if (!mats || !mats.length || !fileRel) continue;
-    const url = fileRel.startsWith('data:') || fileRel.startsWith('./')
-      ? fileRel
-      : `./assets/cutouts/interior/${fileRel}`;
-    loader.load(url, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      for (const m of mats) {
-        m.map = tex;
-        m.userData = m.userData || {};
-        m.userData.hasExternalOverride = true;
-        m.needsUpdate = true;
-      }
-    });
+    if (mats && mats.length && fileRel) {
+      applyOverrideToMats(slot, fileRel, mats);
+    }
   }
 }
 
@@ -2692,6 +2720,7 @@ export function createInteractiveCutawayCabin(scale = 1.12, { lowSpec = false } 
       clockChiming: clockChimeTimer > 0,
       stockingsPopped: stockingsTimer > 0,
       hoverAction: activeHoverAction,
+      overrideAppliedCount: _overrideTexCache.size,
     }),
   };
 }

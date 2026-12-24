@@ -490,15 +490,21 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (snowglobeIframeEl) {
         window.__story?.registerIframe?.(snowglobeIframeEl);
         const curSrc = snowglobeIframeEl.getAttribute("src");
+        const curSrcdoc = snowglobeIframeEl.getAttribute("srcdoc");
         const liftVeil = () => {
           if (sgVeilTimer) { clearTimeout(sgVeilTimer); sgVeilTimer = null; }
           sgWrap?.classList.remove("is-loading-veil");
         };
-        if (!curSrc || curSrc === "about:blank") {
+        if (!curSrcdoc && (!curSrc || curSrc === "about:blank")) {
           const baseSrc = snowglobeIframeEl.getAttribute("data-src") || "./snow-globe/index.html?v=20261224r51b1";
           snowglobeIframeEl.addEventListener("load", liftVeil, { once: true });
           sgVeilTimer = setTimeout(liftVeil, 340);
-          snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
+          if (typeof window !== "undefined" && window.__SNOWGLOBE_HTML) {
+            snowglobeIframeEl.removeAttribute("src");
+            snowglobeIframeEl.setAttribute("srcdoc", window.__SNOWGLOBE_HTML);
+          } else {
+            snowglobeIframeEl.setAttribute("src", appendModeToUrl(baseSrc));
+          }
         } else {
           sgVeilTimer = setTimeout(liftVeil, 110);
           try { snowglobeIframeEl.contentWindow?.postMessage({ type: "snowglobe-visibility", visible: true }, "*"); } catch (_) {}
@@ -1009,7 +1015,12 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           }
           ledgerIframeEl.addEventListener("load", liftLedgerVeil, { once: true });
           ledgerVeilTimer = setTimeout(liftLedgerVeil, 340);
-          ledgerIframeEl.setAttribute("src", targetSrc);
+          if (typeof window !== "undefined" && window.__LEDGER_HTML) {
+            ledgerIframeEl.removeAttribute("src");
+            ledgerIframeEl.setAttribute("srcdoc", window.__LEDGER_HTML);
+          } else {
+            ledgerIframeEl.setAttribute("src", targetSrc);
+          }
         } else {
           ledgerVeilTimer = setTimeout(liftLedgerVeil, 110);
           if (targetPageIdx !== null) {
@@ -1065,9 +1076,15 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       if (papercraftIframeEl) {
         window.__story?.registerIframe?.(papercraftIframeEl);
         const currentSrc = papercraftIframeEl.getAttribute("src");
-        if (!currentSrc || currentSrc === "about:blank") {
+        const currentSrcdoc = papercraftIframeEl.getAttribute("srcdoc");
+        if (!currentSrcdoc && (!currentSrc || currentSrc === "about:blank")) {
           const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261224r51b5";
-          papercraftIframeEl.setAttribute("src", appendModeToUrl(targetSrc));
+          if (typeof window !== "undefined" && window.__PC_HTML) {
+            papercraftIframeEl.removeAttribute("src");
+            papercraftIframeEl.setAttribute("srcdoc", window.__PC_HTML);
+          } else {
+            papercraftIframeEl.setAttribute("src", appendModeToUrl(targetSrc));
+          }
         } else {
           try { papercraftIframeEl.contentWindow?.postMessage({ type: "papercraft-visibility", visible: true }, "*"); } catch (_) {}
         }
