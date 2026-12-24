@@ -12,29 +12,53 @@ import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
  */
 
 function makePathAlphaTexture() {
+  const W = 256, H = 512;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = W;
+  c.height = H;
   const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 128, 0);
-  g.addColorStop(0.0, 'rgba(255,255,255,0)');
-  g.addColorStop(0.18, 'rgba(255,255,255,0.68)');
-  g.addColorStop(0.50, 'rgba(255,255,255,0.92)');
-  g.addColorStop(0.82, 'rgba(255,255,255,0.68)');
-  g.addColorStop(1.0, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  // 细微雪辙噪点
-  for (let i = 0; i < 650; i++) {
-    const x = 18 + Math.random() * 92;
-    const y = Math.random() * 128;
-    ctx.fillStyle = i % 2 ? 'rgba(200,220,245,0.16)' : 'rgba(130,160,198,0.12)';
-    ctx.fillRect(x, y, 2 + Math.random() * 4, 2 + Math.random() * 5);
+  // 注意：Three.js MeshStandardMaterial.alphaMap 读取绿色通道 (.g)，必须用黑(#000)→白(#fff)灰度绘制！
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+  // 1) 横向左右双边黑→白→黑羽化
+  const gx = ctx.createLinearGradient(0, 0, W, 0);
+  gx.addColorStop(0.0,  '#000000');
+  gx.addColorStop(0.16, '#a8a8a8');
+  gx.addColorStop(0.30, '#f2f2f2');
+  gx.addColorStop(0.50, '#ffffff');
+  gx.addColorStop(0.70, '#f2f2f2');
+  gx.addColorStop(0.84, '#a8a8a8');
+  gx.addColorStop(1.0,  '#000000');
+  ctx.fillStyle = gx;
+  ctx.fillRect(0, 0, W, H);
+  // 2) 用 multiply 叠加纵向首尾黑→白→黑灰度羽化，确保 .g 通道在起点与木屋终点彻底归零！
+  ctx.globalCompositeOperation = 'multiply';
+  const gy = ctx.createLinearGradient(0, 0, 0, H);
+  gy.addColorStop(0.0,  '#000000');
+  gy.addColorStop(0.10, '#c8c8c8');
+  gy.addColorStop(0.18, '#ffffff');
+  gy.addColorStop(0.82, '#ffffff');
+  gy.addColorStop(0.90, '#c8c8c8');
+  gy.addColorStop(1.0,  '#000000');
+  ctx.fillStyle = gy;
+  ctx.fillRect(0, 0, W, H);
+  // 细微踩雪灰度噪点
+  ctx.globalCompositeOperation = 'source-over';
+  let s = 1337;
+  const nr = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) {
+    const x = 44 + nr() * (W - 88);
+    const y = 70 + nr() * (H - 140);
+    const r = 1.6 + nr() * 3.8;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(130,130,130,0.08)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r * 0.85, r * 1.5, (nr() - 0.5) * 0.4, 0, Math.PI * 2);
+    ctx.fill();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 14);
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.channel = 1; // 绑定独立全路程 uv1，与高频平铺扫描雪 PBR uv0 解耦
   return tex;
 }
 
@@ -117,11 +141,16 @@ export function buildBridgeToCabinPath({
   const curve = new THREE.CatmullRomCurve3(ctrl3D, false, 'catmullrom', 0.45);
   const totalLen = curve.getLength();
 
-  // ── 1. 踩实微蓝雪径带（紧贴地形 + 羽化透明边缘）──
-  const SEGS = Math.max(48, Math.round(totalLen * 1.4));
-  const PATH_HALF_W = 1.28;
+  // ── 1. Round 44: 7 列横截面 3D 双雪埂微凹厚雪小径（两侧雪埂自然隆起 + 中央压实微凹踏雪槽 + 扫描雪 PBR）──
+  const SEGS = Math.max(76, Math.round(totalLen * 2.2));
+  const PATH_HALF_W = 1.56;
+  // 横截面 7 采样点：外沿羽化贴地 -> 两侧厚雪埂脊 -> 踩实肩坡 -> 中央微凹踏槽
+  const X_PROF = [-1.0, -0.78, -0.50, 0.0, 0.50, 0.78, 1.0];
+  const COLS = X_PROF.length;
   const rPos = [];
   const rUv = [];
+  const rUv1 = [];
+  const rCol = [];
   const rIdx = [];
   const _pt = new THREE.Vector3();
   const _tan = new THREE.Vector3();
@@ -133,36 +162,75 @@ export function buildBridgeToCabinPath({
     curve.getPointAt(u, _pt);
     curve.getTangentAt(u, _tan).setY(0).normalize();
     _right.crossVectors(_up, _tan).normalize();
-    const wMod = PATH_HALF_W * (0.94 + 0.12 * Math.sin(u * Math.PI * 5.0));
-    for (let j = 0; j < 2; j++) {
-      const side = j === 0 ? -1 : 1;
-      const vx = _pt.x + _right.x * side * wMod;
-      const vz = _pt.z + _right.z * side * wMod;
-      const vy = sampleGround(vx, vz) + 0.028;
-      rPos.push(vx, vy, vz);
-      rUv.push(j, u * (totalLen / 3.2));
+    // 两端（桥头/门廊）平滑收平，避免突兀雪台阶
+    const endTaper = Math.min(1.0, Math.min(u / 0.11, (1.0 - u) / 0.11));
+    const wMod = PATH_HALF_W * (0.94 + 0.11 * Math.sin(u * Math.PI * 5.0) + 0.05 * Math.cos(u * Math.PI * 11.0));
+    const driftL = 0.088 + 0.036 * Math.sin(u * 29.0 + 0.4) + 0.018 * Math.cos(u * 53.0);
+    const driftR = 0.088 + 0.036 * Math.cos(u * 27.0 - 0.8) + 0.018 * Math.sin(u * 49.0);
+    for (let j = 0; j < COLS; j++) {
+      const f = X_PROF[j]; // -1..1
+      const vx = _pt.x + _right.x * f * wMod;
+      const vz = _pt.z + _right.z * f * wMod;
+      const gY = sampleGround(vx, vz);
+      let lift = 0.0;
+      let cr = 0.80, cg = 0.86, cb = 0.94;
+      const absF = Math.abs(f);
+      if (absF >= 0.99) {
+        // 外边缘沉入地面 1.5cm，配合四边羽化 alpha 实现零接缝消失
+        lift = -0.015;
+        cr = 0.74; cg = 0.82; cb = 0.92;
+      } else if (absF > 0.65) {
+        // 两侧自然推雪隆起厚雪埂（色温与山谷冷蓝雪坡对齐，绝不发死白！）
+        lift = (f < 0 ? driftL : driftR) * endTaper + 0.010;
+        cr = 0.83; cg = 0.89; cb = 0.96;
+      } else if (absF > 0.25) {
+        // 踏道内肩过渡斜坡
+        lift = 0.030 * endTaper + 0.008;
+        cr = 0.73; cg = 0.81; cb = 0.91;
+      } else {
+        // 中央踩实压紧雪槽（略带冷蓝阴影凹感 + 微幅起伏）
+        lift = 0.014 + 0.005 * Math.sin(u * 42.0);
+        cr = 0.66; cg = 0.75; cb = 0.87;
+      }
+      rPos.push(vx, gY + lift, vz);
+      rUv.push(f * 0.5 + 0.5, u * (totalLen / 3.0));
+      rUv1.push(f * 0.5 + 0.5, u);
+      rCol.push(cr, cg, cb);
     }
     if (i < SEGS) {
-      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      rIdx.push(a, c, b, b, c, d);
+      for (let j = 0; j < COLS - 1; j++) {
+        const a = i * COLS + j;
+        const b = a + 1;
+        const c = a + COLS;
+        const d = c + 1;
+        rIdx.push(a, c, b, b, c, d);
+      }
     }
   }
   const ribbonGeo = new THREE.BufferGeometry();
   ribbonGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
   ribbonGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUv, 2));
+  ribbonGeo.setAttribute('uv1', new THREE.Float32BufferAttribute(rUv1, 2));
+  ribbonGeo.setAttribute('color', new THREE.Float32BufferAttribute(rCol, 3));
   ribbonGeo.setIndex(rIdx);
   ribbonGeo.computeVertexNormals();
 
+  const snowPBR = pbrSuite?.snow ? pbrSuite.snow.cloneWithRepeat(1.4, Math.max(8, Math.round(totalLen * 0.55))) : null;
   const ribbonMat = new THREE.MeshStandardMaterial({
-    color: 0xc5daf0,
-    roughness: 0.68,
+    color: 0xc2d2e6,
+    vertexColors: true,
+    map: snowPBR ? snowPBR.albedo : null,
+    normalMap: snowPBR ? snowPBR.normal_gl : null,
+    normalScale: new THREE.Vector2(0.82, 0.82),
+    roughnessMap: snowPBR ? snowPBR.orm : null,
+    roughness: 0.88,
     metalness: 0.02,
     alphaMap: makePathAlphaTexture(),
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.84,
     depthWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
+    polygonOffsetFactor: -1,
   });
   if (csm) {
     try { csm.setupMaterial(ribbonMat); } catch (_) {}
@@ -247,7 +315,43 @@ export function buildBridgeToCabinPath({
   stones.computeBoundingBox();
   pathKitProcGroup.add(stones);
 
-  // ── 3. 合批：路缘风化原木护桩 + 垂坠麻绳 + 4 盏锻铁雪径柱灯 ──
+  // 2.5) Round 44: 沿雪埂脚沿与踏步石边缘半埋 ~88 颗粗凿小碎石（1 个 InstancedMesh 合批，自然咬合踏石与雪坡）
+  const pebbleGeo = new THREE.DodecahedronGeometry(0.11, 1);
+  const pbAttr = pebbleGeo.attributes.position;
+  for (let i = 0; i < pbAttr.count; i++) {
+    const px = pbAttr.getX(i), py = pbAttr.getY(i), pz = pbAttr.getZ(i);
+    const jg = 0.82 + 0.24 * Math.sin(px * 22.0 + py * 17.0) * Math.cos(pz * 19.0);
+    pbAttr.setXYZ(i, px * jg * 1.15, py * jg * 0.56, pz * jg * 0.92);
+  }
+  pebbleGeo.computeVertexNormals();
+  const pebbleCount = 88;
+  const pebbles = new THREE.InstancedMesh(pebbleGeo, stoneMat, pebbleCount);
+  pebbles.castShadow = false;
+  pebbles.receiveShadow = true;
+  for (let i = 0; i < pebbleCount; i++) {
+    const u = 0.03 + rnd() * 0.93;
+    curve.getPointAt(u, _pt);
+    curve.getTangentAt(u, _tan).setY(0).normalize();
+    _right.crossVectors(_up, _tan).normalize();
+    const side = i % 2 === 0 ? -1 : 1;
+    // 分布在踏石外侧与雪埂内脚（0.52m ~ 1.24m）
+    const lat = side * (0.52 + rnd() * 0.72);
+    const px = _pt.x + _right.x * lat;
+    const pz = _pt.z + _right.z * lat;
+    const py = sampleGround(px, pz);
+    vPos.set(px, py + 0.018 + rnd() * 0.025, pz);
+    q.setFromEuler(eu.set((rnd() - 0.5) * 0.45, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.45));
+    const ps = 0.55 + rnd() * 1.15;
+    vScl.set(ps, ps * (0.65 + rnd() * 0.45), ps * (0.8 + rnd() * 0.4));
+    m4.compose(vPos, q, vScl);
+    pebbles.setMatrixAt(i, m4);
+  }
+  pebbles.instanceMatrix.needsUpdate = true;
+  pebbles.computeBoundingBox();
+  pebbles.computeBoundingSphere();
+  root.add(pebbles);
+
+  // ── 3. 合批：路缘风化原木护桩 + 全段贯通垂坠麻绳 + 4 盏锻铁雪径柱灯 ──
   const woodGeos = [];
   const postProcWoodGeos = [];
   const postProcSnowGeos = [];
@@ -265,8 +369,8 @@ export function buildBridgeToCabinPath({
     arr.push(g);
   };
 
-  // 沿小路两侧布置风化原木矮桩与麻绳
-  const postU = [0.10, 0.24, 0.38, 0.52, 0.66, 0.80, 0.92];
+  // Round 44: 沿小路两侧加密布置 10 组风化原木护桩（从 u=0.14 起，为桥头 u=0.065 路标预留 >2.2m 净空，绝不穿模！）
+  const postU = [0.14, 0.22, 0.30, 0.38, 0.46, 0.54, 0.62, 0.70, 0.78, 0.86, 0.92];
   const prevTop = { '-1': null, '1': null };
   const postMatrices = [];
   for (let idx = 0; idx < postU.length; idx++) {
@@ -275,14 +379,14 @@ export function buildBridgeToCabinPath({
     curve.getTangentAt(u, _tan).setY(0).normalize();
     _right.crossVectors(_up, _tan).normalize();
     for (const side of [-1, 1]) {
-      const px = _pt.x + _right.x * side * 1.48;
-      const pz = _pt.z + _right.z * side * 1.48;
+      const px = _pt.x + _right.x * side * 1.50;
+      const pz = _pt.z + _right.z * side * 1.50;
       const py = sampleGround(px, pz);
-      const h = 0.86 + (idx % 2) * 0.08;
-      const tiltX = (rnd() - 0.5) * 0.04;
-      const tiltZ = (rnd() - 0.5) * 0.04;
-      pushG(postProcWoodGeos, new THREE.CylinderGeometry(0.058, 0.072, h, 8), px, py + h * 0.5 - 0.06, pz, tiltX, 0, tiltZ);
-      pushG(postProcSnowGeos, new THREE.SphereGeometry(0.085, 7, 5), px, py + h - 0.04, pz, 0, 0, 0, 1.15, 0.45, 1.15);
+      const h = 0.86 + (idx % 2) * 0.06;
+      const tiltX = (rnd() - 0.5) * 0.035;
+      const tiltZ = (rnd() - 0.5) * 0.035;
+      pushG(postProcWoodGeos, new THREE.CylinderGeometry(0.058, 0.072, h, 10), px, py + h * 0.5 - 0.06, pz, tiltX, 0, tiltZ);
+      pushG(postProcSnowGeos, new THREE.SphereGeometry(0.088, 12, 8), px, py + h - 0.04, pz, 0, 0, 0, 1.15, 0.46, 1.15);
       // 记录 3A PathPost_Oak 实例矩阵（铁环朝向小路切线方向方便牵麻绳）
       const postYaw = Math.atan2(_tan.x, _tan.z) + (side > 0 ? 0 : Math.PI);
       q.setFromEuler(eu.set(tiltX, postYaw, tiltZ));
@@ -290,13 +394,16 @@ export function buildBridgeToCabinPath({
       vScl.set(1.0, h / 0.90, 1.0);
       postMatrices.push(new THREE.Matrix4().compose(vPos, q, vScl));
 
-      const topPt = new THREE.Vector3(px, py + h - 0.16, pz);
-      // 每隔一段牵一条自然垂坠麻绳
-      if (prevTop[side] && idx % 2 === 1) {
-        const mid = prevTop[side].clone().lerp(topPt, 0.5);
-        mid.y -= 0.20;
-        const rCurve = new THREE.CatmullRomCurve3([prevTop[side], mid, topPt]);
-        pushG(ropeGeos, new THREE.TubeGeometry(rCurve, 10, 0.014, 5, false), 0, 0, 0);
+      const topPt = new THREE.Vector3(px, py + h - 0.15, pz);
+      // 全段连续自然悬链线垂坠粗麻绳（避开最后门廊出口一档过窄不拉死）
+      if (prevTop[side]) {
+        const spanD = prevTop[side].distanceTo(topPt);
+        const sag = Math.min(0.32, Math.max(0.14, spanD * 0.055));
+        const p25 = prevTop[side].clone().lerp(topPt, 0.25); p25.y -= sag * 0.72;
+        const mid = prevTop[side].clone().lerp(topPt, 0.50); mid.y -= sag;
+        const p75 = prevTop[side].clone().lerp(topPt, 0.75); p75.y -= sag * 0.72;
+        const rCurve = new THREE.CatmullRomCurve3([prevTop[side], p25, mid, p75, topPt]);
+        pushG(ropeGeos, new THREE.TubeGeometry(rCurve, 14, 0.0175, 6, false), 0, 0, 0);
       }
       prevTop[side] = topPt;
     }
@@ -453,12 +560,12 @@ export function buildBridgeToCabinPath({
     if (trailFilInst) { trailFilInst.instanceMatrix.needsUpdate = true; trailFilInst.computeBoundingBox(); trailFilInst.computeBoundingSphere(); }
   }
 
-  // ── 4. 桥头木质双箭指路牌（← 暖炉木屋 / 星云圣诞岛 →）+ 微风摇曳铜风铃 ──
-  curve.getPointAt(0.08, _pt);
-  curve.getTangentAt(0.08, _tan).setY(0).normalize();
+  // ── 4. 桥头木质双箭指路牌（← 暖炉木屋 / 星云圣诞岛 →）+ 微风摇曳铜风铃（避开首根护桩留足净空）──
+  curve.getPointAt(0.065, _pt);
+  curve.getTangentAt(0.065, _tan).setY(0).normalize();
   _right.crossVectors(_up, _tan).normalize();
-  const signX = _pt.x - _right.x * 1.72;
-  const signZ = _pt.z - _right.z * 1.72;
+  const signX = _pt.x - _right.x * 2.02;
+  const signZ = _pt.z - _right.z * 2.02;
   const signY = sampleGround(signX, signZ);
   const signYaw = Math.atan2(_tan.x, _tan.z) + Math.PI * 0.5;
 

@@ -1729,8 +1729,8 @@
       "file": "trail_signpost.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "blender_sculpt_nordic_p2_cycles_gi",
-      "compression": "webp",
+      "source": "blender53_nordic_signpost_r44_aaa",
+      "compression": "meshopt+webp",
       "texMaxRes": 1024,
       "keepParts": true,
       "partNames": [
@@ -1739,18 +1739,18 @@
       ],
       "groundOffsetY": 0,
       "rawKB": 2553,
-      "sizeKB": 441.7,
-      "triangles": 8240,
+      "sizeKB": 373.7,
+      "triangles": 7450,
       "parts": {
-        "Signpost_Body": 2504,
-        "Signpost_Chime": 1312
+        "Signpost_Body": 8102,
+        "Signpost_Chime": 468
       },
-      "buildSec": 18.46,
+      "buildSec": 6.5,
       "lod0File": "trail_signpost_lod0.glb",
-      "lod0Triangles": 22896,
-      "lod0Bytes": 823576,
-      "lod0SizeKB": 804.3,
-      "bytes": 452292
+      "lod0Triangles": 8570,
+      "lod0Bytes": 826088,
+      "lod0SizeKB": 806.7,
+      "bytes": 382664
     },
     "jack_in_box": {
       "slot": "jack_in_box",

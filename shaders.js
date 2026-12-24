@@ -814,26 +814,28 @@ void main(){
     col += vec3(1.0, 0.82, 0.62) * uSunColor * backScatter * svHere * (0.075 + 0.065 * uCinematicOptics);
   }
 
-  // 近景高密冰晶微面元星点闪光：流畅/高画质 15m 内、电影级 22m 内执行，远处整块跳过
+  // Round 44: 稀疏物理冰晶微面元星点闪光（仅 24% 晶粒随机激活 + 锐利高光角，彻底告别全覆盖撒盐砂纸感）
   float glintMaxD = max(uGlintMaxDist, 12.0);
   if (dist < glintMaxD) {
-    float sparkM = max(snowM, wetM * 0.18) * smoothstep(glintMaxD, 1.4, dist);
+    float sparkM = max(snowM, wetM * 0.16) * smoothstep(glintMaxD, 1.6, dist);
     if (sparkM > 0.003) {
       float nightS = clamp((0.02 - uSunDir.y) * 9.0, 0.0, 1.0);
       vec3 glintLightDir = mix(uSunDir, normalize(vec3(-0.42, 0.62, 0.66)), nightS);
       vec3 hv = safeNorm(glintLightDir - vd);
-      vec2 microCell = floor(vWp.xz * 135.0);
+      vec2 microCell = floor(vWp.xz * 78.0);
+      float cellOn1 = step(0.76, hash12(microCell + vec2(3.1, 7.4)));
       vec2 rndN = hash22(microCell) * 2.0 - 1.0;
-      vec3 facetN = safeNorm(N + vec3(rndN.x * 0.50, 0.0, rndN.y * 0.50));
-      float microHit = safePow(clamp(dot(facetN, hv), 0.0, 1.0), 240.0);
-      vec2 microCell2 = floor(vWp.xz * 82.0 + vec2(17.3, 9.1));
+      vec3 facetN = safeNorm(N + vec3(rndN.x * 0.46, 0.0, rndN.y * 0.46));
+      float microHit = cellOn1 * safePow(clamp(dot(facetN, hv), 0.0, 1.0), 380.0);
+      vec2 microCell2 = floor(vWp.xz * 46.0 + vec2(17.3, 9.1));
+      float cellOn2 = step(0.78, hash12(microCell2 + vec2(11.7, 2.3)));
       vec2 rndN2 = hash22(microCell2) * 2.0 - 1.0;
-      vec3 facetN2 = safeNorm(N + vec3(rndN2.x * 0.44, 0.0, rndN2.y * 0.44));
-      float microHit2 = safePow(clamp(dot(facetN2, hv), 0.0, 1.0), 240.0) * 0.65;
-      float glint = (microHit + microHit2) * sparkM * (2.6 + 0.9 * uCinematicOptics);
-      vec3 glintCol = mix(uSunColor * (0.42 + 0.85 * svHere), vec3(0.68, 0.90, 1.0) * 2.35, nightS);
+      vec3 facetN2 = safeNorm(N + vec3(rndN2.x * 0.42, 0.0, rndN2.y * 0.42));
+      float microHit2 = cellOn2 * safePow(clamp(dot(facetN2, hv), 0.0, 1.0), 340.0) * 0.62;
+      float glint = (microHit + microHit2) * sparkM * (1.85 + 0.65 * uCinematicOptics);
+      vec3 glintCol = mix(uSunColor * (0.42 + 0.85 * svHere), vec3(0.68, 0.90, 1.0) * 2.15, nightS);
       float nearTreeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.08) * uTreeGlow * nightS;
-      glintCol = mix(glintCol, uTreeGlowColor * 2.55, clamp(nearTreeWarm * 0.82, 0.0, 0.82));
+      glintCol = mix(glintCol, uTreeGlowColor * 2.35, clamp(nearTreeWarm * 0.82, 0.0, 0.82));
       col += glintCol * glint;
     }
   }
@@ -1008,17 +1010,36 @@ void main(){
     float ndvIce = clamp(dot(iceN, -vd), 0.0, 1.0);
     float fresIce = 0.02 + 0.98 * safePow(1.0 - ndvIce, 5.0);
 
-    // 纯物理厚冰下冰川河水透射底色（深冷剔透黑冰，彻底去除暖棕底色，让 SSR 烟花与圣诞树彩色倒影极度鲜明）
+    // 纯物理厚冰下冰川河水透射底色（深冷剔透黑冰 + 双层视差冻冰气泡群 + 细锐应力裂纹 + 近岸厚冻雪冰棚过渡）
     float deepCrackLum = smoothstep(0.48, 0.84, dot(iceAlbDeep, vec3(0.33)));
     float topCrackLum  = smoothstep(0.56, 0.88, dot(iceAlbTop, vec3(0.33)));
+    // 锐利细裂纹高光（增强厚冰冻结张力感）
+    float stressCrack = smoothstep(0.70, 0.92, dot(iceAlbTop, vec3(0.33))) * 0.65
+                      + smoothstep(0.68, 0.90, dot(iceAlbDeep, vec3(0.33))) * 0.45;
+    // 双层视差冰封气泡群（浅层细白泡 + 深层冰蓝折射泡，仅近中景 90m 内采样）
+    float iceBubbles = 0.0;
+    if (dist < 90.0) {
+      float bubFade = smoothstep(90.0, 10.0, dist);
+      float b1 = smoothstep(0.78, 0.93, texture2D(uProcNoise, p * 0.68 + paraOff * 0.45).b);
+      float b2 = smoothstep(0.80, 0.95, texture2D(uProcNoise, p * 1.24 + paraOff * 1.55 + vec2(0.43, 0.29)).b);
+      iceBubbles = (b1 * 0.65 + b2 * 0.45) * bubFade * (1.0 - frostPatch * 0.7);
+    }
+    // 近岸浅水厚冻雪冰棚（depth0 < 0.44m 平滑过渡为磨砂岸雪，消除水岸黑边硬缝）
+    float shoreShelf = smoothstep(0.44, 0.04, depth0);
+    frostPatch = clamp(max(frostPatch, shoreShelf * 0.92), 0.0, 1.0);
+    rawIceRough = clamp(mix(min(iceOrmTop.g * 0.32, 0.14), 0.88, frostPatch), 0.05, 0.92);
+    iceRough = geometricSpecularAA(iceN, rawIceRough);
+    iceGloss = 1.0 - iceRough;
+
     vec3 subGlacialWater = mix(vec3(0.026, 0.062, 0.125), vec3(0.006, 0.020, 0.052), smoothstep(0.06, 1.65, depth0));
-    // 厚冰内部柔和气泡与次级视差裂纹折射纵深
     vec3 clearIceAlb = mix(subGlacialWater, iceAlbTop * vec3(0.14, 0.25, 0.42), 0.36);
     clearIceAlb += vec3(0.06, 0.14, 0.24) * deepCrackLum * (0.30 + 0.50 * iceGloss);
-    clearIceAlb += vec3(0.12, 0.20, 0.32) * topCrackLum * 0.32;
-    // 表层哑光霜雪斑块高反照率（与深冷透明冰形成鲜明漫反射 vs 镜面粗糙度对比）
-    vec3 frostAlb = vec3(0.62, 0.70, 0.82) * mix(0.88, 1.06, iceOrmTop.r);
-    vec3 iceBase = mix(clearIceAlb, frostAlb, frostPatch * 0.86);
+    clearIceAlb += vec3(0.12, 0.20, 0.32) * topCrackLum * 0.34;
+    clearIceAlb += vec3(0.24, 0.38, 0.54) * stressCrack * 0.24;
+    clearIceAlb += vec3(0.36, 0.52, 0.68) * iceBubbles * 0.38;
+    // 表层哑光霜雪斑块与近岸冰棚高反照率
+    vec3 frostAlb = mix(vec3(0.62, 0.70, 0.82), vec3(0.76, 0.82, 0.91), shoreShelf * 0.65) * mix(0.88, 1.06, iceOrmTop.r);
+    vec3 iceBase = mix(clearIceAlb, frostAlb, frostPatch * 0.88);
 
     float iceSv = sv * csmRiver;
     float iceNdl = max(dot(iceN, uSunDir), 0.0);
@@ -2021,23 +2042,24 @@ void main(){
   if (!gl_FrontFacing) N = -N;
   N = normalize(mix(N, normalize(vSN), 0.42));   // blend card normal with crown wrap
 
-  // evergreen palette: 北欧冰川雪谷深墨绿偏冷蓝针叶，融入山谷薄雾拉出宏伟尺度感
-  vec3 deep = vec3(0.013, 0.036, 0.036);
-  vec3 mid  = vec3(0.030, 0.068, 0.056);
-  vec3 lit  = vec3(0.066, 0.118, 0.072);
+  // evergreen palette: 北欧冰川雪谷深墨绿偏冷蓝针叶（统一全谷深沉冷杉基调，去黄嫩感）
+  vec3 deep = vec3(0.011, 0.032, 0.034);
+  vec3 mid  = vec3(0.024, 0.056, 0.050);
+  vec3 lit  = vec3(0.046, 0.088, 0.062);
   vec3 alb = mix(deep, mid, vOcc);
-  alb = mix(alb, lit, smoothstep(0.55, 1.0, t)*0.42);               // new growth on frond tips
+  alb = mix(alb, lit, smoothstep(0.55, 1.0, t)*0.36);               // subtle tip variation
   alb = mix(alb, alb*vec3(1.2, 1.32, 0.78) + vec3(0.015, 0.025, 0.0),
             clamp(uGreen, 0.0, 1.0)*0.45);                           // spring flush
   alb *= 0.80 + 0.42*fract(vLeaf.x*7.0 + vLeaf.z);                   // per-frond variation
   alb *= 0.72 + 0.28*m;                                             // self-shadow within the spray
 
-  // winter: 有机厚雪层压在朝上松枝表面（单次预烘焙噪声查表取代 5 层 FBM，大幅加速全部松针像素）
+  // winter: 有机厚雪层 + 高海拔雾凇渐变（relAlt > 20m 山坡冷杉逐渐挂霜，呈现垂直山地气候层次）
   float winter = max(max(1.0 - smoothstep(0.0, 1.05, uSeasonT), smoothstep(3.05, 3.95, uSeasonT)), uWinter);
   float clump = texture2D(uProcNoise, vWp.xz * 0.045 + vec2(vLeaf.x * 0.37, vLeaf.z * 0.29)).r;
   float underBranchMask = gl_FrontFacing ? 1.0 : 0.32; // 仰视枝底露深邃墨绿针叶
+  float altRime = smoothstep(20.0, 56.0, vWp.y - uWaterY) * 0.42 * winter;
   float snow = winter * underBranchMask * smoothstep(0.14, 0.56, N.y + (clump - 0.46) * 0.30) * (0.24 + 0.76 * vOcc);
-  snow = clamp(snow * 1.12, 0.0, 0.92);
+  snow = clamp(snow * 1.12 + altRime * (0.45 + 0.55 * vOcc), 0.0, 0.94);
   alb = mix(alb, vec3(0.88, 0.92, 0.98), snow);
 
   // 拉开树冠深处暗部与外层受光层次
@@ -2254,41 +2276,45 @@ void main(){
 
   float ao = 1.0;
   float snowMask = 0.0;
+  // Round 44: 高海拔雾凇渐变（>20m 山坡冷杉枝梢自然结白霜，拉开河谷与高坡气候层次）
+  float altRime = smoothstep(20.0, 56.0, vWp.y - uWaterY) * 0.44;
   if (uIsFoliageCard > 0.5) {
     if (uHasV4Meta > 0.5) {
-      // ── v4 写实冷杉分支：ORM.B 精确枕雪遮罩 + 顶点径向内腔 AO + 高反差雪绿分层 ──
+      // ── v4 写实冷杉分支：ORM.B 精确枕雪遮罩 + 顶点径向内腔 AO + 高反差雪绿分层 + 高海拔雾凇 ──
       float upCatch = smoothstep(-0.18, 0.34, baseN.y);
-      snowMask = clamp(orm.b * vV4Attr.z * mix(0.62, 1.08, upCatch), 0.0, 1.0);
+      snowMask = clamp(orm.b * vV4Attr.z * mix(0.62, 1.08, upCatch) + altRime * (0.45 + 0.55 * vV4Attr.y), 0.0, 1.0);
       // 针叶自然色相微差（深邃北欧冷杉蓝绿 vs 偏苍松墨绿），雪垫保持清净冷白高反差
-      vec3 firTint = mix(vec3(0.84, 1.00, 0.96), vec3(1.06, 0.98, 0.86), h1);
-      vec3 needleAlb = alb * firTint * (0.82 + 0.30 * h2);
-      vec3 snowAlb = mix(alb, vec3(0.82, 0.88, 0.94), 0.38) * (0.94 + 0.10 * h2);
+      vec3 firTint = mix(vec3(0.80, 0.96, 0.94), vec3(0.98, 0.92, 0.82), h1);
+      vec3 needleAlb = alb * firTint * (0.78 + 0.28 * h2);
+      vec3 snowAlb = mix(alb, vec3(0.82, 0.88, 0.94), 0.42) * (0.94 + 0.10 * h2);
       alb = mix(needleAlb, snowAlb, snowMask);
 
-      // 真实树冠内腔纵深 AO：白天保持 0.28~1.0 极强立体暗腔（绝不发粉！），雪夜温和托底显青松绿
+      // 真实树冠内腔纵深 AO + 底层树井冷影接地
       float texAO = mix(0.42, 1.05, orm.r);
       float cavAO = clamp(vV4Attr.x, 0.28, 1.0);
-      float rawAO = clamp(texAO * mix(cavAO, 1.0, snowMask * 0.45), 0.28, 1.05);
-      ao = mix(rawAO, mix(0.56, 1.06, rawAO), nightM * 0.72);
+      float treeWellAO = mix(0.74, 1.0, smoothstep(0.0, 1.6, vLocalY));
+      float rawAO = clamp(texAO * mix(cavAO, 1.0, snowMask * 0.45) * treeWellAO, 0.26, 1.05);
+      ao = mix(rawAO, mix(0.54, 1.06, rawAO), nightM * 0.72);
       // 背面/枝底仅温和压暗，保证林下仰视清晰见绿叶与木枝、不糊成黑剪影
       if (!gl_FrontFacing) ao *= mix(0.86, 0.96, nightM);
     } else {
-      // 向下兼容现役灌木 / 幼苗 / 冬草丛
+      // 向下兼容现役灌木 / 幼苗 / 冬草丛：校沉偏嫩浅绿为统一北欧深冷杉墨绿，消除河岸荧光浅绿突兀感
       float lum = dot(alb, vec3(0.30, 0.55, 0.15));
-      snowMask = smoothstep(0.30, 0.58, lum);
-      vec3 needleTint = mix(vec3(0.84, 0.98, 0.92), vec3(1.02, 0.98, 0.90), h1);
-      alb = mix(alb * needleTint * (0.82 + 0.24 * h2), alb * vec3(0.92, 0.96, 1.0), snowMask);
+      snowMask = clamp(smoothstep(0.30, 0.58, lum) + altRime * 0.55, 0.0, 1.0);
+      vec3 needleTint = mix(vec3(0.54, 0.72, 0.68), vec3(0.68, 0.76, 0.64), h1);
+      alb = mix(alb * needleTint * (0.70 + 0.22 * h2), mix(alb, vec3(0.86, 0.92, 0.98), 0.35), snowMask);
       float hScale = max(uCrownHeightScale, 0.05);
-      ao = mix(0.56, 1.05, orm.r) * mix(0.68, 1.04, clamp(vLocalY * hScale + 0.32, 0.0, 1.0));
-      ao = mix(ao, mix(0.50, 1.02, ao), nightM * 0.5);
+      ao = mix(0.54, 1.04, orm.r) * mix(0.60, 1.04, clamp(vLocalY * hScale + 0.28, 0.0, 1.0));
+      ao = mix(ao, mix(0.48, 1.02, ao), nightM * 0.5);
     }
   } else {
-    // ── 3A 扫描纵裂冷杉树干 + 真实 3D 木质主枝骨架 + 根部覆雪 ──
-    alb *= (0.78 + 0.26 * h2);
-    float baseSnow = (1.0 - smoothstep(0.02, 0.42, vLocalY)) * 0.68;
-    alb = mix(alb, vec3(0.68, 0.76, 0.88), baseSnow);
+    // ── 3A 扫描纵裂冷杉树干 + 真实 3D 木质主枝骨架 + 树井接地深影与根部积雪 ──
+    alb *= (0.76 + 0.24 * h2);
+    float baseSnow = (1.0 - smoothstep(0.02, 0.40, vLocalY)) * 0.66;
+    alb = mix(alb, vec3(0.64, 0.73, 0.85), baseSnow);
     float trunkCav = uHasV4Meta > 0.5 ? clamp(vV4Attr.x, 0.35, 1.0) : 1.0;
-    ao = mix(0.48, 1.02, orm.r) * trunkCav * mix(0.58, 1.0, smoothstep(0.0, 1.25, vLocalY));
+    float rootWellAO = mix(0.46, 1.0, smoothstep(0.0, 1.45, vLocalY));
+    ao = mix(0.46, 1.02, orm.r) * trunkCav * rootWellAO;
     snowMask = baseSnow * 0.78;
   }
 

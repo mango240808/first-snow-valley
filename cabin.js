@@ -129,16 +129,35 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   chimney.castShadow = true;
   exteriorShell.add(chimney);
 
-  // snow drifts
+  // Round 44: 有机多频风吹雪坡（替代硬椭圆 SphereGeometry 球体雪包，自然沿墙根贴地蔓延无硬缝）
+  const buildOrganicDriftGeo = (sx, sy, sz, seed) => {
+    const g = new THREE.PlaneGeometry(sx * 2.1, sz * 2.1, 20, 16);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const nx = x / (sx * 1.05);
+      const nz = z / (sz * 1.05);
+      const r2 = nx * nx + nz * nz;
+      const dome = Math.max(0, 1.0 - r2);
+      const smoothDome = dome * dome * (3.0 - 2.0 * dome);
+      const ripple = 1.0 + 0.18 * Math.sin(nx * 4.2 + seed) * Math.cos(nz * 3.7 - seed) + 0.08 * Math.cos(nx * 7.8 + nz * 5.4);
+      // 边缘沉入地面 2cm 杜绝悬浮黑缝，坡顶柔和起伏
+      const y = smoothDome > 0.002 ? (sy * 1.15 * smoothDome * ripple - 0.02) : -0.025;
+      pos.setY(i, y);
+    }
+    g.computeVertexNormals();
+    return g;
+  };
   const driftDefs = [
-    [-2.8, 0.25, 2.2, 2.4, 0.28, 0.9],
-    [2.9, 0.25, 2.1, 2.6, 0.3, 1.0],
-    [0, 0.22, -2.6, 2.0, 0.26, 0.8],
+    [-2.8, 0.02, 2.25, 2.35, 0.34, 0.95, 0.7],
+    [2.9,  0.02, 2.15, 2.55, 0.36, 1.05, 2.1],
+    [0.0,  0.02, -2.65, 2.15, 0.32, 0.88, 3.8],
   ];
-  driftDefs.forEach(([dx, dy, dz, sx, sy, sz]) => {
-    const drift = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), snowMat);
+  driftDefs.forEach(([dx, dy, dz, sx, sy, sz, sd]) => {
+    const drift = new THREE.Mesh(buildOrganicDriftGeo(sx, sy, sz, sd), snowMat);
     drift.position.set(dx, dy, dz);
-    drift.scale.set(sx, sy, sz);
     drift.castShadow = true;
     drift.receiveShadow = true;
     exteriorShell.add(drift);
@@ -213,14 +232,16 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     }
   `;
 
-  // 雪地暖光投射贴花纹理（低开销模拟路灯在雪面上的温暖琥珀光池）
+  // Round 44: 雪地暖光投射贴花纹理（提前羽化归零高斯柔边，彻底消除雪地矩形/硬圆斑块边缘）
   const poolCanvas = document.createElement("canvas");
   poolCanvas.width = 128; poolCanvas.height = 128;
   const pCtx = poolCanvas.getContext("2d");
-  const pGrad = pCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  pGrad.addColorStop(0.0, "rgba(255, 192, 108, 0.72)");
-  pGrad.addColorStop(0.45, "rgba(255, 152, 68, 0.34)");
-  pGrad.addColorStop(1.0, "rgba(255, 120, 42, 0.0)");
+  const pGrad = pCtx.createRadialGradient(64, 64, 2, 64, 64, 58);
+  pGrad.addColorStop(0.0,  "rgba(255, 188, 104, 0.48)");
+  pGrad.addColorStop(0.32, "rgba(255, 154, 72, 0.22)");
+  pGrad.addColorStop(0.66, "rgba(255, 128, 48, 0.05)");
+  pGrad.addColorStop(0.90, "rgba(255, 118, 40, 0.0)");
+  pGrad.addColorStop(1.0,  "rgba(255, 118, 40, 0.0)");
   pCtx.fillStyle = pGrad;
   pCtx.fillRect(0, 0, 128, 128);
   const poolTex = new THREE.CanvasTexture(poolCanvas);
@@ -363,12 +384,12 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const sharedPoolMat = new THREE.MeshBasicMaterial({
       map: poolTex,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.42,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     lampPoolMats.push(sharedPoolMat);
-    const poolGeo = new THREE.PlaneGeometry(3.6, 3.6);
+    const poolGeo = new THREE.PlaneGeometry(3.8, 3.8);
     poolGeo.rotateX(-Math.PI / 2);
     sharedPoolInst = new THREE.InstancedMesh(poolGeo, sharedPoolMat, lampPosts.length);
     sharedPoolInst.name = "nordic-street-lamp-pools";
@@ -474,16 +495,16 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       haloSphere.userData.noRefr = true;
       grp.add(haloSphere);
 
-      // 路灯正下方雪面琥珀色暖光池贴花（零阴影开销，精确与灯笼正下方同轴）
+      // 路灯正下方雪面琥珀色暖光池贴花（零阴影开销，精确与灯笼正下方同轴，羽化柔和无硬边）
       const poolMat = new THREE.MeshBasicMaterial({
         map: poolTex,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.42,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
       lampPoolMats.push(poolMat);
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.6), poolMat);
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8), poolMat);
       pool.rotation.x = -Math.PI / 2;
       pool.position.set(lanX, 0.08, 0);
       pool.userData.noRefr = true;
@@ -2477,26 +2498,32 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     windowSpillLight.position.set(-1.85, 1.85, 3.85);
     modelExterior.add(windowSpillLight);
 
-    // Phase 2：木屋外墙墙脚接触积雪裙边（软化建筑地基与雪地接壤硬边）
+    // Round 44：木屋外墙墙脚有机贴地风吹雪坡（彻底取代 6 个 10×7 低模球体“白馒头”，接扫描雪 PBR + CSM + 冷蓝雪地色温对齐）
     {
+      const skSnowPBR = pbrSuite?.snow ? pbrSuite.snow.cloneWithRepeat(2.0, 2.0) : null;
       const skirtSnowMat = new THREE.MeshStandardMaterial({
-        color: 0xdbe6f4,
-        roughness: 0.90,
+        color: 0xb6c8e0,
+        map: skSnowPBR ? skSnowPBR.albedo : null,
+        normalMap: skSnowPBR ? skSnowPBR.normal_gl : null,
+        normalScale: new THREE.Vector2(0.72, 0.72),
+        roughnessMap: skSnowPBR ? skSnowPBR.orm : null,
+        roughness: 0.92,
         metalness: 0.0,
       });
+      if (csm) {
+        try { csm.setupMaterial(skirtSnowMat); } catch (_) {}
+      }
       const drifts = [
-        [-3.4, 0.06, 2.75, 1.35, 0.24, 0.72],
-        [3.35, 0.06, 2.75, 1.25, 0.22, 0.68],
-        [-4.15, 0.08, 0.2, 0.75, 0.28, 2.45],
-        [4.15, 0.08, 0.2, 0.75, 0.26, 2.45],
-        [-1.9, 0.07, -3.55, 2.1, 0.30, 0.85],
-        [1.9, 0.07, -3.55, 2.1, 0.28, 0.85],
+        [-3.45, 0.0, 2.55, 1.45, 0.24, 0.85, 1.1],
+        [3.40,  0.0, 2.55, 1.38, 0.22, 0.82, 2.4],
+        [-4.05, 0.0, 0.15, 0.92, 0.28, 2.65, 3.7],
+        [4.05,  0.0, 0.15, 0.92, 0.26, 2.65, 4.9],
+        [-1.95, 0.0, -3.45, 2.25, 0.30, 1.05, 6.2],
+        [1.95,  0.0, -3.45, 2.25, 0.28, 1.05, 7.5],
       ];
-      const baseGeo = new THREE.SphereGeometry(1, 10, 7);
-      for (const [dx, dy, dz, sx, sy, sz] of drifts) {
-        const m = new THREE.Mesh(baseGeo, skirtSnowMat);
+      for (const [dx, dy, dz, sx, sy, sz, sd] of drifts) {
+        const m = new THREE.Mesh(buildOrganicDriftGeo(sx, sy, sz, sd), skirtSnowMat);
         m.position.set(dx, dy, dz);
-        m.scale.set(sx, sy, sz);
         m.receiveShadow = true;
         m.castShadow = false;
         modelExterior.add(m);
@@ -2619,7 +2646,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         hu.uIntensity.value = lampOnFactor * snowMistBoost;
       }
       for (const pm of lampPoolMats) {
-        pm.opacity = 0.62 * lampOnFactor;
+        pm.opacity = 0.38 * lampOnFactor;
       }
       // 户外圣诞串灯与圣诞树顶星呼吸辉光（雪夜璀璨如星光倾泻，正午自然压暗）
       const xmasPulse = 0.86 + 0.14 * Math.sin(elapsed * 2.6);

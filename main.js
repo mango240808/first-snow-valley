@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261223r34';
+import * as SH from './shaders.js?v=20261224r44';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r42';
-import { buildCabin } from './cabin.js?v=20261224r43';
+import { buildCabin } from './cabin.js?v=20261224r44';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261222r32';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261224r42';
-import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261221r24';
+import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261224r44';
 import { createSnowballGame } from './snowball-game.js?v=20261224r42';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261223r40';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261223r40';
@@ -25,7 +25,7 @@ import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r43';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r44';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -3012,19 +3012,82 @@ async function init(){
             c.x + right.x * side * (HALFW - 0.06), c.y + 0.064, c.z + right.z * side * (HALFW - 0.06), 0, plankYaw, 0);
         }
       }
-      // 沿护栏内沿铺设不规则连续贴边薄雪带（取代等距圆球雪包，自然过渡无人工感）
-      if (k % 2 === 0 && u > 0.06 && u < 0.94) {
-        for (const side of [-1, 1]) {
-          const jitter = (brng() - 0.5) * 0.09;
-          const sx = 0.24 + brng() * 0.14;
-          const sy = 0.045 + brng() * 0.04;
-          const sz = 0.58 + brng() * 0.28;
-          const plankYaw = Math.atan2(fwd.x, fwd.z);
-          pushG(snowGeos, new THREE.BoxGeometry(sx, sy, sz),
-            c.x + right.x * side * (HALFW - 0.14 + jitter), c.y + 0.055 + sy * 0.35, c.z + right.z * side * (HALFW - 0.14 + jitter),
-            0, plankYaw + (brng() - 0.5) * 0.12, 0);
+    }
+
+    // 3.5) Round 44: 连续有机风吹飘雪裙带（彻底取代原 BoxGeometry 豆腐块雪条！76 纵段 × 6 列平滑贴板收薄 + 扫描雪 PBR + 顶点冷影 AO）
+    {
+      const DRIFT_SEGS = 76;
+      const COLS = 6;
+      const dPos = [], dUv = [], dCol = [], dIdx = [];
+      let baseV = 0;
+      for (const side of [-1, 1]) {
+        const ph = side < 0 ? 0.6 : 2.3;
+        for (let i = 0; i <= DRIFT_SEGS; i++) {
+          const t = i / DRIFT_SEGS;
+          const u = 0.015 + t * 0.97;
+          const s = Math.min(NSEG, Math.round(u * NSEG));
+          const c = deckAt(u);
+          const fwd = tangentAt(s);
+          const right = new V().crossVectors(new V(0, 1, 0), fwd).normalize();
+          const endFade = Math.min(1.0, Math.min(t / 0.07, (1.0 - t) / 0.07));
+          // 沿桥长度有机风吹起伏：波浪宽度 0.34~0.58m，靠护栏立柱处自然堆厚
+          const wWave = 0.44 + 0.12 * Math.sin(u * 23.0 + ph) + 0.06 * Math.cos(u * 47.0 - ph * 1.4);
+          const hWave = (0.125 + 0.042 * Math.sin(u * 19.0 + ph * 1.7) + 0.022 * Math.cos(u * 41.0 + ph)) * endFade;
+          const deckTop = c.y + 0.056;
+          // 6 列横断面：外柱脚贴梁 -> 护栏内沿雪脊最高点 -> 柔坡中腹 -> 前锋收薄贴合木板
+          const latFracs = [-0.08, 0.05, 0.24, 0.50, 0.78, 1.0];
+          const hProfs   = [0.06,  0.94, 1.00, 0.62, 0.20, 0.00];
+          for (let j = 0; j < COLS; j++) {
+            const lf = latFracs[j];
+            const distFromRail = lf * wWave;
+            const lat = side * (HALFW + 0.04 - distFromRail);
+            const vx = c.x + right.x * lat;
+            const vz = c.z + right.z * lat;
+            const vy = j === 0
+              ? (deckTop - 0.018)
+              : (deckTop + 0.002 + hWave * hProfs[j] + (j > 0 && j < COLS - 1 ? 0.008 * Math.sin(u * 61.0 + j * 1.9 + ph) * endFade : 0));
+            dPos.push(vx, vy, vz);
+            dUv.push(lf * 1.6, u * (span * 0.45));
+            const aoK = j === 0 ? 0.80 : (j === 1 ? 0.92 : (j === 2 ? 0.99 : (j === COLS - 1 ? 0.88 : 0.96)));
+            dCol.push(aoK * 0.95, aoK * 0.975, aoK * 1.0);
+          }
+          if (i < DRIFT_SEGS) {
+            for (let j = 0; j < COLS - 1; j++) {
+              const a = baseV + i * COLS + j;
+              const b = a + 1;
+              const cc = a + COLS;
+              const d = cc + 1;
+              if (side > 0) dIdx.push(a, cc, b, b, cc, d);
+              else dIdx.push(a, b, cc, b, d, cc);
+            }
+          }
         }
+        baseV += (DRIFT_SEGS + 1) * COLS;
       }
+      const driftGeo = new THREE.BufferGeometry();
+      driftGeo.setAttribute('position', new THREE.Float32BufferAttribute(dPos, 3));
+      driftGeo.setAttribute('uv', new THREE.Float32BufferAttribute(dUv, 2));
+      driftGeo.setAttribute('color', new THREE.Float32BufferAttribute(dCol, 3));
+      driftGeo.setIndex(dIdx);
+      driftGeo.computeVertexNormals();
+      const brSnowPBR = pbrSuite?.snow ? pbrSuite.snow.cloneWithRepeat(1.8, 1.8) : null;
+      const brDriftMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        map: brSnowPBR ? brSnowPBR.albedo : null,
+        normalMap: brSnowPBR ? brSnowPBR.normal_gl : null,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughnessMap: brSnowPBR ? brSnowPBR.orm : null,
+        roughness: 0.84,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+      });
+      csm.setupMaterial(brDriftMat);
+      const brDriftMesh = new THREE.Mesh(driftGeo, brDriftMat);
+      brDriftMesh.name = 'bridge-snow-drifts';
+      brDriftMesh.castShadow = true;
+      brDriftMesh.receiveShadow = true;
+      scene.add(brDriftMesh);
     }
 
     // 4) 粗壮原木护栏 + X 形斜撑 + 柱头雪帽 + 锻铁箍 + 4 盏天鹅颈锻铁暖光桥灯（GLB 模块套件 <-> 程序化双容器）
@@ -3048,7 +3111,7 @@ async function init(){
         pushBeamG(brProcOakGeos, new V(ex, bot, ez), new V(ex, top, ez), 0.075);
         pushG(brProcIronGeos, new THREE.BoxGeometry(0.19, 0.09, 0.19), ex, c.y - 0.04, ez);
         pushG(brProcOakGeos, new THREE.ConeGeometry(0.10, 0.11, 4), ex, top + 0.045, ez, 0, Math.PI / 4, 0);
-        pushG(brProcSnowGeos, new THREE.SphereGeometry(0.10, 7, 5), ex, top + 0.09, ez, 0, 0, 0, 1.12, 0.45, 1.12);
+        pushG(brProcSnowGeos, new THREE.SphereGeometry(0.105, 14, 9), ex, top + 0.088, ez, 0, 0, 0, 1.14, 0.44, 1.14);
         postTops[side].push(new V(ex, top - 0.08, ez));
         postMids[side].push(new V(ex, c.y + 0.52, ez));
         postBots[side].push(new V(ex, c.y + 0.12, ez));
