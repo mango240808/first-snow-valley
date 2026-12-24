@@ -38,10 +38,11 @@ const getViewportWH = () => {
 };
 const isSgSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent || '');
 const computeSgDpr = (w, h) => {
-  const maxPx = isSgSafari ? 1150000 : 1450000;
+  const isNarrowMob = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(w, h) < 520;
+  const maxPx = isSgSafari ? 920000 : (isNarrowMob ? 900000 : 1380000);
   const cssPx = Math.max(1, w * h);
   const pixelCapPr = Math.sqrt(maxPx / cssPx);
-  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, 2.0, pixelCapPr));
+  return Math.max(1.0, Math.min(window.devicePixelRatio || 1, isNarrowMob ? 1.75 : 2.0, pixelCapPr));
 };
 const vpInit = getViewportWH();
 renderer.setPixelRatio(computeSgDpr(vpInit.w, vpInit.h));
@@ -49,9 +50,11 @@ renderer.setSize(vpInit.w, vpInit.h, false);
 canvas.style.touchAction = 'none';
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
+renderer.toneMappingExposure = 0.90;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x040d1d);
@@ -88,17 +91,18 @@ function buildStudioEnvMap() {
         vec3 col = mix(vec3(0.06, 0.13, 0.25), vec3(0.025, 0.10, 0.24), smoothstep(-0.25, 0.65, y));
         // 底部积雪微蓝暖反光（照亮鎏金底座下缘与木屋屋檐）
         col += vec3(0.24, 0.34, 0.48) * smoothstep(0.05, -0.75, y) * 0.72;
-        // 流动翡翠极光反射幕带
-        float aur = exp(-pow((y - 0.34) * 4.5, 2.0)) * (0.55 + 0.45 * sin(vPos.x * 5.0 + vPos.z * 3.0));
-        col += vec3(0.16, 0.92, 0.82) * aur * 1.05;
+        // 流动翡翠极光反射幕带（收敛至上半球，避免给下半球黄铜发条染青绿）
+        float aur = exp(-pow((y - 0.42) * 5.2, 2.0)) * smoothstep(0.08, 0.32, y) * (0.55 + 0.45 * sin(vPos.x * 5.0 + vPos.z * 3.0));
+        col += vec3(0.14, 0.78, 0.74) * aur * 0.78;
         // 左侧与右侧对称弧形四格冬夜窗景柔光箱（直接映射到玻璃穹顶与金属彩球）
         float winL = windowPanel(vPos, normalize(vec3(-0.68, 0.42, 0.60)));
         float winR = windowPanel(vPos, normalize(vec3(0.66, 0.46, 0.58)));
-        col += vec3(1.85, 2.15, 2.55) * (winL * 0.92 + winR * 1.08);
+        col += vec3(1.65, 1.95, 2.35) * (winL * 0.88 + winR * 1.02);
         // 顶部清透月光高光点
-        col += vec3(1.1, 1.45, 1.95) * pow(max(0.0, dot(vPos, normalize(vec3(0.08, 0.96, 0.24)))), 14.0);
-        // 柔和前暖补光（点亮巴洛克鎏金卷草）
-        col += vec3(1.15, 0.76, 0.36) * pow(max(0.0, dot(vPos, normalize(vec3(0.25, -0.08, 0.96)))), 10.0) * 0.65;
+        col += vec3(0.95, 1.28, 1.75) * pow(max(0.0, dot(vPos, normalize(vec3(0.08, 0.96, 0.24)))), 14.0);
+        // 前后温润暖琥珀补光（点亮前后巴洛克胡桃木与黄铜发条/铭牌）
+        col += vec3(1.22, 0.82, 0.42) * pow(max(0.0, dot(vPos, normalize(vec3(0.25, -0.08, 0.96)))), 9.0) * 0.74;
+        col += vec3(1.18, 0.78, 0.38) * pow(max(0.0, dot(vPos, normalize(vec3(-0.12, -0.05, -0.98)))), 8.0) * 0.78;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -111,13 +115,13 @@ function buildStudioEnvMap() {
   return rt.texture;
 }
 scene.environment = buildStudioEnvMap();
-scene.environmentIntensity = 0.92;
+scene.environmentIntensity = 0.70;
 
-// ── 3. 电影级 6 路混合实时光影布局（2048 软阴影月光 + 极光背光 + 球内暖窗/星光 + 鎏金补光） ─
-const hemiLight = new THREE.HemisphereLight(0x7cb8e8, 0x1a120d, 0.50);
+// ── 3. 电影级 6 路混合实时光影布局（软阴影月光 + 极光高光 + 暖琥珀发条补光 + 球内暖灯） ─
+const hemiLight = new THREE.HemisphereLight(0x78b2e2, 0x1a110b, 0.34);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xd4e6ff, 1.16);
+const keyLight = new THREE.DirectionalLight(0xd2e4ff, 0.90);
 keyLight.position.set(4.8, 7.6, 5.4);
 keyLight.castShadow = true;
 const sgQs = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
@@ -148,19 +152,19 @@ keyLight.shadow.normalBias = 0.014;
 keyLight.shadow.radius = 3.5;
 scene.add(keyLight);
 
-const auroraRimLight = new THREE.DirectionalLight(0x46ffe4, 1.05);
-auroraRimLight.position.set(-5.8, 4.8, -5.2);
+const auroraRimLight = new THREE.DirectionalLight(0x48d8e8, 0.56);
+auroraRimLight.position.set(-5.2, 6.2, -5.8);
 scene.add(auroraRimLight);
 
-const backWarmFill = new THREE.DirectionalLight(0x9ac6ff, 0.65);
-backWarmFill.position.set(3.2, 3.6, -6.0);
+const backWarmFill = new THREE.DirectionalLight(0xffce8a, 0.96);
+backWarmFill.position.set(2.2, 1.6, -5.6);
 scene.add(backWarmFill);
 
-const pedestalFillLight = new THREE.PointLight(0xffc070, 1.65, 6.8, 1.6);
+const pedestalFillLight = new THREE.PointLight(0xffbc68, 1.55, 6.8, 1.6);
 pedestalFillLight.position.set(0.45, -0.78, 2.45);
 scene.add(pedestalFillLight);
 
-const warmBaseBounce = new THREE.PointLight(0xffb45a, 1.35, 7.5, 1.5);
+const warmBaseBounce = new THREE.PointLight(0xffb45a, 1.05, 7.2, 1.5);
 warmBaseBounce.position.set(0.35, 1.55, 0.65);
 scene.add(warmBaseBounce);
 
@@ -632,7 +636,7 @@ let stageFairyMat = null;
   const stageLoader = new GLTFLoader();
   stageLoader.setMeshoptDecoder(MeshoptDecoder);
   stageLoader.load(
-    './winter_stage.glb?v=20261224r49',
+    './winter_stage.glb?v=20261224r50b6',
     (gltf) => {
       const stg = gltf.scene;
       stageFlameMat = new THREE.MeshStandardMaterial({
@@ -683,7 +687,14 @@ let stageFairyMat = null;
         for (const m of mats) {
           if (!m) continue;
           const mn = (m.name || '').toLowerCase();
-          if (mn.includes('velvet') || mn.includes('paper') || mn.includes('scroll')) {
+          const isSprig = /sprig|foliage/i.test(n) || /sprig|foliage/i.test(mn) || (m.alphaTest || 0) > 0;
+          if (isSprig) {
+            m.side = THREE.DoubleSide;
+            m.alphaTest = 0.28;
+            m.transparent = false;
+            m.depthWrite = true;
+            m.envMapIntensity = 0.72;
+          } else if (mn.includes('velvet') || mn.includes('paper') || mn.includes('scroll')) {
             m.envMapIntensity = 0.28;
           } else if (mn.includes('brass')) {
             m.envMapIntensity = 1.45;
@@ -695,6 +706,7 @@ let stageFairyMat = null;
       });
       stageRoot.add(stg);
       stageLoaded = true;
+      renderer.shadowMap.needsUpdate = true;
     },
     undefined,
     (err) => {
@@ -847,24 +859,24 @@ const globeFxGroup = new THREE.Group();
 globeRoot.add(globeFxGroup);
 
 // 球内多路暖色实时灯光（照亮精雕木屋前廊、背面石烟囱暖窗、圣诞树彩球与雪坡）
-const glbCabinFrontLight = new THREE.PointLight(0xffa43c, 2.8, 3.0, 1.65);
+const glbCabinFrontLight = new THREE.PointLight(0xff9628, 2.35, 2.8, 1.65);
 glbCabinFrontLight.position.set(0.36, -0.15, 0.48);
 globeFxGroup.add(glbCabinFrontLight);
 
-const glbCabinBackLight = new THREE.PointLight(0xff9c38, 2.2, 2.6, 1.65);
+const glbCabinBackLight = new THREE.PointLight(0xff942c, 1.85, 2.4, 1.65);
 glbCabinBackLight.position.set(0.54, -0.14, -0.46);
 globeFxGroup.add(glbCabinBackLight);
 
-const glbTreeLight = new THREE.PointLight(0xffc45c, 2.45, 3.5, 1.55);
+const glbTreeLight = new THREE.PointLight(0xffbe52, 1.95, 3.3, 1.55);
 glbTreeLight.position.set(-0.50, 0.42, 0.14);
 globeFxGroup.add(glbTreeLight);
 
 // 球内桥头微缩路灯暖光源 + 球顶极光冷蓝塑形光（冷暖撞色雕刻微缩雪坡立体感）
-const glbLampLight = new THREE.PointLight(0xffb448, 1.55, 2.35, 1.65);
+const glbLampLight = new THREE.PointLight(0xffaa3e, 1.35, 2.25, 1.65);
 glbLampLight.position.set(0.04, -0.02, 0.40);
 globeFxGroup.add(glbLampLight);
 
-const glbAuroraCoolFill = new THREE.PointLight(0x6ecaff, 1.18, 4.0, 1.45);
+const glbAuroraCoolFill = new THREE.PointLight(0x6ecaff, 0.72, 3.8, 1.45);
 glbAuroraCoolFill.position.set(-0.68, 1.24, -0.58);
 globeFxGroup.add(glbAuroraCoolFill);
 
@@ -901,7 +913,7 @@ let glbWindupKey = null;
   const gltfLoader = new GLTFLoader();
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   gltfLoader.load(
-    './winter_snowglobe.glb?v=20261224r49',
+    './winter_snowglobe.glb?v=20261224r50b6',
     (gltf) => {
       const model = gltf.scene;
       glbGlowMat = new THREE.MeshStandardMaterial({
@@ -967,7 +979,9 @@ let glbWindupKey = null;
       glbModelGroup.add(model);
       glbModelGroup.visible = true;
       procModelGroup.visible = false;
+      globeRoot.remove(procModelGroup);
       glbLoaded = true;
+      renderer.shadowMap.needsUpdate = true;
     },
     undefined,
     (err) => {
@@ -1973,7 +1987,7 @@ class FrostGlassEffect extends Effect {
   }
 }
 
-const composer = new EffectComposer(renderer);
+const composer = new EffectComposer(renderer, { multisampling: 0 });
 const renderPass = new RenderPass(scene, camera);
 const lastSceneRender = { calls: 0, triangles: 0 };
 const _origSgRenderPass = renderPass.render.bind(renderPass);
@@ -1987,11 +2001,12 @@ renderPass.render = (ren, inputBuffer, outputBuffer, deltaTime, stencilTest) => 
   ren.info.autoReset = prevAutoReset;
 };
 const bloomEffect = new BloomEffect({
-  luminanceThreshold: 1.06,
+  luminanceThreshold: 1.08,
   luminanceSmoothing: 0.26,
-  intensity: 0.52,
+  intensity: 0.48,
   mipmapBlur: true,
-  radius: 0.58,
+  radius: 0.56,
+  resolutionScale: isMobileSG ? 0.35 : 0.5,
 });
 const frostEffect = new FrostGlassEffect();
 const effectPass = new EffectPass(camera, bloomEffect, frostEffect);
@@ -2000,10 +2015,10 @@ composer.addPass(effectPass);
 
 // ── 9. 丝滑 360° 轨道视角控制 + 4 机位微距巡游 + 擦霜 / 摇雪球交互 ──────────────────
 const TOUR_PRESETS = {
-  overview: { theta: 0.14, phi: 1.38, radius: 5.95, tx: 0.0, ty: -0.22, tz: 0.0, autoRotate: true },
-  cabin:    { theta: 0.44, phi: 1.32, radius: 3.12, tx: 0.34, ty: -0.08, tz: 0.06, autoRotate: false },
-  bridge:   { theta: -0.24, phi: 1.24, radius: 3.02, tx: -0.22, ty: -0.28, tz: 0.48, autoRotate: false },
-  back:     { theta: 3.12, phi: 1.44, radius: 3.72, tx: 0.0, ty: -0.78, tz: -0.18, autoRotate: false },
+  overview: { theta: 0.14, phi: 1.38, radius: 5.55, tx: 0.0, ty: -0.25, tz: 0.0, autoRotate: true },
+  cabin:    { theta: 0.44, phi: 1.32, radius: 3.08, tx: 0.34, ty: -0.08, tz: 0.06, autoRotate: false },
+  bridge:   { theta: -0.24, phi: 1.24, radius: 2.98, tx: -0.22, ty: -0.28, tz: 0.48, autoRotate: false },
+  back:     { theta: 3.12, phi: 1.44, radius: 3.88, tx: 0.0, ty: -0.96, tz: -0.14, autoRotate: false },
 };
 let activeTourKey = 'overview';
 
@@ -2596,6 +2611,9 @@ function animate(now) {
   globeTiltVelZ += springAcc * dt;
   globeTiltAngleZ = THREE.MathUtils.clamp(globeTiltAngleZ + globeTiltVelZ * dt, -0.11, 0.11);
   globeRoot.rotation.z = globeTiltAngleZ;
+  if (Math.abs(globeTiltAngleZ) > 0.002 || Math.abs(globeTiltVelZ) > 0.01) {
+    renderer.shadowMap.needsUpdate = true;
+  }
   // 流体涡旋随粘滞阻力衰减（暴雪模式下保留适度内旋流）
   const minSwirl = curSnowCfg.innerConvect * 0.9;
   const swirlDecay = Math.exp(-dt * 0.26);
@@ -2617,8 +2635,20 @@ function animate(now) {
     h.sp.scale.set(h.baseScale * f, h.baseScale * f, 1);
   }
 
-  // 绯红丝带随风柔软波动
-  {
+  // 绯红丝带与兜底彩灯仅在 GLB 未就绪时更新（GLB 加载后 procModelGroup 已卸载，节省每帧法线计算）
+  const starScale = 0.58 + Math.sin(elapsed * 2.6) * 0.06;
+  glbStarHalo.scale.set(starScale * 0.96, starScale * 0.96, 1);
+  const warmPulse = Math.sin(elapsed * 3.1) * 0.16 + Math.cos(elapsed * 5.7) * 0.08;
+  glbTreeLight.intensity = 1.45 + warmPulse * 0.65;
+  glbCabinFrontLight.intensity = 2.15 + Math.sin(elapsed * 4.2 + 0.7) * 0.18;
+  glbCabinBackLight.intensity = 1.68 + Math.cos(elapsed * 3.8) * 0.14;
+  if (glbGlowMat) glbGlowMat.emissiveIntensity = 2.55 + warmPulse * 0.75;
+  if (glbWindowMat) glbWindowMat.emissiveIntensity = 2.10 + warmPulse * 0.50;
+  if (glbWindupKey) {
+    // 底座背面黄铜蝴蝶形八音盒发条钥匙随音乐轻缓旋转（静音/待机时极轻缓慢匀速回转）
+    glbWindupKey.rotation.z += dt * (musicPlaying ? 0.68 : 0.14);
+  }
+  if (!glbLoaded) {
     const pos = ribbonGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const bx = ribbonPosBase[i * 3];
@@ -2631,28 +2661,14 @@ function animate(now) {
     }
     pos.needsUpdate = true;
     ribbonGeo.computeVertexNormals();
-  }
-
-  // 圣诞树星顶呼吸、GLB 暖窗微颤 & 烟囱袅袅微烟
-  starMesh.rotation.y = Math.sin(elapsed * 0.8) * 0.18;
-  const starScale = 0.58 + Math.sin(elapsed * 2.6) * 0.06;
-  starHalo.scale.set(starScale, starScale, 1);
-  glbStarHalo.scale.set(starScale * 0.96, starScale * 0.96, 1);
-  const warmPulse = Math.sin(elapsed * 3.1) * 0.16 + Math.cos(elapsed * 5.7) * 0.08;
-  treeWarmLight.intensity = 2.05 + warmPulse;
-  glbTreeLight.intensity = 1.65 + warmPulse * 0.75;
-  glbCabinFrontLight.intensity = 2.45 + Math.sin(elapsed * 4.2 + 0.7) * 0.20;
-  glbCabinBackLight.intensity = 1.95 + Math.cos(elapsed * 3.8) * 0.16;
-  if (glbGlowMat) glbGlowMat.emissiveIntensity = 2.65 + warmPulse * 0.85;
-  if (glbWindowMat) glbWindowMat.emissiveIntensity = 2.15 + warmPulse * 0.55;
-  if (glbWindupKey) {
-    // 底座背面黄铜蝴蝶形八音盒发条钥匙随音乐轻缓旋转（静音/待机时极轻缓慢匀速回转）
-    glbWindupKey.rotation.z += dt * (musicPlaying ? 0.68 : 0.14);
-  }
-  for (let i = 0; i < fairyLights.length; i++) {
-    const fl = fairyLights[i];
-    const pulse = 0.55 + 0.45 * Math.sin(elapsed * 3.2 + fl.phase);
-    fl.mat.color.copy(fl.baseCol).multiplyScalar(0.65 + pulse * 1.15);
+    starMesh.rotation.y = Math.sin(elapsed * 0.8) * 0.18;
+    starHalo.scale.set(starScale, starScale, 1);
+    treeWarmLight.intensity = 2.05 + warmPulse;
+    for (let i = 0; i < fairyLights.length; i++) {
+      const fl = fairyLights[i];
+      const pulse = 0.55 + 0.45 * Math.sin(elapsed * 3.2 + fl.phase);
+      fl.mat.color.copy(fl.baseCol).multiplyScalar(0.65 + pulse * 1.15);
+    }
   }
   for (let i = 0; i < chimneySmokePuffs.length; i++) {
     const puff = chimneySmokePuffs[i];
