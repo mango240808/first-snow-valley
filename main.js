@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import * as SH from './shaders.js?v=20261223r34';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
-import { setupSnowValley } from './snowvalley.js?v=20261220r22p1';
+import { setupSnowValley } from './snowvalley.js?v=20261224r42';
 import { buildCabin } from './cabin.js?v=20261224r41';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
 import { createTeddyNPC } from './teddy-npc.js?v=20261222r32';
-import { createInteractiveSnowman } from './snowman-physics.js?v=20261219r20';
+import { createInteractiveSnowman } from './snowman-physics.js?v=20261224r42';
 import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261221r24';
-import { createSnowballGame } from './snowball-game.js?v=20261219r20';
+import { createSnowballGame } from './snowball-game.js?v=20261224r42';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261223r40';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261223r40';
 import { createFireworkStation } from './firework-station.js?v=20261223r40';
@@ -25,7 +25,7 @@ import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r41';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r42';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -6351,11 +6351,11 @@ float deckNoise(vec2 p){
       teddyNpc.openDialog();
       return;
     }
-    // 3) 检测河心岛 8 部件真实物理雪人（距离 < 6.5m 左键点击推倒或重新堆起）
+    // 3) 检测河心岛 3A 湿雪结构物理雪人（距离 < 6.5m 左键点击按受击部位真实断裂倾倒或重堆）
     if (islandSnowman && islandSnowman.hitTargets.length > 0) {
       const sHits = outdoorClickRay.intersectObjects(islandSnowman.hitTargets, true);
       if (sHits.length > 0 && sHits[0].distance < 6.5) {
-        islandSnowman.toggleInteract(player);
+        islandSnowman.toggleInteract(player, sHits[0]);
         return;
       }
     }
@@ -6565,8 +6565,10 @@ float deckNoise(vec2 p){
         } else if (snowmanNear) {
           const smSt = islandSnowman.getState().state;
           nextPromptTxt = smSt === 'collapsed'
-            ? '按 E / 左键 · 重新堆好雪人并 DIY 换装 ⛄'
-            : '按 E / 左键 · 推倒打散雪人 · 按 C 切换 4 套 DIY 造型 ⛄';
+            ? '按 E / 左键 · 重新堆好雪人并 DIY 换装'
+            : (smSt === 'headless'
+              ? '按 E · 重堆雪人并换装 · 左键再推可推倒残身'
+              : '按 E / 左键 · 推倒雪人（击头可断颈） · 按 C 切换 4 套 DIY 造型');
         } else if (postboxNear) {
           nextPromptTxt = '📮 圣诞许愿邮筒 · 按 E / 左键抓拍雪谷风景制作圣诞明信片';
         } else if (fireworkNear) {
@@ -6631,7 +6633,7 @@ float deckNoise(vec2 p){
       if (wishingLanterns?.tryHandleKeyE?.()) return true;
       if (snowCampfire?.tryHandleKeyE?.()) return true;
       if (teddyNpc?.tryHandleKeyE?.()) return true;
-      if (islandSnowman?.isNear?.() && islandSnowman.toggleInteract(player)) return true;
+      if (islandSnowman?.isNear?.() && islandSnowman.toggleInteract(player, { preferRebuild: true })) return true;
       if (treeNear && (treeAimed || gestureActive)) {
         toggleGestureMode();
         return true;
@@ -7084,7 +7086,7 @@ float deckNoise(vec2 p){
     // Phase 3 & 4：高精英雄 GLB 资产热插拔 + 物理雪人 + 木桥至木屋林间雪径公开 API
     window.__merged.setHeroAssetMode = (mode) => heroAssets.setMode(mode);
     window.__merged.getHeroAssetTelemetry = () => heroAssets.getTelemetry();
-    window.__merged.knockOverSnowman = (power = 1.1) => islandSnowman.knockOver(null, power);
+    window.__merged.knockOverSnowman = (power = 1.08, opts = null) => islandSnowman.knockOver(opts?.pushDir || null, power, opts);
     window.__merged.rebuildSnowman = () => islandSnowman.rebuild();
     window.__merged.getSnowmanState = () => islandSnowman.getState();
     window.__merged.getCabinTrailInfo = () => ({

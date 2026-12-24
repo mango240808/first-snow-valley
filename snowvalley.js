@@ -1970,10 +1970,6 @@ export function setupSnowValley(ctx) {
     phaseTitle: document.getElementById("phase-title"),
     phaseCopy: document.getElementById("phase-copy"),
     clock: document.getElementById("clock"),
-    altitude: document.getElementById("altitude"),
-    temperature: document.getElementById("temperature"),
-    wind: document.getElementById("wind-speed"),
-    visibility: document.getElementById("visibility"),
     toast: document.getElementById("toast"),
     frost: document.getElementById("frost"),
     fade: document.getElementById("fade"),
@@ -2597,10 +2593,6 @@ export function setupSnowValley(ctx) {
         ? storyClk.label
         : (phase.blend > 0.001 ? formatClockHHMM(dayHours) : phase.current.time);
       setHudText(el.clock, "clock", hudTimeText);
-      setHudText(el.altitude, "alt", `${Math.round(lerp(PHASES[phase.from].altitude, PHASES[phase.to].altitude, phase.blend)).toLocaleString("zh-CN")} m`);
-      setHudText(el.temperature, "temp", `${Math.round(lerp(PHASES[phase.from].temperature, PHASES[phase.to].temperature, phase.blend))} °C`);
-      setHudText(el.wind, "wind", `${(lerp(PHASES[phase.from].wind, PHASES[phase.to].wind, phase.blend) + windBias + gust * 0.5).toFixed(1)} m/s`);
-      setHudText(el.visibility, "vis", `${Math.max(0.8, lerp(PHASES[phase.from].visibility, PHASES[phase.to].visibility, phase.blend) / (0.9 + weather.density * 0.22 + gust * 0.2)).toFixed(1)} km`);
     }
 
     // weather easing

@@ -718,10 +718,13 @@ export function createSnowballGame({
           hit = true;
           stats.hits.snowman += 1;
           const smSt = islandSnowman.getState().state;
-          if (smSt === 'standing') {
-            islandSnowman.knockOver(b.vel, 1.12 + b.power * 0.55);
-            playSnowballAudio('snowman', 1.2);
-            const fallback = '🎯 正中雪人！8 部件雪人被雪球砸得散落一地！';
+          if (smSt === 'standing' || smSt === 'headless') {
+            islandSnowman.knockOver(b.vel, 1.02 + b.power * 0.45, { hitHeight: b.pos.y });
+            playSnowballAudio('snowman', 1.15);
+            const afterSt = islandSnowman.getState().state;
+            const fallback = afterSt === 'headless'
+              ? '正中雪人脑袋！雪人断颈掉头砸碎在甲板上'
+              : '正中雪人！湿雪结构受创前倾崩塌成满地碎雪块';
             if (window.__story?.isEnabled?.()) {
               window.__story.trigger('snowball_hit_snowman', { keyPoint: 'snowman', fallback });
             } else if (typeof onToast === 'function') {
