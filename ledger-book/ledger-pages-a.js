@@ -10,7 +10,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { makeCard, hinge, paperMaterial } from './lib/paperkit-3d.js';
 import { FlapSpring } from './lib/paper-motion.js';
 import { makeLedgerImageCard, makeSoftGlowHalo, makeGroundWarmDecal } from './ledger-cutouts.js';
-import { createCurtainPetalsFX, createBranchSnowRipplesFX } from './ledger-poetic-fx.js?v=20261222r32';
+import { createCurtainPetalsFX, createBranchSnowRipplesFX } from './ledger-poetic-fx.js?v=20261224r50b4';
 
 export const BOOK_HALF_W = 5.4;
 export const BOOK_H = 6.2;
@@ -1360,9 +1360,18 @@ export function buildSpread3Lantern({ paper, textures, cutouts, callbacks }) {
   const bHinge = hinge(bridgeRoot, { at: new THREE.Vector3(0, 0.012, 0), open: 0, size: 0.56, spring: sp });
   root.add(bHinge.group);
 
-  // 诗意特效 2：寒枝轻颤飞雪 + 六角雪花坠河荡开同心圆涟漪
+  // 诗意特效 2：寒枝轻颤飞雪 + 蓝伞星雨适配桥灯垂丝挂星雪 + 统一 18 槽冰河同心圆涟漪池
   const snowRipplesFX = createBranchSnowRipplesFX({ samplePageArchY });
   root.add(snowRipplesFX.group);
+
+  // 第 3 页夜空透明射线点击热区（点击夜空即可重播桥头垂丝星雪与河面涟漪）
+  const skyHitPlane3 = new THREE.Mesh(
+    new THREE.PlaneGeometry(8.6, 2.8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
+  );
+  skyHitPlane3.position.set(0, 2.45, -0.68);
+  tagInteractive(skyHitPlane3, { type: 'page3_sky', pageIndex: 3 });
+  root.add(skyHitPlane3);
 
   let mode = 'idle';
   let phaseTimer = 0;

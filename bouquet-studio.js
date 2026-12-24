@@ -16,6 +16,7 @@ import {
   saveBouquetRecipe,
 } from "./bouquet-flowers.js?v=20261223r40";
 import { createCyanotypeCanvas } from "./bouquet-cyanotype.js?v=20261222r31";
+import { createSnowPotFx } from "./bouquet-snowpot-fx.js?v=20261224r50b4";
 import {
   resizeImageToCanvas,
   segmentFlowerAtPoint,
@@ -243,6 +244,7 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
             <span class="bouquet-stage-drag-hint" id="bouquet-drag-hint">拖拽赏花 · 滚轮缩放 · 轻点花枝微调</span>
             <div class="bouquet-stage-pills">
               <button type="button" class="bouquet-spin-pill is-hidden" id="bouquet-spin-pill">暂停自转</button>
+              <button type="button" class="bouquet-cyanotype-pill" id="bouquet-snowpot-pill" title="欣赏破框飘雪的雪夜花盆">雪夜花盆</button>
               <button type="button" class="bouquet-cyanotype-pill" id="bouquet-cyanotype-pill">蓝晒</button>
             </div>
             <canvas class="bouquet-three-canvas" id="bouquet-three-canvas"></canvas>
@@ -288,8 +290,10 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
   const threeCanvas = modal.querySelector("#bouquet-three-canvas");
   const cyanoLayer = modal.querySelector("#bouquet-cyanotype-layer");
   const cyanoCanvas = modal.querySelector("#bouquet-cyanotype-canvas");
+  const snowpotPill = modal.querySelector("#bouquet-snowpot-pill");
   const cyanoPill = modal.querySelector("#bouquet-cyanotype-pill");
   const spinPill = modal.querySelector("#bouquet-spin-pill");
+  const snowPotFx = (typeof window !== "undefined" && window.__fsvSnowPotFx) ? window.__fsvSnowPotFx : createSnowPotFx();
   const dragHint = modal.querySelector("#bouquet-drag-hint");
   const undoBtn = modal.querySelector("#bouquet-undo-btn");
   const clearBtn = modal.querySelector("#bouquet-clear-btn");
@@ -1061,6 +1065,18 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     onPlaceInVase?.(recipe);
     setOpen(false);
     onToast?.(`已将这束 ${recipe.stems.length} 枝冬日花插进窗台玻璃花瓶`);
+    // 完成态纪念礼赞：弹出雪夜花盆破框雪树画框（支持留步重播或立即收好回木屋）
+    const uniqueNames = [];
+    for (const fid of recipe.stems) {
+      const spec = FLOWER_CATALOG.find((f) => f.id === fid);
+      if (spec && !uniqueNames.includes(spec.name)) uniqueNames.push(spec.name);
+      if (uniqueNames.length >= 3) break;
+    }
+    snowPotFx.open({
+      title: "雪夜花盆 · 插花留念",
+      subtitle: `${recipe.stems.length} 枝冬花已入窗台瓶${uniqueNames.length ? ` · ${uniqueNames.join(" / ")}` : ""}`,
+      caption: "雪粒从盆口升起破框飘散 · 轻触画框可再落一次雪",
+    });
     return true;
   }
 
@@ -1400,6 +1416,15 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     }
   });
 
+  snowpotPill?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    snowPotFx.open({
+      title: "雪夜花盆",
+      subtitle: "雪粒从盆口升起 · 破框飘向冬夜",
+      caption: "轻触画框可再落一次雪",
+    });
+  });
+
   cyanoPill.addEventListener("click", (e) => {
     e.stopPropagation();
     if (stems.length === 0) {
@@ -1601,6 +1626,8 @@ export function createBouquetStudio({ audio = null, onOpenChange = null, onPlace
     }),
     fitCamera: (immediate = true) => fitBouquetCamera({ immediate }),
     getStudioFramingMetrics,
+    openSnowPot: (opts) => snowPotFx.open(opts),
+    getSnowPotState: () => snowPotFx.getState(),
   };
 
   if (typeof window !== "undefined") {

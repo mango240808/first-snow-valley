@@ -16,7 +16,7 @@ import {
   BOOK_HALF_W, BOOK_H, samplePageArchY,
   buildCoverScene, buildPrologueSpread, buildSpread1Sample,
   buildSpread2Curtain, buildSpread3Lantern,
-} from './ledger-pages-a.js?v=20261223r38';
+} from './ledger-pages-a.js?v=20261224r50b4';
 import {
   buildSpread4Unopened, buildSpread5LastLine, buildBackCoverScene,
 } from './ledger-pages-b.js?v=20261223r38';
@@ -1551,7 +1551,17 @@ function renderMechDock() {
     btn.type = 'button'; btn.className = 'mech-chip' + (done ? '' : ' is-breath');
     btn.textContent = done ? '轻碰小纸灯' : `把小纸灯挂上右钩（已落 ${st.lantern_fail} 次）`;
     btn.addEventListener('click', () => pg.attemptHang());
-    mechDock.append(btn);
+    const rainBtn = document.createElement('button');
+    rainBtn.type = 'button';
+    rainBtn.id = 'ledger-p3-rain-btn';
+    rainBtn.className = 'mech-chip';
+    rainBtn.textContent = '重播桥灯星雪';
+    rainBtn.title = '重播桥头垂丝星雪滴落与河面同心圆涟漪（或直接点击夜空）';
+    rainBtn.addEventListener('click', () => {
+      audio.playPaperFlutter(2);
+      pg.triggerSnowGust?.();
+    });
+    mechDock.append(btn, rainBtn);
   } else if (currentIndex === 4) {
     const pg = pageScenes.get(4);
     const revCount = st.page4_revealed_lines.filter(Boolean).length;
@@ -1857,6 +1867,9 @@ canvas.addEventListener('pointerdown', (e) => {
       canvas.style.cursor = 'grabbing';
     } else if (hit.type === 'lantern' && currentIndex === 3) {
       pg?.attemptHang?.();
+    } else if (hit.type === 'page3_sky' && currentIndex === 3) {
+      pg?.triggerSnowGust?.();
+      audio.playPaperFlutter(2);
     } else if (hit.type === 'curtain' && currentIndex === 2) {
       pg?.triggerPetalGust?.(145, 1.04);
       audio.playSlotClick();
@@ -1914,7 +1927,7 @@ canvas.addEventListener('pointermove', (e) => {
 
   if ((currentIndex >= 0 && currentIndex <= 3) || currentIndex === 5) {
     const hover = hitInteractive3D(e);
-    canvas.style.cursor = hover ? ((hover.type === 'lantern' || hover.type === 'curtain' || hover.type === 'night_sky') ? 'pointer' : 'grab') : 'default';
+    canvas.style.cursor = hover ? ((hover.type === 'lantern' || hover.type === 'page3_sky' || hover.type === 'curtain' || hover.type === 'night_sky') ? 'pointer' : 'grab') : 'default';
   } else {
     canvas.style.cursor = currentIndex === -1 ? 'pointer' : 'default';
   }

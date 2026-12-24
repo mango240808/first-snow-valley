@@ -4,7 +4,7 @@ import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261224r48";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r48";
 import { createRoom } from "./scene/room.js?v=20261224r48";
-import { createBouquetStudio } from "../bouquet-studio.js?v=20261223r40";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261224r50b4";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261224r47";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
@@ -1002,7 +1002,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
           ledgerIframeLoaded = false;
           ledgerIframeReady = false;
           ledgerPendingOpenPage = targetPageIdx;
-          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r50b3";
+          let targetSrc = ledgerIframeEl.getAttribute("data-src") || "./ledger-book/index.html?v=20261224r50b4";
           if (freeNow && !/[?&]demo=all\b/.test(targetSrc)) {
             targetSrc += (targetSrc.includes("?") ? "&" : "?") + "demo=all";
           }

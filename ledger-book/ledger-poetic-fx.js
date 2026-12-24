@@ -655,6 +655,112 @@ export function createBranchSnowRipplesFX({ samplePageArchY }) {
   let cycleTimer = 0;
   let rippleSpawnCount = 0;
 
+  // (E) Batch 4 · 蓝伞星雨适配「桥头垂丝挂星雪」：直接并入现有 18 槽 RIPPLE_N 涟漪池（绝不另起第二套涟漪池）
+  const STREAMER_N = 9;
+  const streamerAnchors = [
+    [-2.58, 2.38, 0.42, 0.56],
+    [-2.14, 2.52, 0.12, 0.64],
+    [-1.62, 2.74, -0.18, 0.70],
+    [-1.08, 2.66, 0.34, 0.62],
+    [-0.52, 2.82, 0.58, 0.68],
+    [0.06, 2.78, 0.22, 0.72],
+    [0.64, 2.68, 0.64, 0.60],
+    [1.18, 2.58, 0.14, 0.66],
+    [1.72, 2.46, 0.48, 0.54],
+  ];
+  const streamerLinePos = new Float32Array(STREAMER_N * 6);
+  const streamerLineGeo = new THREE.BufferGeometry();
+  streamerLineGeo.setAttribute('position', new THREE.BufferAttribute(streamerLinePos, 3));
+  const streamerLineMat = new THREE.LineBasicMaterial({
+    color: '#e5d6b6',
+    transparent: true,
+    opacity: 0.46,
+    depthWrite: false,
+  });
+  const streamerLines = new THREE.LineSegments(streamerLineGeo, streamerLineMat);
+  streamerLines.frustumCulled = false;
+  streamerLines.renderOrder = 4;
+  group.add(streamerLines);
+
+  const starDropGeo = new THREE.PlaneGeometry(0.19, 0.19);
+  const starDropMat = new THREE.MeshBasicMaterial({
+    map: makeFivePointStarTexture(96),
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const starDropMesh = new THREE.InstancedMesh(starDropGeo, starDropMat, STREAMER_N);
+  starDropMesh.frustumCulled = false;
+  starDropMesh.renderOrder = 6;
+  group.add(starDropMesh);
+
+  const starDrops = streamerAnchors.map(([ax, topY, az, wireLen], i) => {
+    _tmpColor.set(i % 3 === 0 ? '#eedbb0' : '#eef5fc');
+    starDropMesh.setColorAt(i, _tmpColor);
+    return {
+      ax, topY, az, wireLen,
+      state: 'hang', // 'hang' | 'fall'
+      x: ax, y: topY - wireLen, z: az,
+      vy: 0,
+      wait: 0.35 + i * 0.48,
+      phase: i * 1.17,
+      rot: i * 0.65,
+      scale: 0.74 + (i % 3) * 0.16,
+    };
+  });
+  if (starDropMesh.instanceColor) starDropMesh.instanceColor.needsUpdate = true;
+
+  // 触水放射微水花（共享 1 个 Points 池 = 1 Draw Call，还原蓝伞星雨落水瞬间细微放射溅花）
+  const SPLASH_N = 54;
+  const spPos = new Float32Array(SPLASH_N * 3);
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+  const spMat = new THREE.PointsMaterial({
+    map: makeSoftDotTexture(48, 'rgba(246,250,255,0.95)', 'rgba(196,218,238,0.34)'),
+    size: 0.072,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: false,
+  });
+  const splashPoints = new THREE.Points(spGeo, spMat);
+  splashPoints.frustumCulled = false;
+  splashPoints.renderOrder = 8;
+  group.add(splashPoints);
+
+  const splashes = Array.from({ length: SPLASH_N }, () => ({
+    active: false, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 0.36,
+  }));
+  let splashCursor = 0;
+  let starDropCount = 0;
+
+  function spawnMicroSplash(x, y, z) {
+    for (let k = 0; k < 6; k++) {
+      const s = splashes[splashCursor];
+      splashCursor = (splashCursor + 1) % SPLASH_N;
+      const ang = (k / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const spd = 0.28 + Math.random() * 0.26;
+      s.active = true;
+      s.x = x;
+      s.y = y + 0.02;
+      s.z = z;
+      s.vx = Math.cos(ang) * spd;
+      s.vy = 0.46 + Math.random() * 0.28;
+      s.vz = Math.sin(ang) * spd * 0.7;
+      s.age = 0;
+      s.life = 0.30 + Math.random() * 0.14;
+    }
+  }
+
+  function releaseStarShower(stagger = 0.16) {
+    for (let i = 0; i < STREAMER_N; i++) {
+      const sd = starDrops[i];
+      if (sd.state === 'hang') {
+        sd.wait = Math.min(sd.wait, 0.05 + i * stagger);
+      }
+    }
+  }
+
   function spawnConcentricRipple(x, z, ringCount = 3, maxScale = 1.15) {
     // 限制在冰河区（绝不侵入下方 z > 1.25 的手写与划改文字区）
     const rx = THREE.MathUtils.clamp(x, -2.25, 2.25);
@@ -699,11 +805,13 @@ export function createBranchSnowRipplesFX({ samplePageArchY }) {
     gustEnergy = 1.0;
     cycleTimer = 0;
     scheduleSnowflakes(5, 0.7);
+    releaseStarShower(0.24);
     spawnConcentricRipple(-0.92, 0.36, 3, 1.42);
   }
 
   function triggerLanternGust() {
     gustEnergy = Math.min(1.25, gustEnergy + 0.85);
+    releaseStarShower(0.11);
     spawnConcentricRipple(1.12 + (Math.random() - 0.5) * 0.45, 0.48 + (Math.random() - 0.5) * 0.25, 3, 1.52);
     spawnConcentricRipple(-0.88 + (Math.random() - 0.5) * 0.45, 0.38 + (Math.random() - 0.5) * 0.25, 3, 1.38);
     // 补一两朵随风飘坠的六角雪花
@@ -725,6 +833,20 @@ export function createBranchSnowRipplesFX({ samplePageArchY }) {
   function reset() {
     for (const f of flakes) f.active = false;
     for (const r of ripples) r.active = false;
+    for (let i = 0; i < STREAMER_N; i++) {
+      const sd = starDrops[i];
+      sd.state = 'hang';
+      sd.x = sd.ax;
+      sd.y = sd.topY - sd.wireLen;
+      sd.z = sd.az;
+      sd.vy = 0;
+      sd.wait = 0.25 + i * 0.38;
+    }
+    for (let i = 0; i < SPLASH_N; i++) {
+      splashes[i].active = false;
+      spPos[i * 3 + 1] = -99;
+    }
+    spGeo.attributes.position.needsUpdate = true;
     rippleAlphas.fill(0);
     rippleGeo.attributes.aAlpha.needsUpdate = true;
     for (let i = 0; i < FLAKE_N; i++) {
@@ -797,6 +919,79 @@ export function createBranchSnowRipplesFX({ samplePageArchY }) {
     }
     flakeMesh.instanceMatrix.needsUpdate = true;
 
+    // (E) 桥头垂丝挂星雪逐颗滴落冰河 → 触水直接并入现有 18 槽 spawnConcentricRipple 涟漪池 + 放射微水花
+    for (let i = 0; i < STREAMER_N; i++) {
+      const sd = starDrops[i];
+      const sway = Math.sin(t * 1.85 + sd.phase) * 0.055 * (0.7 + gustEnergy * 0.5);
+      const wireBotX = sd.ax + sway;
+      const wireBotY = sd.topY - sd.wireLen;
+      const li = i * 6;
+      streamerLinePos[li] = sd.ax;
+      streamerLinePos[li + 1] = sd.topY;
+      streamerLinePos[li + 2] = sd.az;
+      streamerLinePos[li + 3] = wireBotX;
+      streamerLinePos[li + 4] = wireBotY;
+      streamerLinePos[li + 5] = sd.az;
+
+      if (sd.state === 'hang') {
+        sd.x = wireBotX;
+        sd.y = wireBotY;
+        sd.z = sd.az;
+        sd.wait -= safeDt;
+        if (sd.wait <= 0) {
+          sd.state = 'fall';
+          sd.vy = -0.35;
+        }
+      } else {
+        sd.vy -= 2.15 * safeDt;
+        sd.y += sd.vy * safeDt;
+        sd.x += Math.sin(t * 3.1 + sd.phase) * 0.08 * safeDt;
+        sd.rot += 1.6 * safeDt;
+        const waterY = samplePageArchY(sd.x) + 0.032;
+        if (sd.y <= waterY) {
+          starDropCount++;
+          // 直接复用现有 18 槽 RIPPLE_N 涟漪池，零新增第二套涟漪系统
+          spawnConcentricRipple(sd.x, sd.z, 3, 1.24);
+          spawnMicroSplash(sd.x, waterY, sd.z);
+          sd.state = 'hang';
+          sd.x = wireBotX;
+          sd.y = wireBotY;
+          sd.vy = 0;
+          sd.wait = 1.6 + (i % 4) * 0.65 + Math.random() * 1.1;
+        }
+      }
+      _dummy.position.set(sd.x, sd.y, sd.z);
+      _dummy.rotation.set(-0.24, 0, sd.rot + Math.sin(t * 2.1 + sd.phase) * 0.12);
+      const pulse = sd.state === 'hang' ? (0.86 + 0.14 * Math.sin(t * 3.2 + sd.phase)) : 1.08;
+      _dummy.scale.setScalar(sd.scale * pulse);
+      _dummy.updateMatrix();
+      starDropMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    streamerLineGeo.attributes.position.needsUpdate = true;
+    starDropMesh.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < SPLASH_N; i++) {
+      const s = splashes[i];
+      if (!s.active) {
+        spPos[i * 3 + 1] = -99;
+        continue;
+      }
+      s.age += safeDt;
+      if (s.age >= s.life) {
+        s.active = false;
+        spPos[i * 3 + 1] = -99;
+        continue;
+      }
+      s.vy -= 2.4 * safeDt;
+      s.x += s.vx * safeDt;
+      s.y += s.vy * safeDt;
+      s.z += s.vz * safeDt;
+      spPos[i * 3] = s.x;
+      spPos[i * 3 + 1] = s.y;
+      spPos[i * 3 + 2] = s.z;
+    }
+    spGeo.attributes.position.needsUpdate = true;
+
     // 冰河同心圆涟漪平滑扩散淡出
     let activeRipples = 0;
     for (let i = 0; i < RIPPLE_N; i++) {
@@ -849,6 +1044,10 @@ export function createBranchSnowRipplesFX({ samplePageArchY }) {
     getStats: () => ({
       activeFlakes: flakes.filter((f) => f.active).length,
       activeRipples: ripples.filter((r) => r.active).length,
+      ripplePoolSize: RIPPLE_N,
+      mergedIntoExistingRipplePool: true,
+      streamerCount: STREAMER_N,
+      starDropCount,
       rippleSpawnCount,
     }),
   };

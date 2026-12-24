@@ -1,5 +1,6 @@
 import { createStoryMinigames } from './story-minigames.js?v=20261224r47';
 import { dissolveElementToDust } from './leibox-dust-burn.js?v=20261223r36';
+import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r50b4';
 
 /**
  * 《圣诞书 · 致一夜后的你》沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
@@ -1545,6 +1546,17 @@ export function createStoryUI(engine) {
           enabled: canEnding,
           title: canEnding ? '重演合书雪粒向书脊中轴汇聚（25 Converge）' : '推进至第 5 年结局或切换自由模式即可观看',
           run: () => window.__fsvWordFade?.play?.('ending_close_book'),
+        },
+        {
+          id: 'fsv-fx-btn-snowpot',
+          icon: UI_ICONS.snow,
+          label: '雪夜花盆（破框雪树）',
+          enabled: true,
+          title: '打开雪夜花盆纪念画框：雪粒从盆口升起长成雪树并破框飘出',
+          run: () => {
+            const pot = (typeof window !== 'undefined' && window.__fsvSnowPotFx) ? window.__fsvSnowPotFx : createSnowPotFx();
+            pot.open();
+          },
         },
         {
           id: 'fsv-fx-btn-blurin',

@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r42';
-import { buildCabin } from './cabin.js?v=20261224r50b1';
+import { buildCabin } from './cabin.js?v=20261224r50b4';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -19,7 +19,7 @@ import { createSnowCampfire } from './campfire-marshmallow.js?v=20261223r40';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
 import { createMobileControls } from './mobile-controls.js?v=20261224r46';
 import { createStoryEngine } from './story-engine.js?v=20261224r50b2';
-import { createStoryUI } from './story-ui.js?v=20261224r50b2';
+import { createStoryUI } from './story-ui.js?v=20261224r50b4';
 import { createStory3DWorld } from './story-3d-world.js?v=20261224r49';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261224r50b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
@@ -4841,7 +4841,7 @@ float deckNoise(vec2 p){
           ifr.removeAttribute('src');
           ifr.setAttribute('srcdoc', window.__LEDGER_HTML);
         } else {
-          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r50b3';
+          const base = ifr.getAttribute('data-src') || './ledger-book/index.html?v=20261224r50b4';
           const sep = base.includes('?') ? '&' : '?';
           const freeParam = !storyEngine.isEnabled() && !/[?&]demo=all\b/.test(base) ? '&demo=all' : '';
           ifr.setAttribute('src', `${base}${sep}page=${pageIdx}${freeParam}`);
@@ -7956,7 +7956,7 @@ float deckNoise(vec2 p){
     mobileControls?.update?.();
     const { modalActive: modalActiveTop, shUI } = syncCrosshairAndAim(nowLoopTop);
     // 立体书弹窗打开或切走浏览器标签页时彻底休眠主场景循环，零 CPU/GPU 后台争抢
-    if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || window.__bouquetModalOpen || document.hidden) && !shotOnce) {
+    if ((window.__papercraftBookOpen || window.__snowglobeModalOpen || window.__bouquetModalOpen || window.__snowPotModalOpen || document.hidden) && !shotOnce) {
       lastT = performance.now();
       return;
     }
@@ -8168,7 +8168,7 @@ float deckNoise(vec2 p){
     syncIndoorCulling(useIndoorRender);
     if (!useIndoorRender) outdoorLightPool.update(camera.position, fwd, dt);
     cabin.root.visible = !scopeActive;
-    if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen && !window.__bouquetModalOpen){
+    if (!noRender && !window.__papercraftBookOpen && !window.__snowglobeModalOpen && !window.__bouquetModalOpen && !window.__snowPotModalOpen){
       const frameT0 = performance.now();
       if (!useIndoorRender) {
         // Round 46 P1: 折射 Pass 冰河冻结/仰天视锥早退 + 静置延帧（流畅档关闭；高画质动时奇帧刷新、静置每 4 帧刷新，零画面损失）
