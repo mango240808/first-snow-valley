@@ -1052,10 +1052,20 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     }
   }
 
+  let papercraftLoadHintTimer = null;
   function setDiaryOpen(open) {
     if (open && ledgerBookOpen) setLedgerOpen(false);
     const next = !!open;
-    if (next === sharedState.diaryOpen && !next) return;
+    const wasOpen = !!sharedState.diaryOpen;
+    if (!next && !wasOpen) {
+      if (diaryModalEl) {
+        diaryModalEl.classList.remove("is-visible");
+        diaryModalEl.setAttribute("aria-hidden", "true");
+      }
+      if (papercraftHintEl) papercraftHintEl.hidden = true;
+      window.__fsvSeamless?.cancelDive?.();
+      return;
+    }
     sharedState.diaryOpen = next;
     if (typeof window !== "undefined") {
       window.__papercraftBookOpen = next;
@@ -1065,6 +1075,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       diaryModalEl.classList.toggle("is-visible", next);
       diaryModalEl.setAttribute("aria-hidden", next ? "false" : "true");
     }
+    const pcWrap = diaryModalEl?.querySelector?.(".papercraft-frame-wrap");
     if (next) {
       if (sharedState.snowglobeOpen) setSnowglobeOpen(false);
       if (sharedState.shredTreeActive) setShredTreeInspect(false);
@@ -1078,7 +1089,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         const currentSrc = papercraftIframeEl.getAttribute("src");
         const currentSrcdoc = papercraftIframeEl.getAttribute("srcdoc");
         if (!currentSrcdoc && (!currentSrc || currentSrc === "about:blank")) {
-          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261224r51b5";
+          const targetSrc = papercraftIframeEl.getAttribute("data-src") || "./snow-valley-papercraft/index.html?v=20261225r51b6";
           if (typeof window !== "undefined" && window.__PC_HTML) {
             papercraftIframeEl.removeAttribute("src");
             papercraftIframeEl.setAttribute("srcdoc", window.__PC_HTML);
@@ -1092,6 +1103,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         if (papercraftHintEl) papercraftHintEl.hidden = false;
         if (papercraftHintTimer) clearTimeout(papercraftHintTimer);
         papercraftHintTimer = setTimeout(() => {
+          if (!sharedState.diaryOpen) {
+            if (papercraftHintEl) papercraftHintEl.hidden = true;
+            return;
+          }
           let ready = false;
           try {
             const w = papercraftIframeEl.contentWindow;
@@ -1104,21 +1119,26 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
         }, 12000);
       }
       setTimeout(() => {
+        if (!sharedState.diaryOpen) return;
         try { papercraftIframeEl?.contentWindow?.focus?.(); } catch (_) {}
       }, 80);
       clearHoverHighlight();
       if (promptEl) promptEl.classList.remove("is-visible");
-      invoke(table, "flipDiaryPage");
     } else {
       if (papercraftHintTimer) {
         clearTimeout(papercraftHintTimer);
         papercraftHintTimer = null;
       }
+      if (papercraftLoadHintTimer) {
+        clearTimeout(papercraftLoadHintTimer);
+        papercraftLoadHintTimer = null;
+      }
+      pcWrap?.classList.remove("is-loading-veil");
       if (papercraftHintEl) papercraftHintEl.hidden = true;
       try { papercraftIframeEl?.contentWindow?.postMessage({ type: "papercraft-visibility", visible: false }, "*"); } catch (_) {}
-      invoke(table, "flipDiaryPage");
       window.__story?.onPapercraftClosed?.();
       finishOverlayClose(papercraftIframeEl);
+      window.__fsvSeamless?.forceClearVeil?.();
       window.__fsvSeamless?.returnFromDive?.();
     }
   }
@@ -1164,7 +1184,13 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   if (papercraftIframeEl) {
     papercraftIframeEl.addEventListener("load", () => {
       if (!papercraftHintEl) return;
-      setTimeout(() => {
+      if (papercraftLoadHintTimer) clearTimeout(papercraftLoadHintTimer);
+      papercraftLoadHintTimer = setTimeout(() => {
+        papercraftLoadHintTimer = null;
+        if (!sharedState.diaryOpen) {
+          papercraftHintEl.hidden = true;
+          return;
+        }
         let ready = false;
         try {
           const w = papercraftIframeEl.contentWindow;
@@ -1176,7 +1202,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       }, 1200);
     });
     papercraftIframeEl.addEventListener("error", () => {
-      if (papercraftHintEl) papercraftHintEl.hidden = false;
+      if (papercraftHintEl && sharedState.diaryOpen) papercraftHintEl.hidden = false;
     });
   }
 

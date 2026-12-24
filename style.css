@@ -2149,6 +2149,10 @@ body.is-ledger-open .fsv-selftalk {
   border: 0;
   background: #1c130e;
 }
+.diary-modal:not(.is-visible) .papercraft-iframe {
+  visibility: hidden;
+  pointer-events: none;
+}
 .papercraft-hint {
   position: absolute;
   left: 50%;

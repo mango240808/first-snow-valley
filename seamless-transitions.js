@@ -43,7 +43,8 @@ function injectStyles() {
       z-index: 860;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+      visibility: hidden;
+      transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms linear 240ms;
       will-change: opacity;
     }
     .fsv-matchcut-veil.is-cabin-enter {
@@ -60,6 +61,8 @@ function injectStyles() {
     }
     .fsv-matchcut-veil.is-active {
       opacity: 1;
+      visibility: visible;
+      transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms linear 0ms;
     }
     @media (prefers-reduced-motion: reduce) {
       .fsv-matchcut-veil { transition-duration: 90ms !important; }
@@ -123,9 +126,22 @@ export function createSeamlessTransitions() {
   const _curLook = new THREE.Vector3();
   const _dirTmp = new THREE.Vector3();
   let safetyTimer = 0;
+  let veilTimer = 0;
 
   function clearSafety() {
     if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = 0; }
+  }
+
+  function clearVeilTimer() {
+    if (veilTimer) { clearTimeout(veilTimer); veilTimer = 0; }
+  }
+
+  function forceClearVeil() {
+    clearVeilTimer();
+    const el = veilEl || (typeof document !== 'undefined' ? document.getElementById('fsv-matchcut-veil') : null);
+    if (el) {
+      el.classList.remove('is-active', 'is-cabin-enter', 'is-cabin-exit', 'is-book', 'is-globe');
+    }
   }
 
   function startDoorTransition(goingIndoor, { doorPos = null, onMidpoint = null, onDone = null } = {}) {
@@ -184,11 +200,12 @@ export function createSeamlessTransitions() {
     state.dur = 0.32;
     state.fromFov = state.kind === 'cabin_enter' ? 49 : 51;
     state.toFov = 55;
-    setTimeout(() => setVeil(state.kind, false), 55);
+    clearVeilTimer();
+    veilTimer = setTimeout(() => { veilTimer = 0; setVeil(state.kind, false); }, 55);
     safetyTimer = setTimeout(() => {
       if (state.mode === 'door_out') {
         state.mode = 'idle';
-        setVeil(state.kind, false);
+        forceClearVeil();
         try { state.onDone?.(); } catch (_) {}
         state.onDone = null;
       }
@@ -198,11 +215,13 @@ export function createSeamlessTransitions() {
   function diveToPoint(worldPoint, { kind = 'book', targetFov = 36, durationMs = 340, onApex = null } = {}) {
     state.diveCount += 1;
     if (shouldBypassFx() || !worldPoint) {
+      forceClearVeil();
       try { onApex?.(); } catch (err) { console.error('[seamless-dive]', err); }
       return true;
     }
     if (state.mode === 'dive_in') return false;
     clearSafety();
+    forceClearVeil();
 
     state.savedPos.copy(state.lastCameraPos);
     state.savedLook.copy(state.lastCameraLook);
@@ -240,33 +259,52 @@ export function createSeamlessTransitions() {
   }
 
   function triggerDiveApex() {
-    if (state.midFired) return;
+    if (state.mode !== 'dive_in' || state.midFired) return;
     state.midFired = true;
     clearSafety();
     state.mode = 'dive_hold';
-    try { state.onMidpoint?.(); } catch (err) { console.error('[seamless-dive-apex]', err); }
+    const cb = state.onMidpoint;
     state.onMidpoint = null;
-    setTimeout(() => setVeil(state.kind, false), 140);
+    try { cb?.(); } catch (err) { console.error('[seamless-dive-apex]', err); }
+    clearVeilTimer();
+    veilTimer = setTimeout(() => {
+      veilTimer = 0;
+      forceClearVeil();
+    }, 120);
+  }
+
+  function cancelDive() {
+    clearSafety();
+    forceClearVeil();
+    const wasDiving = state.mode === 'dive_in' || state.mode === 'dive_hold';
+    state.onMidpoint = null;
+    state.midFired = true;
+    if (wasDiving) {
+      return returnFromDive();
+    }
+    return false;
   }
 
   function returnFromDive() {
+    clearSafety();
+    forceClearVeil();
+    state.onMidpoint = null;
+    state.midFired = true;
     if (!state.hasSavedPose || shouldBypassFx()) {
       state.mode = 'idle';
       state.hasSavedPose = false;
-      setVeil(state.kind, false);
       return false;
     }
     state.returnCount += 1;
-    clearSafety();
     state.mode = 'dive_out';
     state.t = 0;
     state.startMs = performance.now();
     state.dur = 0.34;
-    setVeil(state.kind, false);
     safetyTimer = setTimeout(() => {
       if (state.mode === 'dive_out') {
         state.mode = 'idle';
         state.hasSavedPose = false;
+        forceClearVeil();
       }
     }, 520);
     return true;
@@ -332,7 +370,8 @@ export function createSeamlessTransitions() {
         camera.fov = nextFov;
         camera.updateProjectionMatrix();
       }
-      if (state.t >= 0.55) setVeil(state.kind, true);
+      const anyBookOpen = typeof window !== 'undefined' && (window.__papercraftBookOpen || window.__ledgerBookOpen || window.__snowglobeModalOpen);
+      if (state.t >= 0.55 && !state.midFired && !anyBookOpen) setVeil(state.kind, true);
       if (state.t >= 0.999) triggerDiveApex();
       return true;
     }
@@ -360,6 +399,7 @@ export function createSeamlessTransitions() {
       }
       if (state.t >= 0.999) {
         clearSafety();
+        forceClearVeil();
         state.mode = 'idle';
         state.hasSavedPose = false;
         camera.fov = 55;
@@ -374,7 +414,9 @@ export function createSeamlessTransitions() {
   const api = {
     startDoorTransition,
     diveToPoint,
+    cancelDive,
     returnFromDive,
+    forceClearVeil,
     applyCamera,
     isActive: () => state.mode !== 'idle',
     getState: () => ({

@@ -19,7 +19,7 @@ import {
   createSnowScrollGround,
   PopUpStageManager,
   populateFullWorld,
-} from './world-stage.js';
+} from './world-stage.js?v=20261225r51b6';
 
 const canvas = document.getElementById('world-canvas');
 const zoneSubEl = document.getElementById('zone-sub');

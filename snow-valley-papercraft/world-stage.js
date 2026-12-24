@@ -57,13 +57,13 @@ export function getWalkSurfaceY(z) {
   return 0;
 }
 
-/* ==================== 3D 立体多片纸模小旅人主角（papercraft Law 8：多片盒折立面 + 摆臂提灯 + 飘动围巾 + 行走转向） ==================== */
+/* ==================== 纯净手绘双面厚卡纸小旅人主角（无缝贴合双面切卡 + 奶油圆底座 + 轻快步态摇摆，零多余 3D 方块穿模） ==================== */
 export function createPaperTraveler() {
   const group = new THREE.Group();
   const pivot = new THREE.Group();
   const bodyTurn = new THREE.Group();
 
-  // 1) 正反分层厚卡纸主体（无缝热覆写 routes/traveler_front.png，兜底沿用 pop-traveller.png）
+  // 正反紧贴双面厚卡纸立牌（无缝热覆写 routes/traveler_front.webp，兜底沿用 pop-traveller.png）
   const frontTex = loadCutoutTex('./assets/cutouts/pop-traveller.png');
   const frontMat = createPaperMat({
     map: frontTex,
@@ -84,94 +84,29 @@ export function createPaperTraveler() {
   const cardW = 1.18, cardH = 1.68;
   const cardGeo = new THREE.PlaneGeometry(cardW, cardH);
   cardGeo.translate(0, cardH * 0.5, 0);
+
   const frontCard = new THREE.Mesh(cardGeo, frontMat);
-  frontCard.position.z = 0.14;
+  frontCard.position.z = 0.008;
   frontCard.castShadow = true;
   frontCard.receiveShadow = true;
 
-  // 2) 3D 盒折斗篷体量（侧面与背面 4 折毛呢卡纸，告别单面扁平纸片）
-  const coatMat = createPaperMat({ color: 0x9b643c, emissive: 0x26180d, emissiveIntensity: 0.18 });
-  const coatDarkMat = createPaperMat({ color: 0x734627 });
-  const scarfMat = createPaperMat({ color: 0xc23532, emissive: 0x2a0c0c, emissiveIntensity: 0.2 });
-  const creamMat = createPaperMat({ color: 0xf7f2e6 });
-  const hatMat = createPaperMat({ color: 0xb6322f });
+  const backCard = new THREE.Mesh(cardGeo, backMat);
+  backCard.position.z = -0.008;
+  backCard.castShadow = true;
+  backCard.receiveShadow = true;
 
-  const cloakCore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.38, 0.88, 6), coatMat);
-  cloakCore.position.set(0, 0.56, -0.04);
-  cloakCore.scale.set(1.02, 1.0, 0.72);
-  cloakCore.castShadow = true;
-  cloakCore.receiveShadow = true;
+  // 贴合手绘提灯位置的柔和暖光氛围光晕（纯光晕，不含任何 3D 方块/几何体）
+  const lanternHalo = makeSoftGlowHalo(0.76, 0xffd27a, 0.42);
+  lanternHalo.position.set(0.32, 0.66, 0.05);
 
-  const cloakBackCard = new THREE.Mesh(cardGeo, backMat);
-  cloakBackCard.position.z = -0.18;
-  cloakBackCard.scale.set(0.84, 0.96, 1);
+  bodyTurn.add(frontCard, backCard, lanternHalo);
 
-  // 3) 立体卡纸小圆头 + 歪戴折纸毛球帽（从背侧与 45° 侧视角都饱满可读）
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.21, 0.24, 10), createPaperMat({ color: 0xf3d7bc }));
-  head.position.set(0, 1.16, -0.02);
-  head.castShadow = true;
-  const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 7), hatMat);
-  hatCone.position.set(-0.04, 1.44, -0.04);
-  hatCone.rotation.z = 0.22;
-  hatCone.castShadow = true;
-  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.08, 10), creamMat);
-  hatBrim.position.set(0, 1.27, -0.02);
-  const pom = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 1), creamMat);
-  pom.position.set(-0.12, 1.65, -0.06);
-
-  // 4) 飘动红白围巾尾 + 独立摆动左/右折纸臂与右手提灯
-  const scarfTailPivot = new THREE.Group();
-  scarfTailPivot.position.set(0.06, 0.98, -0.18);
-  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.04), scarfMat);
-  scarfTail.position.set(0, -0.20, -0.04);
-  scarfTail.rotation.x = 0.28;
-  scarfTail.castShadow = true;
-  scarfTailPivot.add(scarfTail);
-
-  const armLPivot = new THREE.Group();
-  armLPivot.position.set(-0.34, 0.92, 0.02);
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.08), coatDarkMat);
-  armL.position.set(0, -0.18, 0);
-  armL.castShadow = true;
-  armLPivot.add(armL);
-
-  const armRPivot = new THREE.Group();
-  armRPivot.position.set(0.35, 0.92, 0.04);
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.40, 0.08), coatDarkMat);
-  armR.position.set(0, -0.17, 0);
-  armR.castShadow = true;
-  const lanternPivot = new THREE.Group();
-  lanternPivot.position.set(0.04, -0.38, 0.08);
-  const lanternBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.07, 0.18, 6),
-    createPaperMat({ color: 0xffe6a4, emissive: 0xffb348, emissiveIntensity: 1.25 }),
-  );
-  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.08, 6), createPaperMat({ color: 0x4e3522 }));
-  lanternCap.position.y = 0.12;
-  const lanternHalo = makeSoftGlowHalo(0.95, 0xffd27a, 0.56);
-  lanternPivot.add(lanternBody, lanternCap, lanternHalo);
-  armRPivot.add(armR, lanternPivot);
-
-  // 5) 双小靴子（交替迈步）
-  const legLPivot = new THREE.Group();
-  legLPivot.position.set(-0.13, 0.24, 0);
-  const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.18), coatDarkMat);
-  bootL.position.set(0, -0.11, 0.03);
-  legLPivot.add(bootL);
-  const legRPivot = new THREE.Group();
-  legRPivot.position.set(0.13, 0.24, 0);
-  const bootR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.18), coatDarkMat);
-  bootR.position.set(0, -0.11, 0.03);
-  legRPivot.add(bootR);
-
-  bodyTurn.add(frontCard, cloakBackCard, cloakCore, head, hatCone, hatBrim, pom, scarfTailPivot, armLPivot, armRPivot, legLPivot, legRPivot);
-
-  // 奶油纸艺小圆底座 + 柔和接触暗影圈
+  // 奶油纸艺小圆底座
   const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.5, 0.028, 18),
+    new THREE.CylinderGeometry(0.42, 0.46, 0.026, 20),
     createPaperMat({ color: 0xf4eee2 })
   );
-  base.position.y = 0.014;
+  base.position.y = 0.013;
   base.receiveShadow = true;
 
   pivot.add(bodyTurn);
@@ -180,19 +115,14 @@ export function createPaperTraveler() {
   let smoothYaw = 0;
   function updatePose(walkPhase, speedRatio, headingYaw = 0, dt = 0.016, elapsed = 0) {
     const s = Math.max(0, Math.min(1, speedRatio));
-    // 转向平滑插值（保持面向观察者不背身全黑，左右摆转 ±0.52 rad 展示 3D 纸模立体感）
-    const clampedYaw = THREE.MathUtils.clamp(headingYaw, -0.55, 0.55);
+    // 转向平滑插值（轻幅摆转保持手绘切卡正面向观察者，避免侧锋变薄）
+    const clampedYaw = THREE.MathUtils.clamp(headingYaw, -0.42, 0.42);
     smoothYaw += (clampedYaw - smoothYaw) * Math.min(1, dt * 8.5);
     bodyTurn.rotation.y = smoothYaw;
     const stride = Math.sin(walkPhase);
-    armLPivot.rotation.x = stride * 0.42 * s;
-    armRPivot.rotation.x = -stride * 0.28 * s - 0.18;
-    lanternPivot.rotation.z = -stride * 0.18 * s + Math.sin(elapsed * 2.4) * 0.06;
-    legLPivot.rotation.x = -stride * 0.44 * s;
-    legRPivot.rotation.x = stride * 0.44 * s;
-    scarfTailPivot.rotation.x = 0.22 + s * 0.46 + Math.sin(elapsed * 5.2 + walkPhase) * 0.12;
-    scarfTailPivot.rotation.z = Math.cos(elapsed * 3.1) * 0.10;
-    lanternHalo.material.opacity = 0.48 + Math.sin(elapsed * 4.5) * 0.12;
+    bodyTurn.rotation.z = stride * 0.055 * s;
+    bodyTurn.rotation.x = 0.028 * s;
+    lanternHalo.material.opacity = 0.36 + Math.sin(elapsed * 4.2) * 0.09;
   }
 
   group.userData = { pivot, bodyTurn, updatePose };
