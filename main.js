@@ -19,7 +19,7 @@ import { createSnowCampfire } from './campfire-marshmallow.js?v=20261223r40';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
 import { createMobileControls } from './mobile-controls.js?v=20261224r46';
 import { createStoryEngine } from './story-engine.js?v=20261224r50b5';
-import { createStoryUI } from './story-ui.js?v=20261224r50b5';
+import { createStoryUI } from './story-ui.js?v=20261224r51b2';
 import { createStory3DWorld } from './story-3d-world.js?v=20261224r49';
 import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261224r50b2';
 import { createStarburstFx } from './starburst-fx.js?v=20261224r50b5';
@@ -4808,7 +4808,9 @@ float deckNoise(vec2 p){
     getPlayMode: () => (storyEngine.isEnabled() ? 'story' : 'free'),
     onOpenPouch: () => storyUI.openPouch?.(),
     onTriggerSnowPot: () => {
-      if (window.__fsvSnowPotFx?.open) {
+      if (window.__fsvSnowPotFx?.openInteractive) {
+        window.__fsvSnowPotFx.openInteractive();
+      } else if (window.__fsvSnowPotFx?.open) {
         window.__fsvSnowPotFx.open({ title: '雪夜花盆', subtitle: '雪粒从盆口升起 · 破框飘向冬夜' });
       } else {
         window.__christmas?.openBouquetSnowPot?.();

@@ -1,0 +1,394 @@
+:root {
+  --pot-bg-top: #1c1510;
+  --pot-bg-bot: #110d0a;
+  --pot-paper-a: #f5ecdc;
+  --pot-paper-b: #e6d8be;
+  --pot-ink: #271c12;
+  --pot-ink-muted: #6a533c;
+  --pot-brass: rgba(214, 179, 126, 0.44);
+  --pot-crimson: #7b2933;
+  --pot-crimson-hover: #93323e;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 24%, #261d17 0%, var(--pot-bg-top) 48%, var(--pot-bg-bot) 100%);
+  color: #f3e8d3;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pot-shell {
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(10px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  gap: 8px;
+  overflow: hidden;
+}
+
+.pot-topbar {
+  width: min(1020px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.pot-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pot-back-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  min-height: 34px;
+  border-radius: 3px;
+  border: 1px solid var(--pot-brass);
+  background: linear-gradient(180deg, #2d2018, #1d140f);
+  color: #f4e7cf;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.pot-back-btn:hover {
+  border-color: rgba(235, 200, 146, 0.8);
+  background: linear-gradient(180deg, #3c2b1f, #261b14);
+}
+
+.pot-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pot-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #f8edd8;
+}
+
+.pot-subtitle {
+  font-size: 11.5px;
+  color: rgba(226, 205, 173, 0.78);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pot-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.pot-pill {
+  appearance: none;
+  padding: 6px 13px;
+  min-height: 34px;
+  border-radius: 3px;
+  border: 1px solid var(--pot-brass);
+  background: linear-gradient(180deg, #2b1f17, #1c140f);
+  color: #efe2c8;
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.pot-pill:hover {
+  border-color: rgba(236, 202, 148, 0.78);
+  background: linear-gradient(180deg, #3b2a1e, #251a13);
+}
+
+.pot-pill.is-accent {
+  background: linear-gradient(180deg, #8b2e39, var(--pot-crimson));
+  border-color: rgba(235, 194, 146, 0.56);
+  color: #fdf6e8;
+}
+
+.pot-pill.is-accent:hover {
+  background: linear-gradient(180deg, #9d3642, var(--pot-crimson-hover));
+}
+
+.pot-stage-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pot-frame-plate {
+  position: relative;
+  width: min(860px, calc(100vw - 28px));
+  height: 100%;
+  max-height: 600px;
+  border-radius: 6px;
+  border: 2px solid #402c1d;
+  outline: 1px solid rgba(210, 174, 120, 0.34);
+  outline-offset: -6px;
+  background: linear-gradient(180deg, var(--pot-paper-a) 0%, var(--pot-paper-b) 100%);
+  box-shadow: 0 26px 70px rgba(4, 3, 2, 0.74);
+  overflow: hidden;
+}
+
+#pot-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.pot-wind-badge {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%) translateY(-6px);
+  padding: 4px 12px;
+  border-radius: 3px;
+  background: rgba(28, 21, 16, 0.88);
+  border: 1px solid rgba(218, 184, 130, 0.45);
+  color: #f4e6cb;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.pot-wind-badge.is-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.pot-dock {
+  flex: 0 0 auto;
+  width: min(1020px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(214, 179, 126, 0.34);
+  background: linear-gradient(180deg, rgba(35, 25, 18, 0.94), rgba(21, 15, 11, 0.96));
+  box-shadow: 0 10px 28px rgba(4, 2, 1, 0.55);
+}
+
+.pot-dock-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pot-dock-label {
+  font-size: 11.5px;
+  color: rgba(218, 193, 154, 0.76);
+  letter-spacing: 0.1em;
+}
+
+.pot-dock-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(214, 179, 126, 0.24);
+}
+
+.pot-seg {
+  display: inline-flex;
+  border-radius: 3px;
+  border: 1px solid rgba(214, 179, 126, 0.28);
+  overflow: hidden;
+}
+
+.pot-seg-btn,
+.pot-act-btn {
+  appearance: none;
+  padding: 5px 10px;
+  min-height: 30px;
+  border: 0;
+  background: rgba(46, 33, 23, 0.82);
+  color: #eadbc0;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.pot-seg-btn + .pot-seg-btn {
+  border-left: 1px solid rgba(214, 179, 126, 0.22);
+}
+
+.pot-seg-btn:hover,
+.pot-act-btn:hover {
+  background: rgba(68, 49, 34, 0.94);
+  color: #fff6e6;
+}
+
+.pot-seg-btn.is-active {
+  background: var(--pot-crimson);
+  color: #fdf6e8;
+}
+
+.pot-act-btn {
+  border: 1px solid rgba(214, 179, 126, 0.34);
+  border-radius: 3px;
+}
+
+.pot-note-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 8, 7, 0.74);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 200ms ease, visibility 200ms ease;
+}
+
+.pot-note-modal.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.pot-note-card {
+  width: min(440px, calc(100vw - 24px));
+  padding: 18px 20px 16px;
+  border-radius: 5px;
+  border: 2px solid #3c291b;
+  background: linear-gradient(180deg, #f5ecdc, #e7d9c0);
+  color: var(--pot-ink);
+  box-shadow: 0 24px 60px rgba(4, 3, 2, 0.74);
+}
+
+.pot-note-head {
+  margin: 0 0 6px;
+  font-size: 16px;
+  letter-spacing: 0.12em;
+}
+
+.pot-note-tip {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--pot-ink-muted);
+  line-height: 1.5;
+}
+
+.pot-note-input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(106, 78, 48, 0.45);
+  background: #fffaf0;
+  color: var(--pot-ink);
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pot-note-input:focus {
+  border-color: var(--pot-crimson);
+}
+
+.pot-note-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pot-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  z-index: 60;
+  transform: translateX(-50%) translateY(8px);
+  padding: 6px 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(214, 179, 126, 0.48);
+  background: rgba(25, 18, 13, 0.94);
+  color: #f6ebd4;
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.pot-toast.is-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 手机矮横屏适配（844x390 / 667x375）：零重叠零溢出，留足粒子画幅 */
+@media (max-height: 450px) {
+  .pot-shell { padding: 6px 10px; gap: 5px; }
+  .pot-title { font-size: 14px; }
+  .pot-subtitle { display: none; }
+  .pot-back-btn, .pot-pill { min-height: 28px; padding: 3px 10px; font-size: 11.5px; }
+  .pot-frame-plate { width: min(760px, calc(100vw - 20px)); }
+  .pot-dock { padding: 4px 8px; gap: 5px 8px; }
+  .pot-dock-label, .pot-dock-divider { display: none; }
+  .pot-seg-btn, .pot-act-btn { min-height: 26px; padding: 2px 8px; font-size: 11px; }
+}
+
+/* 手机竖屏单手友好适配 */
+@media (max-width: 640px) and (min-height: 451px) {
+  .pot-topbar { gap: 6px; }
+  .pot-brand { gap: 8px; }
+  .pot-title { font-size: 14.5px; letter-spacing: 0.1em; white-space: nowrap; }
+  .pot-subtitle { display: none; }
+  .pot-back-btn, .pot-pill { padding: 5px 9px; font-size: 12px; min-height: 32px; }
+  .pot-frame-plate { width: 100%; max-height: none; }
+  .pot-dock { padding: 6px 8px; gap: 6px; }
+  .pot-dock-divider { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pot-wind-badge, .pot-note-modal, .pot-toast {
+    transition-duration: 120ms !important;
+  }
+}

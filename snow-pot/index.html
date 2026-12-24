@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1511" />
+    <title>雪夜花盆 · Snow Pot — 圣诞书独立粒子画框</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='16' y='24' text-anchor='middle' font-size='22' fill='%23efe2c6'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./style.css?v=20261224r51b2" />
+  </head>
+  <body>
+    <main class="pot-shell" id="pot-shell">
+      <header class="pot-topbar">
+        <div class="pot-brand">
+          <button type="button" class="pot-back-btn" id="pot-back-btn" aria-label="返回初雪山谷">
+            <span>←</span>
+            <span id="pot-back-label">返回山谷</span>
+          </button>
+          <div class="pot-title-group">
+            <h1 class="pot-title">雪夜花盆</h1>
+            <span class="pot-subtitle" id="pot-subtitle">指尖划雪塑枝 · 点盆换树 · 拨月换色 · 长按吹落破框雪</span>
+          </div>
+        </div>
+        <div class="pot-top-actions">
+          <button type="button" class="pot-pill" id="pot-sound-btn" aria-pressed="true" title="开关风雪与风铃声">风声：开</button>
+          <button type="button" class="pot-pill is-accent" id="pot-save-btn" title="导出高清纸艺雪夜明信片">保存明信片</button>
+        </div>
+      </header>
+
+      <section class="pot-stage-wrap" id="pot-stage-wrap">
+        <div class="pot-frame-plate" id="pot-frame-plate">
+          <canvas id="pot-canvas" aria-label="雪夜花盆粒子互动画框"></canvas>
+          <div class="pot-wind-badge" id="pot-wind-badge" aria-live="polite">正在呼出冬风…</div>
+        </div>
+      </section>
+
+      <footer class="pot-dock" aria-label="雪夜花盆互动控制">
+        <div class="pot-dock-group">
+          <span class="pot-dock-label">雪树</span>
+          <div class="pot-seg" id="pot-tree-seg" role="radiogroup" aria-label="切换雪树形态">
+            <button type="button" class="pot-seg-btn is-active" data-tree="0">霜枝冷杉</button>
+            <button type="button" class="pot-seg-btn" data-tree="1">初芽雪苗</button>
+            <button type="button" class="pot-seg-btn" data-tree="2">星雪圣诞树</button>
+            <button type="button" class="pot-seg-btn" data-tree="3">弯月垂雪柳</button>
+          </div>
+        </div>
+
+        <div class="pot-dock-divider" aria-hidden="true"></div>
+
+        <div class="pot-dock-group">
+          <span class="pot-dock-label">月相</span>
+          <div class="pot-seg" id="pot-moon-seg" role="radiogroup" aria-label="切换月相色温">
+            <button type="button" class="pot-seg-btn is-active" data-moon="0">弦月暖金</button>
+            <button type="button" class="pot-seg-btn" data-moon="1">满月银白</button>
+            <button type="button" class="pot-seg-btn" data-moon="2">极光新月</button>
+          </div>
+        </div>
+
+        <div class="pot-dock-divider" aria-hidden="true"></div>
+
+        <div class="pot-dock-group pot-dock-actions">
+          <button type="button" class="pot-act-btn" id="pot-gust-btn" title="吹落破框雪">吹一阵雪风</button>
+          <button type="button" class="pot-act-btn" id="pot-note-btn" title="写一句落款赠言并粒子成字">写一句寄语</button>
+          <button type="button" class="pot-act-btn" id="pot-regrow-btn" title="重新自盆口生长雪树">重新落雪</button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- 写寄语轻弹窗（暗胡桃暖羊皮纸，零毛玻璃） -->
+    <div class="pot-note-modal" id="pot-note-modal" role="dialog" aria-modal="true" aria-hidden="true">
+      <div class="pot-note-card">
+        <h2 class="pot-note-head">在纸框下沿留一句冬夜寄语</h2>
+        <p class="pot-note-tip">保存后微雪粒子会在羊皮纸下沿聚字落款，也会一并印在导出的明信片上。</p>
+        <input type="text" id="pot-note-input" class="pot-note-input" maxlength="28" placeholder="愿这盆冬夜的雪，替我落在你窗前。" />
+        <div class="pot-note-btns">
+          <button type="button" class="pot-act-btn" id="pot-note-cancel">取消</button>
+          <button type="button" class="pot-pill is-accent" id="pot-note-ok">微雪落款</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pot-toast" id="pot-toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./main.js?v=20261224r51b2"></script>
+  </body>
+</html>

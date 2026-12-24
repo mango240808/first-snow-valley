@@ -174,6 +174,27 @@ function injectStyles() {
     .fsv-snowpot-btn.is-primary:hover {
       background: #92333e;
     }
+    .fsv-snowpot-iframe-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 992;
+      background: #120d0a;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 220ms ease;
+    }
+    .fsv-snowpot-iframe-modal.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+    .fsv-snowpot-iframe-modal iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
     @media (max-height: 450px) {
       .fsv-snowpot-card {
         width: min(540px, calc(100vw - 24px));
@@ -238,6 +259,9 @@ export function createSnowPotFx() {
   injectStyles();
 
   let modal = null;
+  let iframeModal = null;
+  let iframeEl = null;
+  let iframeOpen = false;
   let titleEl = null;
   let subEl = null;
   let captionEl = null;
@@ -281,6 +305,7 @@ export function createSnowPotFx() {
           <span class="fsv-snowpot-caption" id="fsv-snowpot-caption">轻触画框可再落一次雪</span>
           <div class="fsv-snowpot-actions">
             <button type="button" class="fsv-snowpot-btn" id="fsv-snowpot-replay">再落一次雪</button>
+            <button type="button" class="fsv-snowpot-btn" id="fsv-snowpot-studio">独立互动版</button>
             <button type="button" class="fsv-snowpot-btn is-primary" id="fsv-snowpot-close">收好画框</button>
           </div>
         </div>
@@ -301,6 +326,11 @@ export function createSnowPotFx() {
       replay();
     };
     replayBtn.addEventListener('click', doReplay);
+    modal.querySelector('#fsv-snowpot-studio')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      close();
+      openInteractive();
+    });
     canvas.addEventListener('click', doReplay);
     closeBtn.addEventListener('click', (e) => { e.stopPropagation(); close(); });
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
@@ -309,8 +339,71 @@ export function createSnowPotFx() {
         e.preventDefault();
         e.stopPropagation();
         close();
+      } else if (iframeOpen && e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeInteractive();
       }
     }, true);
+    window.addEventListener('message', (ev) => {
+      if (ev?.data?.type === 'fsv:close-snow-pot' && iframeOpen) {
+        closeInteractive();
+      }
+    });
+  }
+
+  function ensureIframeModal() {
+    if (iframeModal) return;
+    iframeModal = document.createElement('div');
+    iframeModal.id = 'fsv-snowpot-iframe-modal';
+    iframeModal.className = 'fsv-snowpot-iframe-modal';
+    iframeModal.setAttribute('role', 'dialog');
+    iframeModal.setAttribute('aria-modal', 'true');
+    iframeModal.setAttribute('aria-hidden', 'true');
+    iframeEl = document.createElement('iframe');
+    iframeEl.id = 'fsv-snowpot-iframe';
+    iframeEl.title = '雪夜花盆独立粒子交互项目';
+    iframeModal.appendChild(iframeEl);
+    document.body.appendChild(iframeModal);
+  }
+
+  function openInteractive() {
+    ensureDom();
+    ensureIframeModal();
+    if (!iframeOpen) {
+      lastTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : lastTrigger;
+    }
+    if (isOpen) close();
+    try { document.exitPointerLock?.(); } catch (_) {}
+    iframeOpen = true;
+    if (typeof window !== 'undefined') window.__snowPotModalOpen = true;
+    const curSrc = iframeEl.getAttribute('src');
+    const curSrcdoc = iframeEl.getAttribute('srcdoc');
+    if (!curSrcdoc && (!curSrc || curSrc === 'about:blank')) {
+      if (typeof window !== 'undefined' && window.__SNOWPOT_HTML) {
+        iframeEl.removeAttribute('src');
+        iframeEl.setAttribute('srcdoc', window.__SNOWPOT_HTML);
+      } else {
+        iframeEl.setAttribute('src', './snow-pot/index.html?embed=1&v=20261224r51b2');
+      }
+    } else {
+      try { iframeEl.contentWindow?.postMessage({ type: 'snowpot-visibility', visible: true }, '*'); } catch (_) {}
+    }
+    iframeModal.classList.add('is-open');
+    iframeModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeInteractive() {
+    if (!iframeOpen) return;
+    iframeOpen = false;
+    if (typeof window !== 'undefined') window.__snowPotModalOpen = false;
+    try { iframeEl?.contentWindow?.postMessage({ type: 'snowpot-visibility', visible: false }, '*'); } catch (_) {}
+    iframeModal?.classList.remove('is-open');
+    iframeModal?.setAttribute('aria-hidden', 'true');
+    if (lastTrigger && document.contains(lastTrigger)) {
+      try { lastTrigger.focus({ preventScroll: true }); } catch (_) {}
+      lastTrigger = null;
+    }
   }
 
   function clearAutoClose() {
@@ -684,8 +777,11 @@ export function createSnowPotFx() {
   const api = {
     open,
     close,
+    openInteractive,
+    closeInteractive,
     replay,
-    isOpen: () => isOpen,
+    isOpen: () => isOpen || iframeOpen,
+    isInteractiveOpen: () => iframeOpen,
     getState: () => ({
       open: isOpen,
       running: !!rafId,

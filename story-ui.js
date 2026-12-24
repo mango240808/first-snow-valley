@@ -1,6 +1,6 @@
 import { createStoryMinigames } from './story-minigames.js?v=20261224r47';
 import { dissolveElementToDust } from './leibox-dust-burn.js?v=20261223r36';
-import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r50b4';
+import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 
 /**
  * 《圣诞书 · 致一夜后的你》沉浸感升级版统一 UI 层（纯 DOM + 轻量样式，零额外大资源）
@@ -1550,12 +1550,13 @@ export function createStoryUI(engine) {
         {
           id: 'fsv-fx-btn-snowpot',
           icon: UI_ICONS.snow,
-          label: '雪夜花盆（破框雪树）',
+          label: '雪夜花盆（独立粒子交互）',
           enabled: true,
-          title: '打开雪夜花盆纪念画框：雪粒从盆口升起长成雪树并破框飘出',
+          title: '进入独立纯粒子交互项目：划雪塑枝、点盆四态变形、拨月换色、长按吹雪与明信片导出',
           run: () => {
             const pot = (typeof window !== 'undefined' && window.__fsvSnowPotFx) ? window.__fsvSnowPotFx : createSnowPotFx();
-            pot.open();
+            if (typeof pot.openInteractive === 'function') pot.openInteractive();
+            else pot.open();
           },
         },
         {

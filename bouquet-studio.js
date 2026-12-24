@@ -16,7 +16,7 @@ import {
   saveBouquetRecipe,
 } from "./bouquet-flowers.js?v=20261223r40";
 import { createCyanotypeCanvas } from "./bouquet-cyanotype.js?v=20261222r31";
-import { createSnowPotFx } from "./bouquet-snowpot-fx.js?v=20261224r50b4";
+import { createSnowPotFx } from "./bouquet-snowpot-fx.js?v=20261224r51b2";
 import {
   resizeImageToCanvas,
   segmentFlowerAtPoint,
