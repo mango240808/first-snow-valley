@@ -11,8 +11,8 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   const hemisphere = new THREE.HemisphereLight(0x7cc4ea, 0x3b2212, 0.38);
   group.add(hemisphere);
 
-  // 核心投射阴影主光 1（冷光源 7500K）：窗外清冷月蓝/极光天光斜射地板与右侧阅读角
-  const windowLight = new THREE.DirectionalLight(0x6ecbff, 2.85);
+  // 核心投射阴影主光 1（冷光源 7500K）：窗外清冷月蓝/极光天光斜射地板与右侧阅读角（Round 48: 适度强化冷暖塑形对撞）
+  const windowLight = new THREE.DirectionalLight(0x6ecbff, 3.25);
   windowLight.position.set(2.55, 2.38, -2.35);
   windowLight.target.position.set(-0.15, 0.28, 0.75);
   windowLight.castShadow = true;
@@ -36,9 +36,9 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   windowBounce.position.set(1.65, 1.56, -1.55);
   group.add(windowBounce);
 
-  // 核心投射阴影主光 2（暖光源 2200K）：壁炉主火光（2048 软阴影，多层低频噪声呼吸 + 三维位置微抖）
-  const baseFire = 64;
-  const baseFireFill = 16.0;
+  // 核心投射阴影主光 2（暖光源 2200K）：壁炉主火光（Round 48: 强化炉火雕塑主光、收束平铺漫光，营造电影级 Chiaroscuro 立体感）
+  const baseFire = 76;
+  const baseFireFill = 15.0;
   const fireSpotBase = anchors.fire.clone().add(new THREE.Vector3(0.0, 0.42, 0.14));
   const fireSpot = new THREE.SpotLight(0xff7422, baseFire, 9.2, 1.26, 0.78, 2.0);
   fireSpot.position.copy(fireSpotBase);
@@ -396,29 +396,29 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       const cinLightBoost = isCinematic ? flameDyn * 0.035 : 0.0;
       fireSpot.color.setHSL(0.068 + hueShift + cinTempDrift + Math.sin(elapsed * 3.2) * 0.004, 0.90, Math.min(0.62, Math.max(0.48, 0.55 + cinLightBoost)));
 
-      // 吊灯主补光略带台灯与树灯的微弱环境权重（保持精简光源下各开关均有明暗反馈）
+      // 吊灯主补光略带台灯与树灯的微弱环境权重（Round 48: 收束吊灯漫平泛光，让屋角/壁炉两侧沉出厚重暗调）
       const auxWarm = 0.14 * lampSmooth + 0.10 * treeSmooth;
-      chandelierLight.intensity = (14.5 * chandelierSmooth + 5.5 * auxWarm + warmBoost * 5.5 + Math.sin(elapsed * 1.4) * 0.35) * (lmActive ? 0.86 : 1.0);
+      chandelierLight.intensity = (10.8 * chandelierSmooth + 4.4 * auxWarm + warmBoost * 5.0 + Math.sin(elapsed * 1.4) * 0.35) * (lmActive ? 0.84 : 1.0);
 
       // 窗口冷光（7500K 清冷月蓝/极光）随室外四时段与窗帘开合实时联动
       const cFrom = PHASE_GI_WIN_TINTS[phaseFromKey] || PHASE_GI_WIN_TINTS.night;
       const cTo = PHASE_GI_WIN_TINTS[phaseToKey] || PHASE_GI_WIN_TINTS.night;
       liveWinGiTint.copy(cFrom).lerp(cTo, phaseBlendVal);
       windowLight.color.copy(nightWinCol).lerp(dayWinCol, daylight).lerp(liveWinGiTint, 0.28);
-      windowLight.intensity = (2.85 + daylight * 1.65) * curtainSmooth * (isCinematic ? 1.14 : 1.0);
+      windowLight.intensity = (3.25 + daylight * 1.65) * curtainSmooth * (isCinematic ? 1.14 : 1.0);
       windowBounce.color.copy(nightWinCol).lerp(dayWinCol, daylight * 0.7).lerp(liveWinGiTint, 0.32);
-      windowBounce.intensity = (13.5 + daylight * 4.5 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.42 : 1.0) * (isCinematic ? 1.16 : 1.0);
-      const lightFrac = 0.42 + 0.26 * chandelierSmooth + 0.12 * lampSmooth + 0.08 * treeSmooth + 0.12 * curtainSmooth;
-      ambient.intensity = lmActive ? 0.038 : 0.15;
-      hemisphere.intensity = (lmActive ? (0.10 + daylight * 0.08) : (0.36 + daylight * 0.24)) * lightFrac;
+      windowBounce.intensity = (11.8 + daylight * 4.2 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.42 : 1.0) * (isCinematic ? 1.16 : 1.0);
+      const lightFrac = 0.38 + 0.26 * chandelierSmooth + 0.12 * lampSmooth + 0.08 * treeSmooth + 0.12 * curtainSmooth;
+      ambient.intensity = lmActive ? 0.026 : 0.105;
+      hemisphere.intensity = (lmActive ? (0.075 + daylight * 0.06) : (0.28 + daylight * 0.20)) * lightFrac;
 
       if (lightmapRuntime) {
         lightmapRuntime.updateDynamicGI({
-          fireWeight: fireMul * (0.94 + slow * 0.72 + fast * 0.35) * (1 + soundBoost * 0.45) * (1 + warmBoost * 0.22),
-          winWeight: (0.86 + daylight * 0.52 + windowMeltBoost * 0.26) * curtainSmooth,
+          fireWeight: fireMul * (0.98 + slow * 0.72 + fast * 0.35) * (1 + soundBoost * 0.45) * (1 + warmBoost * 0.22),
+          winWeight: (0.92 + daylight * 0.52 + windowMeltBoost * 0.26) * curtainSmooth,
           winTint: liveWinGiTint,
-          chandelierWeight: chandelierSmooth * 0.75 + lampSmooth * 0.15 + treeSmooth * 0.10,
-          aoStrength: 0.78,
+          chandelierWeight: chandelierSmooth * 0.62 + lampSmooth * 0.14 + treeSmooth * 0.10,
+          aoStrength: 0.92,
         });
       }
 

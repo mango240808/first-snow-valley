@@ -72,93 +72,400 @@ function applyWorldPlanarUV(mesh, tileW, tileH, { axis = "auto", offsetU = 0, of
   return mesh;
 }
 
+// Round 48: 真实 3D 圆木凹凸剖面墙体生成器（节距 0.21m 严丝合缝对齐 1.26m / 6 根原木贴图，支持真窗洞/门洞镂空 + 灰泥深沟与墙角/檐口建筑阴角 AO）
+function createSculptedLogWall(spanW, wallH, wallT, material, {
+  tileW = 1.60,
+  tileH = 1.26,
+  logPitch = 0.21,
+  protrude = 0.017,
+  sideAxis = "xy", // "xy" 面向 ±Z，"zy" 面向 ±X
+  inwardSign = 1,  // 室内面朝向（+1 或 -1）
+  yStart = 0.88,   // 0..0.92 有护墙板，从 0.88 起步平滑过渡到圆木剖面
+  openings = [],   // 局域坐标下的真开洞矩形 [{ x0, x1, y0, y1 }]
+} = {}) {
+  const segX = openings.length > 0 ? Math.max(40, Math.round(spanW / 0.12)) : Math.max(18, Math.round(spanW / 0.28));
+  const segsPerLog = 5;
+  const numLogs = Math.ceil((wallH - yStart) / logPitch);
+  const segY = Math.max(18, numLogs * segsPerLog + 4);
+
+  const geo = new THREE.PlaneGeometry(spanW, wallH, segX, segY);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const colors = new Float32Array(pos.count * 3);
+
+  const inOpening = (lx, ly, margin = 0) => {
+    for (const op of openings) {
+      if (lx > op.x0 + margin && lx < op.x1 - margin && ly > op.y0 + margin && ly < op.y1 - margin) return true;
+    }
+    return false;
+  };
+
+  for (let i = 0; i < pos.count; i++) {
+    const lx = pos.getX(i); // -spanW/2 .. +spanW/2
+    const ly = pos.getY(i) + wallH * 0.5; // 0 .. wallH
+    let dz = 0;
+    let grooveAO = 1.0;
+
+    if (ly >= yStart) {
+      const logPhase = ((ly / logPitch) % 1 + 1) % 1;
+      if (logPhase < 0.11 || logPhase > 0.89) {
+        dz = -0.0035;
+        grooveAO = 0.68;
+      } else {
+        const u = (logPhase - 0.11) / 0.78;
+        const arch = Math.sin(u * Math.PI);
+        dz = Math.pow(arch, 0.78) * protrude;
+        grooveAO = 0.72 + 0.28 * Math.pow(arch, 0.45);
+      }
+    }
+
+    // 墙角（左右 0.58m）、屋檐顶角（顶部 0.34m）与护墙板腰线交界处烘焙真实建筑阴角 AO
+    const distCorner = (spanW * 0.5) - Math.abs(lx);
+    const cornerAO = 0.62 + 0.38 * Math.min(1.0, distCorner / 0.58);
+    const topAO = 0.68 + 0.32 * Math.min(1.0, Math.max(0, wallH - ly) / 0.34);
+    const waistAO = ly >= yStart ? (0.78 + 0.22 * Math.min(1.0, (ly - yStart) / 0.14)) : 0.82;
+    const ao = Math.max(0.42, Math.min(1.0, grooveAO * cornerAO * topAO * waistAO));
+
+    // 若顶点落入窗/门洞内，向墙外深退以杜绝任何穿帮
+    if (inOpening(lx, ly, -0.02)) dz = -0.075;
+
+    pos.setZ(i, dz);
+    uv.setXY(i, lx / tileW, ly / tileH);
+    colors[i * 3] = ao;
+    colors[i * 3 + 1] = ao * 0.99;
+    colors[i * 3 + 2] = ao * 0.97;
+  }
+
+  // 真开洞：剔除中心落入窗/门洞内部的三角形，避免任何遮挡外景或视差盒
+  if (openings.length > 0 && geo.index) {
+    const srcIdx = geo.index.array;
+    const kept = [];
+    for (let t = 0; t < srcIdx.length; t += 3) {
+      const a = srcIdx[t], b = srcIdx[t + 1], c = srcIdx[t + 2];
+      const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const cy = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3 + wallH * 0.5;
+      if (inOpening(cx, cy, 0.015)) continue;
+      kept.push(a, b, c);
+    }
+    geo.setIndex(kept);
+  }
+
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  if (sideAxis === "xy") {
+    mesh.rotation.y = inwardSign > 0 ? 0 : Math.PI;
+  } else {
+    mesh.rotation.y = inwardSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+  }
+  return mesh;
+}
+
+// 为开启 vertexColors 的普通建筑面（山墙、吊顶、护墙板）自动注入建筑阴角 AO 顶点色
+function applyBuildingVertexAO(mesh, {
+  cornerSpan = 0.52,
+  topSpan = 0.32,
+  bottomSpan = 0.16,
+  minCorner = 0.68,
+  minTop = 0.74,
+  minBottom = 0.72,
+  uniformBase = 1.0,
+} = {}) {
+  const geo = mesh?.geometry;
+  if (!geo || !geo.attributes?.position) return mesh;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const pos = geo.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const dxMax = Math.max(0.01, bb.max.x - bb.min.x);
+  const dyMax = Math.max(0.01, bb.max.y - bb.min.y);
+  const dzMax = Math.max(0.01, bb.max.z - bb.min.z);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const dX = Math.min(x - bb.min.x, bb.max.x - x);
+    const dZ = Math.min(z - bb.min.z, bb.max.z - z);
+    const edgeHoriz = dxMax >= dzMax ? dX : dZ;
+    const cAO = minCorner + (1 - minCorner) * Math.min(1, edgeHoriz / Math.max(0.05, cornerSpan));
+    const tAO = dyMax > 0.12 ? (minTop + (1 - minTop) * Math.min(1, (bb.max.y - y) / Math.max(0.05, topSpan))) : 1.0;
+    const bAO = dyMax > 0.12 ? (minBottom + (1 - minBottom) * Math.min(1, (y - bb.min.y) / Math.max(0.05, bottomSpan))) : 1.0;
+    const ao = Math.max(0.45, Math.min(1.0, uniformBase * cAO * tAO * bAO));
+    cols[i * 3] = ao;
+    cols[i * 3 + 1] = ao;
+    cols[i * 3 + 2] = ao;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+  return mesh;
+}
+
+function createWainscotMesh(w, h, d, material, x, y, z, tileW, tileH, axis) {
+  const segW = axis === "xy" ? Math.max(6, Math.round(w / 0.55)) : 1;
+  const segD = axis === "zy" ? Math.max(6, Math.round(d / 0.55)) : 1;
+  const geo = new THREE.BoxGeometry(w, h, d, segW, 4, segD);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  applyWorldPlanarUV(mesh, tileW, tileH, { axis });
+  applyBuildingVertexAO(mesh, { cornerSpan: 0.48, topSpan: 0.14, bottomSpan: 0.18, minCorner: 0.68, minTop: 0.78, minBottom: 0.66 });
+  return mesh;
+}
+
 function createDeepWindow(materials, w = 0.96, h = 1.18, extraSillDepth = 0) {
   const win = group("deep-window");
-  const depth = 0.18;
-  const frameT = 0.065;
-  win.add(bevelBox(w + frameT * 2.2, frameT, depth, 0.008, materials.darkOak, 0, h / 2 + frameT / 2, 0));
-  const sillD = depth + 0.08 + extraSillDepth;
-  const sillZ = 0.03 + extraSillDepth * 0.5;
-  const sillMesh = bevelBox(w + frameT * 2.8, 0.06, sillD, 0.008, materials.darkOak, 0, -h / 2 - 0.03, sillZ);
+  const depth = 0.20;
+  const frameT = 0.068;
+  // 双层阶梯式厚重实木窗套线脚（彻底告别单薄平面框条）
+  win.add(bevelBox(w + frameT * 2.2, frameT, depth, 0.008, materials.darkOak, 0, h / 2 + frameT / 2, 0.01));
+  win.add(bevelBox(w + frameT * 3.1, 0.052, 0.055, 0.008, materials.timberBeam, 0, h / 2 + frameT + 0.022, 0.088)); // 上楣挑檐线脚
+  const sillD = depth + 0.09 + extraSillDepth;
+  const sillZ = 0.036 + extraSillDepth * 0.5;
+  const sillMesh = bevelBox(w + frameT * 3.0, 0.062, sillD, 0.009, materials.darkOak, 0, -h / 2 - 0.031, sillZ);
   sillMesh.name = "window-sill";
   win.add(sillMesh);
-  win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, -w / 2 - frameT / 2, 0, 0));
-  win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, w / 2 + frameT / 2, 0, 0));
-  win.add(box(0.028, h, 0.035, materials.darkOak, 0, 0, -0.02));
-  win.add(box(w, 0.026, 0.035, materials.darkOak, 0, h * 0.16, -0.02));
-  win.add(box(w, 0.026, 0.035, materials.darkOak, 0, -h * 0.18, -0.02));
+  // 窗台下方左右实木托木牛腿
+  for (const bx of [-w * 0.40, w * 0.40]) {
+    win.add(bevelBox(0.058, 0.085, 0.095, 0.006, materials.timberBeam, bx, -h / 2 - 0.095, 0.075, { cast: false }));
+  }
+  win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, -w / 2 - frameT / 2, 0, 0.01));
+  win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, w / 2 + frameT / 2, 0, 0.01));
+  // 外圈二级阶梯装饰压条（贴在原木内墙前，制造 3.5cm 真实阴影落差）
+  win.add(bevelBox(0.042, h + frameT * 1.6, 0.032, 0.005, materials.timberBeam, -w / 2 - frameT - 0.018, 0, 0.086, { cast: false }));
+  win.add(bevelBox(0.042, h + frameT * 1.6, 0.032, 0.005, materials.timberBeam, w / 2 + frameT + 0.018, 0, 0.086, { cast: false }));
+
+  // 立体倒角六格窗棂
+  win.add(bevelBox(0.030, h, 0.040, 0.004, materials.darkOak, 0, 0, -0.014));
+  win.add(bevelBox(w, 0.028, 0.040, 0.004, materials.darkOak, 0, h * 0.16, -0.014));
+  win.add(bevelBox(w, 0.028, 0.040, 0.004, materials.darkOak, 0, -h * 0.18, -0.014));
   // 黄铜窗扣与侧边黄铜合页
-  win.add(bevelBox(0.022, 0.075, 0.022, 0.003, materials.brass, 0.024, -0.07, 0.014, { cast: false }));
-  win.add(cylinder(0.008, 0.008, 0.048, materials.brass, 0.046, -0.07, 0.022, 10, { cast: false }).rotateZ(Math.PI / 2));
+  win.add(bevelBox(0.022, 0.075, 0.022, 0.003, materials.brass, 0.024, -0.07, 0.016, { cast: false }));
+  win.add(cylinder(0.008, 0.008, 0.048, materials.brass, 0.046, -0.07, 0.024, 10, { cast: false }).rotateZ(Math.PI / 2));
   for (const hy of [-h * 0.32, h * 0.32]) {
-    win.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, -w / 2 + 0.012, hy, 0.012, { cast: false }));
-    win.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, w / 2 - 0.012, hy, 0.012, { cast: false }));
+    win.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, -w / 2 + 0.012, hy, 0.014, { cast: false }));
+    win.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, w / 2 - 0.012, hy, 0.014, { cast: false }));
   }
-  // Round 45 审图精修：将玻璃与深冬夜极光渐变窗景背板置于窗框凹槽内（墙内表面之前），彻底杜绝侧窗/前窗透出原木内墙穿帮
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), materials.clearGlass);
-  glass.position.z = -0.014;
-  glass.userData.noBatch = true;
-  win.add(glass);
-  if (!createDeepWindow._nightPaneMat) {
-    const nc = document.createElement("canvas");
-    nc.width = 128; nc.height = 160;
-    const nctx = nc.getContext("2d");
-    const ng = nctx.createLinearGradient(0, 0, 0, 160);
-    ng.addColorStop(0.0, "#07111e");
-    ng.addColorStop(0.45, "#0d2336");
-    ng.addColorStop(0.74, "#15364a");
-    ng.addColorStop(1.0, "#233e50");
-    nctx.fillStyle = ng;
-    nctx.fillRect(0, 0, 128, 160);
-    // 微弱极光翡翠青光带与远雪星点
-    const ag = nctx.createRadialGradient(64, 52, 6, 64, 52, 68);
-    ag.addColorStop(0, "rgba(76, 206, 174, 0.28)");
-    ag.addColorStop(0.55, "rgba(56, 142, 186, 0.14)");
-    ag.addColorStop(1, "rgba(12, 28, 44, 0)");
-    nctx.fillStyle = ag;
-    nctx.fillRect(0, 0, 128, 120);
-    // 窗角轻微白霜雾边与星点
-    for (let s = 0; s < 26; s++) {
-      const sx = (s * 47 + 13) % 120 + 4;
-      const sy = (s * 29 + 9) % 108 + 6;
-      nctx.fillStyle = `rgba(232, 244, 255, ${0.25 + (s % 5) * 0.12})`;
-      nctx.fillRect(sx, sy, 1.5, 1.5);
+
+  // Round 48: 三层冬夜极光雪松视差窗箱（彻底告别 128×160 死灰纸板假窗与几何三角树！）
+  if (!createDeepWindow._parallaxMats) {
+    // 1) 远景层：512×640 深邃午夜宝蓝极光星空与月照覆雪远山
+    const bgC = document.createElement("canvas");
+    bgC.width = 512; bgC.height = 640;
+    const bctx = bgC.getContext("2d");
+    const skyG = bctx.createLinearGradient(0, 0, 0, 640);
+    skyG.addColorStop(0.0, "#040b18");
+    skyG.addColorStop(0.32, "#08192e");
+    skyG.addColorStop(0.65, "#0d2944");
+    skyG.addColorStop(1.0, "#14304a");
+    bctx.fillStyle = skyG;
+    bctx.fillRect(0, 0, 512, 640);
+
+    // 柔美翡翠绿与孔雀青极光竖向光幕（与大极光窗外一致色温）
+    for (let k = 0; k < 7; k++) {
+      const gx = 55 + k * 68;
+      const gy = 110 + Math.sin(k * 1.25) * 48;
+      const curtainG = bctx.createLinearGradient(gx, gy - 90, gx + 16, gy + 190);
+      curtainG.addColorStop(0.0, "rgba(70, 210, 195, 0.0)");
+      curtainG.addColorStop(0.35, k % 2 === 0 ? "rgba(62, 232, 178, 0.34)" : "rgba(88, 192, 248, 0.26)");
+      curtainG.addColorStop(0.75, "rgba(42, 186, 158, 0.16)");
+      curtainG.addColorStop(1.0, "rgba(10, 28, 46, 0.0)");
+      bctx.save();
+      bctx.translate(gx, gy);
+      bctx.rotate(-0.14 + Math.sin(k * 0.9) * 0.08);
+      bctx.fillStyle = curtainG;
+      bctx.beginPath();
+      bctx.ellipse(0, 40, 48 + (k % 3) * 14, 155, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.restore();
     }
-    const nTex = new THREE.CanvasTexture(nc);
-    nTex.colorSpace = THREE.SRGBColorSpace;
-    createDeepWindow._nightPaneMat = new THREE.MeshBasicMaterial({ map: nTex });
+    // 清朗寒夜繁星
+    for (let s = 0; s < 96; s++) {
+      const sx = (s * 89 + 23) % 496 + 8;
+      const sy = (s * 53 + 17) % 350 + 10;
+      const sr = (s % 5 === 0) ? 1.8 : 1.05;
+      bctx.fillStyle = `rgba(228, 244, 255, ${0.26 + (s % 5) * 0.14})`;
+      bctx.beginPath(); bctx.arc(sx, sy, sr, 0, Math.PI * 2); bctx.fill();
+    }
+    // 起伏远山雪脊轮廓（柔和冷蓝层次，零僵硬锯齿线）
+    bctx.fillStyle = "#0b1a2c";
+    bctx.beginPath();
+    bctx.moveTo(0, 640); bctx.lineTo(0, 438);
+    bctx.bezierCurveTo(68, 396, 128, 362, 194, 394);
+    bctx.bezierCurveTo(268, 326, 338, 314, 412, 368);
+    bctx.bezierCurveTo(458, 344, 490, 352, 512, 362);
+    bctx.lineTo(512, 640); bctx.closePath(); bctx.fill();
+    // 远景冷蓝雪谷底色
+    const snowG = bctx.createLinearGradient(0, 470, 0, 640);
+    snowG.addColorStop(0, "rgba(24, 52, 78, 0.78)");
+    snowG.addColorStop(1, "rgba(44, 78, 108, 0.92)");
+    bctx.fillStyle = snowG;
+    bctx.fillRect(0, 495, 512, 145);
+
+    const bgTex = new THREE.CanvasTexture(bgC);
+    bgTex.colorSpace = THREE.SRGBColorSpace;
+    const bgMat = new THREE.MeshBasicMaterial({ map: bgTex });
+
+    // 2) 中景层：写实不规则羽枝冷杉林剪影 + 月光覆雪簇 + 飘雪微粒（彻底杜绝几何等腰三角形！）
+    const fgC = document.createElement("canvas");
+    fgC.width = 512; fgC.height = 640;
+    const fctx = fgC.getContext("2d");
+    fctx.clearRect(0, 0, 512, 640);
+    let prng = 4802;
+    const pr = () => ((prng = (prng * 16807) % 2147483647) / 2147483647);
+    const drawOrganicFir = (tx, baseY, hTree, maxR, tone, snowAlpha) => {
+      // 细树干
+      fctx.fillStyle = tone;
+      fctx.fillRect(tx - 4, baseY - hTree * 0.94, 8, hTree * 0.94);
+      // 18 层错落不规则下垂针叶羽枝簇
+      const tiers = 18;
+      for (let t = 0; t < tiers; t++) {
+        const u = t / (tiers - 1);
+        const y = baseY - hTree * (0.06 + u * 0.91);
+        const rad = maxR * Math.pow(1.0 - u * 0.86, 0.92) * (0.84 + pr() * 0.32);
+        const boughs = 3 + Math.floor((1 - u) * 4);
+        for (let b = 0; b < boughs; b++) {
+          const side = b % 2 === 0 ? 1 : -1;
+          const bx = tx + side * (rad * (0.22 + pr() * 0.72));
+          const by = y + (1 - u) * 14 * (0.3 + pr() * 0.7);
+          const rx = rad * (0.28 + pr() * 0.24);
+          const ry = 7 + (1 - u) * 10 * (0.6 + pr() * 0.6);
+          fctx.fillStyle = tone;
+          fctx.beginPath();
+          fctx.ellipse(bx, by, rx, ry, side * (0.22 + pr() * 0.26), 0, Math.PI * 2);
+          fctx.fill();
+          // 细针羽刺边缘
+          for (let n = 0; n < 4; n++) {
+            const nx = bx + (pr() - 0.5) * rx * 1.6;
+            const ny = by + (pr() - 0.5) * ry * 1.2;
+            fctx.beginPath();
+            fctx.ellipse(nx, ny, rx * 0.45, ry * 0.38, side * 0.4, 0, Math.PI * 2);
+            fctx.fill();
+          }
+          // 枝梢柔和冷月积雪光斑（克制不死白）
+          if (pr() < 0.72) {
+            fctx.fillStyle = `rgba(176, 214, 242, ${snowAlpha * (0.55 + pr() * 0.45)})`;
+            fctx.beginPath();
+            fctx.ellipse(bx, by - ry * 0.32, rx * 0.68, ry * 0.32, side * 0.18, 0, Math.PI * 2);
+            fctx.fill();
+          }
+        }
+      }
+      // 细尖塔顶梢
+      fctx.fillStyle = tone;
+      fctx.beginPath();
+      fctx.moveTo(tx, baseY - hTree - 12);
+      fctx.lineTo(tx - 10, baseY - hTree + 24);
+      fctx.lineTo(tx + 10, baseY - hTree + 24);
+      fctx.closePath(); fctx.fill();
+    };
+    // 远林暗蓝层
+    drawOrganicFir(165, 650, 290, 58, "#0a1c2e", 0.22);
+    drawOrganicFir(325, 650, 325, 64, "#0a1c2e", 0.22);
+    drawOrganicFir(250, 655, 225, 48, "#0c2236", 0.18);
+    // 近林深黑蓝前景框架树
+    drawOrganicFir(56, 660, 440, 88, "#050f19", 0.28);
+    drawOrganicFir(456, 660, 465, 92, "#050f19", 0.28);
+    // 细碎飘雪星点
+    for (let i = 0; i < 82; i++) {
+      const sx = (i * 71 + 19) % 496 + 8;
+      const sy = (i * 97 + 11) % 610 + 14;
+      fctx.fillStyle = `rgba(218, 240, 255, ${0.20 + (i % 4) * 0.12})`;
+      fctx.beginPath(); fctx.arc(sx, sy, 1.3 + (i % 3) * 0.85, 0, Math.PI * 2); fctx.fill();
+    }
+    const fgTex = new THREE.CanvasTexture(fgC);
+    fgTex.colorSpace = THREE.SRGBColorSpace;
+    const fgMat = new THREE.MeshBasicMaterial({ map: fgTex, transparent: true, depthWrite: false });
+
+    // 3) 仅窗角极窄一圈淡冰晶霜边（中心全清透，绝不发灰！）
+    const frC = document.createElement("canvas");
+    frC.width = 256; frC.height = 320;
+    const frctx = frC.getContext("2d");
+    const frG = frctx.createRadialGradient(128, 160, 72, 128, 160, 195);
+    frG.addColorStop(0.0, "rgba(210, 236, 255, 0.0)");
+    frG.addColorStop(0.76, "rgba(196, 228, 252, 0.03)");
+    frG.addColorStop(1.0, "rgba(205, 234, 255, 0.22)");
+    frctx.fillStyle = frG;
+    frctx.fillRect(0, 0, 256, 320);
+    const frTex = new THREE.CanvasTexture(frC);
+    frTex.colorSpace = THREE.SRGBColorSpace;
+    const frostMat = new THREE.MeshBasicMaterial({ map: frTex, transparent: true, depthWrite: false });
+
+    // 4) 清透低反射冬夜玻璃（取代会洗白夜色的高 envMapIntensity 反射板）
+    const nightGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9ac6e4,
+      roughness: 0.12,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.07,
+      depthWrite: false,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.14,
+      envMap: materials.clearGlass?.envMap || null,
+      envMapIntensity: 0.22,
+    });
+
+    createDeepWindow._parallaxMats = { bgMat, fgMat, frostMat, nightGlassMat };
   }
-  const nightBack = new THREE.Mesh(
-    new THREE.PlaneGeometry(w + 0.01, h + 0.01),
-    createDeepWindow._nightPaneMat,
-  );
-  nightBack.position.z = -0.024;
+
+  const { bgMat, fgMat, frostMat, nightGlassMat } = createDeepWindow._parallaxMats;
+  const nightBack = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.01, h + 0.01), bgMat);
+  nightBack.position.z = -0.054;
   nightBack.userData.noBatch = true;
   win.add(nightBack);
+
+  const pineLayer = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fgMat);
+  pineLayer.position.z = -0.032;
+  pineLayer.renderOrder = 1;
+  pineLayer.userData.noBatch = true;
+  win.add(pineLayer);
+
+  const frostPane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), frostMat);
+  frostPane.position.z = -0.016;
+  frostPane.renderOrder = 2;
+  frostPane.userData.noBatch = true;
+  win.add(frostPane);
+
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), nightGlassMat);
+  glass.position.z = -0.010;
+  glass.renderOrder = 3;
+  glass.userData.noBatch = true;
+  win.add(glass);
   return win;
 }
 
 function createEntryDoor(materials, heroAssets = null) {
   const door = group("entry-door");
   const w = 1.02, h = 2.10;
-  door.add(bevelBox(w + 0.18, 0.10, 0.16, 0.01, materials.darkOak, 0, h + 0.05, 0));
-  door.add(bevelBox(0.09, h, 0.16, 0.01, materials.darkOak, -w / 2 - 0.045, h / 2, 0));
-  door.add(bevelBox(0.09, h, 0.16, 0.01, materials.darkOak, w / 2 + 0.045, h / 2, 0));
-  door.add(bevelBox(w, h, 0.065, 0.008, materials.timberBeam, 0, h / 2, -0.01));
-  door.add(bevelBox(w - 0.14, 0.12, 0.03, 0.006, materials.darkOak, 0, 1.56, 0.035));
-  door.add(bevelBox(w - 0.14, 0.12, 0.03, 0.006, materials.darkOak, 0, 0.52, 0.035));
+  // 双层阶梯厚实木门套与深凹企口镶板门扇（彻底消除平板门廉价感）
+  door.add(bevelBox(w + 0.22, 0.11, 0.18, 0.01, materials.darkOak, 0, h + 0.055, 0.01));
+  door.add(bevelBox(w + 0.32, 0.055, 0.06, 0.008, materials.timberBeam, 0, h + 0.125, 0.085));
+  door.add(bevelBox(0.095, h, 0.18, 0.01, materials.darkOak, -w / 2 - 0.048, h / 2, 0.01));
+  door.add(bevelBox(0.095, h, 0.18, 0.01, materials.darkOak, w / 2 + 0.048, h / 2, 0.01));
+  door.add(bevelBox(0.046, h + 0.12, 0.036, 0.005, materials.timberBeam, -w / 2 - 0.11, h / 2 + 0.03, 0.082, { cast: false }));
+  door.add(bevelBox(0.046, h + 0.12, 0.036, 0.005, materials.timberBeam, w / 2 + 0.11, h / 2 + 0.03, 0.082, { cast: false }));
+  door.add(bevelBox(w, h, 0.068, 0.008, materials.timberBeam, 0, h / 2, -0.01));
+  // 上下双立体木框镶板与 Z 字支撑斜横木
+  door.add(bevelBox(w - 0.12, 0.11, 0.036, 0.006, materials.darkOak, 0, 1.88, 0.036));
+  door.add(bevelBox(w - 0.12, 0.12, 0.036, 0.006, materials.darkOak, 0, 1.12, 0.036));
+  door.add(bevelBox(w - 0.12, 0.12, 0.036, 0.006, materials.darkOak, 0, 0.24, 0.036));
+  for (const sx of [-0.36, 0.36]) {
+    door.add(bevelBox(0.085, h - 0.18, 0.032, 0.005, materials.darkOak, sx, h / 2, 0.034));
+  }
   for (const hy of [0.45, 1.65]) {
-    door.add(box(0.22, 0.045, 0.015, materials.wroughtIron, -w / 2 + 0.13, hy, 0.045));
+    door.add(box(0.24, 0.048, 0.018, materials.wroughtIron, -w / 2 + 0.14, hy, 0.048));
     // 黄铜合页销轴
-    door.add(cylinder(0.010, 0.010, 0.09, materials.brass, -w / 2 + 0.015, hy, 0.048, 10, { cast: false }));
+    door.add(cylinder(0.010, 0.010, 0.09, materials.brass, -w / 2 + 0.015, hy, 0.050, 10, { cast: false }));
   }
   // 黄铜锁芯背板与复古门把手
-  door.add(bevelBox(0.055, 0.17, 0.010, 0.002, materials.brass, w / 2 - 0.12, 1.00, 0.032, { cast: false }));
+  door.add(bevelBox(0.058, 0.18, 0.012, 0.002, materials.brass, w / 2 - 0.12, 1.00, 0.036, { cast: false }));
   const knob = lathe([[0.012, 0], [0.014, 0.04], [0.032, 0.065], [0.022, 0.085], [0.002, 0.09]], materials.brass, 16);
   knob.rotation.x = Math.PI / 2;
-  knob.position.set(w / 2 - 0.12, 1.02, 0.035);
+  knob.position.set(w / 2 - 0.12, 1.02, 0.040);
   door.add(knob);
   const wreathProc = group("door-wreath-proc");
+  wreathProc.userData.noBatch = true;
+  wreathProc.userData.noLightmap = true;
   const wreath = torus(0.22, 0.045, materials.forestFabric, 0, 1.62, 0.065, 7, 24);
   wreathProc.add(wreath);
   for (let i = 0; i < 6; i++) {
@@ -182,9 +489,9 @@ function createEntryDoor(materials, heroAssets = null) {
         const b3 = new THREE.Box3().setFromObject(c);
         const cen = b3.getCenter(new THREE.Vector3());
         const sz = b3.getSize(new THREE.Vector3());
-        const sc = 0.48 / Math.max(0.1, Math.max(sz.x, sz.y));
+        const sc = 0.50 / Math.max(0.1, Math.max(sz.x, sz.y));
         c.scale.setScalar(sc);
-        c.position.set(-cen.x * sc, -cen.y * sc, -cen.z * sc + 0.02);
+        c.position.set(-cen.x * sc, -cen.y * sc, -cen.z * sc + 0.025);
         c.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
         wreathGlb.add(c);
       },
@@ -193,30 +500,83 @@ function createEntryDoor(materials, heroAssets = null) {
   return door;
 }
 
-// 门口木质衣帽钩（挂针织围巾与小提灯）+ 门口擦鞋垫
-function createCoatRackAndMat(materials, textures) {
+// 门口木质衣帽钩（挂厚针织围巾与古铜小提灯 · Round 48 支持 3A Blender 高模 entry_coat_rack.glb 无缝热挂载）
+function createCoatRackAndMat(materials, textures, heroAssets = null) {
   const grp = group("entry-coat-rack");
-  grp.add(bevelBox(0.68, 0.11, 0.026, 0.006, materials.darkOak, 0, 0, 0));
+  const proc = group("coat-rack-proc");
+  proc.userData.noBatch = true;
+  proc.userData.noLightmap = true;
+  const glb = group("coat-rack-glb");
+  glb.userData.noBatch = true;
+  glb.userData.noLightmap = true;
+  glb.visible = false;
+  grp.add(proc, glb);
+
+  proc.add(bevelBox(0.68, 0.11, 0.026, 0.006, materials.darkOak, 0, 0, 0));
   for (let i = 0; i < 4; i++) {
     const hx = -0.24 + i * 0.16;
     const hook = tube([[hx, -0.01, 0.01], [hx, -0.045, 0.055], [hx, -0.015, 0.08]], 0.006, materials.wroughtIron, 10, 6);
-    grp.add(hook);
+    proc.add(hook);
   }
-  // 挂着的针织格纹围巾
+  // 挂着的针织格纹围巾（兜底）
   const scarf = tube(
     [[-0.08, -0.02, 0.07], [-0.11, -0.22, 0.08], [-0.07, -0.45, 0.075], [-0.09, -0.62, 0.065]],
     0.032, materials.plaid, 16, 8,
   );
   scarf.scale.set(1.2, 1.0, 0.45);
-  grp.add(scarf);
-  // 挂着的小锻铁提灯
+  proc.add(scarf);
   const miniLan = group();
   miniLan.position.set(0.24, -0.18, 0.085);
   miniLan.add(lathe([[0.045, 0], [0.04, 0.015], [0.032, 0.11], [0.012, 0.14]], materials.wroughtIron, 14));
   const mGlass = cylinder(0.03, 0.03, 0.08, materials.frostedGlass, 0, 0.06, 0, 14, { cast: false });
   mGlass.userData.noBatch = true;
   miniLan.add(mGlass);
-  grp.add(miniLan);
+  proc.add(miniLan);
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("entry_coat_rack", {
+      proceduralGroup: proc,
+      glbGroup: glb,
+      attachRoot: true,
+      onLoaded: (root) => {
+        root.traverse((obj) => {
+          if (!obj.isMesh || !obj.material) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            const mn = (m.name || "").toLowerCase();
+            if (mn.includes("scarf")) {
+              m.roughness = 0.94;
+              m.metalness = 0.0;
+              m.envMapIntensity = 0.16;
+              m.needsUpdate = true;
+            } else if (mn.includes("walnut")) {
+              m.roughness = Math.max(0.64, m.roughness ?? 0.72);
+              m.envMapIntensity = 0.28;
+              m.needsUpdate = true;
+            } else if (mn.includes("iron")) {
+              m.color?.setHex(0x1e1b18);
+              m.metalness = 0.62;
+              m.roughness = 0.52;
+              m.envMapIntensity = 0.24;
+              m.needsUpdate = true;
+            } else if (mn.includes("brass")) {
+              m.color?.setHex(0xb48440);
+              m.metalness = 0.84;
+              m.roughness = 0.36;
+              m.envMapIntensity = 0.44;
+              m.needsUpdate = true;
+            }
+          }
+        });
+        if (!glb.getObjectByName("entry-lantern-halo")) {
+          const halo = createGlowSprite(textures.glow, 0xffb347, 0.26, 0.44);
+          halo.name = "entry-lantern-halo";
+          halo.position.set(0.24, -0.156, 0.098);
+          glb.add(halo);
+        }
+      },
+    });
+  }
   return grp;
 }
 
@@ -866,8 +1226,7 @@ function createBuiltInBookcase(materials, textures) {
   const bc = group("builtin-bookcase");
   // 顶天立地的深色实木满墙书柜（5 层隔板 + 140 本红/绿/棕/蓝/烫金脊背精装旧书 InstancedMesh 合批）
   const w = 2.02, h = 2.38, d = 0.34;
-  const bcBack = box(w, h, 0.03, materials.wainscotGreen, 0, h / 2, 0.015, { cast: false });
-  applyWorldPlanarUV(bcBack, 0.88, 0.92, { axis: "xy" });
+  const bcBack = createWainscotMesh(w, h, 0.03, materials.wainscotGreen, 0, h / 2, 0.015, 0.88, 0.92, "xy");
   bc.add(bcBack);
   bc.add(bevelBox(0.068, h, d, 0.006, materials.darkOak, -w / 2 + 0.034, h / 2, d / 2));
   bc.add(bevelBox(0.068, h, d, 0.006, materials.darkOak, w / 2 - 0.034, h / 2, d / 2));
@@ -1000,17 +1359,42 @@ export function createRoom(materials, textures, heroAssets = null) {
   room.add(doorMat);
   room.add(contactShadowDecal(0.96, 0.62, materials.contactShadow, 0, hd - 0.34, 0.0015, 0.62));
 
-  // 3. 四面手削冷杉原木 + 灰泥内墙（统一 1.60m × 1.26m 物理米制 UV，四墙与山墙 100% 等比例对齐无拉伸）
+  // 3. Round 48: 四面真实 3D 圆木凹凸剖面内墙（0.21m 节距严丝合缝对齐 6 根原木贴图 + 灰泥深沟与墙角/檐口建筑阴角 AO）+ 外侧防漏光实体背衬
   const wallT = 0.12;
   const wallH = EAVE_H + 0.08;
   const logTileW = 1.60, logTileH = 1.26;
-  const wBack = applyWorldPlanarUV(box(W + 0.24, wallH, wallT, materials.spruceWall, 0, wallH / 2, -hd - wallT / 2, { cast: false }), logTileW, logTileH, { axis: "xy", offsetV: (wallH / 2) / logTileH });
-  const wFront = applyWorldPlanarUV(box(W + 0.24, wallH, wallT, materials.spruceWall, 0, wallH / 2, hd + wallT / 2, { cast: false }), logTileW, logTileH, { axis: "xy", offsetV: (wallH / 2) / logTileH });
-  const wLeft = applyWorldPlanarUV(box(wallT, wallH, D + 0.24, materials.spruceWall, -hw - wallT / 2, wallH / 2, 0, { cast: false }), logTileW, logTileH, { axis: "zy", offsetV: (wallH / 2) / logTileH });
-  const wRight = applyWorldPlanarUV(box(wallT, wallH, D + 0.24, materials.spruceWall, hw + wallT / 2, wallH / 2, 0, { cast: false }), logTileW, logTileH, { axis: "zy", offsetV: (wallH / 2) / logTileH });
+  const backBlockerMat = new THREE.MeshBasicMaterial({ color: 0x0b0806 });
+  const wBack = createSculptedLogWall(W + 0.16, wallH, wallT, materials.spruceWall, {
+    tileW: logTileW, tileH: logTileH, sideAxis: "xy", inwardSign: 1,
+    openings: [{ x0: 1.70 - 0.78, x1: 1.70 + 0.78, y0: 1.58 - 0.71, y1: 1.58 + 0.71 }],
+  });
+  wBack.position.set(0, wallH / 2, -hd);
+  const wFront = createSculptedLogWall(W + 0.16, wallH, wallT, materials.spruceWall, {
+    tileW: logTileW, tileH: logTileH, sideAxis: "xy", inwardSign: -1,
+    openings: [
+      { x0: -2.05 - 0.48, x1: -2.05 + 0.48, y0: 1.50 - 0.58, y1: 1.50 + 0.58 },
+      { x0: 2.05 - 0.48, x1: 2.05 + 0.48, y0: 1.50 - 0.58, y1: 1.50 + 0.58 },
+      { x0: -0.50, x1: 0.50, y0: -0.05, y1: 2.10 },
+    ],
+  });
+  wFront.position.set(0, wallH / 2, hd);
+  const wLeft = createSculptedLogWall(D + 0.16, wallH, wallT, materials.spruceWall, { tileW: logTileW, tileH: logTileH, sideAxis: "zy", inwardSign: 1 });
+  wLeft.position.set(-hw, wallH / 2, 0);
+  const wRight = createSculptedLogWall(D + 0.16, wallH, wallT, materials.spruceWall, {
+    tileW: logTileW, tileH: logTileH, sideAxis: "zy", inwardSign: -1,
+    openings: [{ x0: 0.35 - 0.48, x1: 0.35 + 0.48, y0: 1.50 - 0.58, y1: 1.50 + 0.58 }],
+  });
+  wRight.position.set(hw, wallH / 2, 0);
   room.add(wBack, wFront, wLeft, wRight);
+  // 墙背极轻量不透光挡板（位于圆木墙外侧 9cm，确保窗视差箱完整容纳且 0 漏光）
+  room.add(
+    box(W + 0.28, wallH, 0.04, backBlockerMat, 0, wallH / 2, -hd - 0.11, { cast: false, receive: false }),
+    box(W + 0.28, wallH, 0.04, backBlockerMat, 0, wallH / 2, hd + 0.11, { cast: false, receive: false }),
+    box(0.04, wallH, D + 0.28, backBlockerMat, -hw - 0.11, wallH / 2, 0, { cast: false, receive: false }),
+    box(0.04, wallH, D + 0.28, backBlockerMat, hw + 0.11, wallH / 2, 0, { cast: false, receive: false }),
+  );
 
-  // ── 任务一核心修复：左右山墙实心 ExtrudeGeometry 封堵 + 正人字双坡实木内吊顶 + 不透光挡光罩 ──
+  // ── 左右山墙实心 ExtrudeGeometry 封堵（双侧补全等比 UV 与建筑阴角 AO 顶点色）+ 正人字双坡实木内吊顶 + 不透光挡光罩 ──
   const gableShape = new THREE.Shape();
   gableShape.moveTo(-hd - 0.12, EAVE_H - 0.06);
   gableShape.lineTo(hd + 0.12, EAVE_H - 0.06);
@@ -1018,17 +1402,23 @@ export function createRoom(materials, textures, heroAssets = null) {
   gableShape.closePath();
   const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.12, bevelEnabled: false });
   gableGeo.translate(0, 0, -0.06);
-  const leftGable = applyWorldPlanarUV(new THREE.Mesh(gableGeo, materials.spruceWall), logTileW, logTileH, { axis: "xy" });
+  const leftGable = applyBuildingVertexAO(
+    applyWorldPlanarUV(new THREE.Mesh(gableGeo.clone(), materials.spruceWall), logTileW, logTileH, { axis: "xy" }),
+    { cornerSpan: 0.72, topSpan: 0.42, bottomSpan: 0.18, minCorner: 0.62, minTop: 0.62, minBottom: 0.80 },
+  );
   leftGable.rotation.y = Math.PI / 2;
   leftGable.position.x = -hw - 0.04;
   leftGable.receiveShadow = true;
-  const rightGable = new THREE.Mesh(gableGeo, materials.spruceWall);
+  const rightGable = applyBuildingVertexAO(
+    applyWorldPlanarUV(new THREE.Mesh(gableGeo.clone(), materials.spruceWall), logTileW, logTileH, { axis: "xy" }),
+    { cornerSpan: 0.72, topSpan: 0.42, bottomSpan: 0.18, minCorner: 0.62, minTop: 0.62, minBottom: 0.80 },
+  );
   rightGable.rotation.y = -Math.PI / 2;
   rightGable.position.x = hw + 0.04;
   rightGable.receiveShadow = true;
   room.add(leftGable, rightGable);
 
-  // 正人字双坡实木内吊顶（修复原 rotation.x 正负号倒 V 漏洞：后坡 -slopeAngle，前坡 +slopeAngle！）
+  // 正人字双坡实木内吊顶（带檐口与屋脊阴角压暗）
   const slopeRise = RIDGE_H - EAVE_H;
   const slopeRun = hd;
   const slopeLen = Math.hypot(slopeRise, slopeRun) + 0.28; // 向檐口与屋脊各重叠延伸 14 cm
@@ -1036,8 +1426,9 @@ export function createRoom(materials, textures, heroAssets = null) {
   const roofMidY = (EAVE_H + RIDGE_H) / 2 + 0.04;
 
   const ceilMat = materials.spruceWall.clone();
-  ceilMat.color.setHex(0x8e6e52);
+  ceilMat.color.setHex(0x826248);
   ceilMat.side = THREE.DoubleSide;
+  ceilMat.vertexColors = false;
 
   const roofBack = applyWorldPlanarUV(box(W + 0.36, 0.09, slopeLen, ceilMat, 0, roofMidY, -slopeRun / 2, { cast: false }), logTileW, logTileH, { axis: "xz" });
   roofBack.rotation.x = -slopeAngle; // z=0 屋脊高，z=-hd 后檐低
@@ -1086,20 +1477,29 @@ export function createRoom(materials, textures, heroAssets = null) {
   for (const cx of [-hw + 0.075, hw - 0.075]) {
     for (const cz of [-hd + 0.075, hd - 0.075]) {
       room.add(bevelBox(0.15, EAVE_H, 0.15, 0.01, materials.timberBeam, cx, EAVE_H / 2, cz));
+      // Round 48: 四大墙角北欧交错圆木咬合榫块（打破 90° 纸盒直线棱角）
+      const sx = cx < 0 ? 1 : -1;
+      const sz = cz < 0 ? 1 : -1;
+      for (let ny = 1.04; ny < EAVE_H - 0.14; ny += 0.21) {
+        room.add(bevelBox(0.19, 0.14, 0.12, 0.022, materials.timberBeam, cx + sx * 0.04, ny, cz + sz * 0.01, { cast: false }));
+        room.add(bevelBox(0.12, 0.14, 0.19, 0.022, materials.timberBeam, cx + sx * 0.01, ny + 0.105, cz + sz * 0.04, { cast: false }));
+      }
     }
   }
 
-  // 复古祖母墨绿手刷企口护墙板（统一 0.88m × 0.92m 物理米制 UV，四面企口条等宽一致）+ 踢脚线 + 顶角线
+  // 复古祖母墨绿手刷企口护墙板（统一 0.88m × 0.92m 物理米制 UV + 底缝/墙角/腰线阴角 AO）+ 踢脚线 + 顶角线
   const wainH = 0.92;
   const wainTileW = 0.88;
-  room.add(applyWorldPlanarUV(box(W - 0.28, wainH, 0.026, materials.wainscotGreen, 0, wainH / 2, -hd + 0.014, { cast: false }), wainTileW, wainH, { axis: "xy" }));
-  room.add(bevelBox(W - 0.28, 0.045, 0.055, 0.005, materials.timberBeam, 0, wainH + 0.02, -hd + 0.025, { cast: false }));
-  room.add(applyWorldPlanarUV(box(0.026, wainH, D - 0.28, materials.wainscotGreen, -hw + 0.014, wainH / 2, 0, { cast: false }), wainTileW, wainH, { axis: "zy" }));
-  room.add(bevelBox(0.055, 0.045, D - 0.28, 0.005, materials.timberBeam, -hw + 0.025, wainH + 0.02, 0, { cast: false }));
-  room.add(applyWorldPlanarUV(box(0.026, wainH, D - 0.28, materials.wainscotGreen, hw - 0.014, wainH / 2, 0, { cast: false }), wainTileW, wainH, { axis: "zy" }));
-  room.add(bevelBox(0.055, 0.045, D - 0.28, 0.005, materials.timberBeam, hw - 0.025, wainH + 0.02, 0, { cast: false }));
-  room.add(applyWorldPlanarUV(box(2.1, wainH, 0.026, materials.wainscotGreen, -1.78, wainH / 2, hd - 0.014, { cast: false }), wainTileW, wainH, { axis: "xy" }));
-  room.add(applyWorldPlanarUV(box(2.1, wainH, 0.026, materials.wainscotGreen, 1.78, wainH / 2, hd - 0.014, { cast: false }), wainTileW, wainH, { axis: "xy" }));
+  room.add(createWainscotMesh(W - 0.28, wainH, 0.026, materials.wainscotGreen, 0, wainH / 2, -hd + 0.014, wainTileW, wainH, "xy"));
+  room.add(bevelBox(W - 0.28, 0.048, 0.062, 0.006, materials.timberBeam, 0, wainH + 0.022, -hd + 0.028, { cast: false }));
+  room.add(createWainscotMesh(0.026, wainH, D - 0.28, materials.wainscotGreen, -hw + 0.014, wainH / 2, 0, wainTileW, wainH, "zy"));
+  room.add(bevelBox(0.062, 0.048, D - 0.28, 0.006, materials.timberBeam, -hw + 0.028, wainH + 0.022, 0, { cast: false }));
+  room.add(createWainscotMesh(0.026, wainH, D - 0.28, materials.wainscotGreen, hw - 0.014, wainH / 2, 0, wainTileW, wainH, "zy"));
+  room.add(bevelBox(0.062, 0.048, D - 0.28, 0.006, materials.timberBeam, hw - 0.028, wainH + 0.022, 0, { cast: false }));
+  room.add(createWainscotMesh(2.1, wainH, 0.026, materials.wainscotGreen, -1.78, wainH / 2, hd - 0.014, wainTileW, wainH, "xy"));
+  room.add(createWainscotMesh(2.1, wainH, 0.026, materials.wainscotGreen, 1.78, wainH / 2, hd - 0.014, wainTileW, wainH, "xy"));
+  room.add(bevelBox(2.1, 0.048, 0.062, 0.006, materials.timberBeam, -1.78, wainH + 0.022, hd - 0.028, { cast: false }));
+  room.add(bevelBox(2.1, 0.048, 0.062, 0.006, materials.timberBeam, 1.78, wainH + 0.022, hd - 0.028, { cast: false }));
   room.add(bevelBox(W - 0.28, 0.11, 0.032, 0.004, materials.timberBeam, 0, 0.055, -hd + 0.024, { cast: false }));
   // 3A 护墙板立体实木压条分格（左右墙与后墙，增强近景护墙板凹凸层次）
   for (let sx = -2.4; sx <= 2.45; sx += 0.60) {
@@ -1121,7 +1521,7 @@ export function createRoom(materials, textures, heroAssets = null) {
   entryDoor.rotation.y = Math.PI;
   room.add(entryDoor);
 
-  const coatRack = createCoatRackAndMat(materials, textures);
+  const coatRack = createCoatRackAndMat(materials, textures, heroAssets);
   coatRack.position.set(-1.02, 1.62, hd - 0.035);
   coatRack.rotation.y = Math.PI;
   room.add(coatRack);

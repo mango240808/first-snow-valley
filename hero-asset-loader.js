@@ -168,15 +168,18 @@ export function calibrateHeroGLB(sceneRoot, {
         });
         src.dispose?.();
       } else if (preset === 'furniture_fabric') {
+        // Round 48: 压去沙发与单人扶手椅惨白过曝与塑料光泽，还原深暖哑光北欧粗纺羊毛与老橡木质感
         outMat = upgradeToPhysicalWithSheen(src, {
-          sheen: 0.42,
-          sheenRoughness: 0.70,
-          sheenColor: 0xe2d4be,
-          minRoughness: 0.56,
-          maxMetalness: 0.05,
+          sheen: 0.56,
+          sheenRoughness: 0.80,
+          sheenColor: 0xcab498,
+          minRoughness: 0.88,
+          maxMetalness: 0.02,
           envMap: indoorEnvMap,
-          envMapIntensity: 0.44,
+          envMapIntensity: 0.16,
         });
+        if (outMat.color) outMat.color.multiplyScalar(0.76);
+        if (outMat.normalScale) outMat.normalScale.set(1.08, 1.08);
         src.dispose?.();
       } else if (preset === 'painted_wood') {
         if (outMat.roughnessMap) {
@@ -190,16 +193,21 @@ export function calibrateHeroGLB(sceneRoot, {
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
         outMat.envMapIntensity = 0.76;
       } else if (preset === 'antique_brass_wood') {
-        if (outMat.roughnessMap) {
-          outMat.roughness = 1.0;
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.94, outMat.metalness ?? 0.15);
-          outMat.aoMapIntensity = 0.72;
+        // Round 48: 精准区分黄铜喇叭与胡桃木边柜，根治留声机木柜门上的亮白塑料反光斑
+        const matHint = `${obj.name || ''} ${src.name || ''}`;
+        const isPureBrass = /(horn|brass|gold|arm|platter|metal)/i.test(matHint) && !/(wood|cab|box|gramo|base)/i.test(matHint);
+        if (isPureBrass) {
+          outMat.roughness = outMat.roughnessMap ? 1.0 : Math.max(0.28, Math.min(0.62, outMat.roughness ?? 0.36));
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.88, Math.max(0.45, outMat.metalness ?? 0.78));
+          outMat.envMapIntensity = 0.78;
         } else {
-          outMat.roughness = Math.max(0.22, Math.min(0.78, outMat.roughness ?? 0.42));
-          outMat.metalness = Math.min(0.92, outMat.metalness ?? 0.15);
+          outMat.roughness = Math.max(0.64, outMat.roughness ?? 0.72);
+          outMat.metalness = Math.min(0.18, outMat.metalness ?? 0.10);
+          outMat.aoMapIntensity = 0.85;
+          if (outMat.color) outMat.color.multiply(new THREE.Color(0.72, 0.62, 0.54));
+          outMat.envMapIntensity = 0.26;
         }
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-        outMat.envMapIntensity = 0.92;
       } else if (preset === 'wrought_iron') {
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
@@ -298,7 +306,8 @@ export function calibrateHeroGLB(sceneRoot, {
           outMat.depthWrite = true;
           outMat.envMapIntensity = 0.52;
         } else {
-          outMat.envMapIntensity = isMetalOrEnamel ? 0.90 : 0.68;
+          if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
+          outMat.envMapIntensity = isIndoor ? (isMetalOrEnamel ? 0.68 : 0.26) : (isMetalOrEnamel ? 0.90 : 0.68);
           outMat.side = THREE.FrontSide;
         }
       } else if (preset === 'gift_wrap') {
@@ -390,7 +399,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261224r44`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261224r48`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -448,6 +457,7 @@ export async function createHeroAssetSystem({
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
+    'hearth_stone_body', 'entry_coat_rack',
   ]);
   // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
@@ -459,9 +469,10 @@ export async function createHeroAssetSystem({
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
+    'hearth_stone_body', 'entry_coat_rack',
   ]);
   const ALWAYS_NO_SHADOW_SLOT_IDS = new Set([
-    'santa_sleigh', 'iron_chandelier', 'wall_sconce',
+    'santa_sleigh', 'iron_chandelier', 'wall_sconce', 'entry_coat_rack',
     'mini_carousel', 'cookies_and_milk', 'cocoa_mug',
     'knit_stocking', 'mantel_candles',
     'jack_in_box', 'open_diary_book',
@@ -513,7 +524,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261224r44`;
+          const url = `${basePath}/${targetFile}?v=20261224r48`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {
@@ -705,6 +716,17 @@ export async function createHeroAssetSystem({
   }
 
   function bindSlot(slotId, { proceduralGroup, glbGroup, onModeChange, onLoaded, attachRoot = true } = {}) {
+    // Round 48 关键修复：自动豁免全部 proceduralGroup 脱离静态合批，根治 20 处低模兜底件被焊死成永久“塑料幽灵”（如大门绿塑料甜甜圈）
+    if (proceduralGroup) {
+      proceduralGroup.userData = proceduralGroup.userData || {};
+      proceduralGroup.userData.noBatch = true;
+      proceduralGroup.userData.noLightmap = true;
+    }
+    if (glbGroup) {
+      glbGroup.userData = glbGroup.userData || {};
+      glbGroup.userData.noBatch = true;
+      glbGroup.userData.noLightmap = true;
+    }
     const rec = slotData[slotId];
     const hasGlb = !!(rec && rec.loaded && rec.root && (glbGroup || attachRoot === false));
     const existingList = registeredSlots.get(slotId) || [];

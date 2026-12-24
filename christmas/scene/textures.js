@@ -641,14 +641,54 @@ function drawNeedleFrond(ctx, w, h) {
 }
 
 function drawGlow(ctx, w, h) {
-  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  g.addColorStop(0, "rgba(255,248,225,1)");
-  g.addColorStop(0.22, "rgba(255,212,138,0.85)");
-  g.addColorStop(0.55, "rgba(255,154,68,0.28)");
-  g.addColorStop(1, "rgba(255,120,30,0)");
+  // Round 48: 严格将径向光晕收在内切半径 45% 内且外沿归零为全黑透明，彻底杜绝 Additive Sprite 方形亮框穿帮
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.45);
+  g.addColorStop(0.0, "rgba(255,248,225,1)");
+  g.addColorStop(0.20, "rgba(255,212,138,0.82)");
+  g.addColorStop(0.52, "rgba(255,154,68,0.24)");
+  g.addColorStop(0.84, "rgba(180,82,20,0.03)");
+  g.addColorStop(1.0, "rgba(0,0,0,0)");
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+}
+
+// Round 48: 手拉坯窑变粗陶/冰裂釉面贴图（消除书架陶瓶塑料黏土感）
+function drawArtisanCeramic(ctx, w, h, seed, baseHex, glazeHex, speckHex) {
+  const rand = rngFactory(seed);
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, glazeHex);
+  bg.addColorStop(0.42, baseHex);
+  bg.addColorStop(1.0, speckHex);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // 手工拉坯横向细旋纹
+  for (let y = 0; y < h; y += 3) {
+    const a = 0.04 + rand() * 0.08;
+    ctx.fillStyle = y % 6 === 0 ? `rgba(255,244,226,${a})` : `rgba(24,14,8,${a * 1.15})`;
+    ctx.fillRect(0, y, w, 1 + (y % 4 === 0 ? 1 : 0));
+  }
+  // 窑变矿砂斑点与自然釉泪
+  for (let i = 0; i < 620; i++) {
+    const px = rand() * w, py = rand() * h;
+    const r = 0.7 + rand() * 2.1;
+    ctx.fillStyle = i % 3 === 0 ? `rgba(42,26,18,${0.12 + rand() * 0.16})` : `rgba(245,232,206,${0.08 + rand() * 0.14})`;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+  }
+  // 细冰裂暗纹
+  ctx.strokeStyle = "rgba(48,30,18,0.16)";
+  ctx.lineWidth = 0.8;
+  for (let k = 0; k < 28; k++) {
+    let x = rand() * w, y = rand() * h;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let s = 0; s < 5; s++) {
+      x += (rand() - 0.5) * 44;
+      y += (rand() - 0.3) * 38;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
 }
 
 function drawPaper(ctx, w, h, seed) {
@@ -751,6 +791,18 @@ export function createProceduralTextures({ lowSpec = false } = {}) {
   const needleCanvas = makeCanvas(lowSpec ? 192 : 256, lowSpec ? 192 : 256, drawNeedleFrond);
   const needleMap = wrapTex(needleCanvas, {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: aniso,
+  });
+  // Round 48: 为室内圣诞树松针与花环枝片补齐真实法线图，消除平面反光
+  const needlePbr = buildPBRSet(lowSpec ? 192 : 256, lowSpec ? 192 : 256, drawNeedleFrond, {
+    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping,
+    normalStrength: 3.2, roughMin: 0.72, roughMax: 0.94, pbrDim: lowSpec ? 128 : 256, anisotropy: aniso,
+  });
+  const needleNormalMap = needlePbr.normalMap;
+  const ceramicTerracottaPbr = buildPBRSet(256, 256, (c, w, h) => drawArtisanCeramic(c, w, h, 109, "#8c4a32", "#a96444", "#5c2e1f"), {
+    repeatX: 2, repeatY: 1, normalStrength: 2.2, roughMin: 0.52, roughMax: 0.88, pbrDim: 256, anisotropy: aniso,
+  });
+  const ceramicWarmPbr = buildPBRSet(256, 256, (c, w, h) => drawArtisanCeramic(c, w, h, 127, "#cfc2ab", "#e3d9c6", "#9a8a70"), {
+    repeatX: 2, repeatY: 1, normalStrength: 1.8, roughMin: 0.36, roughMax: 0.72, pbrDim: 256, anisotropy: aniso,
   });
   const painting = wrapTex(makeCanvas(lowSpec ? 512 : 768, lowSpec ? 342 : 512, (c, w, h) => drawPainting(c, w, h, 97)), {
     wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping, anisotropy: aniso,
@@ -857,6 +909,9 @@ export function createProceduralTextures({ lowSpec = false } = {}) {
     leather,
     paper,
     needleMap,
+    needleNormalMap,
+    ceramicTerracottaPbr,
+    ceramicWarmPbr,
     painting,
     glow,
     contactShadow,

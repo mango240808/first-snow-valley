@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261224r46';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r42';
-import { buildCabin } from './cabin.js?v=20261224r47';
+import { buildCabin } from './cabin.js?v=20261224r48';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -25,7 +25,7 @@ import { createWordFadeChoreo } from './word-fade-choreo.js?v=20261223r36';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r44';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r48';
 import {
   createQualityManager,
   QUALITY_PRESETS,

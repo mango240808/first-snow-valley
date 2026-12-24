@@ -3,11 +3,11 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 51,
+  "slotCount": 53,
   "totalRawMB": 227.51,
-  "totalBytes": 25586600,
-  "totalKB": 24986.9,
-  "totalMB": 24.4,
+  "totalBytes": 27578860,
+  "totalKB": 26932.5,
+  "totalMB": 26.3,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -2144,9 +2144,47 @@
       "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0
+    },
+    "hearth_stone_body": {
+      "slot": "hearth_stone_body",
+      "file": "hearth_stone_body.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender53_ashlar_granite_hearth_vcol_ao_r48",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "preserveLayout": true,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 24332,
+      "bytes": 1104904,
+      "sizeKB": 1079.0,
+      "targetHeight": 3.36,
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0
+    },
+    "entry_coat_rack": {
+      "slot": "entry_coat_rack",
+      "file": "entry_coat_rack.glb",
+      "enabled": true,
+      "preset": "timber_stone_iron",
+      "source": "blender53_walnut_coat_rack_knit_scarf_lantern_r48",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "preserveLayout": true,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 17964,
+      "bytes": 887356,
+      "sizeKB": 866.6,
+      "targetHeight": 0.72,
+      "minY": -0.65,
+      "yawOffset": 0,
+      "groundOffsetY": 0
     }
   },
   "generatedAt": "2026-12-17 09:54:00",
   "dualLodSlotCount": 25,
-  "updatedAt": "2026-12-20T11:22:27+08:00"
+  "updatedAt": "2026-12-24T15:56:00+08:00"
 }

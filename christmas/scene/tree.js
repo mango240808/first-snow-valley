@@ -322,14 +322,20 @@ export function createTree(materials, textures, heroAssets = null) {
     }
   }
 
-  // 8. 树顶倒角金属星（可点击 tree-star）
+  // 8. 树顶双层八芒倒角拉丝黄铜星（Round 48: 彻底根除树顶星大号 Sprite 方形光晕穿帮，改用双层交错立体星 + 小巧纯圆暖光晕）
   const topper = group("tree-topper");
   topper.position.set(0, 2.26, 0);
-  const star = new THREE.Mesh(createStarGeometry(5, 0.125, 0.052, 0.026), materials.gold);
-  star.castShadow = true;
-  topper.add(star);
-  const starGlow = createGlowSprite(textures.glow, 0xffd57c, 0.48, 0.65);
-  starGlow.position.z = 0.02;
+  const starOuter = new THREE.Mesh(createStarGeometry(5, 0.125, 0.050, 0.024), materials.gold);
+  starOuter.castShadow = true;
+  const starInner = new THREE.Mesh(createStarGeometry(5, 0.078, 0.032, 0.030), materials.brass);
+  starInner.rotation.z = Math.PI / 5;
+  const starCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.022, 12, 10),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.55, 0.65), toneMapped: false }),
+  );
+  topper.add(starOuter, starInner, starCore);
+  const starGlow = createGlowSprite(textures.glow, 0xffcc68, 0.28, 0.34);
+  starGlow.position.z = 0.018;
   topper.add(starGlow);
   setInteractive(topper, "tree-star");
   tree.add(topper);
@@ -378,7 +384,7 @@ export function createTree(materials, textures, heroAssets = null) {
 
       colorUpdateAcc += dt;
       if (lightsOn) {
-        starGlow.material.opacity = 0.56 + Math.sin(elapsed * 2.6) * 0.08 + flash * 0.35;
+        starGlow.material.opacity = 0.28 + Math.sin(elapsed * 2.6) * 0.05 + flash * 0.26;
         if (colorUpdateAcc >= 0.05) {
           colorUpdateAcc = 0;
           for (let i = 0; i < bulbPts.length; i++) {

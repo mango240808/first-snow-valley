@@ -952,13 +952,24 @@ export function createFireplace(materials, textures, heroAssets = null) {
   const fp = group("stone-fireplace");
   fp.position.set(-0.35, 0, -2.18);
 
-  // 1. 粗凿石砌烟囱胸墙内核（通顶至 y = 3.36）
+  // Round 48: 干砌粗凿花岗岩毛石拱炉主体 + 手斧老橡木壁炉梁（支持 Blender 5.3 hearth_stone_body.glb 无缝热替换）
   const hearthH = 0.10;
-  fp.add(bevelBox(1.86, hearthH, 0.72, 0.012, materials.stone, 0, hearthH / 2, 0.36));
-  fp.add(box(1.56, 1.40, 0.42, materials.stone, 0, 0.70, 0.21));
-  fp.add(box(1.30, 1.92, 0.36, materials.stone, 0, 2.36, 0.18));
+  const MANTLE_TOP_Y = 1.50;
+  const stoneBodyProc = group("hearth-stone-body-proc");
+  stoneBodyProc.userData.noBatch = true;
+  stoneBodyProc.userData.noLightmap = true;
+  const stoneBodyGlb = group("hearth-stone-body-glb");
+  stoneBodyGlb.userData.noBatch = true;
+  stoneBodyGlb.userData.noLightmap = true;
+  stoneBodyGlb.visible = false;
+  fp.add(stoneBodyProc, stoneBodyGlb);
 
-  // 2. InstancedMesh 粗凿错缝倒角石块（凹凸有致、随机微小倾角与明暗）
+  // 1. 粗凿石砌烟囱胸墙内核（程序化回退容器，通顶至 y = 3.36）
+  stoneBodyProc.add(bevelBox(1.86, hearthH, 0.72, 0.012, materials.stone, 0, hearthH / 2, 0.36));
+  stoneBodyProc.add(box(1.56, 1.40, 0.42, materials.stone, 0, 0.70, 0.21));
+  stoneBodyProc.add(box(1.30, 1.92, 0.36, materials.stone, 0, 2.36, 0.18));
+
+  // 2. InstancedMesh 粗凿错缝倒角石块（程序化回退）
   const stoneGeo = bevelBox(1, 1, 1, 0.12, materials.stone).geometry;
   const stoneBlocks = new THREE.InstancedMesh(stoneGeo, materials.stone, 140);
   stoneBlocks.castShadow = true;
@@ -972,7 +983,6 @@ export function createFireplace(materials, textures, heroAssets = null) {
   let srng = 5151;
   const rnd = () => ((srng = (srng * 16807) % 2147483647) / 2147483647);
 
-  // 胸墙前立面与两侧堆砌粗石
   for (let row = 0; row < 16 && si < 140; row++) {
     const y = 0.18 + row * 0.195;
     if (y > 3.22) break;
@@ -983,7 +993,6 @@ export function createFireplace(materials, textures, heroAssets = null) {
     while (x < halfW - 0.08 && si < 140) {
       const bw = 0.22 + rnd() * 0.14;
       const cx = x + bw / 2;
-      // 避开拱形炉口
       if (y < 1.06 && Math.abs(cx) < 0.48) {
         x += bw + 0.015;
         continue;
@@ -1006,31 +1015,73 @@ export function createFireplace(materials, textures, heroAssets = null) {
   stoneBlocks.instanceMatrix.needsUpdate = true;
   stoneBlocks.instanceColor.needsUpdate = true;
   stoneBlocks.computeBoundingBox();
-  fp.add(stoneBlocks);
+  stoneBodyProc.add(stoneBlocks);
 
-  // 3. 厚重倒角实木壁炉台（顶面精确在 y = 1.500；前缘延展至 z = 0.660，在 Z=0.436 上部烟囱石块前留出 22.4cm 洁净陈列面，杜绝时钟与水晶球穿模）
-  const MANTLE_TOP_Y = 1.50;
-  fp.add(bevelBox(1.86, 0.11, 0.58, 0.012, materials.timberBeam, 0, MANTLE_TOP_Y - 0.055, 0.37));
+  // 3. 厚重倒角实木壁炉台（程序化回退，顶面精确 y = 1.500）
+  stoneBodyProc.add(bevelBox(1.86, 0.11, 0.58, 0.012, materials.timberBeam, 0, MANTLE_TOP_Y - 0.055, 0.37));
   for (const cx of [-0.66, 0.66]) {
-    fp.add(bevelBox(0.11, 0.22, 0.28, 0.01, materials.darkOak, cx, MANTLE_TOP_Y - 0.21, 0.43));
+    stoneBodyProc.add(bevelBox(0.11, 0.22, 0.28, 0.01, materials.darkOak, cx, MANTLE_TOP_Y - 0.21, 0.43));
   }
 
-  // 4. 复古红砖烟熏炉膛内壁 + 锻铁格栅 + 劈裂碳化原木（余烬 Shader）+ 三层立体火焰 + 42 粒火星
-  const firebrickMat = materials.stone.clone();
-  firebrickMat.color.setHex(0x6b2c22);
-  firebrickMat.roughness = 0.94;
-  firebrickMat.normalScale.set(1.35, 1.35);
-  const opening = new THREE.Mesh(
-    createOpeningArch(0.86, 0.92),
-    firebrickMat,
-  );
-  opening.position.set(0, hearthH + 0.01, 0.425);
+  // 4. 复古烟熏耐火红砖炉膛内壁（真交错红砖砌筑+拱顶焦黑烟熏渐变，深凹进石拱内腔）
+  const fbC = document.createElement("canvas");
+  fbC.width = 256; fbC.height = 256;
+  const fbc = fbC.getContext("2d");
+  fbc.fillStyle = "#18100d";
+  fbc.fillRect(0, 0, 256, 256);
+  const brickRows = 12, brickCols = 4;
+  const bh = 256 / brickRows, bw = 256 / brickCols;
+  for (let r = 0; r < brickRows; r++) {
+    const off = (r % 2) * (bw * 0.5);
+    for (let c = -1; c <= brickCols; c++) {
+      const hsh = Math.sin(r * 19.3 + c * 7.1) * 0.5 + 0.5;
+      const red = Math.round(78 + hsh * 32);
+      const grn = Math.round(30 + hsh * 14);
+      const blu = Math.round(20 + hsh * 10);
+      fbc.fillStyle = `rgb(${red},${grn},${blu})`;
+      fbc.fillRect(c * bw + off + 2.5, r * bh + 2.2, bw - 5, bh - 4.4);
+    }
+  }
+  // 拱顶与四周自然焦黑炭熏渐变，把跳跃的火焰衬托得无比深邃立体
+  const sootGrad = fbc.createLinearGradient(0, 0, 0, 256);
+  sootGrad.addColorStop(0.0, "rgba(8, 5, 4, 0.90)");
+  sootGrad.addColorStop(0.45, "rgba(12, 7, 5, 0.56)");
+  sootGrad.addColorStop(0.82, "rgba(16, 10, 7, 0.20)");
+  sootGrad.addColorStop(1.0, "rgba(10, 6, 4, 0.52)");
+  fbc.fillStyle = sootGrad;
+  fbc.fillRect(0, 0, 256, 256);
+  const sideGrad = fbc.createRadialGradient(128, 172, 34, 128, 150, 150);
+  sideGrad.addColorStop(0.0, "rgba(0, 0, 0, 0.0)");
+  sideGrad.addColorStop(1.0, "rgba(6, 4, 3, 0.72)");
+  fbc.fillStyle = sideGrad;
+  fbc.fillRect(0, 0, 256, 256);
+  const firebrickTex = new THREE.CanvasTexture(fbC);
+  firebrickTex.colorSpace = THREE.SRGBColorSpace;
+  const firebrickMat = new THREE.MeshStandardMaterial({
+    map: firebrickTex,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.08,
+  });
+  const openingGeo = createOpeningArch(0.85, 0.89);
+  const oPos = openingGeo.attributes.position;
+  const oUv = openingGeo.attributes.uv;
+  if (oPos && oUv) {
+    for (let i = 0; i < oPos.count; i++) {
+      oUv.setXY(i, (oPos.getX(i) + 0.425) / 0.85, oPos.getY(i) / 0.89);
+    }
+    oUv.needsUpdate = true;
+  }
+  const opening = new THREE.Mesh(openingGeo, firebrickMat);
+  opening.position.set(0, hearthH + 0.005, 0.32);
+  opening.userData.noBatch = true;
   fp.add(opening);
-  // 炉口拱形复古红砖边饰 + 9 块立体拱券锁心石 + 锻铁双火犬 (Andirons)
+
+  // 炉口拱形复古红砖边饰 + 9 块立体拱券锁心石（仅程序化回退模式下显示；GLB 模式由真 11 块楔形石拱无缝接管）
   const brickTrimMat = materials.stone.clone();
   brickTrimMat.color.setHex(0x7c3428);
   brickTrimMat.roughness = 0.92;
-  fp.add(bevelBox(1.88, 0.032, 0.74, 0.008, brickTrimMat, 0, hearthH + 0.004, 0.36, { cast: false }));
+  stoneBodyProc.add(bevelBox(1.88, 0.032, 0.74, 0.008, brickTrimMat, 0, hearthH + 0.004, 0.36, { cast: false }));
   for (let v = 0; v < 9; v++) {
     const a = (v / 8) * Math.PI;
     const isKey = v === 4;
@@ -1039,7 +1090,38 @@ export function createFireplace(materials, textures, heroAssets = null) {
     const vy = hearthH + 0.50 + Math.sin(a) * vr;
     const vStone = bevelBox(isKey ? 0.13 : 0.11, isKey ? 0.16 : 0.125, isKey ? 0.095 : 0.075, 0.010, materials.stone, vx, vy, 0.435);
     vStone.rotation.z = a - Math.PI / 2;
-    fp.add(vStone);
+    stoneBodyProc.add(vStone);
+  }
+
+  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+    heroAssets.bindSlot("hearth_stone_body", {
+      proceduralGroup: stoneBodyProc,
+      glbGroup: stoneBodyGlb,
+      attachRoot: true,
+      onLoaded: (root) => {
+        root.traverse((obj) => {
+          if (!obj.isMesh || !obj.material) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            const mn = (m.name || "").toLowerCase();
+            if (mn.includes("granite") || mn.includes("arch") || mn.includes("mortar")) {
+              if (m.color) m.color.multiplyScalar(0.84);
+              m.roughness = Math.max(0.86, m.roughness ?? 0.9);
+              m.envMapIntensity = 0.22;
+              m.needsUpdate = true;
+            } else if (mn.includes("oak")) {
+              m.roughness = Math.max(0.68, m.roughness ?? 0.76);
+              m.envMapIntensity = 0.28;
+              m.needsUpdate = true;
+            }
+          }
+        });
+      },
+      onModeChange: (mode) => {
+        // GLB 模式下红砖炉膛背板退至 z=0.315 形成真深凹石拱炉膛；procedural 模式下回归 z=0.425 贴齐内核表面
+        opening.position.z = mode === "glb" ? 0.315 : 0.425;
+      },
+    });
   }
   for (const ax of [-0.30, 0.30]) {
     fp.add(cylinder(0.016, 0.022, 0.24, materials.wroughtIron, ax, hearthH + 0.12, 0.53, 10));

@@ -134,18 +134,19 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
   if (scannedBeam) scannedBeam.orm.channel = 0;
   if (scannedRock) scannedRock.orm.channel = 0;
 
-  // Round 45: 手削蜜棕冷杉原木 + 粗颗粒米白石灰泥缝内墙（100% 空间对齐的 Albedo / Normal / ORM，根治外部 wood_log 法线错位）
+  // Round 45+48: 手削蜜棕冷杉原木 + 粗颗粒米白石灰泥缝内墙（启用 vertexColors 承接 3D 圆木灰泥深沟 AO 与墙角/檐口建筑阴角压暗）
   const spruceWall = std({
     map: textures.wall.map,
     normalMap: textures.wall.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(1.22, 1.22),
     roughnessMap: textures.wall.ormMap || textures.wall.roughnessMap,
     aoMap: textures.wall.ormMap || null,
-    aoMapIntensity: textures.wall.ormMap ? 0.58 : 0.0,
-    color: 0xebdcca,
+    aoMapIntensity: textures.wall.ormMap ? 0.68 : 0.0,
+    color: 0xdccbb8,
     roughness: 1.0,
     metalness: 0.0,
-    envMapIntensity: 0.44,
+    vertexColors: true,
+    envMapIntensity: 0.34,
   });
 
   const darkOak = std({
@@ -200,21 +201,22 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
     envMapIntensity: 0.16,
   });
 
-  // Round 45: 复古祖母墨绿手刷企口护墙板（纯竖纹冷杉透漆 + V 槽包浆 AO + 边缘微磨暖木，对齐 Albedo / Normal / ORM）
+  // Round 45+48: 复古祖母墨绿手刷企口护墙板（加 vertexColors 支持底缝/墙角/腰线阴角压暗）
   const wainscotGreen = new THREE.MeshPhysicalMaterial({
     map: textures.wainscot ? textures.wainscot.map : null,
     normalMap: textures.wainscot ? textures.wainscot.normalMap : (scannedDarkWood ? scannedDarkWood.normal_gl : textures.wall.normalMap),
-    normalScale: new THREE.Vector2(0.88, 0.88),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: textures.wainscot ? textures.wainscot.ormMap : (scannedDarkWood ? scannedDarkWood.orm : textures.wall.roughnessMap),
     aoMap: textures.wainscot ? textures.wainscot.ormMap : null,
-    aoMapIntensity: textures.wainscot ? 0.55 : 0.0,
-    color: textures.wainscot ? 0xd8e4dc : 0x1e4b35,
-    roughness: textures.wainscot ? 1.0 : 0.76,
+    aoMapIntensity: textures.wainscot ? 0.65 : 0.0,
+    color: textures.wainscot ? 0xcad9d0 : 0x1a422f,
+    roughness: textures.wainscot ? 1.0 : 0.78,
     metalness: 0.02,
-    clearcoat: 0.16,
-    clearcoatRoughness: 0.50,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.54,
+    vertexColors: true,
     envMap,
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.28,
   });
 
   // Round 45: 16 本北欧古典精装藏书单批次 InstancedMesh 材质（分面精准映射：+Z 书脊、±Y/-Z 泛黄书页切口、±X 同色皮革封面）
@@ -375,35 +377,46 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
   });
 
   const ceramicWarm = new THREE.MeshPhysicalMaterial({
-    color: 0xe7dfd1,
-    roughness: 0.28,
+    map: textures.ceramicWarmPbr?.map || null,
+    normalMap: textures.ceramicWarmPbr?.normalMap || null,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: textures.ceramicWarmPbr?.roughnessMap || null,
+    color: 0xe6ddd0,
+    roughness: textures.ceramicWarmPbr ? 1.0 : 0.36,
     metalness: 0.0,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.18,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.28,
     envMap,
-    envMapIntensity: 0.85,
+    envMapIntensity: 0.58,
   });
 
   const ceramicTerracotta = new THREE.MeshPhysicalMaterial({
-    color: 0x9b543b,
-    roughness: 0.52,
+    map: textures.ceramicTerracottaPbr?.map || null,
+    normalMap: textures.ceramicTerracottaPbr?.normalMap || null,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: textures.ceramicTerracottaPbr?.roughnessMap || null,
+    color: 0xe8d8ce,
+    roughness: textures.ceramicTerracottaPbr ? 1.0 : 0.68,
     metalness: 0.0,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.4,
+    clearcoat: 0.10,
+    clearcoatRoughness: 0.55,
     envMap,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.32,
   });
 
   const frostedGlass = new THREE.MeshPhysicalMaterial({
-    color: 0xfff0d4,
-    emissive: 0xffa852,
-    emissiveIntensity: 0.46, // 适度克制防止壁灯与吊灯灯罩死白过曝
-    roughness: 0.48,
+    map: textures.linen.map,
+    normalMap: textures.linen.normalMap,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    color: 0xf6e2be,
+    emissive: 0xffa048,
+    emissiveIntensity: 0.42, // 温润暖珀亚麻灯罩质感，彻底去光滑塑料感
+    roughness: 0.66,
     metalness: 0.0,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.84,
     envMap,
-    envMapIntensity: 0.55,
+    envMapIntensity: 0.36,
   });
 
   const clearGlass = new THREE.MeshPhysicalMaterial({
@@ -421,13 +434,15 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
 
   const needleMat = new THREE.MeshStandardMaterial({
     map: textures.needleMap,
+    normalMap: textures.needleNormalMap || null,
+    normalScale: new THREE.Vector2(0.88, 0.88),
     alphaTest: 0.35,
-    color: 0x4e9b6c, // 深邃青翠北欧冷杉墨绿，在 2200K 壁炉暖橙火光下依然翠绿不发枯黄
-    roughness: 0.88,
+    color: 0x458e62, // 深邃青翠北欧冷杉墨绿，在 2200K 壁炉暖橙火光下立体不发枯黄
+    roughness: 0.86,
     metalness: 0.0,
     side: THREE.DoubleSide,
     envMap,
-    envMapIntensity: 0.16,
+    envMapIntensity: 0.14,
   });
 
   const paper = std({
@@ -506,7 +521,7 @@ export function createMaterials(textures, envMap = null, pbrSuite = null) {
     contactShadow: new THREE.MeshBasicMaterial({
       map: textures.contactShadow,
       transparent: true,
-      opacity: 0.74,
+      opacity: 0.84,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,

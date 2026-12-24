@@ -1,18 +1,18 @@
 // 北欧电影感写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）
 import * as THREE from "../vendor/three.module.min.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
-import { createProceduralTextures } from "./scene/textures.js?v=20261224r46";
-import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r46";
-import { createRoom } from "./scene/room.js?v=20261224r47";
+import { createProceduralTextures } from "./scene/textures.js?v=20261224r48";
+import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r48";
+import { createRoom } from "./scene/room.js?v=20261224r48";
 import { createBouquetStudio } from "../bouquet-studio.js?v=20261223r40";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261224r47";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
-import { createFireplace } from "./scene/fireplace.js?v=20261224r43";
-import { createTree } from "./scene/tree.js?v=20261224r43";
+import { createFireplace } from "./scene/fireplace.js?v=20261224r48";
+import { createTree } from "./scene/tree.js?v=20261224r48";
 import { createTable } from "./scene/table.js?v=20261222r26";
 import { createOutside } from "./outside.js?v=20261224r43";
-import { createLighting } from "./lighting.js?v=20261224r46";
+import { createLighting } from "./lighting.js?v=20261224r48";
 import { AudioEngine } from "./audio.js?v=20261224r47";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
 import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
