@@ -17,7 +17,7 @@
       name="description"
       content="圣诞书 — 3D 互动冬夜立体书。"
     />
-    <link rel="stylesheet" href="./style.css?v=20261225r51b6" />
+    <link rel="stylesheet" href="./style.css?v=20261225r53b3" />
     <link rel="stylesheet" href="./word-fade-choreo.css?v=20261224r50b2" />
     <link rel="stylesheet" href="./bouquet-studio.css?v=20261223r35" />
     <link rel="stylesheet" href="./leibox-paper-craft.css?v=20261224r47" />
@@ -26,7 +26,7 @@
     <script type="importmap">
       { "imports": { "three": "./vendor/three.module.min.js", "three/examples/jsm/": "./vendor/three-examples/", "postprocessing": "./vendor/postprocessing.js", "n8ao": "./vendor/n8ao.js", "cannon-es": "./vendor/cannon-es.js", "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs" } }
     </script>
-    <link rel="modulepreload" href="./main.js?v=20261225r52b2" />
+    <link rel="modulepreload" href="./main.js?v=20261225r53b2" />
     <link rel="modulepreload" href="./cabin.js?v=20261224r51b3" />
     <link rel="modulepreload" href="./vendor/three.module.min.js" />
     <link rel="modulepreload" href="./vendor/postprocessing.js" />
@@ -242,7 +242,7 @@
       <div id="err"></div>
     </div>
 
-    <div class="loading xmas-loading" id="load" data-loader-face="santa">
+    <div class="loading xmas-loading" id="load" data-loader-face="ski">
       <canvas id="xmas-loader-bg-canvas" class="xmas-loader-bg-canvas" width="320" height="180" aria-hidden="true"></canvas>
       <div class="xmas-loader-card">
         <span class="fsv-loader-postmark" aria-hidden="true"><span>初雪山谷</span><strong>冬日邮戳</strong><span>12.22</span></span>
@@ -250,18 +250,19 @@
           <span class="xmas-loader-brand">圣诞书</span>
           <div class="xmas-loader-tools">
             <button type="button" class="xl-chip xl-device-chip" id="xl-device-badge" title="点击可手动切换电脑端 / 手机端模式">电脑端</button>
-            <button type="button" class="xl-chip is-active" id="xl-mode-2" aria-pressed="true" title="圣诞老人送礼物">送礼物</button>
+            <button type="button" class="xl-chip is-active" id="xl-mode-3" aria-pressed="true" title="滑雪点树（冲坡扬雪点亮红夜圣诞树）">滑雪点树</button>
+            <button type="button" class="xl-chip" id="xl-mode-2" aria-pressed="false" title="圣诞老人送礼物">送礼物</button>
             <button type="button" class="xl-chip" id="xl-mode-1" aria-pressed="false" title="小熊逃跑（滚雪球追小熊）">小熊逃跑</button>
-            <button type="button" class="xl-chip xl-flip-chip" id="xl-flip-toggle" aria-pressed="false" title="翻页切换：圣诞老人送礼物 / 小熊逃跑">翻页 · 小熊逃跑 ↻</button>
+            <button type="button" class="xl-chip xl-flip-chip" id="xl-flip-toggle" aria-pressed="false" title="翻页切换：滑雪点树 / 圣诞老人送礼物 / 小熊逃跑">翻页 · 送礼物 ↻</button>
             <button type="button" class="xl-chip xl-icon" id="xl-sound" aria-pressed="true" title="开关音效">音效</button>
           </div>
         </div>
         <div class="xmas-loader-stage" id="xmas-loader-stage">
           <div class="xl-flip-leaf" id="xl-flip-leaf">
-            <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="像素圣诞老人送礼物加载动画"></canvas>
+            <canvas id="xmas-loader-canvas" width="640" height="300" aria-label="复古手绘滑雪点树加载动画"></canvas>
           </div>
-          <button type="button" class="xl-corner-flip" id="xl-corner-flip" aria-label="翻页切换至小熊逃跑" title="点击翻页切换：小熊逃跑 / 圣诞老人送礼物">
-            <span class="xl-corner-label" id="xl-corner-label">翻页 · 小熊逃跑 ↻</span>
+          <button type="button" class="xl-corner-flip" id="xl-corner-flip" aria-label="翻页切换至圣诞老人送礼物" title="点击翻页切换：滑雪点树 / 送礼物 / 小熊逃跑">
+            <span class="xl-corner-label" id="xl-corner-label">翻页 · 送礼物 ↻</span>
           </button>
         </div>
         <div class="xmas-loader-status" aria-live="polite">
@@ -435,7 +436,7 @@
       </div>
     </div>
 
-    <script src="./christmas-loader.js?v=20261224r51b1"></script>
-    <script type="module" src="./main.js?v=20261225r52b2"></script>
+    <script src="./christmas-loader.js?v=20261225r53b3"></script>
+    <script type="module" src="./main.js?v=20261225r53b3"></script>
   </body>
 </html>

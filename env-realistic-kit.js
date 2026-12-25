@@ -11,7 +11,7 @@ import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
  */
 
 const ENV_BASE = './assets/models/env';
-const ENV_VER = '20261223r37';
+const ENV_VER = '20261225r53b2';
 
 function makeSolidTex(r, g, b, a = 255, isSRGB = false) {
   const data = new Uint8Array([r, g, b, a]);
@@ -36,6 +36,8 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
   loader.setMeshoptDecoder(MeshoptDecoder);
 
   const inlineMap = typeof window !== 'undefined' ? window.__ENV_GLB_ASSETS : null;
+  const inlineTexMap = typeof window !== 'undefined' ? window.__ENV_TEX_ASSETS : null;
+  const texLoader = new THREE.TextureLoader();
   const fallbackAlb = makeSolidTex(200, 210, 215, 255, true);
   const fallbackNrm = makeSolidTex(128, 128, 255, 255, false);
   const fallbackOrm = makeSolidTex(255, 224, 0, 255, false);
@@ -48,6 +50,44 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     tex.needsUpdate = true;
   };
+
+  async function loadSharedTex(key, repeat = false) {
+    const src = (inlineTexMap && inlineTexMap[key])
+      ? inlineTexMap[key]
+      : `${ENV_BASE}/${key}.webp?v=${ENV_VER}`;
+    try {
+      const tex = await new Promise((resolve, reject) => {
+        texLoader.load(src, resolve, undefined, reject);
+      });
+      configureTex(tex, repeat, false);
+      return tex;
+    } catch (err) {
+      console.warn(`[env-realistic-kit] skip shared tex ${key}:`, err?.message || err);
+      return null;
+    }
+  }
+
+  // Round 53 Batch 2: 并行加载四款主力树共享的 2048² 高模实体针叶图集与 1024² 树皮纹理包（彻底去重零冗余）
+  const sharedV5Promise = Promise.all([
+    loadSharedTex('conifer_v5_albedo', false),
+    loadSharedTex('conifer_v5_normal', false),
+    loadSharedTex('conifer_v5_orm', false),
+    loadSharedTex('bark_v5_albedo', true),
+    loadSharedTex('bark_v5_normal', true),
+    loadSharedTex('bark_v5_orm', true),
+  ]).then(([fAlb, fNrm, fOrm, bAlb, bNrm, bOrm]) => ({
+    ready: !!(fAlb && fNrm && bAlb),
+    foliage: {
+      map: fAlb || fallbackAlb,
+      normalMap: fNrm || fallbackNrm,
+      ormMap: fOrm || fallbackOrm,
+    },
+    trunk: {
+      map: bAlb || fallbackAlb,
+      normalMap: bNrm || fallbackNrm,
+      ormMap: bOrm || fallbackOrm,
+    },
+  }));
 
   async function fetchGltf(id) {
     if (inlineMap && inlineMap[id]) {
@@ -76,8 +116,13 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     if (!geo.attributes.uv) {
       geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
     }
-    // 统一提取/归一化 v4 顶点色属性 aV4Attr (R=径向内腔AO, G=枝梢风摆微颤, B=积雪承载权重)
+    // Round 53: 保留 glTF 导出的真实 MikkTSpace TANGENT（若无则安全补 0 占位避免 shader attribute 缺省）
     const vCount = geo.attributes.position.count;
+    let hasTangent = !!(geo.attributes.tangent && geo.attributes.tangent.count === vCount);
+    if (!hasTangent) {
+      geo.setAttribute('tangent', new THREE.BufferAttribute(new Float32Array(vCount * 4), 4));
+    }
+    // 统一提取/归一化 v4/v5 顶点色属性 aV4Attr (R=内腔与雪下自阴影AO, G=枝梢风摆微颤, B=微霜/薄雪SSS权重)
     const v4Arr = new Float32Array(vCount * 3);
     const colAttr = geo.attributes.color;
     let hasV4Color = false;
@@ -103,7 +148,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
       }
     }
     geo.setAttribute('aV4Attr', new THREE.BufferAttribute(v4Arr, 3));
-    geo.userData = { ...(geo.userData || {}), hasV4VertexColor: hasV4Color };
+    geo.userData = { ...(geo.userData || {}), hasV4VertexColor: hasV4Color, hasTangent };
     geo.computeBoundingBox();
     geo.computeBoundingSphere();
     return geo;
@@ -311,12 +356,13 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
 
   async function loadDualTree(id, lodNames) {
     try {
-      const gltf = await fetchGltf(id);
+      const [gltf, sharedV5] = await Promise.all([fetchGltf(id), sharedV5Promise]);
       const scene = gltf?.scene;
       if (!scene) return null;
 
       const trunkGeos = {};
       const foliageGeos = {};
+      const snowGeos = {};
       let trunkMats = { map: null, normalMap: null, ormMap: null };
       let foliageMats = { map: null, normalMap: null, ormMap: null };
 
@@ -324,10 +370,12 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
         if (!obj.isMesh || !obj.geometry) return;
         const nameU = (obj.name || '').toUpperCase();
         const m = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        const isFoliage = nameU.includes('FOLIAGE') || /foliage|needle|bough|card/i.test(m?.name || '');
-        const bucket = isFoliage ? foliageGeos : trunkGeos;
+        const matName = m?.name || '';
+        const isSnowCap = nameU.includes('SNOWCAP') || /snowcap/i.test(matName);
+        const isFoliage = !isSnowCap && (nameU.includes('FOLIAGE') || /foliage|needle|bough|card/i.test(matName));
+        const bucket = isSnowCap ? snowGeos : (isFoliage ? foliageGeos : trunkGeos);
         const mSlot = isFoliage ? foliageMats : trunkMats;
-        if (m) {
+        if (m && !isSnowCap) {
           if (!mSlot.map && m.map) mSlot.map = m.map;
           if (!mSlot.normalMap && m.normalMap) mSlot.normalMap = m.normalMap;
           if (!mSlot.ormMap && (m.roughnessMap || m.aoMap)) mSlot.ormMap = m.roughnessMap || m.aoMap;
@@ -348,72 +396,107 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
 
       const rawTrunkLods = lodNames.map((ln) => trunkGeos[ln] || trunkGeos._first).filter(Boolean);
       const rawFoliageLods = lodNames.map((ln) => foliageGeos[ln] || foliageGeos._first).filter(Boolean);
+      const rawSnowLods = lodNames.map((ln) => snowGeos[ln] || snowGeos._first).filter(Boolean);
       if (!rawFoliageLods.length) return null;
 
-      // 生成 4 级轻量化 LOD：v4 远景采用饱满宽枝轮廓抽稀，彻底杜绝对岸雪山退化成细牙签
+      const isV5ThreePartTree = rawSnowLods.length > 0 && sharedV5?.ready;
       const hasV4Meta = !!(rawFoliageLods[0]?.userData?.hasV4VertexColor);
-      const baseFarGeo = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
-      const farLod2 = hasV4Meta
-        ? buildLightweightFarFoliage(baseFarGeo, 0.68, 1.18)
-        : buildLightweightFarFoliage(baseFarGeo, 0.25, 1.38);
-      const farLod3 = hasV4Meta
-        ? buildLightweightFarFoliage(baseFarGeo, 0.50, 1.30)
-        : buildLightweightFarFoliage(baseFarGeo, 0.055, 1.46);
-      const foliageLods = [
-        rawFoliageLods[0],
-        rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
-        farLod2,
-        farLod3,
-      ];
-      const trunkLods = [
-        rawTrunkLods[0] || null,
-        rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
-        hasV4Meta ? (rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || null) : null,
-        null,
-      ];
-      const cinematicFoliageLods = [
-        rawFoliageLods[0],
-        rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
-        baseFarGeo,
-        buildLightweightFarFoliage(baseFarGeo, hasV4Meta ? 0.65 : 0.55, 1.22),
-      ];
-      const cinematicTrunkLods = [
-        rawTrunkLods[0] || null,
-        rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
-        rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || rawTrunkLods[rawTrunkLods.length - 1] || null,
-        rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || rawTrunkLods[rawTrunkLods.length - 1] || null,
-      ];
+
+      let foliageLods, trunkLods, snowLods, cinematicFoliageLods, cinematicTrunkLods, cinematicSnowLods;
+      if (isV5ThreePartTree) {
+        // Round 53 v5 3 部件树：Blender 已按「保剪影减内部」导出精炼 LOD0/LOD1/LOD2，远山 LOD3 直接复用轻量化 LOD2 且省去细树干
+        const f0 = rawFoliageLods[0];
+        const f1 = rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)];
+        const f2 = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
+        const t0 = rawTrunkLods[0] || null;
+        const t1 = rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null;
+        const t2 = rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || null;
+        const s0 = rawSnowLods[0] || null;
+        const s1 = rawSnowLods[Math.min(1, rawSnowLods.length - 1)] || null;
+        const s2 = rawSnowLods[Math.min(2, rawSnowLods.length - 1)] || null;
+
+        foliageLods = [f0, f1, f2, f2];
+        trunkLods = [t0, t1, t2, null];
+        snowLods = [s0, s1, s2, s2];
+        cinematicFoliageLods = [f0, f1, f2, f2];
+        cinematicTrunkLods = [t0, t1, t2, t2];
+        cinematicSnowLods = [s0, s1, s2, s2];
+      } else {
+        const baseFarGeo = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
+        const farLod2 = hasV4Meta
+          ? buildLightweightFarFoliage(baseFarGeo, 0.68, 1.18)
+          : buildLightweightFarFoliage(baseFarGeo, 0.25, 1.38);
+        const farLod3 = hasV4Meta
+          ? buildLightweightFarFoliage(baseFarGeo, 0.50, 1.30)
+          : buildLightweightFarFoliage(baseFarGeo, 0.055, 1.46);
+        foliageLods = [
+          rawFoliageLods[0],
+          rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
+          farLod2,
+          farLod3,
+        ];
+        trunkLods = [
+          rawTrunkLods[0] || null,
+          rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
+          hasV4Meta ? (rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || null) : null,
+          null,
+        ];
+        snowLods = [null, null, null, null];
+        cinematicFoliageLods = [
+          rawFoliageLods[0],
+          rawFoliageLods[Math.min(1, rawFoliageLods.length - 1)],
+          baseFarGeo,
+          buildLightweightFarFoliage(baseFarGeo, hasV4Meta ? 0.65 : 0.55, 1.22),
+        ];
+        cinematicTrunkLods = [
+          rawTrunkLods[0] || null,
+          rawTrunkLods[Math.min(1, rawTrunkLods.length - 1)] || null,
+          rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || rawTrunkLods[rawTrunkLods.length - 1] || null,
+          rawTrunkLods[Math.min(2, rawTrunkLods.length - 1)] || rawTrunkLods[rawTrunkLods.length - 1] || null,
+        ];
+        cinematicSnowLods = [null, null, null, null];
+      }
 
       const bb = new THREE.Box3();
       if (trunkLods[0]?.boundingBox) bb.union(trunkLods[0].boundingBox);
       if (foliageLods[0]?.boundingBox) bb.union(foliageLods[0].boundingBox);
+      if (snowLods[0]?.boundingBox) bb.union(snowLods[0].boundingBox);
       const height = Math.max(1.0, bb.max.y - bb.min.y);
+
+      const finalTrunkPack = isV5ThreePartTree
+        ? sharedV5.trunk
+        : {
+          map: trunkMats.map || fallbackAlb,
+          normalMap: trunkMats.normalMap || fallbackNrm,
+          ormMap: trunkMats.ormMap || fallbackOrm,
+        };
+      const finalFoliagePack = isV5ThreePartTree
+        ? sharedV5.foliage
+        : {
+          map: foliageMats.map || fallbackAlb,
+          normalMap: foliageMats.normalMap || fallbackNrm,
+          ormMap: foliageMats.ormMap || fallbackOrm,
+        };
 
       return {
         id,
         isDualPartTree: true,
+        isV5ThreePartTree,
         hasV4Meta,
         height,
         lods: foliageLods,
         trunkLods,
         foliageLods,
+        snowLods,
         cinematicTrunkLods,
         cinematicFoliageLods,
-        trunk: {
-          map: trunkMats.map || fallbackAlb,
-          normalMap: trunkMats.normalMap || fallbackNrm,
-          ormMap: trunkMats.ormMap || fallbackOrm,
-        },
-        foliage: {
-          map: foliageMats.map || fallbackAlb,
-          normalMap: foliageMats.normalMap || fallbackNrm,
-          ormMap: foliageMats.ormMap || fallbackOrm,
-        },
-        // 向下兼容字段
-        map: foliageMats.map || fallbackAlb,
-        normalMap: foliageMats.normalMap || fallbackNrm,
-        ormMap: foliageMats.ormMap || fallbackOrm,
-        tris: foliageLods.map((fg, idx) => countGeoTris(trunkLods[idx]) + countGeoTris(fg)),
+        cinematicSnowLods,
+        trunk: finalTrunkPack,
+        foliage: finalFoliagePack,
+        map: finalFoliagePack.map,
+        normalMap: finalFoliagePack.normalMap,
+        ormMap: finalFoliagePack.ormMap,
+        tris: foliageLods.map((fg, idx) => countGeoTris(trunkLods[idx]) + countGeoTris(fg) + countGeoTris(snowLods[idx])),
       };
     } catch (err) {
       console.warn(`[env-realistic-kit] skip dual tree ${id}:`, err?.message || err);
@@ -528,6 +611,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
   const [
     spruceTall,
     firBroad,
+    spruceAncient,
     snowBoulder,
     shoreDriftwood,
     saplingLean,
@@ -537,6 +621,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
   ] = await Promise.all([
     loadDualTree('nordic_spruce_tall', ['LOD0', 'LOD1', 'LOD2']),
     loadDualTree('nordic_fir_broad', ['LOD0', 'LOD1', 'LOD2']),
+    loadDualTree('nordic_spruce_ancient', ['LOD0', 'LOD1', 'LOD2']),
     loadSingleProp('nordic_snow_boulder', ['LOD0', 'LOD1']),
     loadSingleProp('nordic_shore_driftwood', ['LOD0', 'LOD1']),
     loadDualTree('nordic_sapling_lean', ['LOD0', 'LOD1', 'LOD2']),
@@ -546,12 +631,13 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
   ]);
 
   const allLoaded = [
-    spruceTall, firBroad, snowBoulder, shoreDriftwood,
+    spruceTall, firBroad, spruceAncient, snowBoulder, shoreDriftwood,
     saplingLean, snowShrub, fallenBranch, winterTuft,
   ];
   return {
     spruceTall,
     firBroad,
+    spruceAncient,
     islandChristmasPine: null,
     snowBoulder,
     shoreDriftwood,
@@ -559,6 +645,7 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
     snowShrub,
     fallenBranch,
     winterTuft,
+    v5TreesReady: !!(spruceTall?.isV5ThreePartTree && firBroad?.isV5ThreePartTree),
     loadedCount: allLoaded.filter(Boolean).length,
   };
 }

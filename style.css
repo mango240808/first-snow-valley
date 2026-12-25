@@ -1052,6 +1052,18 @@ body.fsv-has-subtitle .interaction-hint {
   background-image: linear-gradient(168deg, rgba(32, 22, 44, 0.91) 0%, rgba(18, 13, 28, 0.93) 100%);
   border-color: rgba(242, 194, 128, 0.46);
 }
+#load[data-loader-face="ski"] .xmas-loader-card {
+  background-color: rgba(12, 26, 62, 0.91);
+  background-image: linear-gradient(168deg, rgba(16, 36, 84, 0.92) 0%, rgba(9, 20, 48, 0.94) 100%);
+  border-color: rgba(212, 232, 255, 0.44);
+  transition: background-color 0.65s ease, border-color 0.65s ease, box-shadow 0.65s ease;
+}
+#load[data-loader-face="ski"][data-ski-red="1"] .xmas-loader-card {
+  background-color: rgba(74, 16, 24, 0.92);
+  background-image: linear-gradient(168deg, rgba(92, 20, 30, 0.93) 0%, rgba(48, 10, 16, 0.95) 100%);
+  border-color: rgba(252, 214, 140, 0.58);
+  box-shadow: 0 26px 68px rgba(48, 6, 12, 0.72);
+}
 
 .xl-bg-milestones {
   position: relative;
@@ -1074,6 +1086,10 @@ body.fsv-has-subtitle .interaction-hint {
 #load[data-loader-face="bear"] .xl-bg-milestones {
   background: rgba(24, 16, 34, 0.74);
   border-color: rgba(244, 194, 134, 0.30);
+}
+#load[data-loader-face="ski"][data-ski-red="1"] .xl-bg-milestones {
+  background: rgba(68, 14, 22, 0.78);
+  border-color: rgba(252, 214, 140, 0.42);
 }
 .xl-ms {
   display: inline-flex;

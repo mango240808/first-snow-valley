@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r52b2';
+import * as SH from './shaders.js?v=20261225r53b2';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
-import { setupSnowValley } from './snowvalley.js?v=20261225r52b2';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r53b2';
+import { setupSnowValley } from './snowvalley.js?v=20261225r53b1';
 import { buildCabin } from './cabin.js?v=20261224r51b3';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -37,8 +37,8 @@ import {
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261225r52b1';
-import { SSRPass } from './ssr-pass.js?v=20261224r46';
+} from './quality.js?v=20261225r53b1';
+import { SSRPass } from './ssr-pass.js?v=20261225r53b1';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js?v=20261224r46';
 import { CinematicDofPass } from './dof-pass.js?v=20261225r52b1';
@@ -46,7 +46,7 @@ import { CSM } from './vendor/addons/csm/CSM.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import { EffectComposer, RenderPass, EffectPass, Effect, BloomEffect } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, Effect, BloomEffect, SMAAEffect, SMAAPreset, EdgeDetectionMode } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 
 // ── Config ───────────────────────────────────────────────────────────────────
@@ -87,6 +87,8 @@ function mulberry32(seed){ let a = seed>>>0; return function(){ a|=0; a = a+0x6D
 const qs = new URLSearchParams(location.search);
 // Round 52 写实光学总开关（?r52=0 精确回退 R51 基线；运行期可由 __dbg.r52.setEnabled 热切换 A/B）
 let r52Enabled = qs.get('r52') !== '0';
+// Round 53 总开关（?r53=0 精确回退 R52b2 基线：物理球壳极光 + 电影级远景水面连续 + SMAA 无感提帧）
+let r53Enabled = qs.get('r53') !== '0';
 let BASE_ROAM_FOV = r52Enabled ? 45 : 55;
 const FAST_INIT_YIELD = qs.has('shot') || qs.has('norender');
 // 植被重摆 V2 与第 5 年稀疏化双回滚开关（?vegV2=0 可一键回滚原版散布；?vegY5=0 可关闭第 5 年稀疏化）
@@ -564,7 +566,12 @@ async function init(){
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(BASE_ROAM_FOV, innerWidth/innerHeight, 0.06, 16000);
+  // Round 53: 动态室外/室内裁剪面（室外 0.22..4200 提升 14x 远景深度精度，彻底根治水面远景量化断带；进木屋自动切 0.05..120）
+  const OUTDOOR_NEAR = r53Enabled ? 0.22 : 0.06;
+  const OUTDOOR_FAR  = r53Enabled ? 4200 : 16000;
+  const INDOOR_NEAR  = 0.05;
+  const INDOOR_FAR   = 120;
+  const camera = new THREE.PerspectiveCamera(BASE_ROAM_FOV, innerWidth/innerHeight, OUTDOOR_NEAR, OUTDOOR_FAR);
   camera.position.copy(CAM);
   // 必须将 camera 加入 scene，所有相机子物体（莉娜之手、埃利亚斯手、手持蓄力雪球、呼气白雾）才能被 Three.js 渲染
   scene.add(camera);
@@ -983,6 +990,7 @@ async function init(){
   const U = {
     uTime:        { value: 0 },
     uR52:         { value: r52Enabled ? 1.0 : 0.0 },
+    uR53:         { value: r53Enabled ? 1.0 : 0.0 },
     uValleyCoreMap:      { value: r52DummyValleyCoreTex },
     uValleyCoreBounds:   { value: new THREE.Vector4(-86.0, 60.0, 1.0 / 160.0, 1.0 / 128.0) },
     uHasValleyCoreMap:   { value: 0.0 },
@@ -1103,7 +1111,7 @@ async function init(){
 
   // ── sky ───────────────────────────────────────────────────────────────────
   const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(12000, 48, 24),
+    new THREE.SphereGeometry(r53Enabled ? 3600 : 12000, 48, 24),
     new THREE.ShaderMaterial({ uniforms: withU({}), vertexShader: SH.skyVert,
       fragmentShader: SH.skyFrag(COMMON), side: THREE.BackSide, depthWrite: false })
   );
@@ -1117,7 +1125,7 @@ async function init(){
   let terrainVertexCount = 0;
   const activeTerrainSeg = initialResolvedTier === 'performance'
     ? (isMobileMode ? 260 : 300)
-    : (initialResolvedTier === 'high' ? 380 : 520);
+    : (initialResolvedTier === 'high' ? 380 : (r53Enabled ? 420 : 520));
   {
     const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
@@ -1134,9 +1142,36 @@ async function init(){
     let k = 0;
     for (let j=0;j<V;j++){
       const z = zs[j];
+      const dzSpan = j > 0 && j < N ? (zs[j+1] - zs[j-1]) * 0.5 : 1.0;
       for (let i=0;i<V;i++){
+        const x = xs[i];
         // Strictly share the exact same bilinear height sampler as CPU getGroundHeight()
-        pos[k++] = xs[i]; pos[k++] = bakedTerrain.sampleHeight(xs[i], z); pos[k++] = z;
+        let h = bakedTerrain.sampleHeight(x, z);
+        // Round 53: 远景地形格距 > 2.0m 跨越弯曲河道时做 5 点保谷下沉保护，杜绝粗三角面斜拉切穿 WATER_Y 形成水面间断
+        if (r53Enabled) {
+          const dxSpan = i > 0 && i < N ? (xs[i+1] - xs[i-1]) * 0.5 : 1.0;
+          const cellSpan = Math.max(dxSpan, dzSpan);
+          if (cellSpan > 2.0) {
+            const dRiver = Math.abs(z - meanderC(x));
+            const hwRiver = halfWidth(x);
+            if (dRiver < hwRiver * 1.08) {
+              const hx = Math.min(dxSpan * 0.45, 10.0);
+              const hz = Math.min(dzSpan * 0.45, 10.0);
+              const hMin = Math.min(
+                h,
+                bakedTerrain.sampleHeight(x - hx, z),
+                bakedTerrain.sampleHeight(x + hx, z),
+                bakedTerrain.sampleHeight(x, z - hz),
+                bakedTerrain.sampleHeight(x, z + hz)
+              );
+              if (hMin < WATER_Y - 0.05) {
+                const centerW = 1.0 - sstep(hwRiver * 0.55, hwRiver * 1.08, dRiver);
+                h = Math.min(h, lerp(h, hMin, centerW));
+              }
+            }
+          }
+        }
+        pos[k++] = x; pos[k++] = h; pos[k++] = z;
       }
       if ((j & 31) === 0 && (performance.now() - _lastYieldTs) >= 12) {
         await tick('正在雕刻冰川峡谷地形…', lerp(0.56, 0.63, j/V));
@@ -1197,6 +1232,9 @@ async function init(){
     }),
     vertexShader: SH.waterVert, fragmentShader: SH.waterFrag(COMMON),
     transparent: false, depthTest: true, depthWrite: true,
+    polygonOffset: r53Enabled,
+    polygonOffsetFactor: r53Enabled ? -1 : 0,
+    polygonOffsetUnits: r53Enabled ? -1 : 0,
   });
   let water;
   {
@@ -1354,8 +1392,11 @@ async function init(){
   window.__dbg = window.__dbg || {};
   window.__dbg.envKit = envKit ? {
     loadedCount: envKit.loadedCount,
+    v5TreesReady: !!envKit.v5TreesReady,
     spruceTall: envKit.spruceTall?.tris || null,
     firBroad: envKit.firBroad?.tris || null,
+    spruceAncient: envKit.spruceAncient?.tris || null,
+    saplingLean: envKit.saplingLean?.tris || null,
     snowBoulder: envKit.snowBoulder?.tris || null,
   } : null;
 
@@ -2159,17 +2200,17 @@ async function init(){
 
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 42 : (initialResolvedTier === 'high' ? 68 : 135))
+      ? (initialResolvedTier === 'performance' ? 42 : (initialResolvedTier === 'high' ? 68 : (r53Enabled ? 88 : 135)))
       : (initialResolvedTier === 'performance' ? 140 : 220);
     const LOD1_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 132 : (initialResolvedTier === 'high' ? 210 : 360))
+      ? (initialResolvedTier === 'performance' ? 132 : (initialResolvedTier === 'high' ? 210 : (r53Enabled ? 240 : 360)))
       : (initialResolvedTier === 'performance' ? 320 : 480);
     const LOD2_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 310 : (initialResolvedTier === 'high' ? 440 : 840))
+      ? (initialResolvedTier === 'performance' ? 310 : (initialResolvedTier === 'high' ? 440 : (r53Enabled ? 560 : 840)))
       : 9999;
     const SHADOW_MAX_R = initialResolvedTier === 'performance'
       ? 125
-      : (initialResolvedTier === 'high' ? 220 : 560);
+      : (initialResolvedTier === 'high' ? 220 : (r53Enabled ? 280 : 560));
 
     const setChunkBounds = (mesh, list, treeH) => {
       let minX = Infinity, minY = Infinity, minZ = Infinity;
@@ -2219,7 +2260,7 @@ async function init(){
       shadowProxyTrees: 0,
     };
 
-    const makeEnvTreeShaderMat = (texPack, isFoliageCard, crownHeightScale = 0.18, hasV4Meta = false) => new THREE.ShaderMaterial({
+    const makeEnvTreeShaderMat = (texPack, isFoliageCard, crownHeightScale = 0.18, hasV4Meta = false, isV5Tree = false) => new THREE.ShaderMaterial({
       uniforms: withU({
         uMap: { value: texPack.map },
         uNormalMap: { value: texPack.normalMap },
@@ -2227,10 +2268,17 @@ async function init(){
         uIsFoliageCard: { value: isFoliageCard ? 1.0 : 0.0 },
         uCrownHeightScale: { value: crownHeightScale },
         uHasV4Meta: { value: hasV4Meta ? 1.0 : 0.0 },
+        uIsV5Tree: { value: isV5Tree ? 1.0 : 0.0 },
       }),
       vertexShader: SH.envTreeVert(COMMON),
       fragmentShader: SH.envTreeFrag(COMMON),
       side: isFoliageCard ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    const envTreeSnowMat = new THREE.ShaderMaterial({
+      uniforms: withU({}),
+      vertexShader: SH.envTreeSnowVert(COMMON),
+      fragmentShader: SH.envTreeSnowFrag(COMMON),
+      side: THREE.FrontSide,
     });
 
     for (let archIdx = 0; archIdx < arch.length; archIdx++){
@@ -2238,26 +2286,30 @@ async function init(){
       if (!a.list.length) continue;
 
       const useNewSapling = VEG_LAYOUT_V2 && archIdx === SAPLING && !!(envKit?.saplingLean && envKit.saplingLean.lods?.length);
+      // Round 53 Batch 2: 四大树种 1:1 映射四款 3 部件 3D 雪帽主力树（含全新近景英雄老冷杉 nordic_spruce_ancient）
       const kitForArch = useNewSapling
         ? envKit.saplingLean
-        : ((archIdx === SPRUCE || archIdx === PINE)
-          ? (envKit?.spruceTall || envKit?.firBroad || null)
-          : (envKit?.firBroad || envKit?.spruceTall || null));
+        : (archIdx === PINE
+          ? (envKit?.spruceAncient || envKit?.spruceTall || envKit?.firBroad || null)
+          : (archIdx === SPRUCE
+            ? (envKit?.spruceTall || envKit?.firBroad || null)
+            : (envKit?.firBroad || envKit?.spruceTall || null)));
       const useRealTree = !!(kitForArch && kitForArch.lods?.length >= 1);
       const realScaleMul = useNewSapling
         ? 1.0
         : (archIdx === SAPLING
           ? (2.25 / Math.max(1.0, kitForArch?.height || 7.4))
-          : (archIdx === PINE ? 1.08 : 1.0));
+          : (archIdx === PINE ? (envKit?.spruceAncient ? 0.96 : 1.08) : 1.0));
 
       const archCrownHScale = useNewSapling ? 0.42 : 0.18;
       const archHasV4 = !!(useRealTree && kitForArch?.hasV4Meta);
+      const archIsV5 = !!(useRealTree && kitForArch?.isV5ThreePartTree);
       const envTrunkMat = (useRealTree && kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch.trunk, false, archCrownHScale, archHasV4) : null;
+        ? makeEnvTreeShaderMat(kitForArch.trunk, false, archCrownHScale, archHasV4, archIsV5) : null;
       const envFoliageMat = (useRealTree && kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch.foliage, true, archCrownHScale, archHasV4) : null;
+        ? makeEnvTreeShaderMat(kitForArch.foliage, true, archCrownHScale, archHasV4, archIsV5) : null;
       const envTreeMat = (useRealTree && !kitForArch.isDualPartTree)
-        ? makeEnvTreeShaderMat(kitForArch, false, archCrownHScale, archHasV4) : null;
+        ? makeEnvTreeShaderMat(kitForArch, false, archCrownHScale, archHasV4, archIsV5) : null;
 
       const woodMat = !useRealTree ? new THREE.ShaderMaterial({
         uniforms: withU({
@@ -2297,13 +2349,17 @@ async function init(){
           const useCineTreeLods = initialResolvedTier === 'cinematic' && Array.isArray(kitForArch.cinematicFoliageLods);
           const fLods = useCineTreeLods ? kitForArch.cinematicFoliageLods : kitForArch.foliageLods;
           const tLods = useCineTreeLods ? kitForArch.cinematicTrunkLods : kitForArch.trunkLods;
+          const sLods = useCineTreeLods ? kitForArch.cinematicSnowLods : kitForArch.snowLods;
           const maxLodIdx = fLods.length - 1;
           const effLod = (archIdx === SAPLING && !useNewSapling) ? Math.min(maxLodIdx, lod + 1) : Math.min(maxLodIdx, lod);
           const trunkGeo = tLods[Math.min(effLod, tLods.length - 1)];
+          const snowGeo = sLods ? sLods[Math.min(effLod, sLods.length - 1)] : null;
           const foliageGeo = fLods[effLod];
-          const parts = trunkGeo
-            ? [{ geo: trunkGeo, mat: envTrunkMat }, { geo: foliageGeo, mat: envFoliageMat }]
-            : [{ geo: foliageGeo, mat: envFoliageMat }];
+          // 不透明 Trunk & 3D SnowCap 先行渲染触发硬件 Early-Z，显著降低后绘制针叶 Alpha Overdraw
+          const parts = [];
+          if (trunkGeo) parts.push({ geo: trunkGeo, mat: envTrunkMat });
+          if (snowGeo) parts.push({ geo: snowGeo, mat: envTreeSnowMat });
+          parts.push({ geo: foliageGeo, mat: envFoliageMat });
           for (const part of parts) {
             if (!part.geo || !part.mat) continue;
             const tCount = part.geo.index ? (part.geo.index.count / 3) : ((part.geo.attributes.position?.count || 0) / 3);
@@ -4197,8 +4253,8 @@ float deckNoise(vec2 p){
       ]) });
     }
   }
-  // Round 20 P1: 仅桌面端电影级保留 4x HalfFloat MSAA；桌面高画质/流畅与移动端关闭 HalfFloat MSAA 以消除高开销 MSAA Resolve
-  const initMsaa = (hwDetect.isSafari || isMobileMode)
+  // Round 53: 全档关闭 HalfFloat 4x MSAA（根治电影级 MSAA Depth Resolve 水面远景间断并释放 25~35% GPU 带宽），电影级改用轻量后处理 SMAA + 高 DPR
+  const initMsaa = (r53Enabled || hwDetect.isSafari || isMobileMode)
     ? 0
     : (initialResolvedTier === 'cinematic' ? 4 : 0);
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: initMsaa });
@@ -4264,9 +4320,22 @@ float deckNoise(vec2 p){
     levels: isMobileMode ? 4 : 5,
     resolutionScale: isMobileMode ? 0.35 : 0.5,
   });
-  // 消除 MSAA 4 + SMAA 双重抗锯齿冗余：保留 WebGL2 硬件 MSAA 4，单次 AgX + Linear->sRGB 输出
+  // 单次 AgX + Linear->sRGB 输出 + 电影级独立可开关轻量 SMAA 抗锯齿（0 外网依赖，LUT 全部内联）
   const finalEffectPass = new EffectPass(camera, bloomEffect, gradeEffect);
   composer.addPass(finalEffectPass);
+  const smaaEffect = new SMAAEffect({
+    preset: SMAAPreset.LOW,
+    edgeDetectionMode: EdgeDetectionMode.LUMA,
+  });
+  const smaaPass = new EffectPass(camera, smaaEffect);
+  composer.addPass(smaaPass);
+  function setSmaaEnabled(on) {
+    const active = !!on;
+    smaaPass.enabled = active;
+    smaaPass.renderToScreen = active;
+    finalEffectPass.renderToScreen = !active;
+  }
+  setSmaaEnabled(r53Enabled && QUALITY_PRESETS[initialResolvedTier]?.smaa && !isMobileMode);
 
   // ── controls: Minecraft 风格 Pointer Lock（隐藏鼠标 + 中心十字准星）+ 未锁定平滑拖拽回退 ──
   const noRender = qs.has("norender");
@@ -7047,6 +7116,16 @@ float deckNoise(vec2 p){
       node.visible = !isIn;
     }
     syncCsmUniforms(isIn, { forceAll: true });
+    if (r53Enabled) {
+      const wantNear = isIn ? INDOOR_NEAR : OUTDOOR_NEAR;
+      const wantFar  = isIn ? INDOOR_FAR  : OUTDOOR_FAR;
+      if (Math.abs(camera.near - wantNear) > 1e-4 || Math.abs(camera.far - wantFar) > 1e-2) {
+        camera.near = wantNear;
+        camera.far  = wantFar;
+        camera.updateProjectionMatrix();
+        if (!isIn) csm.updateFrustums?.();
+      }
+    }
     ssrPass.setIndoor(isIn);
     snowOverlayPass.setIndoor(isIn);
     volumetricPass.setIndoor(isIn);
@@ -7204,9 +7283,12 @@ float deckNoise(vec2 p){
         drsState.cooldown = hasCompletedInitialQualityApply ? 15.0 : 0;
       }
       hasCompletedInitialQualityApply = true;
-      const targetMsaa = (hwDetect.isSafari || isMobileMode) ? 0 : (preset.id === 'cinematic' ? 4 : 0);
+      const targetMsaa = (r53Enabled || hwDetect.isSafari || isMobileMode) ? 0 : (preset.id === 'cinematic' ? 4 : 0);
       if (composer.multisampling !== targetMsaa) {
         composer.multisampling = targetMsaa;
+      }
+      if (smaaPass) {
+        setSmaaEnabled(r53Enabled && preset.smaa && !isMobileMode);
       }
       syncRenderTargets();
 
@@ -8885,14 +8967,47 @@ float deckNoise(vec2 p){
     getTelemetry() {
       return {
         r52Enabled,
+        r53Enabled,
         fov: +camera.fov.toFixed(2),
+        cameraNear: camera.near,
+        cameraFar: camera.far,
+        smaaEnabled: !!smaaPass?.enabled,
+        msaa: composer.multisampling,
         uR52: U.uR52?.value,
+        uR53: U.uR53?.value,
         filmHarmony: gradeEffect.uniforms.get('uFilmHarmony')?.value,
         valleyCoreLightmapReady,
         hasProbeAtlas: U.uHasProbeAtlas?.value === 1.0,
         activeLocalProbeId: iblSystem.getState?.()?.activeLocalProbeId || null,
         localProbeCount: iblSystem.getState?.()?.localProbeCount || 0,
         dof: dofPass.getTelemetry(),
+      };
+    },
+  };
+  window.__dbg.r53 = {
+    get enabled() { return r53Enabled; },
+    setEnabled(v) {
+      const on = !!v;
+      r53Enabled = on;
+      if (U.uR53) U.uR53.value = on ? 1.0 : 0.0;
+      const isIn = !!lastIndoorFlag;
+      camera.near = isIn ? INDOOR_NEAR : (on ? 0.22 : 0.06);
+      camera.far  = isIn ? INDOOR_FAR  : (on ? 4200 : 16000);
+      camera.updateProjectionMatrix();
+      if (!isIn) csm.updateFrustums?.();
+      const preset = qualityManager?.getPreset?.();
+      if (smaaPass) setSmaaEnabled(on && preset?.smaa && !isMobileMode);
+      return r53Enabled;
+    },
+    getTelemetry() {
+      return {
+        r53Enabled,
+        uR53: U.uR53?.value,
+        cameraNear: camera.near,
+        cameraFar: camera.far,
+        smaaEnabled: !!smaaPass?.enabled,
+        msaa: composer.multisampling,
+        ssrScale: ssrPass.scale,
       };
     },
   };

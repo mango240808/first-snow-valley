@@ -32,6 +32,7 @@ uniform sampler2D uPbrIceOrm;
 uniform sampler2D uWaterNormal;
 uniform sampler2D uSceneDepth;
 uniform vec2 uReflectorSize;
+uniform vec2 uFullDepthInvSize;
 uniform float uTime;
 uniform float uNear;
 uniform float uFar;
@@ -52,25 +53,32 @@ vec2 octEncode(vec3 n) {
 
 void main() {
   vec2 suv = clamp(gl_FragCoord.xy / max(uReflectorSize, vec2(1.0)), vec2(0.001), vec2(0.999));
-  float sceneD = texture2D(uSceneDepth, suv).r;
-  // 真实线性米制深度遮挡剔除（按视距平滑放宽容差以防半分辨率岸线与中远景水面 SSR 误剔除，岸上雪坡仍由 compositePass 全分辨率世界高度硬锁）
+  // Round 53: 2x2 邻域最大深度核测试，彻底杜绝半分辨率/高 DPR 下岸坡像素误切远景水面造成间断
+  vec2 hpx = uFullDepthInvSize * 0.5;
+  float d00 = texture2D(uSceneDepth, clamp(suv - hpx, vec2(0.001), vec2(0.999))).r;
+  float d10 = texture2D(uSceneDepth, clamp(suv + vec2(hpx.x, -hpx.y), vec2(0.001), vec2(0.999))).r;
+  float d01 = texture2D(uSceneDepth, clamp(suv + vec2(-hpx.x, hpx.y), vec2(0.001), vec2(0.999))).r;
+  float d11 = texture2D(uSceneDepth, clamp(suv + hpx, vec2(0.001), vec2(0.999))).r;
+  float sceneD = max(max(d00, d10), max(d01, d11));
+  // 真实线性米制深度遮挡剔除（随视距线性放宽容差，防远景掠射角与岸线间断）
   float fragLinZ = linearizeDepth(gl_FragCoord.z);
   float sceneLinZ = linearizeDepth(sceneD);
-  float depthTol = clamp(0.12 + fragLinZ * 0.0022, 0.12, 0.85);
+  float depthTol = clamp(0.16 + fragLinZ * 0.0060, 0.16, 4.8);
   if (fragLinZ > sceneLinZ + depthTol) discard;
 
   // Round 46 P4: 直接硬件采样预烘焙无缝流动水波法线图（彻底替代原每像素 9 次过程 vnoise，提速 ~8x 且波纹倒影更顺滑）
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);
-  float distFade = smoothstep(760.0, 14.0, dist);
+  float distFade = smoothstep(520.0, 14.0, dist);
   vec2 wn1 = texture2D(uWaterNormal, p * vec2(0.085, 0.145) + vec2(-uTime * 0.055, uTime * 0.012)).rg * 2.0 - 1.0;
   vec2 wn2 = texture2D(uWaterNormal, p * vec2(0.175, 0.290) + vec2(-uTime * 0.092, -uTime * 0.022)).rg * 2.0 - 1.0;
   vec2 wSlope = (wn1 * 0.65 + wn2 * 0.35) * (0.12 * distFade);
   vec3 worldN = normalize(vec3(wSlope.x, 1.0, wSlope.y));
   vec3 viewN = normalize(mat3(viewMatrix) * worldN);
 
-  float rough = mix(0.055, 0.11, clamp(dist / 640.0, 0.0, 1.0));
-  float mask = clamp(smoothstep(960.0, 22.0, dist), 0.0, 1.0);
+  float rough = mix(0.055, 0.11, clamp(dist / 460.0, 0.0, 1.0));
+  // Round 53: 在 120m..480m 超宽区间柔滑退让交棒给 waterFrag 连续解析反射，彻底消除远景 SSR 失能断带与过渡环边
+  float mask = clamp(smoothstep(480.0, 120.0, dist), 0.0, 1.0);
   gl_FragColor = vec4(octEncode(viewN), rough, mask);
 }
 `;
@@ -222,7 +230,7 @@ void main() {
   }
 
   float rawDepth = texture2D(tDepth, vUv).r;
-  if (rawDepth >= 0.9999) {
+  if (rawDepth >= 0.999992) {
     gl_FragColor = vec4(0.0);
     return;
   }
@@ -293,7 +301,7 @@ void main() {
     }
 
     float sampleD = texture2D(tDepth, scr.xy).r;
-    if (sampleD >= 0.99985) {
+    if (sampleD >= 0.999985) {
       bestSkyHit = 1.0;
       bestSkyUv = scr.xy;
       prevT = curT;
@@ -586,7 +594,7 @@ void main() {
   }
 
   float rawDepth = texture2D(tDepth, vUv).r;
-  if (rawDepth >= 0.9999) {
+  if (rawDepth >= 0.999992) {
     gl_FragColor = vec4(base.rgb, 1.0);
     return;
   }
@@ -596,9 +604,13 @@ void main() {
   ssr.a = (ssr.a >= 0.0 && ssr.a <= 1.0) ? ssr.a : 0.0;
   vec3 viewPos = viewPosFromDepth(vUv, rawDepth);
   if (uIndoor < 0.5) {
-    // 世界高度岸线硬锁：利用全分辨率深度重建真实世界高度，100% 杜绝半分辨率 reflectorRT 双线性采样向雪岸、木桥、雪坡渗色
+    // Round 53: 距离自适应世界高度岸线锁（近岸 <40m 维持 4..22cm 杜绝雪岸/木桥渗色；中远景按深度量化自适应放宽，彻底根治远水条带间断）
     vec3 worldPos = (uCamWorldMat * vec4(viewPos, 1.0)).xyz;
-    float waterBand = smoothstep(0.22, 0.04, abs(worldPos.y - uWaterY));
+    float linZ = max(-viewPos.z, 0.1);
+    float yTolHi = 0.22 + linZ * 0.0048;
+    float yTolLo = 0.04 + linZ * 0.0014;
+    float waterBand = smoothstep(yTolHi, yTolLo, abs(worldPos.y - uWaterY));
+    waterBand = mix(waterBand, 1.0, smoothstep(140.0, 290.0, linZ) * 0.85);
     mask *= waterBand;
     if (mask < 0.01) {
       gl_FragColor = vec4(base.rgb, 1.0);
@@ -697,6 +709,7 @@ export class SSRPass extends Pass {
         uWaterNormal: { value: waterNormalTex || pbrSuite?.ice?.normal_gl || flatN },
         uSceneDepth: { value: null },
         uReflectorSize: { value: new THREE.Vector2(w, h) },
+        uFullDepthInvSize: { value: new THREE.Vector2(1 / this.fullWidth, 1 / this.fullHeight) },
         uTime: { value: 0.0 },
         uNear: { value: camera.near || 0.1 },
         uFar: { value: camera.far || 5000 },
@@ -867,6 +880,7 @@ export class SSRPass extends Pass {
     this.blurRTA.setSize(w, h);
     this.blurRTB.setSize(w, h);
     this.iceReflectorMat.uniforms.uReflectorSize.value.set(w, h);
+    this.iceReflectorMat.uniforms.uFullDepthInvSize.value.set(1 / Math.max(1, this.fullWidth), 1 / Math.max(1, this.fullHeight));
     this.floorReflectorMat.uniforms.uReflectorSize.value.set(w, h);
     this.traceMat.uniforms.uTraceSize.value.set(w, h);
   }

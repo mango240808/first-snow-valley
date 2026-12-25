@@ -2585,10 +2585,12 @@ export function setupSnowValley(ctx) {
     if (snowReverseTimer > 0) snowReverseTimer = Math.max(0, snowReverseTimer - dt);
     const auroraInt = Math.min(1.45, lerp(PHASES[phase.from].aurora, PHASES[phase.to].aurora, phase.blend) + (auroraBoostTimer > 0 ? Math.min(1, auroraBoostTimer / 2.2) * 0.55 : 0));
     const scopeActive = !!(cabin.isInside() && cabin.getTelescopeState?.()?.active);
+    const useR53Aurora = !!(U.uR53 && U.uR53.value > 0.5);
     aurora.uniforms.uTime.value = elapsed;
     aurora.uniforms.uIntensity.value = scopeActive ? Math.max(0.85, auroraInt) : auroraInt;
-    aurora.mesh.visible = scopeActive || (auroraInt > 0.005 && !cabin.isInside());
-    if (U.uAurora) U.uAurora.value = auroraInt;
+    // Round 53: 统一收敛至天穹大气球壳体积极光，默认停用旧 4 层 3D 透明网格避免双重打架与全屏 Overdraw
+    aurora.mesh.visible = !useR53Aurora && (scopeActive || (auroraInt > 0.005 && !cabin.isInside()));
+    if (U.uAurora) U.uAurora.value = (useR53Aurora && scopeActive) ? Math.max(1.05, auroraInt) : auroraInt;
     // 夜空冬日彩蛋：雪夜/暮色显现，望远镜模式下强制全亮可见并伴随招手与 3 颗流星
     const nightEggWeight = { night: 1.0, dusk: 0.65, dawn: 0.0, noon: 0.0 };
     const skyEggVis = lerp(nightEggWeight[PHASES[phase.from].key] ?? 0, nightEggWeight[PHASES[phase.to].key] ?? 0, phase.blend);

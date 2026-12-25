@@ -257,9 +257,12 @@
       if (p >= MILESTONE_THRESH[i]) activeIdx = i;
     }
     const isBear = state.mode === 1;
-    const labels = isBear
-      ? ['暮冬星霞', '滑雪雪坡', '小熊脚印', '松林雪人', '暖炉木屋', '圣诞树灯']
-      : ['星夜极光', '冰川雪峰', '冰河薄雾', '冷杉松林', '木桥木屋', '河心圣诞树'];
+    const isSki = state.mode === 3;
+    const labels = isSki
+      ? ['冬夜雪坡', '冲坡扬雪', '松枝披雪', '星尘跃顶', '顶星破晓', '红夜圣诞']
+      : (isBear
+        ? ['暮冬星霞', '滑雪雪坡', '小熊脚印', '松林雪人', '暖炉木屋', '圣诞树灯']
+        : ['星夜极光', '冰川雪峰', '冰河薄雾', '冷杉松林', '木桥木屋', '河心圣诞树']);
     for (let i = 0; i < milestoneEls.length; i++) {
       const el = milestoneEls[i];
       const done = p >= (MILESTONE_THRESH[i + 1] ?? 0.985);
@@ -276,10 +279,23 @@
   function drawFullscreenPixelBackdrop(p, t) {
     if (!bgCtx) return;
     const isBear = state.mode === 1;
-    // 1) 全屏像素天空梯度（圣诞面：深冬星夜极光；小熊面：暮冬紫蓝暖霞雪原）
-    const skyBands = isBear
-      ? ['#140d21', '#1d1431', '#281c42', '#392652', '#4c325b', '#5e3f60']
-      : ['#040c1d', '#07142d', '#0b1e3f', '#102850', '#163360', '#1d3e6d'];
+    const isSki = state.mode === 3;
+    const skiRed = isSki ? (state.ski?.redBlend || 0) : 0;
+    const mixHex = (a, b, f) => {
+      const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+      const r = Math.round(((pa >> 16) & 255) * (1 - f) + ((pb >> 16) & 255) * f);
+      const g = Math.round(((pa >> 8) & 255) * (1 - f) + ((pb >> 8) & 255) * f);
+      const bl = Math.round((pa & 255) * (1 - f) + (pb & 255) * f);
+      return `rgb(${r},${g},${bl})`;
+    };
+    // 1) 全屏像素天空梯度（滑雪点树面：钴蓝冬夜 -> 圣诞复古酒红平滑翻涌；圣诞面：深冬星夜；小熊面：暮冬紫蓝）
+    const skiBlueBands = ['#071b4a', '#0c2766', '#123584', '#1844a2', '#2052bd', '#2a62cf'];
+    const skiRedBands  = ['#3c0910', '#500d16', '#65121d', '#7a1724', '#8e1d2b', '#a02433'];
+    const skyBands = isSki
+      ? skiBlueBands.map((c, idx) => skiRed > 0.01 ? mixHex(c, skiRedBands[idx], skiRed) : c)
+      : (isBear
+        ? ['#140d21', '#1d1431', '#281c42', '#392652', '#4c325b', '#5e3f60']
+        : ['#040c1d', '#07142d', '#0b1e3f', '#102850', '#163360', '#1d3e6d']);
     const bandH = Math.ceil(112 / skyBands.length);
     for (let i = 0; i < skyBands.length; i++) {
       bpx(0, i * bandH, BW, bandH + 1, skyBands[i]);
@@ -335,9 +351,12 @@
     // 5) 0.50–0.68 冰川雪原与像素冰封蓝河 / 滑雪雪坡
     const groundReveal = Math.max(0, Math.min(1, (p - 0.44) / 0.22));
     const groundY = Math.round(BH - 52 * Math.max(0.28, groundReveal));
-    bpx(0, groundY, BW, BH - groundY, isBear ? '#d6d4ec' : '#c6dcf4');
-    bpx(0, groundY, BW, 4, isBear ? '#efeafd' : '#eaf4ff');
-    bpx(0, groundY + 18, BW, BH - groundY - 18, isBear ? '#c0bedb' : '#b2cce8');
+    const gColA = isSki ? (skiRed > 0.01 ? mixHex('#dcebff', '#cfe9dc', skiRed) : '#dcebff') : (isBear ? '#d6d4ec' : '#c6dcf4');
+    const gColTop = isSki ? (skiRed > 0.01 ? mixHex('#f5faff', '#e4f6ec', skiRed) : '#f5faff') : (isBear ? '#efeafd' : '#eaf4ff');
+    const gColB = isSki ? (skiRed > 0.01 ? mixHex('#c4dcf6', '#b8dac9', skiRed) : '#c4dcf6') : (isBear ? '#c0bedb' : '#b2cce8');
+    bpx(0, groundY, BW, BH - groundY, gColA);
+    bpx(0, groundY, BW, 4, gColTop);
+    bpx(0, groundY + 18, BW, BH - groundY - 18, gColB);
 
     if (!isBear && p > 0.54) {
       // 圣诞面：中下沿蜿蜒像素冰封蓝河 + 星光倒影
@@ -430,6 +449,7 @@
   }
 
   // ── 按钮与控件 ─────────────────────────────────────────────────────────────
+  const btnMode3 = document.getElementById('xl-mode-3');
   const btnMode2 = document.getElementById('xl-mode-2');
   const btnMode1 = document.getElementById('xl-mode-1');
   const btnFlipToggle = document.getElementById('xl-flip-toggle');
@@ -558,7 +578,31 @@
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
       notes.forEach((f, i) => playTone(f, 0.26, i % 2 ? 'sine' : 'triangle', 0.065, i * 0.08));
     },
+    skiSwoosh() {
+      playNoise(0.24, 0.065, true);
+      playTone(440, 0.09, 'sine', 0.03, 0.03);
+    },
+    starChime() {
+      const notes = [783.99, 1046.5, 1318.5, 1567.98];
+      notes.forEach((f, i) => playTone(f, 0.30, 'sine', 0.055, i * 0.055));
+    },
+    playSkiJingle() {
+      if (!soundOn || !SKI_FINALE_AUDIO_DATA_URI || SKI_FINALE_AUDIO_DATA_URI.startsWith('__')) return;
+      try {
+        if (!skiJingleAudio) {
+          skiJingleAudio = new Audio(SKI_FINALE_AUDIO_DATA_URI);
+          skiJingleAudio.volume = 0.52;
+        }
+        skiJingleAudio.currentTime = 0;
+        const pr = skiJingleAudio.play();
+        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+      } catch (_) {}
+    },
   };
+
+  // Round 53 Batch 3: 内联提取自参考视频高潮段的 7.65 KB 圣诞轻吉他旋律（100% 离线零外链，仅在开启音效且交互允许时播放）
+  const SKI_FINALE_AUDIO_DATA_URI = 'data:audio/mpeg;base64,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';
+  let skiJingleAudio = null;
 
   // ── 16×16 精绘像素礼物矩阵（完全无文字） ──────────────────────────────────
   const GIFT_PALETTE = {
@@ -772,7 +816,7 @@
   ];
 
   const state = {
-    mode: 2, // 默认方案二：圣诞老人送礼物
+    mode: 3, // Round 53 默认首页：滑雪点树（冲坡扬雪 → 星尘跃顶 → 红夜圣诞落雪）
     targetProgress: 0.04,
     displayProgress: 0.0,
     sceneReady: false,
@@ -784,6 +828,29 @@
     finaleTriggered: false,
     finaleTime: 0,
     autoDismissTimer: null,
+    // 方案三（默认）：复古手绘滑雪点树演出状态
+    ski: {
+      skiers: [],
+      nextAutoRunAt: 0.06,
+      autoRunsSpawned: 0,
+      snowCover: 0.0,        // 0..1 树上蓬松积雪层数
+      treeSway: 0.0,         // 树身弹性摆角
+      treeSwayVel: 0.0,
+      starBall: { active: false, t: 0, arrived: false },
+      starGlow: 0.0,         // 0..1 树顶金色同心光晕
+      redBlend: 0.0,         // 0..1 冷蓝冬夜 -> 复古圣诞红夜渡色
+      redSnow: Array.from({ length: 58 }, (_, i) => ({
+        x: ((i * 83 + 17) % W),
+        y: ((i * 47 + 13) % H),
+        r: (i % 7 === 0) ? 4.2 : ((i % 3 === 0) ? 2.8 : 1.7),
+        vy: 16 + (i % 5) * 6,
+        vx: -4 + (i % 3) * 3,
+        ph: i * 0.87,
+      })),
+      spray: [],
+      starTrail: [],
+      jinglePlayed: false,
+    },
     // 方案二：礼物盒与粒子
     gifts: [],
     hoverGiftIdx: -1,
@@ -834,6 +901,21 @@
     state.treeLitTimer = 0;
     state.shake = 0;
     state.snowballCrashed = false;
+    if (state.ski) {
+      state.ski.skiers = [];
+      state.ski.nextAutoRunAt = 0.06;
+      state.ski.autoRunsSpawned = 0;
+      state.ski.snowCover = 0;
+      state.ski.treeSway = 0;
+      state.ski.treeSwayVel = 0;
+      state.ski.starBall = { active: false, t: 0, arrived: false };
+      state.ski.starGlow = 0;
+      state.ski.redBlend = 0;
+      state.ski.spray = [];
+      state.ski.starTrail = [];
+      state.ski.jinglePlayed = false;
+      if (loadEl) loadEl.removeAttribute('data-ski-red');
+    }
   }
 
   resetGifts();
@@ -873,6 +955,389 @@
   function px(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  // ── Round 53: 复古手绘蜡笔颗粒纹理 + 霜白毛边明信片画框离屏缓存（<0.15ms/帧）──
+  const skiGrainCache = document.createElement('canvas');
+  skiGrainCache.width = 320; skiGrainCache.height = 150;
+  const sgCtx = skiGrainCache.getContext('2d');
+  if (sgCtx) {
+    const id = sgCtx.createImageData(320, 150);
+    const d = id.data;
+    let seed = 532026;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let y = 0; y < 150; y++) {
+      for (let x = 0; x < 320; x++) {
+        const i = (y * 320 + x) * 4;
+        const g = rnd() > 0.5 ? 255 : 0;
+        const edgeX = Math.min(x, 319 - x);
+        const edgeY = Math.min(y, 149 - y);
+        const edge = Math.min(edgeX, edgeY);
+        if (edge < 8) {
+          const frostP = (8 - edge) / 8;
+          if (rnd() < frostP * 0.92 + (edge < 3 ? 0.85 : 0)) {
+            d[i] = 246; d[i + 1] = 249; d[i + 2] = 255;
+            d[i + 3] = Math.min(240, Math.round((edge < 3 ? 235 : 175 * frostP)));
+            continue;
+          }
+        }
+        d[i] = g; d[i + 1] = g; d[i + 2] = g;
+        d[i + 3] = 16;
+      }
+    }
+    sgCtx.putImageData(id, 0, 0);
+  }
+
+  const SKI_Y_LEFT = 266;
+  const SKI_Y_RIGHT = 152;
+  const SKI_TREE_X = 374;
+  function skiSlopeY(x) {
+    return SKI_Y_LEFT + (SKI_Y_RIGHT - SKI_Y_LEFT) * (x / W);
+  }
+  const SKI_SLOPE_ANG = Math.atan2(SKI_Y_RIGHT - SKI_Y_LEFT, W);
+
+  function spawnSkiRunner(isManual) {
+    if (!state.ski) return;
+    if (state.ski.skiers.length >= 4) return;
+    state.ski.skiers.push({
+      x: W + 18,
+      vx: isManual ? -268 : -238,
+      passedTree: false,
+      scarfPhase: Math.random() * 6.28,
+    });
+    if (isManual) SFX.skiSwoosh();
+  }
+
+  function spawnSkiSnowSpray(x, y, count, toTree) {
+    const sk = state.ski;
+    for (let i = 0; i < count; i++) {
+      const ang = toTree
+        ? (-Math.PI * 0.68 + (Math.random() - 0.5) * 0.85)
+        : (-Math.PI * 0.22 + (Math.random() - 0.5) * 0.65);
+      const sp = (toTree ? 75 : 52) + Math.random() * (toTree ? 95 : 58);
+      sk.spray.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: Math.cos(ang) * sp + (toTree ? 18 : 42),
+        vy: Math.sin(ang) * sp - (toTree ? 34 : 18),
+        life: 0.45 + Math.random() * 0.55,
+        maxLife: 1.0,
+        r: 1.4 + Math.random() * 2.4,
+      });
+    }
+  }
+
+  function lerpRgb(c1, c2, t) {
+    const f = Math.max(0, Math.min(1, t));
+    const r = Math.round(c1[0] + (c2[0] - c1[0]) * f);
+    const g = Math.round(c1[1] + (c2[1] - c1[1]) * f);
+    const b = Math.round(c1[2] + (c2[2] - c1[2]) * f);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function drawRetroSnowflake(cx, cy, r, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffffff';
+    const ir = Math.max(1, Math.round(r));
+    if (ir <= 2) {
+      ctx.fillRect(Math.round(cx - ir * 0.5), Math.round(cy - ir * 0.5), ir, ir);
+    } else {
+      ctx.fillRect(Math.round(cx - ir), Math.round(cy - 1), ir * 2 + 1, 2);
+      ctx.fillRect(Math.round(cx - 1), Math.round(cy - ir), 2, ir * 2 + 1);
+      const d = Math.max(1, Math.round(ir * 0.65));
+      ctx.fillRect(Math.round(cx - d), Math.round(cy - d), 2, 2);
+      ctx.fillRect(Math.round(cx + d - 1), Math.round(cy - d), 2, 2);
+      ctx.fillRect(Math.round(cx - d), Math.round(cy + d - 1), 2, 2);
+      ctx.fillRect(Math.round(cx + d - 1), Math.round(cy + d - 1), 2, 2);
+    }
+    ctx.restore();
+  }
+
+  function drawSkiStoryScene(p, t) {
+    const sk = state.ski;
+    const rb = sk.redBlend;
+
+    // 1) 天空渐变：冷钴蓝冬夜 -> 暮紫过渡 -> 浓郁复古圣诞酒红
+    const skyTopBlue = [10, 42, 138], skyBotBlue = [28, 86, 206];
+    const skyTopMid  = [48, 34, 96],  skyBotMid  = [74, 48, 122];
+    const skyTopRed  = [96, 16, 24],  skyBotRed  = [148, 30, 36];
+    let topCol, botCol;
+    if (rb < 0.45) {
+      const f = rb / 0.45;
+      topCol = lerpRgb(skyTopBlue, skyTopMid, f);
+      botCol = lerpRgb(skyBotBlue, skyBotMid, f);
+    } else {
+      const f = (rb - 0.45) / 0.55;
+      topCol = lerpRgb(skyTopMid, skyTopRed, f);
+      botCol = lerpRgb(skyBotMid, skyBotRed, f);
+    }
+    const gSky = ctx.createLinearGradient(0, 0, 0, H);
+    gSky.addColorStop(0, topCol);
+    gSky.addColorStop(0.75, botCol);
+    gSky.addColorStop(1, botCol);
+    ctx.fillStyle = gSky;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = rb > 0.5
+      ? `rgba(74, 12, 20, ${(0.28 + 0.10 * rb).toFixed(2)})`
+      : `rgba(14, 52, 148, ${(0.34 * (1 - rb)).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(0, 235);
+    ctx.quadraticCurveTo(155, 118, 320, 178);
+    ctx.quadraticCurveTo(475, 112, W, 162);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2) 斜切雪坡：纯冬雪白 -> 圣诞红夜薄荷青白霜光
+    const slopeTop = lerpRgb([246, 250, 255], [216, 242, 228], rb);
+    const slopeBot = lerpRgb([228, 240, 254], [190, 228, 210], rb);
+    const gSlope = ctx.createLinearGradient(0, SKI_Y_RIGHT, 0, H);
+    gSlope.addColorStop(0, slopeTop);
+    gSlope.addColorStop(1, slopeBot);
+    ctx.fillStyle = gSlope;
+    ctx.beginPath();
+    ctx.moveTo(0, SKI_Y_LEFT);
+    ctx.lineTo(W, SKI_Y_RIGHT);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = lerpRgb([192, 218, 248], [164, 210, 190], rb);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, SKI_Y_LEFT + 1);
+    ctx.lineTo(W, SKI_Y_RIGHT + 1);
+    ctx.stroke();
+
+    // 斜坡下沿纤细星光进度丝带
+    ctx.save();
+    ctx.strokeStyle = rb > 0.5 ? 'rgba(255, 224, 148, 0.25)' : 'rgba(26, 78, 174, 0.18)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(28, SKI_Y_LEFT + 14);
+    ctx.lineTo(W - 28, SKI_Y_RIGHT + 14);
+    ctx.stroke();
+    const progEndX = 28 + (W - 56) * Math.max(0.02, p);
+    const progEndY = skiSlopeY(progEndX) + 14;
+    ctx.strokeStyle = rb > 0.5 ? '#ffd468' : '#3a84e8';
+    ctx.beginPath();
+    ctx.moveTo(28, SKI_Y_LEFT + 14);
+    ctx.lineTo(progEndX, progEndY);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3) 斜坡松树（弹性摇晃 + 6 层蓬松积雪 + 彩灯 + 顶星三层光环）
+    const treeX = SKI_TREE_X;
+    const treeBaseY = skiSlopeY(treeX) + 3;
+    const treeH = 134;
+    const treeTopY = treeBaseY - treeH;
+
+    ctx.fillStyle = rb > 0.5 ? 'rgba(92, 138, 122, 0.28)' : 'rgba(130, 168, 224, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(treeX - 10, treeBaseY + 2, 34, 6, SKI_SLOPE_ANG, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(treeX, treeBaseY);
+    ctx.rotate(sk.treeSway);
+
+    ctx.fillStyle = '#4f2f1e';
+    ctx.fillRect(-5, -18, 10, 20);
+    ctx.fillStyle = '#381f12';
+    ctx.fillRect(0, -18, 5, 20);
+
+    const tiers = [
+      { y: -20, w: 48, h: 28 },
+      { y: -39, w: 42, h: 27 },
+      { y: -58, w: 36, h: 25 },
+      { y: -76, w: 29, h: 23 },
+      { y: -94, w: 22, h: 21 },
+      { y: -111, w: 14, h: 22 },
+    ];
+    for (let i = 0; i < tiers.length; i++) {
+      const tr = tiers[i];
+      ctx.fillStyle = i % 2 === 0 ? '#144c2e' : '#1b5f39';
+      ctx.beginPath();
+      ctx.moveTo(0, tr.y - tr.h);
+      ctx.lineTo(-tr.w * 0.52, tr.y - tr.h * 0.44);
+      ctx.lineTo(-tr.w * 0.36, tr.y - tr.h * 0.36);
+      ctx.lineTo(-tr.w, tr.y + 2);
+      ctx.lineTo(-tr.w * 0.38, tr.y - 3);
+      ctx.lineTo(0, tr.y + 3);
+      ctx.lineTo(tr.w * 0.38, tr.y - 3);
+      ctx.lineTo(tr.w, tr.y + 2);
+      ctx.lineTo(tr.w * 0.36, tr.y - tr.h * 0.36);
+      ctx.lineTo(tr.w * 0.52, tr.y - tr.h * 0.44);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#247547';
+      ctx.beginPath();
+      ctx.moveTo(0, tr.y - tr.h);
+      ctx.lineTo(tr.w * 0.52, tr.y - tr.h * 0.44);
+      ctx.lineTo(tr.w * 0.88, tr.y - 1);
+      ctx.lineTo(0, tr.y - 4);
+      ctx.closePath();
+      ctx.fill();
+
+      const tierThr = i * 0.14;
+      const cov = Math.max(0, Math.min(1, (sk.snowCover - tierThr) / 0.24));
+      if (cov > 0.02) {
+        ctx.fillStyle = lerpRgb([244, 249, 255], [248, 252, 248], rb);
+        const sw = tr.w * (0.36 + 0.46 * cov);
+        const sy = tr.y - tr.h * 0.22;
+        ctx.beginPath();
+        ctx.ellipse(-sw * 0.38, sy + 2, Math.max(4, sw * 0.42), 3.6 + cov * 2.4, -0.14, 0, Math.PI * 2);
+        ctx.ellipse(sw * 0.36, sy + 1, Math.max(4, sw * 0.40), 3.4 + cov * 2.2, 0.14, 0, Math.PI * 2);
+        ctx.ellipse(0, sy - 2, Math.max(4, sw * 0.34), 3.2 + cov * 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    if (rb > 0.12) {
+      const bulbs = [
+        [-22, -26, '#ff5c6c'], [16, -24, '#ffd666'], [-4, -34, '#fff2b8'],
+        [-18, -46, '#ffd666'], [19, -48, '#ff5c6c'], [2, -56, '#7af5b4'],
+        [-14, -68, '#ff7382'], [12, -70, '#ffd666'], [-3, -84, '#fff2b8'],
+        [8, -94, '#ff5c6c'], [-7, -100, '#ffd666'],
+      ];
+      for (let i = 0; i < bulbs.length; i++) {
+        const [bx, by, col] = bulbs[i];
+        const tw = 0.65 + 0.35 * Math.sin(t * 5.2 + i * 1.4);
+        ctx.globalAlpha = Math.min(1, rb * 1.2) * tw;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if (sk.starGlow > 0.01) {
+      const sg = sk.starGlow;
+      const pulse = 1.0 + 0.08 * Math.sin(t * 6.0);
+      const starY = -treeH + 1;
+      for (let r = 3; r >= 1; r--) {
+        const rad = (10 + r * 11) * sg * pulse;
+        const grd = ctx.createRadialGradient(0, starY, 1, 0, starY, rad);
+        grd.addColorStop(0, `rgba(255, 246, 198, ${(0.55 * sg / r).toFixed(2)})`);
+        grd.addColorStop(0.55, `rgba(255, 206, 86, ${(0.28 * sg / r).toFixed(2)})`);
+        grd.addColorStop(1, 'rgba(255, 190, 60, 0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(0, starY, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fff3b8';
+      ctx.beginPath();
+      const outerR = (8.5 + 2.5 * Math.sin(t * 5)) * Math.min(1, sg * 1.15);
+      const innerR = outerR * 0.44;
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        const rr = k % 2 === 0 ? outerR : innerR;
+        const sx = Math.cos(a) * rr;
+        const sy = starY + Math.sin(a) * rr;
+        if (k === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 4) 跃向树顶的亮白流星光球
+    if (sk.starBall.active && !sk.starBall.arrived) {
+      for (const tr of sk.starTrail) {
+        ctx.globalAlpha = Math.max(0, tr.life / 0.45);
+        ctx.fillStyle = '#fffbe0';
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const bt = sk.starBall.t;
+      const p0x = 96, p0y = skiSlopeY(96) - 8;
+      const p1x = 225, p1y = 26;
+      const p2x = treeX, p2y = treeTopY + 1;
+      const omt = 1 - bt;
+      const bx = omt * omt * p0x + 2 * omt * bt * p1x + bt * bt * p2x;
+      const by = omt * omt * p0y + 2 * omt * bt * p1y + bt * bt * p2y;
+      const bGrd = ctx.createRadialGradient(bx, by, 1, bx, by, 12);
+      bGrd.addColorStop(0, 'rgba(255,255,235,0.95)');
+      bGrd.addColorStop(0.5, 'rgba(255,226,132,0.45)');
+      bGrd.addColorStop(1, 'rgba(255,226,132,0)');
+      ctx.fillStyle = bGrd;
+      ctx.beginPath();
+      ctx.arc(bx, by, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 5) 红衣圣诞帽滑雪小人
+    for (const r of sk.skiers) {
+      const sy = skiSlopeY(r.x);
+      ctx.save();
+      ctx.translate(r.x, sy);
+      ctx.rotate(SKI_SLOPE_ANG);
+      ctx.fillStyle = '#4e2d1d';
+      ctx.fillRect(-13, -2, 24, 3);
+      ctx.fillStyle = '#d93848';
+      ctx.fillRect(-15, -3, 4, 2);
+      ctx.fillStyle = '#d92b3a';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 7, 8, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-7, -6, 13, 3);
+      ctx.fillStyle = '#ffe0c4';
+      ctx.beginPath();
+      ctx.arc(-3, -18, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d92b3a';
+      ctx.beginPath();
+      ctx.moveTo(-8, -20);
+      ctx.lineTo(1, -21);
+      ctx.lineTo(10, -25 + Math.sin(t * 14 + r.scarfPhase) * 2);
+      ctx.lineTo(-4, -17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(10, -25 + Math.sin(t * 14 + r.scarfPhase) * 2, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 6) 滑雪扬雪粒子
+    for (const sp of sk.spray) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, sp.life / sp.maxLife));
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 7) 红夜复古漫天雪花
+    const activeFlakes = Math.round(10 + rb * (sk.redSnow.length - 10));
+    for (let i = 0; i < activeFlakes; i++) {
+      const fl = sk.redSnow[i];
+      drawRetroSnowflake(fl.x, fl.y, fl.r, 0.45 + 0.50 * rb);
+    }
+
+    // 8) 复古蜡笔颗粒 + 霜白毛边画框
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(skiGrainCache, 0, 0, W, H);
+    ctx.restore();
   }
 
   // ── 静态夜空与远山雪地双层离屏缓存（每帧仅 2 次 drawImage，省 65%+ 2D 重绘开销）──
@@ -1519,7 +1984,107 @@
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 18);
     if (state.bearHop > 0) state.bearHop = Math.max(0, state.bearHop - dt * 42);
 
-    if (state.mode === 2) {
+    if (state.mode === 3) {
+      const sk = state.ski;
+      const accSway = -28.0 * sk.treeSway - 4.8 * sk.treeSwayVel;
+      sk.treeSwayVel += accSway * dt;
+      sk.treeSway += sk.treeSwayVel * dt;
+
+      const desiredRuns = p < 0.12 ? 1 : (p < 0.36 ? 2 : 3);
+      if (sk.autoRunsSpawned < desiredRuns && sk.skiers.length === 0 && p >= sk.nextAutoRunAt && !sk.starBall.active) {
+        spawnSkiRunner(false);
+        sk.autoRunsSpawned += 1;
+        sk.nextAutoRunAt = p + 0.22;
+      }
+
+      for (let i = sk.skiers.length - 1; i >= 0; i--) {
+        const r = sk.skiers[i];
+        r.x += r.vx * dt;
+        const sy = skiSlopeY(r.x);
+        if (Math.random() < 0.85) {
+          spawnSkiSnowSpray(r.x + 12, sy - 4, 2, false);
+        }
+        if (!r.passedTree && r.x <= SKI_TREE_X + 10) {
+          r.passedTree = true;
+          sk.treeSwayVel = -1.65;
+          sk.snowCover = Math.min(1.0, Math.max(sk.snowCover + 0.36, p * 1.55));
+          spawnSkiSnowSpray(SKI_TREE_X + 6, sy - 6, 28, true);
+          SFX.skiSwoosh();
+        }
+        if (r.x < -34) sk.skiers.splice(i, 1);
+      }
+      if (p > 0.45) sk.snowCover = Math.max(sk.snowCover, Math.min(1, (p - 0.12) / 0.50));
+
+      for (let i = sk.spray.length - 1; i >= 0; i--) {
+        const sp = sk.spray[i];
+        sp.life -= dt;
+        if (sp.life <= 0) { sk.spray.splice(i, 1); continue; }
+        sp.vy += 155 * dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+      }
+
+      if (p >= 0.58 && !sk.starBall.active) {
+        sk.starBall.active = true;
+        sk.starBall.t = 0;
+        sk.starBall.arrived = false;
+      }
+      if (sk.starBall.active && !sk.starBall.arrived) {
+        sk.starBall.t = Math.min(1, sk.starBall.t + dt * 1.35);
+        const bt = sk.starBall.t;
+        const p0x = 96, p0y = skiSlopeY(96) - 8;
+        const p1x = 225, p1y = 26;
+        const p2x = SKI_TREE_X, p2y = skiSlopeY(SKI_TREE_X) + 3 - 134 + 1;
+        const omt = 1 - bt;
+        sk.starTrail.push({
+          x: omt * omt * p0x + 2 * omt * bt * p1x + bt * bt * p2x,
+          y: omt * omt * p0y + 2 * omt * bt * p1y + bt * bt * p2y,
+          life: 0.45,
+          r: 2.2,
+        });
+        if (sk.starBall.t >= 1) {
+          sk.starBall.arrived = true;
+          sk.snowCover = 1.0;
+          sk.treeSwayVel = 0.85;
+          SFX.starChime();
+          spawnBurst(p2x, p2y, ['#fff6c2', '#ffd15c', '#ffffff'], 20, 0.85);
+        }
+      }
+      for (let i = sk.starTrail.length - 1; i >= 0; i--) {
+        sk.starTrail[i].life -= dt;
+        if (sk.starTrail[i].life <= 0) sk.starTrail.splice(i, 1);
+      }
+
+      if (sk.starBall.arrived || p >= 0.90) {
+        sk.starGlow = Math.min(1, sk.starGlow + dt * 2.4);
+      }
+      if (p >= 0.995 && sk.starGlow > 0.35 && !state.finaleTriggered) {
+        state.finaleTriggered = true;
+        state.finaleTime = 0;
+        if (loadEl) loadEl.setAttribute('data-ski-red', '1');
+        SFX.starChime();
+        if (!sk.jinglePlayed) {
+          sk.jinglePlayed = true;
+          SFX.playSkiJingle();
+        }
+        if (state.sceneReady) {
+          showEnterReady();
+          scheduleAutoDismissIfNeeded();
+        }
+      }
+      if (state.finaleTriggered) {
+        state.finaleTime += dt;
+        sk.redBlend = Math.min(1, sk.redBlend + dt * 1.9);
+      }
+
+      for (const fl of sk.redSnow) {
+        fl.y += fl.vy * dt;
+        fl.x += (fl.vx + Math.sin(state.time * 1.6 + fl.ph) * 8) * dt;
+        if (fl.y > H + 6) { fl.y = -6; fl.x = Math.random() * W; }
+        if (fl.x < -6) fl.x = W + 6;
+        if (fl.x > W + 6) fl.x = -6;
+      }
+    } else if (state.mode === 2) {
       // 圣诞老人航线
       const sleighX = TRACK_X - 10 + p * (TRACK_W - 14);
       const sleighY = p > 0.92
@@ -1637,9 +2202,20 @@
       );
     }
 
-    drawBackground(state.time);
-
     const p = state.displayProgress;
+
+    if (state.mode === 3) {
+      drawSkiStoryScene(p, state.time);
+      for (const pt of state.particles) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.maxLife));
+        px(pt.x, pt.y, pt.size, pt.size, pt.color);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+
+    drawBackground(state.time);
 
     if (state.mode === 2) {
       // 沿进度条远侧雪坡的 6 栋温馨雪村小屋（略微后移，让进度条上的 6 个无文字像素礼物极其醒目）
@@ -1838,7 +2414,7 @@
     const { x, y } = getCanvasCoords(ev);
     const idx = findGiftAt(x, y);
     state.hoverGiftIdx = idx;
-    canvas.style.cursor = idx >= 0 || state.mode === 1 ? 'pointer' : 'default';
+    canvas.style.cursor = idx >= 0 || state.mode === 1 || state.mode === 3 ? 'pointer' : 'default';
   }
 
   let lastCanvasTapAt = 0;
@@ -1848,6 +2424,16 @@
     if (fromPointer) lastCanvasTapAt = now;
     ensureAudio();
     const { x, y } = getCanvasCoords(ev);
+    if (state.mode === 3) {
+      markUserInteracted();
+      spawnSkiRunner(true);
+      spawnSkiSnowSpray(x, y, 10, false);
+      if (state.finaleTriggered && state.ski && !state.ski.jinglePlayed) {
+        state.ski.jinglePlayed = true;
+        SFX.playSkiJingle();
+      }
+      return;
+    }
     if (state.mode === 2) {
       const idx = findGiftAt(x, y);
       if (idx >= 0) {
@@ -1886,42 +2472,61 @@
   // ── 模式切换 & 进入按钮 ────────────────────────────────────────────────────
   let flipBusy = false;
   function syncFlipFaceUI() {
+    const isSki = state.mode === 3;
+    const isSanta = state.mode === 2;
     const isBear = state.mode === 1;
-    if (loadEl) loadEl.dataset.loaderFace = isBear ? 'bear' : 'santa';
+    if (loadEl) {
+      loadEl.dataset.loaderFace = isSki ? 'ski' : (isBear ? 'bear' : 'santa');
+      if (isSki && state.ski?.redBlend > 0.35) loadEl.setAttribute('data-ski-red', '1');
+      else loadEl.removeAttribute('data-ski-red');
+    }
+    if (btnMode3) {
+      btnMode3.classList.toggle('is-active', isSki);
+      btnMode3.setAttribute('aria-pressed', String(isSki));
+    }
     if (btnMode2) {
-      btnMode2.classList.toggle('is-active', !isBear);
-      btnMode2.setAttribute('aria-pressed', String(!isBear));
+      btnMode2.classList.toggle('is-active', isSanta);
+      btnMode2.setAttribute('aria-pressed', String(isSanta));
     }
     if (btnMode1) {
       btnMode1.classList.toggle('is-active', isBear);
       btnMode1.setAttribute('aria-pressed', String(isBear));
     }
-    const labelTxt = isBear ? '翻回 · 圣诞老人 ↺' : '翻页 · 小熊逃跑 ↻';
+    const labelTxt = isSki ? '翻页 · 送礼物 ↻' : (isSanta ? '翻页 · 小熊逃跑 ↻' : '翻回 · 滑雪点树 ↺');
     if (btnFlipToggle) {
       btnFlipToggle.textContent = labelTxt;
-      btnFlipToggle.setAttribute('aria-pressed', String(isBear));
+      btnFlipToggle.setAttribute('aria-pressed', String(!isSki));
     }
     if (cornerFlipLabel) {
       cornerFlipLabel.textContent = labelTxt;
     }
     if (btnCornerFlip) {
-      btnCornerFlip.setAttribute('aria-label', isBear ? '翻回圣诞老人送礼物' : '翻页切换至小熊逃跑');
+      btnCornerFlip.setAttribute('aria-label', labelTxt);
     }
     if (canvas) {
-      canvas.setAttribute('aria-label', isBear ? '像素小熊逃跑加载动画' : '像素圣诞老人送礼物加载动画');
+      canvas.setAttribute('aria-label', isSki ? '复古手绘滑雪点树加载动画' : (isBear ? '像素小熊逃跑加载动画' : '像素圣诞老人送礼物加载动画'));
     }
   }
 
   function applyModeImmediate(m) {
-    state.mode = m === 1 ? 1 : 2;
+    state.mode = (m === 1 || m === 2 || m === 3) ? m : 3;
     state.bearHop = 0;
     state.bearInCabin = state.mode === 1 && state.displayProgress >= 0.995;
+    if (state.mode === 3 && state.displayProgress >= 0.995 && state.ski) {
+      state.ski.snowCover = 1.0;
+      state.ski.starBall.active = true;
+      state.ski.starBall.t = 1;
+      state.ski.starBall.arrived = true;
+      state.ski.starGlow = 1.0;
+      state.ski.redBlend = 1.0;
+      state.finaleTriggered = true;
+    }
     syncFlipFaceUI();
     drawFullscreenPixelBackdrop(state.displayProgress, state.time);
   }
 
   function setMode(m, opts = {}) {
-    const nextMode = m === 1 ? 1 : 2;
+    const nextMode = (m === 1 || m === 2 || m === 3) ? m : 3;
     const instant = Boolean(opts && opts.instant);
     if (nextMode === state.mode && !instant) {
       syncFlipFaceUI();
@@ -1961,7 +2566,7 @@
   }
 
   function flipFace() {
-    setMode(state.mode === 2 ? 1 : 2);
+    setMode(state.mode === 3 ? 2 : (state.mode === 2 ? 1 : 3));
   }
   syncFlipFaceUI();
 
@@ -2085,6 +2690,13 @@
     } catch (_) {}
   }
 
+  if (btnMode3) {
+    btnMode3.addEventListener('click', () => {
+      ensureAudio();
+      markUserInteracted();
+      setMode(3);
+    });
+  }
   if (btnMode2) {
     btnMode2.addEventListener('click', () => {
       ensureAudio();
@@ -2189,7 +2801,7 @@
       flipFace();
     },
     getFace() {
-      return state.mode === 1 ? 'bear' : 'santa';
+      return state.mode === 3 ? 'ski' : (state.mode === 1 ? 'bear' : 'santa');
     },
     complete() {
       state.sceneReady = true;
