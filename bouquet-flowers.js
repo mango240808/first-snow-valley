@@ -187,7 +187,7 @@ function ensure3DFlowerLibrary(THREE) {
       } catch (_) {}
     }
     loader.load(
-      "./assets/flowers/bouquet_flowers_3d.glb?v=20261225r56",
+      "./assets/flowers/bouquet_flowers_3d.glb?v=20261225r56b1",
       (gltf) => resolve(parseFromGltf(gltf)),
       undefined,
       () => resolve(null),

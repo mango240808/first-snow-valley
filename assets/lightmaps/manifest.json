@@ -5,8 +5,8 @@
   "blenderVersion": "4.5.5",
   "device": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU",
   "samples": 96,
-  "fireMaxRadiance": 20.0932,
-  "windowMaxRadiance": 2.9576,
+  "fireMaxRadiance": 18.7183,
+  "windowMaxRadiance": 3.0983,
   "files": {
     "fire": "cabin_gi_fire.webp",
     "window": "cabin_gi_window.webp",
@@ -15,30 +15,30 @@
     "deck_bridge_ao_gi": "deck_bridge_ao_gi.webp"
   },
   "sizesBytes": {
-    "fire": 18168,
-    "window": 26738,
-    "ao": 32060,
-    "total": 76966,
-    "totalKB": 75.2,
+    "fire": 18392,
+    "window": 27140,
+    "ao": 33576,
+    "total": 79108,
+    "totalKB": 77.3,
     "valley_core_ao_gi": 43700,
     "deck_bridge_ao_gi": 20390
   },
   "stats": {
     "fire": {
-      "peakEncoded": 20.0932,
-      "rawMeanNZ": 0.4508,
-      "rawP996": 17.4723,
-      "rawMax": 24.0599
+      "peakEncoded": 18.7183,
+      "rawMeanNZ": 0.394,
+      "rawP996": 16.2768,
+      "rawMax": 23.4804
     },
     "window": {
-      "peakEncoded": 2.9576,
-      "rawMeanNZ": 0.2215,
-      "rawP996": 2.5719,
-      "rawMax": 4.5318
+      "peakEncoded": 3.0983,
+      "rawMeanNZ": 0.2825,
+      "rawP996": 2.6941,
+      "rawMax": 3.8298
     },
     "ao": {
-      "meanNZ": 0.2822,
-      "p05NZ": 0.016
+      "meanNZ": 0.3287,
+      "p05NZ": 0.0194
     }
   },
   "valleyCore": {
@@ -124,8 +124,8 @@
       "EAVE_H": 2.9,
       "RIDGE_H": 4.55
     },
-    "interiorArchTris": 45662,
-    "interiorArchBytes": 5354640,
+    "interiorArchTris": 47222,
+    "interiorArchBytes": 5526240,
     "exteriorCabinTris": 86223,
     "exteriorCabinBytes": 7614916
   }

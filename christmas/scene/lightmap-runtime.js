@@ -197,16 +197,16 @@ if (_cabinLmMask > 0.5) {
         meta = injected.meta || {};
         loadedSource = "inline_single_file";
       } else {
-        const resp = await fetch(`${basePath}/manifest.json?v=20261225r55`);
+        const resp = await fetch(`${basePath}/manifest.json?v=20261225r56b1`);
         if (!resp.ok) {
           loadedSource = "missing_manifest";
           return false;
         }
         const json = await resp.json();
         meta = json;
-        fireUrl = json?.files?.fire ? `${basePath}/${json.files.fire}?v=20261225r55` : null;
-        winUrl = json?.files?.window ? `${basePath}/${json.files.window}?v=20261225r55` : null;
-        aoUrl = json?.files?.ao ? `${basePath}/${json.files.ao}?v=20261225r55` : null;
+        fireUrl = json?.files?.fire ? `${basePath}/${json.files.fire}?v=20261225r56b1` : null;
+        winUrl = json?.files?.window ? `${basePath}/${json.files.window}?v=20261225r56b1` : null;
+        aoUrl = json?.files?.ao ? `${basePath}/${json.files.ao}?v=20261225r56b1` : null;
         loadedSource = "http_cycles_webp";
       }
 

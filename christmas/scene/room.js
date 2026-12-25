@@ -1,5 +1,5 @@
 import * as THREE from "../../vendor/three.module.min.js";
-import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261225r56";
+import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261225r56b1";
 import {
   box,
   bevelBox,
@@ -225,36 +225,39 @@ function createWainscotMesh(w, h, d, material, x, y, z, tileW, tileH, axis) {
 
 function createDeepWindow(materials, w = 0.96, h = 1.18, extraSillDepth = 0) {
   const win = group("deep-window");
+  const frameGrp = group("deep-window-frame");
+  frameGrp.userData.noBatch = true;
+  win.add(frameGrp);
   const depth = 0.20;
   const frameT = 0.068;
-  // 双层阶梯式厚重实木窗套线脚（彻底告别单薄平面框条）
-  win.add(bevelBox(w + frameT * 2.2, frameT, depth, 0.008, materials.darkOak, 0, h / 2 + frameT / 2, 0.01));
-  win.add(bevelBox(w + frameT * 3.1, 0.052, 0.055, 0.008, materials.timberBeam, 0, h / 2 + frameT + 0.022, 0.088)); // 上楣挑檐线脚
+  // 双层阶梯式厚重实木窗套线脚（R55/R56 挂载 cabin_interior_arch.glb 后由厚墙实木窗套接管并自动隐藏此兜底框，杜绝双框重影！）
+  frameGrp.add(bevelBox(w + frameT * 2.2, frameT, depth, 0.008, materials.darkOak, 0, h / 2 + frameT / 2, 0.01));
+  frameGrp.add(bevelBox(w + frameT * 3.1, 0.052, 0.055, 0.008, materials.timberBeam, 0, h / 2 + frameT + 0.022, 0.088)); // 上楣挑檐线脚
   const sillD = depth + 0.09 + extraSillDepth;
   const sillZ = 0.036 + extraSillDepth * 0.5;
   const sillMesh = bevelBox(w + frameT * 3.0, 0.062, sillD, 0.009, materials.darkOak, 0, -h / 2 - 0.031, sillZ);
   sillMesh.name = "window-sill";
-  win.add(sillMesh);
+  frameGrp.add(sillMesh);
   // 窗台下方左右实木托木牛腿
   for (const bx of [-w * 0.40, w * 0.40]) {
-    win.add(bevelBox(0.058, 0.085, 0.095, 0.006, materials.timberBeam, bx, -h / 2 - 0.095, 0.075, { cast: false }));
+    frameGrp.add(bevelBox(0.058, 0.085, 0.095, 0.006, materials.timberBeam, bx, -h / 2 - 0.095, 0.075, { cast: false }));
   }
-  win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, -w / 2 - frameT / 2, 0, 0.01));
-  win.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, w / 2 + frameT / 2, 0, 0.01));
+  frameGrp.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, -w / 2 - frameT / 2, 0, 0.01));
+  frameGrp.add(bevelBox(frameT, h, depth, 0.008, materials.darkOak, w / 2 + frameT / 2, 0, 0.01));
   // 外圈二级阶梯装饰压条（贴在原木内墙前，制造 3.5cm 真实阴影落差）
-  win.add(bevelBox(0.042, h + frameT * 1.6, 0.032, 0.005, materials.timberBeam, -w / 2 - frameT - 0.018, 0, 0.086, { cast: false }));
-  win.add(bevelBox(0.042, h + frameT * 1.6, 0.032, 0.005, materials.timberBeam, w / 2 + frameT + 0.018, 0, 0.086, { cast: false }));
+  frameGrp.add(bevelBox(0.042, h + frameT * 1.6, 0.032, 0.005, materials.timberBeam, -w / 2 - frameT - 0.018, 0, 0.086, { cast: false }));
+  frameGrp.add(bevelBox(0.042, h + frameT * 1.6, 0.032, 0.005, materials.timberBeam, w / 2 + frameT + 0.018, 0, 0.086, { cast: false }));
 
   // 立体倒角六格窗棂
-  win.add(bevelBox(0.030, h, 0.040, 0.004, materials.darkOak, 0, 0, -0.014));
-  win.add(bevelBox(w, 0.028, 0.040, 0.004, materials.darkOak, 0, h * 0.16, -0.014));
-  win.add(bevelBox(w, 0.028, 0.040, 0.004, materials.darkOak, 0, -h * 0.18, -0.014));
+  frameGrp.add(bevelBox(0.030, h, 0.040, 0.004, materials.darkOak, 0, 0, -0.014));
+  frameGrp.add(bevelBox(w, 0.028, 0.040, 0.004, materials.darkOak, 0, h * 0.16, -0.014));
+  frameGrp.add(bevelBox(w, 0.028, 0.040, 0.004, materials.darkOak, 0, -h * 0.18, -0.014));
   // 黄铜窗扣与侧边黄铜合页
   win.add(bevelBox(0.022, 0.075, 0.022, 0.003, materials.brass, 0.024, -0.07, 0.016, { cast: false }));
   win.add(cylinder(0.008, 0.008, 0.048, materials.brass, 0.046, -0.07, 0.024, 10, { cast: false }).rotateZ(Math.PI / 2));
   for (const hy of [-h * 0.32, h * 0.32]) {
-    win.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, -w / 2 + 0.012, hy, 0.014, { cast: false }));
-    win.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, w / 2 - 0.012, hy, 0.014, { cast: false }));
+    frameGrp.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, -w / 2 + 0.012, hy, 0.014, { cast: false }));
+    frameGrp.add(bevelBox(0.016, 0.068, 0.014, 0.002, materials.brass, w / 2 - 0.012, hy, 0.014, { cast: false }));
   }
 
   // Round 48: 三层冬夜极光雪松视差窗箱（彻底告别 128×160 死灰纸板假窗与几何三角树！）
@@ -1550,32 +1553,37 @@ export function createRoom(materials, textures, heroAssets = null) {
 
   const frontWinXs = R55_ROOM_REBUILD ? [-2.62, 2.62] : [-2.05, 2.05];
   const winCenterY = R55_ROOM_REBUILD ? 1.58 : 1.50;
+  const deepWindows = [];
   for (const wx of frontWinXs) {
     const fw = createDeepWindow(materials, R55_ROOM_REBUILD ? 1.04 : 0.96, R55_ROOM_REBUILD ? 1.24 : 1.18);
-    fw.position.set(wx, winCenterY, R55_ROOM_REBUILD ? (hd + 0.08) : (hd - 0.03));
+    fw.position.set(wx, winCenterY, R55_ROOM_REBUILD ? (hd + 0.17) : (hd - 0.03));
     fw.rotation.y = Math.PI;
     fw.userData.isWindowBackdrop = true;
     room.add(fw);
+    deepWindows.push(fw);
   }
   const sideWin = createDeepWindow(materials, R55_ROOM_REBUILD ? 1.04 : 0.96, R55_ROOM_REBUILD ? 1.24 : 1.18, 0.09);
   sideWin.name = "right-side-window";
-  sideWin.position.set(R55_ROOM_REBUILD ? (hw + 0.08) : (hw - 0.03), winCenterY, 0.35);
+  sideWin.position.set(R55_ROOM_REBUILD ? (hw + 0.17) : (hw - 0.03), winCenterY, 0.35);
   sideWin.rotation.y = -Math.PI / 2;
   sideWin.userData.isWindowBackdrop = true;
   room.add(sideWin);
+  deepWindows.push(sideWin);
 
   // ── 窗台独立治愈交互组：复古窄口通透玻璃花瓶（含 bouquetSlotGroup）+ 微摊开布面《雪谷花影相册》──
+  // 东窗实木窗台在 cabin_interior_arch.glb 中室内可见面为 X ∈ [3.630, 3.900]（27cm 深），顶面标高 Y = 0.9625m
   sideWin.updateMatrixWorld(true);
   const sillMeshObj = sideWin.getObjectByName("window-sill");
-  const SILL_TOP_Y = R55_ROOM_REBUILD ? 0.960 : (sillMeshObj ? new THREE.Box3().setFromObject(sillMeshObj).max.y : 0.910);
-  const SILL_PROP_X = R55_ROOM_REBUILD ? (hw - 0.115) : 2.742;
+  const SILL_TOP_Y = R55_ROOM_REBUILD ? 0.9625 : (sillMeshObj ? new THREE.Box3().setFromObject(sillMeshObj).max.y : 0.910);
+  const SILL_VASE_X = R55_ROOM_REBUILD ? (hw - 0.145) : 2.742;   // 3.755m：距东墙内面 7.7cm 净空，距窗台前沿 5.7cm
+  const SILL_ALBUM_X = R55_ROOM_REBUILD ? (hw - 0.152) : 2.742;  // 3.748m：书脊与页边距东墙 8.3cm 净空，距窗台前沿 4.9cm
   const bouquetSet = group("windowsill-bouquet-set");
   bouquetSet.userData.noBatch = true;
   bouquetSet.userData.noLightmap = true;
 
   // 1) 复古窄口双壁通透玻璃花瓶（44点平滑曲线双壁 + 卷唇口 + 凹面弯月清水体 + bouquetSlotGroup 挂点）
   const vaseGroup = group("windowsill-glass-vase");
-  vaseGroup.position.set(SILL_PROP_X, SILL_TOP_Y, 0.14);
+  vaseGroup.position.set(SILL_VASE_X, SILL_TOP_Y, 0.14);
   const vaseGlassMat = new THREE.MeshPhysicalMaterial({
     color: 0xeaf4f9,
     roughness: 0.05,
@@ -1659,11 +1667,11 @@ export function createRoom(materials, textures, heroAssets = null) {
   const vaseSnapBox = new THREE.Box3().setFromObject(vaseMesh);
   vaseGroup.position.y += SILL_TOP_Y - vaseSnapBox.min.y - 0.0004;
   bouquetSet.add(vaseGroup);
-  bouquetSet.add(contactShadowDecal(0.145, 0.145, materials.contactShadow, SILL_PROP_X, 0.14, SILL_TOP_Y + 0.0008, 0.58));
+  bouquetSet.add(contactShadowDecal(0.145, 0.145, materials.contactShadow, SILL_VASE_X, 0.14, SILL_TOP_Y + 0.0008, 0.58));
 
   // 2) 旁置精装微摊开布面《雪谷花影相册》（深普鲁士蓝亚麻烫金封面 + 拱弧宣纸翻页 + 蓝晒压花标本 + 丝带书签）
   const albumGroup = group("windowsill-flower-album");
-  albumGroup.position.set(SILL_PROP_X, SILL_TOP_Y, 0.50);
+  albumGroup.position.set(SILL_ALBUM_X, SILL_TOP_Y, 0.52);
   albumGroup.rotation.y = -Math.PI / 2 + 0.12;
 
   const makeLinenCoverTex = () => {
@@ -1838,7 +1846,7 @@ export function createRoom(materials, textures, heroAssets = null) {
   albumGroup.position.y += SILL_TOP_Y - albumSnapBox.min.y - 0.0005;
   bouquetSet.add(albumGroup);
   // 紧贴窗台顶面的柔和接触阴影贴花，彻底消除视觉悬浮感
-  bouquetSet.add(contactShadowDecal(0.165, 0.225, materials.contactShadow, SILL_PROP_X, 0.50, SILL_TOP_Y + 0.0008, 0.64));
+  bouquetSet.add(contactShadowDecal(0.165, 0.225, materials.contactShadow, SILL_ALBUM_X, 0.52, SILL_TOP_Y + 0.0008, 0.64));
 
   setInteractive(bouquetSet, "open-bouquet-studio");
   room.add(bouquetSet);
@@ -2000,6 +2008,11 @@ export function createRoom(materials, textures, heroAssets = null) {
     });
     archGlbHost.add(glbScene);
     procShell.visible = false;
+    // 隐藏程序化深窗冗余木框/木窗台/牛腿（由 Cycles 烘焙的 cabin_interior_arch.glb 厚墙实木窗套独家呈现，0 重叠重影）
+    for (const dw of deepWindows) {
+      const fg = dw.getObjectByName("deep-window-frame");
+      if (fg) fg.visible = false;
+    }
     return archGlbFloorMesh;
   }
 

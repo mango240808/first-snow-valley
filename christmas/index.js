@@ -4,19 +4,19 @@ import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261224r48";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r48";
-import { createRoom } from "./scene/room.js?v=20261225r56";
-import { createBouquetStudio } from "../bouquet-studio.js?v=20261225r56";
+import { createRoom, ROOM_SPEC } from "./scene/room.js?v=20261225r56b1";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261225r56b1";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261224r47";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
-import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261225r56";
-import { createFireplace } from "./scene/fireplace.js?v=20261225r56";
-import { createTree } from "./scene/tree.js?v=20261225r56";
-import { createTable } from "./scene/table.js?v=20261225r56";
-import { createOutside } from "./outside.js?v=20261225r56";
+import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261225r56b1";
+import { createFireplace } from "./scene/fireplace.js?v=20261225r56b1";
+import { createTree } from "./scene/tree.js?v=20261225r56b1";
+import { createTable } from "./scene/table.js?v=20261225r56b1";
+import { createOutside } from "./outside.js?v=20261225r56b1";
 import { createLighting } from "./lighting.js?v=20261225r55";
 import { AudioEngine } from "./audio.js?v=20261224r47";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
-import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js?v=20261225r55";
+import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js?v=20261225r56b1";
 
 const KEYMAP = {
   Digit1: "starlight",
@@ -363,7 +363,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   if (R55_INDOOR_ARCH && typeof room.attachInteriorArchGLB === "function") {
     const archUrl = (typeof window !== "undefined" && window.__CABIN_INTERIOR_ARCH_GLB)
       ? window.__CABIN_INTERIOR_ARCH_GLB
-      : "./assets/cabin_interior_arch.glb?v=20261225r56";
+      : "./assets/cabin_interior_arch.glb?v=20261225r56b1";
     new GLTFLoader().loadAsync(archUrl).then((gltf) => {
       if (!gltf || !gltf.scene) return;
       const archFloor = room.attachInteriorArchGLB(gltf.scene, envMap);
@@ -612,30 +612,46 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
       const intersects = a.intersectsBox(b);
       return { intersects, distCm: +(dist * 100).toFixed(2) };
     };
-    // 仅以花瓶本体（排除可能插入的花束）与相册计算静置净空，同时报告含花束包围盒
-    const vaseBodyBox = new T.Box3();
-    refs.vaseGroup.traverse((n) => {
-      if (!n.isMesh) return;
-      let p = n;
-      while (p) {
-        if (p === refs.bouquetSlotGroup) return;
-        p = p.parent;
-      }
-      vaseBodyBox.expandByObject(n);
-    });
-    const albumBox = new T.Box3().setFromObject(refs.albumGroup);
-    const vaseWithBouquetBox = new T.Box3().setFromObject(refs.vaseGroup);
-    const mapBox = refs.mapFrame ? new T.Box3().setFromObject(refs.mapFrame) : null;
-    const chairRailBox = new T.Box3(
-      new T.Vector3(2.8675, root.position.y + 0.9175, -2.1),
-      new T.Vector3(2.9225, root.position.y + 0.9625, 2.1),
+    const hw = ROOM_SPEC.W * 0.5;
+    const isR55Arch = hw > 3.4;
+    // 在室内局部坐标空间校验（兼容外部偏移/旋转），以新版厚墙东墙内表面 X = hw、窗台顶面 0.9625m 与窗玻璃 X = hw + 0.17 为准
+    const localBoxOf = (obj, skipObj = null) => {
+      const b = new T.Box3();
+      const invRoot = root.matrixWorld.clone().invert();
+      obj.traverse((n) => {
+        if (!n.isMesh || !n.visible || !n.geometry) return;
+        let p = n;
+        while (p && p !== root) {
+          if (!p.visible || (skipObj && p === skipObj)) return;
+          p = p.parent;
+        }
+        if (!n.geometry.boundingBox) n.geometry.computeBoundingBox();
+        const nb = n.geometry.boundingBox.clone();
+        nb.applyMatrix4(invRoot.clone().multiply(n.matrixWorld));
+        b.union(nb);
+      });
+      return b;
+    };
+    const vaseBodyBox = localBoxOf(refs.vaseGroup, refs.bouquetSlotGroup);
+    const vaseWithBouquetBox = localBoxOf(refs.vaseGroup);
+    const albumBox = localBoxOf(refs.albumGroup);
+    const mapBox = refs.mapFrame ? localBoxOf(refs.mapFrame) : null;
+    // 东墙室内表面与窗下护墙板（新建筑中窗洞跨度 z ∈ [-0.335, 1.035] 内无高于窗台的腰线，东墙实体始于 X = hw）
+    const eastWallBox = new T.Box3(
+      new T.Vector3(hw, 0.9625, -2.5),
+      new T.Vector3(hw + 0.34, 2.90, 2.5),
     );
+    const chairRailBox = isR55Arch
+      ? new T.Box3(new T.Vector3(hw - 0.10, 0.971, 1.035), new T.Vector3(hw, 1.040, 2.84))
+      : new T.Box3(new T.Vector3(2.8675, 0.9175, -2.1), new T.Vector3(2.9225, 0.9625, 2.1));
     const glassPaneBox = new T.Box3(
-      new T.Vector3(2.86, root.position.y + 0.91, -0.15),
-      new T.Vector3(2.96, root.position.y + 2.09, 0.85),
+      new T.Vector3(isR55Arch ? hw + 0.14 : 2.86, 0.96, -0.17),
+      new T.Vector3(isR55Arch ? hw + 0.20 : 2.96, 2.20, 0.87),
     );
     const pairs = [
       { pair: "vase_vs_album", ...gapBetween(vaseBodyBox, albumBox) },
+      { pair: "vase_vs_eastWall", ...gapBetween(vaseBodyBox, eastWallBox) },
+      { pair: "album_vs_eastWall", ...gapBetween(albumBox, eastWallBox) },
       { pair: "vase_vs_chairRail", ...gapBetween(vaseBodyBox, chairRailBox) },
       { pair: "album_vs_chairRail", ...gapBetween(albumBox, chairRailBox) },
       { pair: "vase_vs_windowGlass", ...gapBetween(vaseBodyBox, glassPaneBox) },
@@ -648,10 +664,10 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     const minClearanceCm = Math.min(...pairs.map((p) => p.distCm));
     const anyIntersection = pairs.some((p) => p.intersects);
 
-    // 硬几何断言 1：相册底面与窗台顶面实际世界 Y 缝隙（mm；因 sideWin 会参与静态合批，直接由 root.localToWorld 还原窗台顶面世界坐标）
-    const sillTopWorldY = root.localToWorld(new T.Vector3(2.742, refs.sillTopY ?? 0.910, 0.50)).y;
-    const albumSillGapMm = +(Math.max(0, albumBox.min.y - sillTopWorldY) * 1000).toFixed(3);
-    const albumSillSignedMm = +((albumBox.min.y - sillTopWorldY) * 1000).toFixed(3);
+    // 硬几何断言 1：相册底面与窗台顶面实际局部 Y 缝隙（mm）
+    const sillTopLocalY = refs.sillTopY ?? 0.9625;
+    const albumSillGapMm = +(Math.max(0, albumBox.min.y - sillTopLocalY) * 1000).toFixed(3);
+    const albumSillSignedMm = +((albumBox.min.y - sillTopLocalY) * 1000).toFixed(3);
 
     // 硬几何断言 2：逐根遍历窗台花瓶内所有花枝茎顶点，确认 y ∈ [0.006, 0.215] 内 0 顶点越出玻璃内壁且无花纸入瓶
     let outOfVaseStemCount = 0;

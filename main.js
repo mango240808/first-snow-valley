@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r56';
+import * as SH from './shaders.js?v=20261225r56b1';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r54';
-import { setupSnowValley } from './snowvalley.js?v=20261225r56';
-import { buildCabin } from './cabin.js?v=20261225r56';
+import { setupSnowValley } from './snowvalley.js?v=20261225r56b1';
+import { buildCabin } from './cabin.js?v=20261225r56b1';
 import { createIslandTree } from './island-tree.js?v=20261225r54';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
-import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js?v=20261225r56';
+import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js?v=20261225r56b1';
 import { createTeddyNPC } from './teddy-npc.js?v=20261222r32';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261224r42';
 import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261224r44';
@@ -30,7 +30,7 @@ import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261225r52b2';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r56';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r56b1';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -622,7 +622,7 @@ async function init(){
       if (MeshoptDecoder && MeshoptDecoder.ready) await MeshoptDecoder.ready;
       const cabinLoader = new GLTFLoader();
       cabinLoader.setMeshoptDecoder(MeshoptDecoder);
-      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261225r56');
+      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261225r56b1');
     } catch (aaaError) {
       console.warn('cabin_aaa.glb failed to load, using procedural cabin', aaaError);
       return null;
@@ -1114,13 +1114,13 @@ async function init(){
       }
       return;
     }
-    fetch('./assets/lightmaps/manifest.json?v=20261225r56')
+    fetch('./assets/lightmaps/manifest.json?v=20261225r56b1')
       .then((r) => (r.ok ? r.json() : null))
       .then((mf) => {
         const fn = mf?.files?.valley_core_ao_gi;
-        if (fn) texLoader.load(`./assets/lightmaps/${fn}?v=20261225r56`, (t) => bindTex(t, mf.valleyCore));
+        if (fn) texLoader.load(`./assets/lightmaps/${fn}?v=20261225r56b1`, (t) => bindTex(t, mf.valleyCore));
         const dbFn = mf?.files?.deck_bridge_ao_gi;
-        if (dbFn) texLoader.load(`./assets/lightmaps/${dbFn}?v=20261225r56`, (t) => bindDeckTex(t, mf.deckBridge));
+        if (dbFn) texLoader.load(`./assets/lightmaps/${dbFn}?v=20261225r56b1`, (t) => bindDeckTex(t, mf.deckBridge));
       })
       .catch(() => {});
   }
