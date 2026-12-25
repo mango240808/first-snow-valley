@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261224r46';
+import * as SH from './shaders.js?v=20261225r52b1';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
 import { setupSnowValley } from './snowvalley.js?v=20261224r51b3';
@@ -37,10 +37,11 @@ import {
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261224r51b1';
+} from './quality.js?v=20261225r52b1';
 import { SSRPass } from './ssr-pass.js?v=20261224r46';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js?v=20261224r46';
+import { CinematicDofPass } from './dof-pass.js?v=20261225r52b1';
 import { CSM } from './vendor/addons/csm/CSM.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/decoders/meshopt_decoder.module.js';
@@ -84,6 +85,9 @@ function sstep(a,b,x){ const t = clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); }
 function mulberry32(seed){ let a = seed>>>0; return function(){ a|=0; a = a+0x6D2B79F5|0; let t = Math.imul(a^a>>>15, 1|a); t = t+Math.imul(t^t>>>7, 61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 
 const qs = new URLSearchParams(location.search);
+// Round 52 写实光学总开关（?r52=0 精确回退 R51 基线；运行期可由 __dbg.r52.setEnabled 热切换 A/B）
+let r52Enabled = qs.get('r52') !== '0';
+let BASE_ROAM_FOV = r52Enabled ? 45 : 55;
 const FAST_INIT_YIELD = qs.has('shot') || qs.has('norender');
 // 植被重摆 V2 与第 5 年稀疏化双回滚开关（?vegV2=0 可一键回滚原版散布；?vegY5=0 可关闭第 5 年稀疏化）
 const VEG_LAYOUT_V2 = qs.get('vegV2') !== '0';
@@ -560,7 +564,7 @@ async function init(){
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.06, 16000);
+  const camera = new THREE.PerspectiveCamera(BASE_ROAM_FOV, innerWidth/innerHeight, 0.06, 16000);
   camera.position.copy(CAM);
   // 必须将 camera 加入 scene，所有相机子物体（莉娜之手、埃利亚斯手、手持蓄力雪球、呼气白雾）才能被 Three.js 渲染
   scene.add(camera);
@@ -969,6 +973,7 @@ async function init(){
   // shared uniforms (same value objects across all materials)
   const U = {
     uTime:        { value: 0 },
+    uR52:         { value: r52Enabled ? 1.0 : 0.0 },
     uSunDir:      { value: SUN_DIR },
     uSunColor:    { value: new THREE.Vector3(1.0, 0.52, 0.27).multiplyScalar(10.5) },
     uSkyZenith:   { value: new THREE.Vector3(0.21, 0.36, 0.65) },
@@ -3985,6 +3990,7 @@ float deckNoise(vec2 p){
         uniform float uSat;
         uniform float uCA;
         uniform float uSharpen;
+        uniform float uFilmHarmony;
         float phash(vec2 p){
           vec3 p3 = fract(vec3(p.xyx) * 0.1031);
           p3 += dot(p3, p3.yzx + 33.33);
@@ -4027,6 +4033,19 @@ float deckNoise(vec2 p){
           color = pow(max(color * slope, vec3(0.0)), power);
           float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
           color = luma + uSat * (color - luma);
+          if (uFilmHarmony > 0.001) {
+            vec3 chroma = color - vec3(luma);
+            float cLen = length(chroma);
+            // 柔和收敛各来源资产高饱和杂色，暗部轻压杂彩，统一北欧实拍胶片色域
+            float gamutComp = mix(1.0, 0.84 + 0.16 * exp(-cLen * 2.4), uFilmHarmony * 0.62);
+            float darkDesat = mix(1.0 - 0.18 * uFilmHarmony, 1.0, smoothstep(0.04, 0.26, luma));
+            color = vec3(luma) + chroma * (gamutComp * darkDesat);
+            // 暗部至中灰微对比提纯：轻收灰雾、压深暗部并保留高光雪面通透，雪夜不再发灰
+            float mContrast = 1.0 + 0.12 * clamp(uFilmHarmony, 0.0, 1.0);
+            color = pow(max(color, vec3(0.0)), vec3(mContrast));
+            float shade = 1.0 - smoothstep(0.16, 0.52, luma);
+            color = max(color - vec3(0.014 * uFilmHarmony * shade), vec3(0.0));
+          }
           // 电影级写实光学微调：保留纯白雪地与自然木色，暗部叠加细腻冷青电影透视、高光柔润暖金胶片滚降
           vec3 shadowTint = vec3(0.955, 0.988, 1.048);
           vec3 hiTint = vec3(1.035, 1.008, 0.968);
@@ -4105,6 +4124,7 @@ float deckNoise(vec2 p){
         ['uSat', new THREE.Uniform(1.03)],
         ['uCA', new THREE.Uniform(0.0)],
         ['uSharpen', new THREE.Uniform(isMobileMode ? 0.24 : 0.0)],
+        ['uFilmHarmony', new THREE.Uniform(r52Enabled ? 0.78 : 0.0)],
       ]) });
     }
   }
@@ -4159,6 +4179,11 @@ float deckNoise(vec2 p){
   composer.addPass(snowOverlayPass);
   const volumetricPass = new VolumetricPass(scene, camera);
   composer.addPass(volumetricPass);
+  // Round 52：写实电影景深 Pass（位于 Linear HDR 体积光之后、Bloom/AgX 之前；零 readPixels 自动对焦）
+  const dofPass = new CinematicDofPass(camera);
+  dofPass.setCamera?.(camera);
+  dofPass.enabled = r52Enabled;
+  composer.addPass(dofPass);
 
   const gradeEffect = new GradeEffect();
   const bloomEffect = new BloomEffect({
@@ -7028,6 +7053,7 @@ float deckNoise(vec2 p){
     if (activeUseRefraction) {
       refrRT.setSize(Math.max(1, (dbW * activeRefrScale) | 0), Math.max(1, (dbH * activeRefrScale) | 0));
     }
+    dofPass.setSize(dbW, dbH);
     waterMat.uniforms.uResolution.value.set(dbW, dbH);
     waterMat.uniforms.uInvResolution.value.set(1 / dbW, 1 / dbH);
     updateTreePxScale();
@@ -7121,6 +7147,9 @@ float deckNoise(vec2 p){
       // 3. 深度感知体积光参数（室外光锥 / 山口散射 / 室内窗光）
       volumetricPass.applyQualityConfig(preset.volumetrics);
 
+      // 3.5 Round 52 写实电影景深三档参数（r52=0 时彻底关闭，保持 R51 基线）
+      dofPass.applyQualityConfig(r52Enabled ? preset.dof : { enabled: false });
+
       // 4. CSM 级联数量、贴图尺寸与最大覆盖距离（零泄漏复用 3 盏灯）
       applyCsmQuality(preset.csm);
 
@@ -7150,9 +7179,20 @@ float deckNoise(vec2 p){
             ? (preset.id === 'performance' ? 0.24 : (preset.id === 'high' ? 0.18 : 0.12))
             : 0.0;
         }
+        const harmonyUni = gradeEffect.uniforms.get('uFilmHarmony');
+        if (harmonyUni) harmonyUni.value = r52Enabled ? (preset.grade?.filmHarmony ?? 0.75) : 0.0;
       }
       if (U.uCinematicOptics) {
         U.uCinematicOptics.value = typeof preset.optics === 'number' ? preset.optics : 0.0;
+      }
+      if (!r52Enabled) {
+        // R51 精确回退基线：电影混合、Bloom 阈值与 CSM practical lambda 恢复旧版数值
+        gradeEffect.uniforms.get('uCinematic').value = preset.id === 'cinematic' ? 1.0 : 0.0;
+        if (bloomEffect.luminanceMaterial) {
+          bloomEffect.luminanceMaterial.threshold = preset.id === 'cinematic' ? 1.30 : (preset.id === 'high' ? 1.48 : 1.52);
+        }
+        csm.practicalModeLambda = preset.id === 'cinematic' ? 0.80 : 0.62;
+        csm.updateFrustums?.();
       }
       if (terrainMat?.uniforms?.uGlintMaxDist) {
         terrainMat.uniforms.uGlintMaxDist.value = preset.id === 'cinematic' ? 34.0 : (preset.id === 'high' ? 24.0 : 15.0);
@@ -8079,6 +8119,102 @@ float deckNoise(vec2 p){
     return { modalActive, shUI };
   }
 
+  // ── Round 52：电影级景深零 readPixels 场景感知自动对焦 ─────────────────────
+  let dofFocusCur = 14.0, dofStrengthCur = r52Enabled ? 1.0 : 0.0, dofRangeCur = 1.0, dofNearCur = 1.0;
+  let dofFocusOverride = null, dofStrengthOverride = null;
+  const _dofRayRel = new THREE.Vector3();
+  const DOF_PROBE_STEPS = [3, 6, 10, 15, 22, 32];
+  const _dofLandmarks = [];
+  let _dofLandmarksBuilt = false;
+  function _buildDofLandmarks() {
+    _dofLandmarksBuilt = true;
+    _dofLandmarks.length = 0;
+    const add = (x, z, y) => {
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      _dofLandmarks.push({ x, y: Number.isFinite(y) ? y : groundAt(x, z), z });
+    };
+    add(CABIN_SITE.x, CABIN_SITE.z, groundAt(CABIN_SITE.x, CABIN_SITE.z) + 2.4);
+    add(ISL.x, ISL.z, (islandDeckInfo?.deckY ?? 1.2) + 2.6);
+    add(bridgeMidPos.x, bridgeMidPos.z, bridgeMidPos.y + 0.8);
+    if (smAnchor) add(smAnchor.x, smAnchor.z, (islandDeckInfo?.deckY ?? 1.2) + 1.1);
+    if (pbAnc) add(pbAnc.x, pbAnc.z, (islandDeckInfo?.deckY ?? 1.2) + 1.3);
+    if (cabinTrail?.signPos) add(cabinTrail.signPos.x, cabinTrail.signPos.z, cabinTrail.signPos.y + 1.5);
+  }
+  function updateDofAutoFocus(dt, { indoor = false, scopeActive: scopeOn = false, shredActive = false, snap = false } = {}) {
+    const suspended = !r52Enabled || isAnyOverlayOpen()
+      || window.__papercraftBookOpen || window.__snowglobeModalOpen || window.__bouquetModalOpen || window.__snowPotModalOpen
+      || window.__polaroidActive || scopeOn || shredActive
+      || (seamlessFx?.getState?.()?.mode && seamlessFx.getState().mode !== 'idle');
+    let targetFocus = 12.5, targetStrength = 1.0, targetRange = 1.0, targetNear = 1.0;
+    if (suspended) {
+      targetFocus = Math.max(2.8, Math.min(32.0, dofFocusCur));
+      targetStrength = 0.0;
+    } else if (indoor) {
+      targetFocus = 3.8; targetStrength = 0.22; targetRange = 1.45; targetNear = 0.35;
+    } else {
+      if (!_dofLandmarksBuilt) _buildDofLandmarks();
+      let bestHit = Infinity;
+      for (let i = 0; i < _dofLandmarks.length; i++) {
+        const lm = _dofLandmarks[i];
+        _dofRayRel.set(lm.x - camera.position.x, lm.y - camera.position.y, lm.z - camera.position.z);
+        const dist = _dofRayRel.length();
+        if (dist < 2.5 || dist > 28.0) continue;
+        if (_dofRayRel.dot(fwd) > 0.90 * dist && dist < bestHit) bestHit = dist;
+      }
+      if (bestHit < Infinity) {
+        targetFocus = bestHit;
+      } else {
+        // 快速 6 步地形射线探测：沿前向视线求与雪地/山体的首个交点，否则回落 15m
+        let prevT = 0;
+        let prevRel = camera.position.y - fine.sample(camera.position.x, camera.position.z);
+        let hitT = 0;
+        for (let i = 0; i < DOF_PROBE_STEPS.length; i++) {
+          const t = DOF_PROBE_STEPS[i];
+          const px = camera.position.x + fwd.x * t;
+          const pz = camera.position.z + fwd.z * t;
+          const rel = (camera.position.y + fwd.y * t) - fine.sample(px, pz);
+          if (rel <= 0) {
+            const denom = prevRel - rel;
+            hitT = denom > 1e-5 ? prevT + (t - prevT) * (prevRel / denom) : t;
+            break;
+          }
+          prevT = t; prevRel = rel;
+        }
+          targetFocus = hitT > 0 ? hitT : 12.5;
+        }
+      // 近/站桥面时，顺山谷平视取 10.5–13.5m 甜点焦段，让木桥面与近灯笼整片锐利、远林雪山奶油般渐虚
+      const bdx = camera.position.x - bridgeMidPos.x;
+      const bdz = camera.position.z - bridgeMidPos.z;
+      const nearBridge = (bdx * bdx + bdz * bdz) <= 16.0 * 16.0;
+      if (!(nearBridge && fwd.y <= 0.20)) {
+        targetFocus = Math.max(2.8, Math.min(24.0, targetFocus));
+      }
+      if (fwd.y > 0.20) {
+        const skyK = sstep(0.20, 0.45, fwd.y);
+        targetStrength = lerp(1.0, 0.14, skyK);
+        targetFocus = Math.max(targetFocus, 36.0);
+      } else if (nearBridge) {
+        targetFocus = Math.max(10.5, Math.min(13.5, targetFocus));
+      }
+      targetRange = targetFocus < 9.5 ? 0.80 : 1.0;
+      targetNear = 1.0;
+    }
+    const step = snap ? 1 : (1 - Math.exp(-6.0 * Math.max(0.001, dt || 0.016)));
+    dofFocusCur += (targetFocus - dofFocusCur) * step;
+    dofStrengthCur += (targetStrength - dofStrengthCur) * step;
+    dofRangeCur += (targetRange - dofRangeCur) * step;
+    dofNearCur += (targetNear - dofNearCur) * step;
+    const effFocus = dofFocusOverride != null ? dofFocusOverride : dofFocusCur;
+    const effStrength = dofStrengthOverride != null ? dofStrengthOverride : dofStrengthCur;
+    dofPass.setRuntimeParams({
+      focusDist: effFocus,
+      strengthScale: effStrength,
+      focusRangeScale: dofRangeCur,
+      nearScale: dofNearCur,
+      enabled: r52Enabled && effStrength > 0.01,
+    });
+  }
+
   renderer.setAnimationLoop(() => {
     if (shotOnce && shotFrames > 0) return;
     // 手机触控 HUD 与屏幕中心瞄准点始终同步（即使主循环因弹窗/加载页/节能休眠也不延迟）
@@ -8270,9 +8406,12 @@ float deckNoise(vec2 p){
     } else {
       window.__shredMacroCamInit = false;
       const seamlessHandled = seamlessFx.applyCamera(camera, fwd, dt);
-      if (!seamlessHandled && camera.fov < 54.8) {
-        camera.fov += (55 - camera.fov) * Math.min(1, dt * 8);
-        if (Math.abs(camera.fov - 55) < 0.15) camera.fov = 55;
+      const needFovRestore = r52Enabled
+        ? Math.abs(camera.fov - BASE_ROAM_FOV) > 0.05
+        : camera.fov < BASE_ROAM_FOV - 0.2;
+      if (!seamlessHandled && needFovRestore) {
+        camera.fov += (BASE_ROAM_FOV - camera.fov) * Math.min(1, dt * 8);
+        if (Math.abs(camera.fov - BASE_ROAM_FOV) < 0.15) camera.fov = BASE_ROAM_FOV;
         camera.updateProjectionMatrix();
       }
     }
@@ -8365,6 +8504,7 @@ float deckNoise(vec2 p){
         }
         syncCsmUniforms(false, { skipMatrixUpdate: skipShadowThisFrame });
       }
+      updateDofAutoFocus(dt, { indoor: useIndoorRender, scopeActive, shredActive: shredInspectActive, snap: shotOnce });
       renderComposerWithStats();
       if (restoreShadowAuto !== null) renderer.shadowMap.autoUpdate = restoreShadowAuto;
       if (!useIndoorRender) {
@@ -8606,6 +8746,7 @@ float deckNoise(vec2 p){
       syncCsmUniforms(false);
     }
     syncPhase5Passes(useIn, (performance.now() - t0) / 1000);
+    updateDofAutoFocus(1 / 60, { indoor: useIn, scopeActive: scOn, shredActive: shredOn, snap: true });
     renderComposerWithStats();
     // 若自定义 ShaderMaterial 首次渲染刚分配完 CSM 贴图，立刻同步句柄并再渲染一次确保截图 100% 带有 3 级 CSM 阴影！
     if (!useIn && U.uCsmMap0.value === csmDummyTex && csm.lights[0]?.shadow?.map?.texture) {
@@ -8620,6 +8761,63 @@ float deckNoise(vec2 p){
   window.__dbg.ssrPass = ssrPass;
   window.__dbg.volumetricPass = volumetricPass;
   window.__dbg.qualityManager = qualityManager;
+  window.__dbg.dofPass = dofPass;
+  window.__dbg.r52 = {
+    get enabled() { return r52Enabled; },
+    setEnabled(v) {
+      const on = !!v;
+      r52Enabled = on;
+      BASE_ROAM_FOV = on ? 45 : 55;
+      if (U.uR52) U.uR52.value = on ? 1.0 : 0.0;
+      const preset = qualityManager?.getPreset?.();
+      const harmonyUni = gradeEffect.uniforms.get('uFilmHarmony');
+      if (harmonyUni) harmonyUni.value = on ? (preset?.grade?.filmHarmony ?? 0.78) : 0.0;
+      dofPass.applyQualityConfig(on ? (preset?.dof || { enabled: true }) : { enabled: false });
+      dofPass.enabled = on;
+      if (!on) dofStrengthCur = 0.0;
+      if (preset) {
+        if (on) {
+          if (preset.grade) gradeEffect.uniforms.get('uCinematic').value = preset.grade.cinematicMix;
+          if (bloomEffect.luminanceMaterial && preset.bloom) bloomEffect.luminanceMaterial.threshold = preset.bloom.threshold;
+          if (preset.csm && typeof preset.csm.lambda === 'number') { csm.practicalModeLambda = preset.csm.lambda; csm.updateFrustums?.(); }
+        } else {
+          gradeEffect.uniforms.get('uCinematic').value = preset.id === 'cinematic' ? 1.0 : 0.0;
+          if (bloomEffect.luminanceMaterial) {
+            bloomEffect.luminanceMaterial.threshold = preset.id === 'cinematic' ? 1.30 : (preset.id === 'high' ? 1.48 : 1.52);
+          }
+          csm.practicalModeLambda = preset.id === 'cinematic' ? 0.80 : 0.62;
+          csm.updateFrustums?.();
+        }
+      }
+      const scNow = !!(snowValley.indoor && cabin.getTelescopeState?.()?.active);
+      const shNow = !!(snowValley.indoor && window.__christmas?.getSharedState?.()?.shredTreeActive);
+      const sfMode = seamlessFx?.getState?.()?.mode;
+      if (!scNow && !shNow && (!sfMode || sfMode === 'idle')) {
+        camera.fov = BASE_ROAM_FOV;
+        camera.updateProjectionMatrix();
+      }
+      return r52Enabled;
+    },
+    setFocusOverride(d) {
+      const n = Number(d);
+      dofFocusOverride = (d == null || !Number.isFinite(n)) ? null : Math.max(0.05, n);
+      return dofFocusOverride;
+    },
+    setStrengthOverride(s) {
+      const n = Number(s);
+      dofStrengthOverride = (s == null || !Number.isFinite(n)) ? null : Math.max(0, n);
+      return dofStrengthOverride;
+    },
+    getTelemetry() {
+      return {
+        r52Enabled,
+        fov: +camera.fov.toFixed(2),
+        uR52: U.uR52?.value,
+        filmHarmony: gradeEffect.uniforms.get('uFilmHarmony')?.value,
+        dof: dofPass.getTelemetry(),
+      };
+    },
+  };
   window.__dbg.getPhase4Telemetry = () => ({
     rendererToneMapping: renderer.toneMapping,
     noDoubleToneMapping: renderer.toneMapping === THREE.NoToneMapping,

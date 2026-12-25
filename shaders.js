@@ -43,6 +43,7 @@ uniform vec4  uCsmSplits;       // (cascade0Far, cascade1Far, cascade2Far, maxFa
 uniform float uCsmTexelSize;    // 1.0 / 2048.0
 uniform float uCsmEnabled;      // 1.0 outdoor, 0.0 indoor
 uniform float uCinematicOptics; // 0.0 perf · 0.35 high · 1.0 photorealistic cinematic optics
+uniform float uR52;             // Round 52 photoreal upgrades (1.0 on, <0.5 -> exact R51 rollback)
 uniform float uWaterY;
 uniform vec2  uWindDir;
 uniform float uWindStrength;
@@ -384,10 +385,64 @@ vec3 applyAtmo(vec3 col, vec3 wp){
 
   col = mix(col, hazeCol, clamp(f, 0.0, 0.68));
   col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.42, 0.58, duskF));
+
+  // Round 52: all-tier zero-raymarch analytic Mie backlit air glow (perf tier included, damped on cinematic to avoid double-boost)
+  if (uR52 > 0.5) {
+    float r52SunAim = safePow(max(dot(vd, uSunDir), 0.0), 6.5);
+    float r52DayDist = smoothstep(18.0, 260.0, dist);
+    float r52DayW = (1.0 - nightF) * r52SunAim * r52DayDist;
+    vec3 r52Golden = mix(vec3(1.00, 0.80, 0.52), vec3(1.00, 0.64, 0.36), clamp(duskF * 0.72 + noonF * 0.12, 0.0, 1.0));
+    vec3 r52Glow = r52Golden * (0.060 + 0.040 * duskF) * r52DayW;
+
+    vec3 r52MoonDir = normalize(vec3(-0.42, 0.48, 0.76));
+    float r52MoonAim = safePow(max(dot(vd, r52MoonDir), 0.0), 5.0);
+    float r52MoonW = nightF * r52MoonAim * smoothstep(18.0, 240.0, dist);
+    vec3 r52Silver = mix(vec3(0.34, 0.46, 0.58), vec3(0.22, 0.46, 0.52), clamp(uAurora, 0.0, 1.0) * 0.55);
+    r52Glow += r52Silver * r52MoonW * 0.075;
+
+    float r52Veil = nightF * smoothstep(24.0, 140.0, dist) * exp(-altAboveWater * 0.045);
+    vec3 r52VeilCol = mix(vec3(0.055, 0.085, 0.125), vec3(0.060, 0.130, 0.140), clamp(uAurora, 0.0, 1.0) * 0.5);
+    r52Glow += r52VeilCol * r52Veil * 0.052;
+
+    float r52CineDamp = mix(1.0, 0.48, clamp(uCinematicOptics, 0.0, 1.0));
+    col += clamp(r52Glow, vec3(0.0), vec3(0.32)) * r52CineDamp;
+  }
   return col;
 }
 // 电影级近景物理微接触阴影（沿主光方向做 6 步高度场微步进，消除 3D 石块/雪脊/脚印漂浮感）
 float sampleContactShadow(vec3 wp, vec3 lDir, float distCam){
+  if (uR52 > 0.5) {
+    vec3 r52StepDir = safeNorm(vec3(lDir.x, max(lDir.y, 0.14), lDir.z));
+    if (uCinematicOptics < 0.25) {
+      // 性能档：近景 22m 内 3 步快速接触阴影
+      if (distCam >= 22.0) return 1.0;
+      float r52FadeP = smoothstep(22.0, 6.0, distCam);
+      float r52OccP = 0.0;
+      for (int i = 1; i <= 3; i++){
+        float s = float(i) * 0.42;
+        vec3 sp = wp + r52StepDir * s;
+        float diffH = groundH(sp.xz) - sp.y;
+        if (diffH > 0.015) {
+          r52OccP = max(r52OccP, smoothstep(0.015, 0.24, diffH) * (1.0 - float(i) * 0.22));
+        }
+      }
+      return 1.0 - r52OccP * 0.58 * r52FadeP;
+    }
+    // 高画质/电影档：5 步延伸至 68m，近景接地遮蔽略收紧
+    if (distCam > 68.0) return 1.0;
+    float r52Fade = smoothstep(68.0, 12.0, distCam) * uCinematicOptics;
+    float r52Occ = 0.0;
+    for (int i = 1; i <= 5; i++){
+      float s = float(i) * 0.34;
+      vec3 sp = wp + r52StepDir * s;
+      float diffH = groundH(sp.xz) - sp.y;
+      if (diffH > 0.015) {
+        r52Occ = max(r52Occ, smoothstep(0.015, 0.24, diffH) * (1.0 - float(i) * 0.15));
+      }
+    }
+    float r52Gain = mix(0.52, 0.58, smoothstep(30.0, 8.0, distCam));
+    return 1.0 - r52Occ * r52Gain * r52Fade;
+  }
   if (uCinematicOptics < 0.25 || distCam > 75.0) return 1.0;
   float fade = smoothstep(75.0, 12.0, distCam) * uCinematicOptics;
   vec3 stepDir = safeNorm(vec3(lDir.x, max(lDir.y, 0.14), lDir.z));
@@ -408,7 +463,23 @@ vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float roug
   float distCam = length(wp - cameraPosition);
   float nightM = clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0);
   vec3 moonDir = normalize(vec3(-0.42, 0.62, 0.66));
-  float contactVis = sampleContactShadow(wp, nightM > 0.5 ? moonDir : uSunDir, distCam);
+  vec3 contactDir = nightM > 0.5 ? moonDir : uSunDir;
+  float r52NightW = 0.0;
+  float r52NightContact = 1.0;
+  if (uR52 > 0.5) {
+    r52NightW = clamp((0.06 - uSunDir.y) * 8.0, 0.0, 1.0);
+    if (r52NightW > 0.01) {
+      // R52: reuse the single contact-shadow march along blended night moonlight direction
+      contactDir = normalize(mix(uSunDir, vec3(-0.42, 0.48, 0.76), r52NightW));
+    }
+    if (distCam < 38.0) {
+      ao = mix(ao, pow(clamp(ao, 0.0, 1.0), 1.28), 0.55);
+    }
+  }
+  float contactVis = sampleContactShadow(wp, contactDir, distCam);
+  if (uR52 > 0.5 && r52NightW > 0.01) {
+    r52NightContact = mix(1.0, contactVis, 0.75);
+  }
   float sv = sunVis(wp.xz) * cloudShadow(wp.xz) * csmVis * contactVis;
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = albedo * uSunColor * ndl * sv;
@@ -418,12 +489,13 @@ vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float roug
   float shadowMask = 1.0 - ndl * sv;
   vec3 amb = skyFill * (1.0 + shadowMask * 0.16);
   amb += uHorizonWarm * 0.14 * warmFacing;
+  amb *= mix(1.0, r52NightContact, r52NightW);
   // 纯粹冷蓝夜空月光/星光漫反射（接入 CSM 月光柔和实时阴影 + 接触阴影，0 绿色染色）
   if (nightM > 0.001){
     float moonNdl = max(dot(N, moonDir), 0.0);
     float moonShadow = mix(0.28, 1.0, csmVis * contactVis);
     amb += vec3(0.068, 0.105, 0.185) * nightM * clamp(N.y * 0.55 + 0.45, 0.0, 1.0);
-    col += albedo * vec3(0.16, 0.25, 0.40) * moonNdl * moonShadow * nightM * ao;
+    col += albedo * vec3(0.16, 0.25, 0.40) * moonNdl * moonShadow * nightM * ao * r52NightContact;
   }
   // 河心小岛互动圣诞树环境光晕（随 4 套主题变色，按物理照度仅在暮色/雪夜显现，正午强日光下不染黄雪面）+ 烟花闪光
   float treeNightW = clamp((0.26 - uSunDir.y) * 3.8, 0.0, 1.0);
@@ -720,6 +792,7 @@ void main(){
 
   // 高精度近景真 3D 立体踩雪（Steep POM 8 步视差遮蔽 + -7.5cm 下陷 / +2.4cm 挤雪唇边 + 克制冷蓝阴影 + 真相纸面压痕）
   float trackPitShadow = 0.0;
+  float trackGlaze = 0.0;
   if (uWinter > 0.5){
     vec2 tuvBase = clamp(mapUV(uTrackReg, vWp.xz), 0.001, 0.999);
     vec2 trk0 = texture2D(uTracks, tuvBase).rg;
@@ -766,6 +839,7 @@ void main(){
         rim = trkHit.g;
       }
     }
+    trackGlaze = track;
 
     if (track > 0.002 || rim > 0.002) {
       vec2 tR = texture2D(uTracks, clamp(tuv + vec2(texel, 0.0), 0.001, 0.999)).rg;
@@ -794,7 +868,47 @@ void main(){
     rough = clamp(rough - track * 0.14 * (1.0 - pInd) + rim * 0.10 + pInd * track * 0.14, 0.38, 0.98);
     specAmt = max(specAmt, track * 0.12 * (1.0 - pInd * 0.85));
   }
+
+  // Round 52: refrozen black-ice / packed melt glaze micro-surface contrast
+  float glazeM = 0.0;
+  if (uR52 > 0.5 && dist < 95.0) {
+    float glazeFade = smoothstep(95.0, 8.0, dist);
+    float flatLowSnow = snowM * (1.0 - steepW) * (1.0 - smoothstep(30.0, 85.0, relH));
+    float shoreGlaze = wetM * (0.45 + 0.55 * smoothstep(0.85, 0.30, baseN.y));
+    float trackWet = smoothstep(0.05, 0.42, trackGlaze);
+    float microDip = smoothstep(0.56, 0.78, microN0.g) * (1.0 - steepW);
+    float glazeCore = max(max(flatLowSnow * 0.62, shoreGlaze * 0.78), max(trackWet * 0.72, microDip * 0.34));
+    glazeM = clamp(glazeCore * glazeFade, 0.0, 0.88);
+  }
+  if (glazeM > 0.01) {
+    N = safeNorm(mix(N, baseN, glazeM * 0.68));
+    alb *= mix(vec3(1.0), vec3(0.76, 0.82, 0.89), glazeM * 0.65);
+    rough = mix(rough, 0.055 + 0.055 * (1.0 - microN0.r), glazeM);
+    specAmt = max(specAmt, mix(specAmt, 0.72, glazeM));
+  }
   vec3 col = litSurface(alb, N, vWp, vd, specAmt, rough, ao);
+
+  if (glazeM > 0.01) {
+    float ndvGlaze = clamp(dot(N, -vd), 0.0, 1.0);
+    float fresGlaze = 0.04 + 0.96 * safePow(1.0 - ndvGlaze, 5.0);
+    vec3 rGlaze = reflect(vd, N);
+    rGlaze.y = max(rGlaze.y, 0.02);
+    vec3 glazeSky = sanitizeColor(skyRadiance(rGlaze), 6.0);
+    float treeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.085) * uTreeGlow * clamp((0.30 - uSunDir.y) * 3.4, 0.0, 1.0);
+    vec3 glazeBounce = mix(uHorizonWarm * 0.22 + vec3(0.05, 0.06, 0.075), uTreeGlowColor * 0.42, clamp(treeWarm * 0.85, 0.0, 0.72));
+    vec3 glazeRefl = fresGlaze * glazeM * glazeSky * 0.24 + glazeM * (0.18 + 0.82 * fresGlaze) * glazeBounce;
+    col += sanitizeColor(glazeRefl, 2.2);
+    if (uR52 > 0.5) {
+      // R52: grazing lunar specular + soft warm lantern/tree-bounce sheen, strictly gated to glazeM icy crust
+      float nightW = clamp((0.06 - uSunDir.y) * 8.0, 0.0, 1.0);
+      vec3 r52MoonDirG = normalize(vec3(-0.42, 0.48, 0.76));
+      float r52MoonGrazG = safePow(clamp(dot(N, safeNorm(r52MoonDirG - vd)), 0.0, 1.0), 96.0);
+      vec3 r52GlazeAdd = vec3(0.55, 0.74, 1.0) * r52MoonGrazG * nightW * glazeM * 0.42;
+      float r52DistToTreeG = length(vWp.xz - uTreePos.xz);
+      r52GlazeAdd += uTreeGlowColor * uTreeGlow * glazeM * fresGlaze * 0.32 / (1.0 + r52DistToTreeG * 0.025);
+      col += sanitizeColor(r52GlazeAdd, 1.6);
+    }
+  }
 
   // 5) 写实厚雪物理光学：Wrap Diffuse + 次表面散射 (SSS 冷蓝阴影透射 + 逆光暖透) + 微晶雪闪 (Micro-facet Glint BRDF)
   float svHere = sunVis(vWp.xz);
@@ -874,6 +988,75 @@ uniform vec2 uResolution;
 uniform vec2 uInvResolution;
 uniform float uIceOn;
 uniform float uUseRefraction;
+
+// Round 52: localized dark shore conifer silhouette band (R51 rollback returns 0)
+float r52BankConiferMask(vec3 rdir, float distW){
+  if (uR52 < 0.5) return 0.0;
+  float band = smoothstep(0.02, 0.055, rdir.y) * (1.0 - smoothstep(0.075, 0.16, rdir.y));
+  if (band <= 0.001) return 0.0;
+  float fade = smoothstep(380.0, 60.0, distW) * smoothstep(1.5, 9.0, distW);
+  if (fade <= 0.001) return 0.0;
+  vec2 az = rdir.xz / max(length(rdir.xz), 1e-3);
+  float crown = texture2D(uProcNoise, vec2((az.x * 0.82 + az.y * 0.57) * 0.9 + 0.13, rdir.y * 4.6 + az.y * 0.7)).g;
+  float spire = texture2D(uProcNoise, vec2((az.y * 0.82 - az.x * 0.57) * 2.1 + 0.41, rdir.y * 9.5)).r;
+  float crownMask = smoothstep(0.40, 0.72, crown * 0.68 + spire * 0.32 + band * 0.12);
+  return clamp(band * crownMask * fade * 0.66, 0.0, 0.72);
+}
+
+// Round 52: soft elongated water-column reflection of the island tree (fallback for tiers without SSR)
+vec3 r52TreeColumnRefl(vec3 rdir, float distW, float gloss){
+  if (uR52 < 0.5 || uTreeGlow < 0.001) return vec3(0.0);
+  vec3 r52CamMirror = vec3(cameraPosition.x, 2.0 * uWaterY - cameraPosition.y, cameraPosition.z);
+  vec3 r52ToTreeM = uTreePos - r52CamMirror;
+  float r52TreeDist = length(r52ToTreeM);
+  if (r52TreeDist < 4.0) return vec3(0.0);
+  vec2 r52TreeAz = normalize(r52ToTreeM.xz + vec2(1e-4));
+  vec2 r52RdAz = rdir.xz / max(length(rdir.xz), 1e-4);
+  float r52AzDot = clamp(dot(r52RdAz, r52TreeAz), 0.0, 1.0);
+  float r52Perp = r52TreeDist * sqrt(max(1.0 - r52AzDot * r52AzDot, 0.0));
+  float r52AzMask = exp(-r52Perp * r52Perp * 0.14);
+  float r52TargetY = clamp(r52ToTreeM.y / r52TreeDist, 0.035, 0.40);
+  float r52ColY = smoothstep(0.022, 0.055, rdir.y) * (1.0 - smoothstep(max(r52TargetY - 0.025, 0.07), r52TargetY + 0.12, rdir.y));
+  if (r52AzMask < 0.01 || r52ColY < 0.01) return vec3(0.0);
+  float r52StreakN = texture2D(uProcNoise, vec2(r52Perp * 0.32 + 0.17, rdir.y * 3.6 - uTime * 0.03)).g;
+  float r52RippleN = texture2D(uProcNoise, vec2(r52Perp * 0.85 - uTime * 0.025, rdir.y * 1.4 + 0.53)).r;
+  float r52Shimmer = mix(0.30, 1.0, smoothstep(0.28, 0.78, r52StreakN)) * mix(0.55, 1.0, smoothstep(0.25, 0.72, r52RippleN));
+  float r52DistFade = smoothstep(340.0, 40.0, r52TreeDist) * smoothstep(1.5, 9.0, distW) * smoothstep(300.0, 45.0, distW);
+  float r52NightW = clamp((0.26 - uSunDir.y) * 3.8, 0.0, 1.0);
+  float r52GlowGate = 0.10 + 0.90 * r52NightW;
+  float r52RoughFade = mix(0.30, 1.0, clamp(gloss, 0.0, 1.0));
+  float r52Amp = r52AzMask * r52ColY * r52Shimmer * r52DistFade * r52GlowGate * r52RoughFade * uTreeGlow;
+  vec3 r52TreeTint = mix(vec3(0.86, 0.66, 0.42), uTreeGlowColor, 0.72);
+  return r52TreeTint * r52Amp * 0.30;
+}
+
+// Round 52: subtle warm amber bridge-lantern glow reflection column (anchored to bridge span endpoints)
+vec3 r52LanternColumn(vec3 rdir, vec2 rdAz, vec3 camM, float lx, float ly, float lz, float distW, float seed){
+  vec3 toL = vec3(lx, ly, lz) - camM;
+  float dL = length(toL);
+  if (dL < 3.0) return vec3(0.0);
+  vec2 azL = normalize(toL.xz + vec2(1e-4));
+  float azD = clamp(dot(rdAz, azL), 0.0, 1.0);
+  float perp = dL * sqrt(max(1.0 - azD * azD, 0.0));
+  float azMask = exp(-perp * perp * 0.22);
+  float targetY = clamp(toL.y / dL, 0.03, 0.32);
+  float colY = smoothstep(0.022, 0.055, rdir.y) * (1.0 - smoothstep(max(targetY - 0.022, 0.06), targetY + 0.10, rdir.y));
+  if (azMask < 0.01 || colY < 0.01) return vec3(0.0);
+  float shimmerN = texture2D(uProcNoise, vec2(perp * 0.44 + seed, rdir.y * 4.4 - uTime * 0.032)).g;
+  float shimmer = mix(0.26, 1.0, smoothstep(0.30, 0.80, shimmerN));
+  float distFade = smoothstep(320.0, 35.0, dL) * smoothstep(1.5, 8.0, distW);
+  return vec3(1.0, 0.58, 0.26) * (azMask * colY * shimmer * distFade);
+}
+vec3 r52BridgeLanternRefl(vec3 rdir, float distW, float gloss, float frost){
+  if (uR52 < 0.5) return vec3(0.0);
+  vec3 camM = vec3(cameraPosition.x, 2.0 * uWaterY - cameraPosition.y, cameraPosition.z);
+  vec2 rdAz = rdir.xz / max(length(rdir.xz), 1e-4);
+  vec3 acc = r52LanternColumn(rdir, rdAz, camM, 6.055, 2.05, 132.259, distW, 0.0)
+           + r52LanternColumn(rdir, rdAz, camM, 34.482, 4.40, 124.085, distW, 0.37)
+           + r52LanternColumn(rdir, rdAz, camM, 20.27, 3.20, 128.17, distW, 0.71) * 0.65;
+  float r52NightGate = clamp((0.26 - uSunDir.y) * 3.8, 0.0, 1.0);
+  return acc * r52NightGate * mix(0.25, 1.0, clamp(gloss, 0.0, 1.0)) * (1.0 - frost * 0.78) * 0.20;
+}
 
 void main(){
   float t = uTime;
@@ -965,6 +1148,16 @@ void main(){
   vec3 nightWaterGlow = vec3(0.065, 0.115, 0.215) * nightW * (0.42 + 0.58 * fres) + vec3(0.28, 0.42, 0.66) * moonSpec * nightW;
   vec3 auroraRefl = vec3(0.018, 0.064, 0.058) * uAurora * (0.55 + 0.45 * sin(vWp.x * 0.035 + uTime * 0.32));
   float shallowSheen = smoothstep(0.45, 0.0, depth0) * 0.14;
+  if (uR52 > 0.5) {
+    float r52BankW = r52BankConiferMask(rd, dist);
+    float r52BankGraz = 1.0 - smoothstep(0.055, 0.19, rd.y);
+    refl *= 1.0 - 0.52 * clamp(r52BankW, 0.0, 0.72) * r52BankGraz;
+    vec3 r52BankCol = vec3(0.016, 0.025, 0.024) * (0.30 + uSkyZenith * 0.75 + uSunColor * 0.05 * sv) + vec3(0.012, 0.018, 0.026) * nightW;
+    refl = mix(refl, r52BankCol, r52BankW);
+    float r52WaterGloss = clamp(1.0 - rapid * 0.45, 0.35, 1.0);
+    refl += r52TreeColumnRefl(rd, dist, r52WaterGloss) * 1.28;
+    refl += r52BridgeLanternRefl(rd, dist, r52WaterGloss, 0.0);
+  }
   vec3 col = mix(under + vec3(0.012, 0.022, 0.044) * nightW, refl + auroraRefl + nightWaterGlow, clamp(fres * 0.85 + shallowSheen + 0.15 * nightW, 0.0, 0.94));
 
   // sun glitter（安全半程向量与安全幂次，防止掠射角产生 NaN 或过曝）
@@ -1047,6 +1240,10 @@ void main(){
     // 表层哑光霜雪斑块与近岸冰棚高反照率
     vec3 frostAlb = mix(vec3(0.62, 0.70, 0.82), vec3(0.76, 0.82, 0.91), shoreShelf * 0.65) * mix(0.88, 1.06, iceOrmTop.r);
     vec3 iceBase = mix(clearIceAlb, frostAlb, frostPatch * 0.88);
+    if (uR52 > 0.5) {
+      // R52: deepen glassy clear-ice subsurface so it contrasts against matte white frost patches
+      iceBase *= mix(vec3(1.0), vec3(0.74, 0.82, 0.90), iceGloss * 0.65);
+    }
 
     float iceSv = sv * csmRiver;
     float iceNdl = max(dot(iceN, uSunDir), 0.0);
@@ -1071,6 +1268,17 @@ void main(){
     rdIce.y = max(rdIce.y, 0.02);
     // 阴影区上方被桥体/障碍遮挡，同步按 csmRiver 衰减天空镜面反射；霜雪区彻底抑制镜面反射保持哑光
     vec3 iceRefl = sanitizeColor(skyRadiance(rdIce), 4.5) * 0.46 * mix(0.22, 1.0, csmRiver);
+    if (uR52 > 0.5) {
+      float r52BankW = r52BankConiferMask(rdIce, dist) * (0.30 + 0.70 * iceGloss) * (1.0 - frostPatch * 0.66) * mix(0.25, 1.0, csmRiver);
+      float r52BankGraz = 1.0 - smoothstep(0.055, 0.19, rdIce.y);
+      float r52BankDark = clamp(r52BankW, 0.0, 0.85) * mix(0.45, 1.0, r52BankGraz);
+      iceRefl *= 1.0 - 0.52 * r52BankDark;
+      vec3 r52BankCol = vec3(0.016, 0.025, 0.024) * (0.28 + uSkyZenith * 0.72 + uSunColor * 0.05 * sv) + vec3(0.012, 0.018, 0.026) * nightW;
+      iceRefl = mix(iceRefl, r52BankCol, clamp(r52BankW, 0.0, 0.85));
+      vec3 r52TreeIce = r52TreeColumnRefl(rdIce, dist, iceGloss * (1.0 - frostPatch * 0.72));
+      iceRefl += r52TreeIce * mix(0.35, 1.0, iceGloss) * (1.0 - frostPatch * 0.55) * 1.32;
+      iceRefl += r52BridgeLanternRefl(rdIce, dist, iceGloss, frostPatch);
+    }
     vec3 iceAurora = vec3(0.045, 0.165, 0.155) * uAurora * (0.55 + 0.45 * sin(vWp.x * 0.032 + uTime * 0.30)) * smoothstep(0.45, 0.05, rdIce.y);
     vec3 iceMoonRefl = vec3(0.24, 0.38, 0.62) * safePow(clamp(dot(iceN, safeNorm(moonWaterDir - vd)), 0.0, 1.0), mix(14.0, 140.0, iceGloss)) * nightW * iceGloss * mix(0.35, 1.0, csmRiver);
     vec3 iceSunSpec = uSunColor * iceSv * safePow(clamp(dot(iceN, hv), 0.0, 1.0), mix(24.0, 280.0, iceGloss)) * 0.42 * iceGloss * (1.0 - frostPatch);
