@@ -36,6 +36,7 @@ uniform vec2 uFullDepthInvSize;
 uniform float uTime;
 uniform float uNear;
 uniform float uFar;
+uniform float uR54;
 
 float linearizeDepth(float d) {
   float z = d * 2.0 - 1.0;
@@ -53,20 +54,22 @@ vec2 octEncode(vec3 n) {
 
 void main() {
   vec2 suv = clamp(gl_FragCoord.xy / max(uReflectorSize, vec2(1.0)), vec2(0.001), vec2(0.999));
-  // Round 53: 2x2 邻域最大深度核测试，彻底杜绝半分辨率/高 DPR 下岸坡像素误切远景水面造成间断
+  // Round 53/54: 2x2 邻域最大深度核 + fwidth 屏幕斜率自适应容差 + 同步 polygonOffset，彻底根治远景水面半分辨率深度误剔断带
   vec2 hpx = uFullDepthInvSize * 0.5;
   float d00 = texture2D(uSceneDepth, clamp(suv - hpx, vec2(0.001), vec2(0.999))).r;
   float d10 = texture2D(uSceneDepth, clamp(suv + vec2(hpx.x, -hpx.y), vec2(0.001), vec2(0.999))).r;
   float d01 = texture2D(uSceneDepth, clamp(suv + vec2(-hpx.x, hpx.y), vec2(0.001), vec2(0.999))).r;
   float d11 = texture2D(uSceneDepth, clamp(suv + hpx, vec2(0.001), vec2(0.999))).r;
   float sceneD = max(max(d00, d10), max(d01, d11));
-  // 真实线性米制深度遮挡剔除（随视距线性放宽容差，防远景掠射角与岸线间断）
   float fragLinZ = linearizeDepth(gl_FragCoord.z);
   float sceneLinZ = linearizeDepth(sceneD);
-  float depthTol = clamp(0.16 + fragLinZ * 0.0060, 0.16, 4.8);
+  float dzPx = fwidth(fragLinZ);
+  float depthTol = (uR54 > 0.5)
+    ? clamp(max(0.22 + fragLinZ * 0.0060, dzPx * 1.85), 0.22, 95.0)
+    : clamp(0.16 + fragLinZ * 0.0060, 0.16, 4.8);
   if (fragLinZ > sceneLinZ + depthTol) discard;
 
-  // Round 46 P4: 直接硬件采样预烘焙无缝流动水波法线图（彻底替代原每像素 9 次过程 vnoise，提速 ~8x 且波纹倒影更顺滑）
+  // Round 46 P4: 直接硬件采样预烘焙无缝流动水波法线图
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);
   float distFade = smoothstep(520.0, 14.0, dist);
@@ -77,8 +80,10 @@ void main() {
   vec3 viewN = normalize(mat3(viewMatrix) * worldN);
 
   float rough = mix(0.055, 0.11, clamp(dist / 460.0, 0.0, 1.0));
-  // Round 53: 在 120m..480m 超宽区间柔滑退让交棒给 waterFrag 连续解析反射，彻底消除远景 SSR 失能断带与过渡环边
-  float mask = clamp(smoothstep(480.0, 120.0, dist), 0.0, 1.0);
+  // Round 54: 废除假色 Fallback 后，SSR 在 85m..280m 丝滑淡出、无缝透出 waterFrag 全程 2000m+ 远山解析反射
+  float mask = (uR54 > 0.5)
+    ? clamp(smoothstep(280.0, 85.0, dist), 0.0, 1.0)
+    : clamp(smoothstep(480.0, 120.0, dist), 0.0, 1.0);
   gl_FragColor = vec4(octEncode(viewN), rough, mask);
 }
 `;
@@ -171,6 +176,8 @@ uniform float uThickness;
 uniform float uFrameJitter;
 uniform float uIndoor;
 uniform float uMaxRough;
+uniform float uR54;
+uniform float uNightEmissive;
 uniform vec3 uFallbackSky;
 uniform vec3 uFallbackHorizon;
 
@@ -243,8 +250,12 @@ void main() {
   vec3 reflDir = safeNorm(reflect(viewDir, viewN));
   // 防止朝相机背后极度掠射导致的自相交伪影
   if (reflDir.z > 0.65) {
-    vec3 fb = mix(uFallbackHorizon, uFallbackSky, clamp(reflDir.y * 0.8 + 0.2, 0.0, 1.0));
-    gl_FragColor = vec4(fb, 0.18 * mask);
+    if (uIndoor < 0.5 && uR54 > 0.5) {
+      gl_FragColor = vec4(0.0);
+    } else {
+      vec3 fb = mix(uFallbackHorizon, uFallbackSky, clamp(reflDir.y * 0.8 + 0.2, 0.0, 1.0));
+      gl_FragColor = vec4(fb, 0.18 * mask);
+    }
     return;
   }
 
@@ -282,14 +293,19 @@ void main() {
     }
 
     // 室外捕获 depthWrite=false 的透明高亮发光体（河心粒子圣诞树、绽放烟花、青绿极光）
-    // 使用紧凑邻域取亮，避免离散步进跳过 2px 细密粒子与烟花拖尾
-    if (uIndoor < 0.5 && scr.y > vUv.y + 0.008) {
-      vec2 px = 1.6 / max(uTraceSize, vec2(1.0));
-      vec3 c0 = sanitizeHdr(texture2D(tColor, scr.xy).rgb, 10.0);
-      vec3 c1 = sanitizeHdr(texture2D(tColor, clamp(scr.xy + vec2(px.x, 0.0), vec2(0.002), vec2(0.998))).rgb, 10.0);
-      vec3 c2 = sanitizeHdr(texture2D(tColor, clamp(scr.xy + vec2(0.0, px.y), vec2(0.002), vec2(0.998))).rgb, 10.0);
-      vec3 c3 = sanitizeHdr(texture2D(tColor, clamp(scr.xy - vec2(px.x, 0.0), vec2(0.002), vec2(0.998))).rgb, 10.0);
-      vec3 scCol = max(max(c0, c1), max(c2, c3)) * 0.72 + c0 * 0.28;
+    // Round 54: 步进循环内精简为单次硬件纹理采样（砍 75% 循环带宽，并仅在夜晚/暮色启用）
+    if (uIndoor < 0.5 && scr.y > vUv.y + 0.008 && (uR54 < 0.5 || uNightEmissive > 0.02)) {
+      vec3 scCol;
+      if (uR54 > 0.5) {
+        scCol = sanitizeHdr(texture2D(tColor, scr.xy).rgb, 10.0);
+      } else {
+        vec2 px = 1.6 / max(uTraceSize, vec2(1.0));
+        vec3 c0 = sanitizeHdr(texture2D(tColor, scr.xy).rgb, 10.0);
+        vec3 c1 = sanitizeHdr(texture2D(tColor, clamp(scr.xy + vec2(px.x, 0.0), vec2(0.002), vec2(0.998))).rgb, 10.0);
+        vec3 c2 = sanitizeHdr(texture2D(tColor, clamp(scr.xy + vec2(0.0, px.y), vec2(0.002), vec2(0.998))).rgb, 10.0);
+        vec3 c3 = sanitizeHdr(texture2D(tColor, clamp(scr.xy - vec2(px.x, 0.0), vec2(0.002), vec2(0.998))).rgb, 10.0);
+        scCol = max(max(c0, c1), max(c2, c3)) * 0.72 + c0 * 0.28;
+      }
       float scLum = dot(scCol, vec3(0.2126, 0.7152, 0.0722));
       float sat = max(scCol.r, max(scCol.g, scCol.b)) - min(scCol.r, min(scCol.g, scCol.b));
       float score = scLum + sat * 0.85;
@@ -366,17 +382,17 @@ void main() {
   vec3 fallbackCol = mix(uFallbackHorizon, uFallbackSky, clamp(reflDir.y * 0.95 + 0.15, 0.0, 1.0));
 
   // 室外：对未被近景实体（木桥/桥墩 < 26m）遮挡的反射射线，沿精确反射方向做 GGX 微面元锥形发光体集光
-  // 彻底解决：1) 烟花/圣诞树背后是远山导致 hit=1 提前 return；2) 2px 烟花粒子被步进跳格与双边滤波稀释
+  // Round 54: 仅在夜晚/暮色或烟花点亮时执行（正午直接跳过），且采样核由 9-tap 收紧为 5-tap 旋转菱形核（减 45%~100% 带宽）
   vec3 emissiveGather = vec3(0.0);
   float emissiveConf = 0.0;
-  if (uIndoor < 0.5 && hitT > 26.0) {
+  if (uIndoor < 0.5 && hitT > 26.0 && (uR54 < 0.5 || uNightEmissive > 0.02)) {
     float dLayers[3];
     dLayers[0] = 44.0;   // 河心粒子圣诞树距离段
     dLayers[1] = 104.0;  // 5 朵绽放高空烟花距离段
     dLayers[2] = 280.0;  // 远景极光与天穹段
     vec2 px = 1.0 / max(uTraceSize, vec2(1.0));
+    int tapCount = (uR54 > 0.5) ? 5 : 9;
     for (int k = 0; k < 3; k++) {
-      // 仅采样位于实际几何遮挡点之前的透明发光层（例如远山之前的烟花与圣诞树）
       if (hit > 0.5 && dLayers[k] > hitT + 14.0) continue;
       vec3 pFar = rayStart + reflDir * dLayers[k];
       if (pFar.z >= -0.5) continue;
@@ -384,6 +400,7 @@ void main() {
       if (fScr.x <= 0.015 || fScr.x >= 0.985 || fScr.y <= vUv.y + 0.015 || fScr.y >= 0.985) continue;
       float eEdge = edgeVignette(fScr.xy);
       if (k == 2) {
+        if (uR54 > 0.5) continue; // R54 远景天空极光由 waterFrag 全程精确解析渲染，绝不重复抓屏制造色差
         float fD = texture2D(tDepth, fScr.xy).r;
         if (bestSkyHit > 0.5 || fD > 0.88) {
           vec3 skyC = sanitizeHdr(texture2D(tColor, fScr.xy).rgb, 9.0);
@@ -392,12 +409,12 @@ void main() {
         }
         continue;
       }
-      // 9-tap GGX 微面元锥形采集核（半径 3px 与 7px，含纵向微拉丝），精准捕获 2px 烟花火花簇与圣诞树彩灯
       float rad = k == 0 ? 3.2 : 5.2;
       vec3 peak = vec3(0.0);
       vec3 avgBright = vec3(0.0);
       float wBright = 0.0;
       for (int j = 0; j < 9; j++) {
+        if (j >= tapCount) break;
         vec2 off = vec2(0.0);
         if (j == 1) off = vec2(rad, 0.0);
         else if (j == 2) off = vec2(-rad, 0.0);
@@ -411,7 +428,6 @@ void main() {
         vec3 sc = sanitizeHdr(texture2D(tColor, suv).rgb, 5.5);
         float sl = dot(sc, vec3(0.2126, 0.7152, 0.0722));
         float sat = max(sc.r, max(sc.g, sc.b)) - min(sc.r, min(sc.g, sc.b));
-        // 严格过滤无色白点与灰白雪坡，只提取高饱和彩灯、金色圣诞树、极光与烟花
         float emW = smoothstep(0.26, 0.72, sl + sat * 1.45) * smoothstep(0.08, 0.24, sat);
         if (emW > 0.02) {
           peak = max(peak, sc * emW);
@@ -436,19 +452,33 @@ void main() {
     if (uIndoor < 0.5 && emissiveConf > 0.02) {
       hitCol = max(hitCol, emissiveGather);
     }
-    vec3 blended = mix(fallbackCol, hitCol, max(hitConfidence, emissiveConf));
-    gl_FragColor = vec4(sanitizeHdr(blended, 10.0), clamp(0.42 + 0.58 * max(hitConfidence, emissiveConf), 0.0, 1.0));
+    if (uIndoor < 0.5 && uR54 > 0.5) {
+      // Round 54: 室外绝不混入静态假色 Fallback，纯按真实置信度输出，未命中自然透出 waterFrag 全程解析倒影，0 色差断层！
+      float conf = clamp(max(hitConfidence, emissiveConf), 0.0, 1.0);
+      gl_FragColor = vec4(sanitizeHdr(hitCol, 10.0), conf);
+    } else {
+      vec3 blended = mix(fallbackCol, hitCol, max(hitConfidence, emissiveConf));
+      gl_FragColor = vec4(sanitizeHdr(blended, 10.0), clamp(0.42 + 0.58 * max(hitConfidence, emissiveConf), 0.0, 1.0));
+    }
     return;
   }
 
   if (uIndoor < 0.5 && emissiveConf > 0.02) {
-    vec3 outCol = mix(fallbackCol, emissiveGather, clamp(emissiveConf * 0.96, 0.0, 0.98));
-    gl_FragColor = vec4(sanitizeHdr(outCol, 10.0), clamp(0.48 + 0.52 * emissiveConf, 0.0, 1.0));
+    if (uR54 > 0.5) {
+      gl_FragColor = vec4(sanitizeHdr(emissiveGather, 10.0), clamp(emissiveConf * 0.92, 0.0, 0.96));
+    } else {
+      vec3 outCol = mix(fallbackCol, emissiveGather, clamp(emissiveConf * 0.96, 0.0, 0.98));
+      gl_FragColor = vec4(sanitizeHdr(outCol, 10.0), clamp(0.48 + 0.52 * emissiveConf, 0.0, 1.0));
+    }
     return;
   }
 
-  // 屏幕外越界优雅回退至物理近似天光/室内环境光
-  gl_FragColor = vec4(sanitizeHdr(fallbackCol, 10.0), uIndoor > 0.5 ? 0.12 : 0.24);
+  // Round 54: 室外越界/未命中输出透明 alpha=0，100% 无缝交还给 waterFrag 全程解析远山+极光反射（室内保持原暖木兜底）
+  if (uIndoor < 0.5 && uR54 > 0.5) {
+    gl_FragColor = vec4(0.0);
+  } else {
+    gl_FragColor = vec4(sanitizeHdr(fallbackCol, 10.0), uIndoor > 0.5 ? 0.12 : 0.24);
+  }
 }
 `;
 
@@ -462,6 +492,7 @@ uniform sampler2D tReflector;
 uniform sampler2D tDepth;
 uniform vec2 uTexelDir;
 uniform float uPassRadius;
+uniform float uR54;
 
 vec3 safeNorm(vec3 v) {
   float l = length(v);
@@ -502,6 +533,43 @@ void main() {
   // 粗糙度越高模糊核越宽（光洁深黑冰近镜面清脆锐利，微霜冰与磨损实木地板柔和拉丝）
   float spread = mix(0.35, 3.6, rough * rough) * uPassRadius;
   vec2 stepUv = uTexelDir * spread;
+
+  // Round 54: 5-tap 预乘 Alpha 分离双边滤波核（省 50% 纹理采样且未命中透明像素绝不把命中边缘染黑）
+  if (uR54 > 0.5) {
+    float cW = 0.36;
+    vec3 rgbSum = center.rgb * (cW * center.a);
+    float rgbW = cW * center.a;
+    float aSum = center.a * cW;
+    float aW = cW;
+    float w2[2];
+    w2[0] = 0.22;
+    w2[1] = 0.10;
+    for (int i = 1; i <= 2; i++) {
+      float fi = float(i);
+      float gw = w2[i - 1];
+      for (int s = -1; s <= 1; s += 2) {
+        vec2 uv = clamp(vUv + stepUv * (fi * float(s)), vec2(0.001), vec2(0.999));
+        vec4 nRefl = texture2D(tReflector, uv);
+        if (nRefl.a < 0.01) continue;
+        float nDepth = texture2D(tDepth, uv).r;
+        vec3 nNorm = octDecode(nRefl.rg);
+        float depthW = exp(-min(abs(cDepth - nDepth) * 650.0, 20.0));
+        float normW = safePow(clamp(dot(cNorm, nNorm), 0.0, 1.0), 6.0);
+        float w = gw * depthW * normW * clamp(nRefl.a, 0.0, 1.0);
+        vec4 smp = texture2D(tInput, uv);
+        smp.rgb = sanitizeHdr(smp.rgb, 10.0);
+        smp.a = (smp.a >= 0.0 && smp.a <= 1.0) ? smp.a : 0.0;
+        rgbSum += smp.rgb * (w * smp.a);
+        rgbW += w * smp.a;
+        aSum += smp.a * w;
+        aW += w;
+      }
+    }
+    vec3 outRgb = rgbW > 1e-4 ? (rgbSum / rgbW) : vec3(0.0);
+    float outA = clamp(aSum / max(aW, 1e-4), 0.0, 1.0);
+    gl_FragColor = vec4(sanitizeHdr(outRgb, 10.0), outA);
+    return;
+  }
 
   vec4 sum = center * 0.28;
   float wSum = 0.28;
@@ -554,6 +622,7 @@ uniform float uWaterY;
 uniform float uIndoor;
 uniform float uIntensity;
 uniform float uIndirectBounce;
+uniform float uR54;
 
 vec3 safeNorm(vec3 v) {
   float l = length(v);
@@ -602,15 +671,20 @@ void main() {
   vec4 ssr = texture2D(tSSR, vUv);
   ssr.rgb = sanitizeHdr(ssr.rgb, 10.0);
   ssr.a = (ssr.a >= 0.0 && ssr.a <= 1.0) ? ssr.a : 0.0;
+  if (uIndoor < 0.5 && uR54 > 0.5 && ssr.a < 0.005) {
+    gl_FragColor = vec4(base.rgb, 1.0);
+    return;
+  }
   vec3 viewPos = viewPosFromDepth(vUv, rawDepth);
   if (uIndoor < 0.5) {
-    // Round 53: 距离自适应世界高度岸线锁（近岸 <40m 维持 4..22cm 杜绝雪岸/木桥渗色；中远景按深度量化自适应放宽，彻底根治远水条带间断）
     vec3 worldPos = (uCamWorldMat * vec4(viewPos, 1.0)).xyz;
     float linZ = max(-viewPos.z, 0.1);
     float yTolHi = 0.22 + linZ * 0.0048;
     float yTolLo = 0.04 + linZ * 0.0014;
     float waterBand = smoothstep(yTolHi, yTolLo, abs(worldPos.y - uWaterY));
-    waterBand = mix(waterBand, 1.0, smoothstep(140.0, 290.0, linZ) * 0.85);
+    waterBand = (uR54 > 0.5)
+      ? mix(waterBand, 1.0, smoothstep(55.0, 120.0, linZ))
+      : mix(waterBand, 1.0, smoothstep(140.0, 290.0, linZ) * 0.85);
     mask *= waterBand;
     if (mask < 0.01) {
       gl_FragColor = vec4(base.rgb, 1.0);
@@ -635,10 +709,13 @@ void main() {
       col += ssr.rgb * (uIndirectBounce * 0.22 * mask * ssr.a * (1.0 - rough * 0.50));
     }
   } else {
-    float ssrWeight = clamp((fresnel * 1.40 + 0.28) * glossSq * mask * ssr.a * 1.18 * uIntensity, 0.0, 0.84);
-    vec3 ssrEnergy = ssr.rgb * 1.12;
-    // 光滑黑冰区呈现清晰实时的彩色倒影，霜斑区（mask 低、rough 高）保留哑光冰霜反差
-    col = mix(base.rgb, max(ssrEnergy, base.rgb * 0.24), ssrWeight);
+    float ssrWeight = (uR54 > 0.5)
+      ? clamp((fresnel * 1.32 + 0.24) * glossSq * mask * ssr.a * 1.05 * uIntensity, 0.0, 0.80)
+      : clamp((fresnel * 1.40 + 0.28) * glossSq * mask * ssr.a * 1.18 * uIntensity, 0.0, 0.84);
+    vec3 ssrEnergy = ssr.rgb * (uR54 > 0.5 ? 1.0 : 1.12);
+    col = (uR54 > 0.5)
+      ? mix(base.rgb, ssrEnergy, ssrWeight)
+      : mix(base.rgb, max(ssrEnergy, base.rgb * 0.24), ssrWeight);
     // 保留高光发光体（圣诞树星尘、烟花、极光）在流动河水上的线性 HDR 镜面彩光，抑制无色白噪点
     float hiLum = max(0.0, dot(ssr.rgb, vec3(0.2126, 0.7152, 0.0722)) - 0.30);
     float hiSat = max(ssr.r, max(ssr.g, ssr.b)) - min(ssr.r, min(ssr.g, ssr.b));
@@ -713,10 +790,14 @@ export class SSRPass extends Pass {
         uTime: { value: 0.0 },
         uNear: { value: camera.near || 0.1 },
         uFar: { value: camera.far || 5000 },
+        uR54: { value: 1.0 },
       },
       depthTest: true,
       depthWrite: true,
       transparent: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
 
     this.floorReflectorMat = new THREE.ShaderMaterial({
@@ -755,6 +836,8 @@ export class SSRPass extends Pass {
         uFrameJitter: { value: 0.0 },
         uIndoor: { value: 0.0 },
         uMaxRough: { value: 0.62 },
+        uR54: { value: 1.0 },
+        uNightEmissive: { value: 1.0 },
         uFallbackSky: { value: new THREE.Color(0x09162d) },
         uFallbackHorizon: { value: new THREE.Color(0x162b4c) },
       },
@@ -771,6 +854,7 @@ export class SSRPass extends Pass {
         tDepth: { value: null },
         uTexelDir: { value: new THREE.Vector2(1 / w, 0) },
         uPassRadius: { value: 1.0 },
+        uR54: { value: 1.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -790,6 +874,7 @@ export class SSRPass extends Pass {
         uIndoor: { value: 0.0 },
         uIntensity: { value: 1.0 },
         uIndirectBounce: { value: 0.0 },
+        uR54: { value: 1.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -824,6 +909,31 @@ export class SSRPass extends Pass {
 
   setIndoor(indoor) {
     this.isIndoor = !!indoor;
+  }
+
+  setR54Enabled(on) {
+    const v = on ? 1.0 : 0.0;
+    this.iceReflectorMat.uniforms.uR54.value = v;
+    this.iceReflectorMat.polygonOffset = !!on;
+    this.iceReflectorMat.polygonOffsetFactor = on ? -1 : 0;
+    this.iceReflectorMat.polygonOffsetUnits = on ? -1 : 0;
+    this.traceMat.uniforms.uR54.value = v;
+    this.blurMat.uniforms.uR54.value = v;
+    this.compositeMat.uniforms.uR54.value = v;
+  }
+
+  setNightEmissive(weight) {
+    if (this.traceMat?.uniforms?.uNightEmissive) {
+      this.traceMat.uniforms.uNightEmissive.value = Math.max(0, Math.min(1, Number(weight) || 0));
+    }
+  }
+
+  shouldSkipSkyBypass() {
+    if (!this.isIndoor && this.camera && this.camera.position.y > 1.0) {
+      this.camera.getWorldDirection(this._camFwd);
+      if (this._camFwd.y > 0.34) return true;
+    }
+    return false;
   }
 
   setTime(tSec) {

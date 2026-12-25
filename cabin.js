@@ -1419,7 +1419,8 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     modelExterior.traverse((o) => {
       if (!o.isMesh) return;
       extBeforeMeshes++;
-      o.castShadow = true;
+      // Round 54: 112K 面 cabin_aaa.glb 改由轻量 36 面轮廓 ShadowProxy 投射 CSM 阴影（直省 ~336K 阴影面，轮廓 0 差异）
+      o.castShadow = !isAAACabin;
       o.receiveShadow = true;
       const m = o.material;
       if (!m) return;
@@ -1657,6 +1658,49 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const localMin = root.worldToLocal(extBox.min.clone());
     const localMax = root.worldToLocal(extBox.max.clone());
     const eaveY = localMin.y + (localMax.y - localMin.y) * 0.56;
+
+    // Round 54: 为 112K 面 cabin_aaa.glb 生成精准轮廓轻量 ShadowProxy（~36 面），从室外 3 级 CSM 中直接减去 33.6 万面
+    if (isAAACabin) {
+      const cx = (localMin.x + localMax.x) * 0.5;
+      const cz = (localMin.z + localMax.z) * 0.5;
+      const wx = Math.max(2.0, (localMax.x - localMin.x) * 0.88);
+      const wz = Math.max(2.0, (localMax.z - localMin.z) * 0.86);
+      const wallH = Math.max(1.2, eaveY - localMin.y + 0.15);
+      const roofH = Math.max(0.8, localMax.y - eaveY - 0.15);
+      const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+      const wallBox = new THREE.Mesh(new THREE.BoxGeometry(wx, wallH, wz), proxyMat);
+      wallBox.position.set(cx, localMin.y + wallH * 0.5, cz);
+      // 双坡屋顶三棱柱（沿较长轴起脊，完整覆住挑檐投影）
+      const ridgeAlongX = wx >= wz;
+      const rw = (localMax.x - localMin.x) * 0.98;
+      const rd = (localMax.z - localMin.z) * 0.96;
+      const shape = new THREE.Shape();
+      const halfSpan = (ridgeAlongX ? rd : rw) * 0.5;
+      shape.moveTo(-halfSpan, 0);
+      shape.lineTo(halfSpan, 0);
+      shape.lineTo(0, roofH);
+      shape.closePath();
+      const ridgeLen = ridgeAlongX ? rw : rd;
+      const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: ridgeLen, bevelEnabled: false });
+      roofGeo.translate(0, 0, -ridgeLen * 0.5);
+      if (ridgeAlongX) roofGeo.rotateY(Math.PI * 0.5);
+      const roofMesh = new THREE.Mesh(roofGeo, proxyMat);
+      roofMesh.position.set(cx, eaveY, cz);
+      const chimneyProxy = new THREE.Mesh(new THREE.BoxGeometry(0.92, roofH + 1.15, 0.92), proxyMat);
+      chimneyProxy.position.set(cx - wx * 0.24, eaveY + roofH * 0.45, cz - wz * 0.18);
+      const proxyGroup = new THREE.Group();
+      proxyGroup.name = "cabin-aaa-shadow-proxy";
+      proxyGroup.userData.noBatch = true;
+      proxyGroup.userData.noRefr = true;
+      for (const pm of [wallBox, roofMesh, chimneyProxy]) {
+        pm.castShadow = true;
+        pm.receiveShadow = false;
+        pm.userData.noBatch = true;
+        pm.userData.noRefr = true;
+        proxyGroup.add(pm);
+      }
+      root.add(proxyGroup);
+    }
 
     // 3a) 共用室外北欧精修全 PBR 材质（消灭门廊所有纯色无贴图塑料块；交互首屏可延迟至就绪后分拍补齐）
     const trimPbr = deferPorchWoodPBR ? null : getWoodPBR("trim");

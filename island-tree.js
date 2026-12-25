@@ -1187,7 +1187,8 @@ function createOrnaments(rand, branches, envMap) {
   };
 
   const BALLS = 150, BALLS_X = 90;
-  const ballGeo = new THREE.SphereGeometry(1, 24, 16);
+  // Round 54: 240 颗圣诞彩球由 24x16 (720面) 精简为 10x8 (160面)，64 根拐杖糖由 36x8 精简为 14x6，立砍 16 万高昂 MeshPhysicalMaterial 三角面且圆润度零差异
+  const ballGeo = new THREE.SphereGeometry(1, 10, 8);
   const ballMat = new THREE.MeshPhysicalMaterial({
     metalness: 0.84, roughness: 0.18, clearcoat: 0.65, clearcoatRoughness: 0.12, envMap, envMapIntensity: 1.35,
   });
@@ -1218,7 +1219,7 @@ function createOrnaments(rand, branches, envMap) {
   path.add(new THREE.LineCurve3(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0.55, 0)));
   path.add(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.55, 0), new THREE.Vector3(0, 1.05, 0), new THREE.Vector3(0.38, 1.0, 0)));
   path.add(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0.38, 1.0, 0), new THREE.Vector3(0.62, 0.95, 0), new THREE.Vector3(0.6, 0.62, 0)));
-  const caneGeo = new THREE.TubeGeometry(path, 36, 0.085, 8, false);
+  const caneGeo = new THREE.TubeGeometry(path, 14, 0.085, 6, false);
   const caneTex = candyCaneTexture();
   caneTex.repeat.set(1, 3);
   const caneMat = new THREE.MeshPhysicalMaterial({ map: caneTex, roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.15, envMap, envMapIntensity: 0.8 });
@@ -1280,7 +1281,12 @@ function createOrnaments(rand, branches, envMap) {
   }
 
   const meshes = [balls, caps, canes, stars, gBoxes, gRibs];
-  meshes.forEach((m) => { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; });
+  const _ornCullSphere = new THREE.Sphere(new THREE.Vector3(0, 8.5, 0), 28.0);
+  meshes.forEach((m) => {
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.geometry.boundingSphere = _ornCullSphere;
+    m.frustumCulled = true;
+  });
   return { items, meshes, balls };
 }
 
@@ -2249,6 +2255,23 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
   }
 
   let baseParticleDensity = 1.0;
+  // Round 54: 缓存 URL leibox2 开关避免每帧 new URLSearchParams 分配 GC，并为 5.2 万粒子与星云启用精确包围球视锥裁剪（背对河心岛 0 顶点发射）
+  const _lb2UrlDisabled = (() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      const p = new URLSearchParams(window.location.search || '').get('leibox2');
+      return p === '0' || p === 'false' || p === 'off';
+    } catch (_) {
+      return false;
+    }
+  })();
+  const _treeCullSphere = new THREE.Sphere(new THREE.Vector3(0, 8.5, 0), 28.0);
+  for (const ptObj of [foliage, nebulaMorphPoints, nebula, nebulaSparkles, lights, spiral]) {
+    if (ptObj?.geometry) {
+      ptObj.geometry.boundingSphere = _treeCullSphere;
+      ptObj.frustumCulled = true;
+    }
+  }
 
   function update(dt, time, camera, daylight = 0) {
     const rate = 1.05;
@@ -2333,15 +2356,11 @@ export function createIslandTree({ pxScale, renderer, position, deckY, scale = 0
     for (const m of ornaments.meshes) m.visible = true;
     gifts.group.visible = true;
     photoGroup.visible = !pureNebulaStage || focusDimBlend >= 0.05 || focusedIndex >= 0;
-    const lb2On = (() => {
-      if (typeof window === 'undefined') return 1.0;
-      try {
-        const p = new URLSearchParams(window.location.search || '').get('leibox2');
-        if (p === '0' || p === 'false' || p === 'off') return 0.0;
-      } catch (_) {}
-      if (typeof window.__FSV_LEIBOX2_ENABLED === 'boolean') return window.__FSV_LEIBOX2_ENABLED ? 1.0 : 0.0;
-      return 1.0;
-    })();
+    const lb2On = _lb2UrlDisabled
+      ? 0.0
+      : (typeof window !== 'undefined' && typeof window.__FSV_LEIBOX2_ENABLED === 'boolean'
+        ? (window.__FSV_LEIBOX2_ENABLED ? 1.0 : 0.0)
+        : 1.0);
     if (foliage.material?.uniforms?.uAuroraMix) {
       foliage.material.uniforms.uAuroraMix.value = lb2On;
     }

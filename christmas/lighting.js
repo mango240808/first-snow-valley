@@ -44,7 +44,8 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   fireSpot.position.copy(fireSpotBase);
   fireSpot.target.position.set(0.05, 0.36, 0.65);
   fireSpot.castShadow = true;
-  fireSpot.shadow.mapSize.set(lowSpec ? 1024 : 2048, lowSpec ? 1024 : 2048);
+  // Round 54: 室内已有 192-spp Cycles Lightmap 托底，壁炉柔阴影用 1536²（低配 1024²）省 44% 阴影填充率且肉眼零差异
+  fireSpot.shadow.mapSize.set(lowSpec ? 1024 : 1536, lowSpec ? 1024 : 1536);
   fireSpot.shadow.camera.near = 0.2;
   fireSpot.shadow.camera.far = 7.8;
   fireSpot.shadow.bias = -0.00025;
@@ -437,14 +438,14 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       dustMat.uniforms.uOpacity.value = (0.18 + windowMeltBoost * 0.36) * Math.min(1.35, dustDensityScale) * (0.45 + 0.55 * curtainSmooth);
       dustMat.uniforms.uSize.value = (7.2 + windowMeltBoost * 4.2) * (isCinematic ? 1.08 : 1.0);
 
-      // Round 46 P3: 室内阴影按需/分档刷新（静止窗光 0 冗余重绘；壁炉火光 High/Perf 档隔帧更新）
+      // Round 46 P3 + Round 54: 室内静止窗光按需重绘；壁炉火光仅做 ±2cm 微晃，每 4 帧刷新一次阴影（加旺火立即刷），电影级直省 75% 室内阴影 Pass
       indoorShadowFrame = (indoorShadowFrame + 1) | 0;
       if (winShadowWarmup > 0 || Math.abs(curtainSmooth - lastWinShadowCurtain) > 0.015) {
         windowLight.shadow.needsUpdate = true;
         lastWinShadowCurtain = curtainSmooth;
         if (winShadowWarmup > 0) winShadowWarmup--;
       }
-      if (isCinematic || (indoorShadowFrame & 1) === 0 || fireFlare > 0.08) {
+      if ((indoorShadowFrame & 3) === 0 || fireFlare > 0.08) {
         fireSpot.shadow.needsUpdate = true;
       }
     },

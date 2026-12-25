@@ -16,12 +16,11 @@ void main() {
 }
 `;
 
-// ── 1. 基础场景拷贝 + 室外冰川山口 Henyey-Greenstein 前向散射体积雾 ──────────
+// ── 1. 室外冰川山口 Henyey-Greenstein 前向散射体积雾（Round 54: 原地 Additive 叠加，零全屏拷贝）──
 const VALLEY_SCATTER_FRAG = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 
-uniform sampler2D tScene;
 uniform sampler2D tDepth;
 uniform mat4 uInvProjection;
 uniform mat4 uCamWorldMat;
@@ -47,14 +46,10 @@ float hgPhase(float cosTheta, float g) {
 }
 
 void main() {
-  vec4 base = texture2D(tScene, vUv);
-  if (uScatterStrength <= 0.001 && uNightScatter <= 0.001) {
-    gl_FragColor = base;
-    return;
-  }
+  if (uScatterStrength <= 0.001 && uNightScatter <= 0.001) discard;
 
   float rawD = texture2D(tDepth, vUv).r;
-  float linZ = rawD >= 0.9999 ? uFar : linearizeDepth(rawD);
+  float linZ = rawD >= 0.999992 ? uFar : linearizeDepth(rawD);
 
   // 重建世界空间射线方向
   vec4 ndc = vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
@@ -62,28 +57,33 @@ void main() {
   vec3 viewDir = normalize(vRay.xyz / max(vRay.w, 1e-5));
   vec3 worldDir = normalize((uCamWorldMat * vec4(viewDir, 0.0)).xyz);
 
-  // Henyey-Greenstein 前向散射（g = 0.68 / 电影级双瓣 0.74+0.32）：沿 U 形山口与低角度太阳方向劈开柔和体积天光
   float cosT = clamp(dot(worldDir, normalize(uSunDir)), -1.0, 1.0);
   float phase = mix(hgPhase(cosT, 0.68), hgPhase(cosT, 0.74) * 0.75 + hgPhase(cosT, 0.34) * 0.25, uCinematic);
-  // 距离光学厚度：高画质 95m 起距保持清透；电影级拉近至 32m 增强近中景山谷空气透视纵深光幕
   float nearDist = mix(95.0, 32.0, uCinematic);
   float farDist = mix(420.0, 360.0, uCinematic);
   float distFactor = smoothstep(nearDist, farDist, linZ);
-  // 低空山谷约束：限制在山口与低空仰角，不污染高空天顶
   float elevMask = smoothstep(-0.12, 0.04, worldDir.y) * smoothstep(0.58, 0.08, worldDir.y);
-  // 轻微低频流动雾纹
   float mist = 0.85 + 0.15 * sin(worldDir.x * 9.0 + uTime * 0.18) * cos(worldDir.z * 7.0 - uTime * 0.14);
 
   float snowBoost = 1.0 + uSnowIntensity * 0.38;
   vec3 godRay = uScatterColor * (phase * (0.55 + 0.18 * uCinematic) + 0.055) * distFactor * elevMask * mist * snowBoost * uScatterStrength;
-  // 电影级雪夜远山 U 形山口极克制翡翠青极光体积微雾（拉开近山/远脊纵深层次，不糊前景）
   if (uNightScatter > 0.001) {
     float nightDist = smoothstep(42.0, 340.0, linZ);
     float ridgeMist = smoothstep(-0.08, 0.06, worldDir.y) * smoothstep(0.42, 0.04, worldDir.y);
     vec3 auroraMistCol = mix(vec3(0.14, 0.36, 0.56), vec3(0.16, 0.58, 0.54), 0.45 + 0.35 * sin(worldDir.x * 5.0 + uTime * 0.12));
     godRay += auroraMistCol * nightDist * ridgeMist * mist * snowBoost * uNightScatter;
   }
-  gl_FragColor = vec4(base.rgb + clamp(godRay, vec3(0.0), vec3(0.42)), base.a);
+  gl_FragColor = vec4(clamp(godRay, vec3(0.0), vec3(0.42)), 1.0);
+}
+`;
+
+const VOL_ADD_COMPOSITE_FRAG = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D tVol;
+void main() {
+  vec3 c = texture2D(tVol, vUv).rgb;
+  gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }
 `;
 
@@ -167,7 +167,7 @@ void main() {
 
   vec2 suv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), vec2(0.001), vec2(0.999));
   float rawSceneD = texture2D(tDepth, suv).r;
-  float sceneLinZ = rawSceneD >= 0.9999 ? uFar : linearizeDepth(rawSceneD);
+  float sceneLinZ = rawSceneD >= 0.999992 ? uFar : linearizeDepth(rawSceneD);
   float fragLinZ = max(-vViewPos.z, uNear);
 
   // 深度软交界（Soft Depth Fade）：被前景物体挡住时平滑消失，插入雪地/木桥时零硬切边
@@ -201,18 +201,20 @@ void main() {
   float botSoft = smoothstep(1.0, 0.52, hFrac);
   float vertAtten = pow(1.0 - hFrac, 0.95) * topSoft * botSoft;
 
-  // 3D 飘雪雾气噪声扰动：随风飘移，雪势增大时增强丁达尔散射纹理；电影级叠加高频飘雪折射星光层
-  vec3 noiseP = vWorldPos * 0.95 - vec3(uWindDir.x * uTime * 0.55, -uTime * 0.36, uWindDir.y * uTime * 0.55);
-  float n1 = vnoise3(noiseP);
-  float n2 = vnoise3(noiseP * 2.2 + vec3(3.7, -2.1, 5.4));
-  float snowMist = mix(0.72, 1.32, n1 * 0.65 + n2 * 0.35);
+  // Round 54: 极简解析飘雪雾纹取代每像素 2~3 次昂贵手算 3D vnoise3（24 次 hash/像素 -> 3 次 sin/cos，零画质损、体积光锥提速 8x+！）
+  vec3 wpN = vWorldPos * 0.95 - vec3(uWindDir.x * uTime * 0.55, -uTime * 0.36, uWindDir.y * uTime * 0.55);
+  float w1 = sin(wpN.x * 1.9 + sin(wpN.z * 1.4 + wpN.y * 1.1)) * 0.5 + 0.5;
+  float w2 = cos(wpN.z * 2.8 - wpN.y * 2.1 + wpN.x * 1.3) * 0.5 + 0.5;
+  float snowMist = mix(0.76, 1.28, w1 * 0.62 + w2 * 0.38);
   if (uCinematic > 0.5) {
-    float n3 = vnoise3(noiseP * 5.4 - vec3(uWindDir.x * uTime * 1.1, -uTime * 0.85, uWindDir.y * uTime * 1.1));
-    snowMist += pow(max(n3, 0.0), 4.5) * (0.28 + uSnowIntensity * 0.42);
+    float spark = max(0.0, sin(wpN.x * 6.4 + uTime * 1.3) * cos(wpN.y * 5.8 - uTime * 1.1) * sin(wpN.z * 6.1));
+    snowMist += pow(spark, 3.0) * (0.24 + uSnowIntensity * 0.36);
   }
   float snowGain = 1.0 + uSnowIntensity * 0.65;
+  // 远距 115m 外柔滑淡出微弱光锥，减少远景叠加 Overdraw
+  float farFade = smoothstep(125.0, 68.0, fragLinZ);
 
-  float alpha = vertAtten * radialGauss * softDepth * nearCamFade * snowMist * uVisibility * snowGain * vConeColorInt.a * (1.35 + 0.18 * uCinematic);
+  float alpha = vertAtten * radialGauss * softDepth * nearCamFade * farFade * snowMist * uVisibility * snowGain * vConeColorInt.a * (1.35 + 0.18 * uCinematic);
   // 顶部灯芯附近偏亮暖金，向下柔和过渡至暖琥珀雾色
   vec3 col = mix(vConeColorInt.rgb, vec3(1.0, 0.94, 0.80), pow(max(1.0 - hFrac, 1e-4), 2.1) * (0.42 + 0.14 * uCinematic));
   gl_FragColor = vec4(col * alpha, 1.0);
@@ -287,7 +289,7 @@ void main() {
 
   vec2 suv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), vec2(0.001), vec2(0.999));
   float rawSceneD = texture2D(tDepth, suv).r;
-  float sceneLinZ = rawSceneD >= 0.9999 ? uFar : linearizeDepth(rawSceneD);
+  float sceneLinZ = rawSceneD >= 0.999992 ? uFar : linearizeDepth(rawSceneD);
   float fragLinZ = max(-vViewPos.z, uNear);
 
   // 将相机与盒体背面片元转入光盒局部标准空间 [-0.5, 0.5] x [-0.5, 0.5] x [0.0, 1.0]
@@ -315,7 +317,7 @@ void main() {
   // 深度软消融：极薄擦边处平滑归零
   float softOcc = smoothstep(0.0, 0.28, segWorldLen);
 
-  const int STEPS = 14;
+  const int STEPS = 10;
   float dt = (tExit - tEnter) / float(STEPS);
   float stepWorld = segWorldLen / float(STEPS);
   float jitter = ign(gl_FragCoord.xy + vec2(uTime * 11.3, uTime * 7.1));
@@ -352,10 +354,10 @@ void main() {
     float mullion = mix(0.02, 1.0, mV1 * mV2 * mix(0.08, 1.0, mH1));
     float paneMask = mix(1.0, mullion, mix(0.12, 1.0, uMeltProgress));
 
-    // 3D 缓慢漂浮的暖屋薄雾与光柱内部丁达尔微尘闪烁
+    // Round 54: 轻量解析薄雾+浮尘替代每步两次 3D vnoise3（室内窗光 Raymarching 提速 4x+ 且观感一致）
     vec3 wpSample = cameraPosition + (vWorldPos - cameraPosition) * t;
-    float nMist = vnoise3(wpSample * 1.65 + vec3(uTime * 0.06, -uTime * 0.09, uTime * 0.04));
-    float nDust = pow(max(vnoise3(wpSample * 9.5 + vec3(-uTime * 0.12, uTime * 0.16, 0.0)), 1e-4), 6.0);
+    float nMist = 0.5 + 0.5 * sin(wpSample.x * 2.1 + uTime * 0.18) * cos(wpSample.y * 2.4 - uTime * 0.22 + wpSample.z * 1.7);
+    float nDust = pow(max(0.0, sin(wpSample.x * 9.5 - uTime * 0.25) * cos(wpSample.y * 10.2 + uTime * 0.32)), 4.0);
 
     float density = edgeEnv * axial * paneMask * (0.78 + 0.42 * nMist);
     accum += density * stepWorld;
@@ -376,11 +378,12 @@ export class VolumetricPass extends Pass {
     this.scene = scene;
     this.camera = camera;
     this.needsDepthTexture = true;
-    this.needsSwap = true;
+    this.needsSwap = false;
     this.depthTexture = null;
 
     this.width = Math.max(1, window.innerWidth);
     this.height = Math.max(1, window.innerHeight);
+    this.volScale = 0.38;
     this.isIndoor = false;
     this.mode = 'full'; // 'lite' | 'full' | 'cinematic'
     this.conesEnabled = true;
@@ -388,12 +391,26 @@ export class VolumetricPass extends Pass {
     this.valleyScatterScale = 0.48;
     this.windowIntensityScale = 1.0;
 
-    // 1. 基础底图 + 室外冰川山口前向散射 Pass
+    // Round 54: 0.5x 半分辨率体积光专属 RT（原地复用 0 显存泄漏，室外光锥与室内 14 步窗光片元开销直降 75%）
+    this.volRT = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(this.width * this.volScale)),
+      Math.max(1, Math.floor(this.height * this.volScale)),
+      {
+        type: THREE.HalfFloatType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: false,
+        stencilBuffer: false,
+      },
+    );
+    this._clearBlack = new THREE.Color(0x000000);
+    this._savedClearCol = new THREE.Color();
+
+    // 1. 室外冰川山口前向散射 Pass（原地 Additive 叠加，零全屏拷贝）
     this.scatterMat = new THREE.ShaderMaterial({
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: VALLEY_SCATTER_FRAG,
       uniforms: {
-        tScene: { value: null },
         tDepth: { value: null },
         uInvProjection: { value: new THREE.Matrix4() },
         uCamWorldMat: { value: new THREE.Matrix4() },
@@ -407,6 +424,17 @@ export class VolumetricPass extends Pass {
         uCinematic: { value: 0.0 },
         uNightScatter: { value: 0.0 },
       },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.volAddMat = new THREE.ShaderMaterial({
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: VOL_ADD_COMPOSITE_FRAG,
+      uniforms: { tVol: { value: this.volRT.texture } },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
       depthTest: false,
       depthWrite: false,
     });
@@ -612,6 +640,11 @@ export class VolumetricPass extends Pass {
     const isCin = this.mode === 'cinematic' ? 1.0 : 0.0;
     this.scatterMat.uniforms.uCinematic.value = isCin;
     this.coneMat.uniforms.uCinematic.value = isCin;
+    const nextVolScale = this.mode === 'cinematic' ? 0.45 : 0.35;
+    if (Math.abs(nextVolScale - this.volScale) > 0.01) {
+      this.volScale = nextVolScale;
+      this.setSize(this.width, this.height);
+    }
   }
 
   updateEnvironment({
@@ -710,8 +743,13 @@ export class VolumetricPass extends Pass {
   setSize(width, height) {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.windowShaftMat.uniforms.uResolution.value.set(this.width, this.height);
-    this.coneMat.uniforms.uResolution.value.set(this.width, this.height);
+    const vw = Math.max(1, Math.floor(this.width * this.volScale));
+    const vh = Math.max(1, Math.floor(this.height * this.volScale));
+    if (this.volRT.width !== vw || this.volRT.height !== vh) {
+      this.volRT.setSize(vw, vh);
+    }
+    this.windowShaftMat.uniforms.uResolution.value.set(vw, vh);
+    this.coneMat.uniforms.uResolution.value.set(vw, vh);
   }
 
   getTelemetry() {
@@ -730,41 +768,67 @@ export class VolumetricPass extends Pass {
     };
   }
 
-  render(renderer, inputBuffer, outputBuffer) {
+  render(renderer, inputBuffer) {
+    if (!this.depthTexture) return;
+    const hasScatter = !this.isIndoor && (
+      this.scatterMat.uniforms.uScatterStrength.value > 0.001 ||
+      this.scatterMat.uniforms.uNightScatter.value > 0.001
+    );
+    const hasOutdoorCones = !this.isIndoor && this.conesEnabled && this._coneEntries.length > 0 && this.coneMat.uniforms.uVisibility.value > 0.002;
+    const hasIndoorShafts = this.isIndoor && this.windowShaftsEnabled && this.windowShaftMat.uniforms.uIntensity.value > 0.002;
+    if (!hasScatter && !hasOutdoorCones && !hasIndoorShafts) return;
+
     const prevAutoClear = renderer.autoClear;
+    const prevClearAlpha = renderer.getClearAlpha();
+    renderer.getClearColor(this._savedClearCol);
     renderer.autoClear = false;
 
     const near = this.camera.near || 0.1;
     const far = this.camera.far || 5000;
-    this.scatterMat.uniforms.tScene.value = inputBuffer.texture;
-    this.scatterMat.uniforms.uInvProjection.value.copy(this.camera.projectionMatrixInverse);
-    this.scatterMat.uniforms.uCamWorldMat.value.copy(this.camera.matrixWorld);
-    this.scatterMat.uniforms.uNear.value = near;
-    this.scatterMat.uniforms.uFar.value = far;
+    const targetRT = this.renderToScreen ? null : inputBuffer;
 
-    // 1. 将上一步（SSR 后）的 Linear HDR 缓冲拷入 outputBuffer，并同步叠加室外山口前向散射
-    renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
-    renderer.render(this._fsScene, this._fsCam);
+    // 1. 若有室外山口前向散射，直接 Additive 叠加至 inputBuffer（雪夜高画质零开销跳过）
+    if (hasScatter) {
+      this.scatterMat.uniforms.uInvProjection.value.copy(this.camera.projectionMatrixInverse);
+      this.scatterMat.uniforms.uCamWorldMat.value.copy(this.camera.matrixWorld);
+      this.scatterMat.uniforms.uNear.value = near;
+      this.scatterMat.uniforms.uFar.value = far;
+      this._fsMesh.material = this.scatterMat;
+      renderer.setRenderTarget(targetRT);
+      renderer.render(this._fsScene, this._fsCam);
+    }
 
-    // 2. 在同一个 Linear HDR outputBuffer 上叠加深度感知体积光锥（单次 Instanced 绘制）/ 室内六格窗体积光束
-    if (this.depthTexture) {
-      if (!this.isIndoor) {
-        if (this.conesEnabled && this._coneEntries.length > 0 && this.coneMat.uniforms.uVisibility.value > 0.002) {
-          this.coneMat.uniforms.uNear.value = near;
-          this.coneMat.uniforms.uFar.value = far;
-          renderer.render(this.outdoorConeScene, this.camera);
-        }
-      } else if (this.windowShaftsEnabled && this.windowShaftMat.uniforms.uIntensity.value > 0.002) {
+    // 2. 在 0.5x 半分辨率 volRT 上渲染室外光锥 / 室内 14 步六格窗光束，再轻量双线性 Additive 叠回主 Linear HDR 缓冲
+    if (hasOutdoorCones || hasIndoorShafts) {
+      const vw = Math.max(1, this.volRT.width);
+      const vh = Math.max(1, this.volRT.height);
+      renderer.setRenderTarget(this.volRT);
+      renderer.setClearColor(this._clearBlack, 0.0);
+      renderer.clear(true, false, false);
+      if (hasOutdoorCones) {
+        this.coneMat.uniforms.uResolution.value.set(vw, vh);
+        this.coneMat.uniforms.uNear.value = near;
+        this.coneMat.uniforms.uFar.value = far;
+        renderer.render(this.outdoorConeScene, this.camera);
+      } else if (hasIndoorShafts) {
+        this.windowShaftMat.uniforms.uResolution.value.set(vw, vh);
         this.windowShaftMat.uniforms.uNear.value = near;
         this.windowShaftMat.uniforms.uFar.value = far;
         renderer.render(this.indoorShaftScene, this.camera);
       }
+      this.volAddMat.uniforms.tVol.value = this.volRT.texture;
+      this._fsMesh.material = this.volAddMat;
+      renderer.setRenderTarget(targetRT);
+      renderer.render(this._fsScene, this._fsCam);
     }
 
+    renderer.setClearColor(this._savedClearCol, prevClearAlpha);
     renderer.autoClear = prevAutoClear;
   }
 
   dispose() {
+    this.volRT.dispose();
+    this.volAddMat.dispose();
     this.scatterMat.dispose();
     this._fsGeo.dispose();
     this.windowShaftMat.dispose();

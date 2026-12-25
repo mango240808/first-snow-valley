@@ -417,10 +417,11 @@ export async function loadEnvRealisticKit({ renderer = null, timeoutMs = 12000 }
 
         foliageLods = [f0, f1, f2, f2];
         trunkLods = [t0, t1, t2, null];
-        snowLods = [s0, s1, s2, s2];
+        // Round 54: 560m+ 远山 LOD3 树冠在屏上仅数像素，省去独立 SnowCap Draw Call 与片元采样（由 envTreeFrag 远山雾凇统一呈现）
+        snowLods = [s0, s1, s2, null];
         cinematicFoliageLods = [f0, f1, f2, f2];
         cinematicTrunkLods = [t0, t1, t2, t2];
-        cinematicSnowLods = [s0, s1, s2, s2];
+        cinematicSnowLods = [s0, s1, s2, null];
       } else {
         const baseFarGeo = rawFoliageLods[Math.min(2, rawFoliageLods.length - 1)];
         const farLod2 = hasV4Meta

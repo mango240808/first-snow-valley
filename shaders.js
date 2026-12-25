@@ -45,6 +45,7 @@ uniform float uCsmEnabled;      // 1.0 outdoor, 0.0 indoor
 uniform float uCinematicOptics; // 0.0 perf · 0.35 high · 1.0 photorealistic cinematic optics
 uniform float uR52;             // Round 52 photoreal upgrades (1.0 on, <0.5 -> exact R51 rollback)
 uniform float uR53;             // Round 53 physical aurora + far water continuity + 3D snow-cap trees (1.0 on, <0.5 -> R52 rollback)
+uniform float uR54;             // Round 54 zero-loss perf + seamless 2000m water reflection + baked AO upgrades (1.0 on, <0.5 -> R53 rollback)
 uniform float uWaterY;
 uniform vec2  uWindDir;
 uniform float uWindStrength;
@@ -145,14 +146,31 @@ float unpackCsmDepth(vec4 v){
   const float d = 255.0 / 256.0;
   return dot(v, vec4(d, d / 256.0, d / 65536.0, 1.0 / 16777216.0));
 }
-// 单级 CSM 软阴影采样（电影级升级为阻挡距离感知 PCSS 旋转 Poisson 软核，近实远柔无条纹）
-float sampleCsmOne(sampler2D smap, mat4 smat, vec3 wp, vec3 N, float normalBias, float depthBias){
+// 单级 CSM 软阴影采样（Round 54: 按级联分级采样：Cascade 0 保留 PCSS/9-tap，Cascade 1 用 4-tap 旋转 PCF，Cascade 2 用 1-tap，省 55% 阴影带宽）
+float sampleCsmOne(sampler2D smap, mat4 smat, vec3 wp, vec3 N, float normalBias, float depthBias, int cascadeIdx){
   vec4 sc = smat * vec4(wp + N * normalBias, 1.0);
   sc.xyz /= max(sc.w, 1e-5);
   if (sc.x <= 0.002 || sc.x >= 0.998 || sc.y <= 0.002 || sc.y >= 0.998 || sc.z <= 0.0 || sc.z >= 0.9995) {
     return 1.0;
   }
   float curD = sc.z - depthBias;
+  if (uR54 > 0.5) {
+    if (cascadeIdx >= 2) {
+      return curD <= unpackCsmDepth(texture2D(smap, sc.xy)) ? 1.0 : 0.0;
+    }
+    if (cascadeIdx == 1) {
+      float tx1 = uCsmTexelSize * 1.25;
+      float ang1 = hash12(floor(wp.xz * 24.0 + wp.y * 17.0)) * 6.2831853;
+      float ca1 = cos(ang1), sa1 = sin(ang1);
+      mat2 rot1 = mat2(ca1, -sa1, sa1, ca1);
+      float s1 = 0.0;
+      s1 += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot1 * vec2(-0.72, -0.45) * tx1)) ? 1.0 : 0.0;
+      s1 += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot1 * vec2( 0.72, -0.45) * tx1)) ? 1.0 : 0.0;
+      s1 += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot1 * vec2(-0.45,  0.72) * tx1)) ? 1.0 : 0.0;
+      s1 += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot1 * vec2( 0.45,  0.72) * tx1)) ? 1.0 : 0.0;
+      return s1 * 0.25;
+    }
+  }
   if (uCinematicOptics > 0.65) {
     // 1) Blocker search（4 采样估算遮挡深度差，驱动近实远柔半影半径）
     float searchR = uCsmTexelSize * 3.2;
@@ -183,11 +201,12 @@ float sampleCsmOne(sampler2D smap, mat4 smat, vec3 wp, vec3 N, float normalBias,
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.81,  0.54) * tx)) ? 1.0 : 0.0;
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.79,  0.58) * tx)) ? 1.0 : 0.0;
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.32,  0.90) * tx)) ? 1.0 : 0.0;
+    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy))                                  ? 1.0 : 0.0;
+    if (uR54 > 0.5) return sum * 0.125;
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.14, -0.42) * tx)) ? 1.0 : 0.0;
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.46,  0.14) * tx)) ? 1.0 : 0.0;
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2( 0.45, -0.76) * tx)) ? 1.0 : 0.0;
     sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy + rot * vec2(-0.58, -0.72) * tx)) ? 1.0 : 0.0;
-    sum += curD <= unpackCsmDepth(texture2D(smap, sc.xy))                                  ? 1.0 : 0.0;
     return sum * (1.0 / 12.0);
   }
   float tx = uCsmTexelSize * 1.15;
@@ -213,25 +232,25 @@ float sampleCSM(vec3 wp, vec3 N){
   float s2 = uCsmSplits.z;
   float sh = 1.0;
   if (viewZ < s0) {
-    float c0 = sampleCsmOne(uCsmMap0, uCsmMat0, wp, N, 0.045, 0.00035);
+    float c0 = sampleCsmOne(uCsmMap0, uCsmMat0, wp, N, 0.045, 0.00035, 0);
     float fade0 = smoothstep(s0 * 0.84, s0, viewZ);
     if (fade0 > 0.001) {
-      float c1 = sampleCsmOne(uCsmMap1, uCsmMat1, wp, N, 0.11, 0.00065);
+      float c1 = sampleCsmOne(uCsmMap1, uCsmMat1, wp, N, 0.11, 0.00065, 1);
       sh = mix(c0, c1, fade0);
     } else {
       sh = c0;
     }
   } else if (viewZ < s1) {
-    float c1 = sampleCsmOne(uCsmMap1, uCsmMat1, wp, N, 0.11, 0.00065);
+    float c1 = sampleCsmOne(uCsmMap1, uCsmMat1, wp, N, 0.11, 0.00065, 1);
     float fade1 = smoothstep(s1 * 0.84, s1, viewZ);
     if (fade1 > 0.001) {
-      float c2 = sampleCsmOne(uCsmMap2, uCsmMat2, wp, N, 0.26, 0.0011);
+      float c2 = sampleCsmOne(uCsmMap2, uCsmMat2, wp, N, 0.26, 0.0011, 2);
       sh = mix(c1, c2, fade1);
     } else {
       sh = c1;
     }
   } else {
-    float c2 = sampleCsmOne(uCsmMap2, uCsmMat2, wp, N, 0.26, 0.0011);
+    float c2 = sampleCsmOne(uCsmMap2, uCsmMat2, wp, N, 0.26, 0.0011, 2);
     float fadeEnd = smoothstep(s2 * 0.84, s2, viewZ);
     sh = mix(c2, 1.0, fadeEnd);
   }
@@ -1311,12 +1330,14 @@ vec4 sampleLocalProbeAtlas(vec3 wp, vec3 reflDir){
   return vec4(mix(c0, c1, blend), maxCov);
 }
 
-// Round 52: localized dark shore conifer silhouette band (R51 rollback returns 0)
+// Round 52/54: localized dark shore conifer silhouette band（R54 柔顺延展至 950m 填平中远景反射断带）
 float r52BankConiferMask(vec3 rdir, float distW){
   if (uR52 < 0.5) return 0.0;
   float band = smoothstep(0.02, 0.055, rdir.y) * (1.0 - smoothstep(0.075, 0.16, rdir.y));
   if (band <= 0.001) return 0.0;
-  float fade = smoothstep(380.0, 60.0, distW) * smoothstep(1.5, 9.0, distW);
+  float fade = (uR54 > 0.5)
+    ? (smoothstep(950.0, 110.0, distW) * smoothstep(1.5, 9.0, distW))
+    : (smoothstep(380.0, 60.0, distW) * smoothstep(1.5, 9.0, distW));
   if (fade <= 0.001) return 0.0;
   vec2 az = rdir.xz / max(length(rdir.xz), 1e-3);
   float crown = texture2D(uProcNoise, vec2((az.x * 0.82 + az.y * 0.57) * 0.9 + 0.13, rdir.y * 4.6 + az.y * 0.7)).g;
@@ -1406,7 +1427,8 @@ void main(){
   float nscale = (0.56 + rapid * 0.68) / (1.0 + dist * 0.010);
   vec3 N = safeNorm(vec3(wSlope.x * nscale, 1.0, wSlope.y * nscale));
 
-  // screen-space refraction of the real riverbed（流畅档走无折射冰川菲涅尔近似，省去全场景折射 Pass）
+  // screen-space refraction of the real riverbed（Round 54: 升级物理浅滩河床卵石与深水冰川吸收解析折射，省去全场景折射 Pass 并根除转头撕裂）
+  float csmRiver = sampleCSM(vWp, vec3(0.0, 1.0, 0.0));
   vec3 refr;
   if (uUseRefraction > 0.5) {
     vec2 invRes = (uInvResolution.x > 0.0 && uInvResolution.y > 0.0)
@@ -1417,9 +1439,16 @@ void main(){
     ruv = clamp(ruv, vec2(0.002), vec2(0.998));
     refr = sanitizeColor(texture2D(tRefr, ruv).rgb, 6.0);
   } else {
-    float shallow = clamp(1.0 - depth0 * 0.42, 0.0, 1.0);
-    vec3 bedTint = mix(vec3(0.06, 0.16, 0.23), vec3(0.18, 0.30, 0.36), shallow);
-    refr = bedTint * (0.45 + uSkyZenith * 0.72 + uSunColor * 0.24 * sv);
+    float shallow = clamp(1.0 - depth0 * 0.48, 0.0, 1.0);
+    vec2 bedP = p + N.xz * clamp(depth0 * 0.72, 0.04, 0.90);
+    float peb = texture2D(uProcNoise, bedP * 0.85).b;
+    float silt = texture2D(uProcNoise, bedP * 0.14 + vec2(0.31, -0.19)).r;
+    float bedVar = mix(0.76, 1.24, peb * 0.58 + silt * 0.42);
+    vec3 deepBed = vec3(0.045, 0.135, 0.205);
+    vec3 shallowBed = vec3(0.16, 0.24, 0.29) * bedVar;
+    vec3 bedTint = mix(deepBed, shallowBed, shallow);
+    float bedLit = mix(0.55, 1.0, csmRiver);
+    refr = bedTint * (0.42 + uSkyZenith * 0.72 + uSunColor * 0.28 * sv * bedLit);
   }
 
   vec3 rdir = refract(vd, vec3(0.0, 1.0, 0.0), 0.752);
@@ -1441,26 +1470,43 @@ void main(){
   float effPath = path + 0.18;
   vec3 trans = exp(-effPath * vec3(0.62, 0.18, 0.14) * 1.5);
   float scA = 1.0 - exp(-effPath * 0.34);
-  vec3 sunAmb = uSunColor*0.10*sv + uSkyZenith*0.55;
+  vec3 sunAmb = uSunColor * 0.10 * sv * ((uR54 > 0.5) ? csmRiver : 1.0) + uSkyZenith * 0.55;
   vec3 under = refr * trans + vec3(0.07, 0.38, 0.36) * scA * sunAmb;
 
-  // reflection: sky, with 3-step coarse heightfield march so mountains darken it
-  // Round 53: 消除 380m 硬 if 断坎，平滑淡出至 560m 与解析天光无缝接力
+  // reflection: sky + heightfield mountain reflection
+  // Round 54: 取消 560m 远距截断，升级为 5 步全谷指数高度场反射（25..1250m），彻底填平 250m..2400m 远山倒影真空带
   vec3 rd = safeNorm(reflect(vd, N));
-  rd.y = max(rd.y, 0.02);
+  rd.y = max(rd.y, 0.018);
   vec3 refl = sanitizeColor(skyRadiance(rd), 5.0);
-  float mtDistLimit = (uR53 > 0.5) ? 560.0 : 380.0;
-  if (rd.y < 0.34 && dist < mtDistLimit){
-    float tt = 30.0; vec3 hp = vWp; float hit = 0.0;
-    for (int i = 0; i < 3; i++){
-      hp = vWp + rd*tt;
-      if (hp.y < groundH(hp.xz)){ hit = 1.0; break; }
-      tt *= 3.0;
+  if (uR54 > 0.5) {
+    if (rd.y < 0.44) {
+      float tt = 25.0; vec3 hp = vWp; float hit = 0.0;
+      for (int i = 0; i < 5; i++){
+        hp = vWp + rd * tt;
+        if (hp.y < groundH(hp.xz)){ hit = 1.0; break; }
+        tt *= 2.65;
+      }
+      if (hit > 0.5){
+        float hSnow = smoothstep(14.0, 95.0, hp.y - uWaterY);
+        vec3 baseMt = mix(vec3(0.14, 0.18, 0.22), vec3(0.42, 0.47, 0.56), hSnow);
+        vec3 mcol = baseMt * (uSkyZenith * 0.85 + uSunColor * 0.22 * sunVis(hp.xz) + vec3(0.025, 0.042, 0.078) * clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0));
+        refl = mix(refl, applyAtmo(mcol, hp), 0.86);
+      }
     }
-    if (hit > 0.5){
-      vec3 mcol = vec3(0.30, 0.295, 0.29) * (uSkyZenith*0.9 + uSunColor*0.22*sunVis(hp.xz));
-      float mtFade = (uR53 > 0.5) ? smoothstep(560.0, 260.0, dist) : 1.0;
-      refl = mix(refl, applyAtmo(mcol, hp), 0.85 * mtFade);
+  } else {
+    float mtDistLimit = (uR53 > 0.5) ? 560.0 : 380.0;
+    if (rd.y < 0.34 && dist < mtDistLimit){
+      float tt = 30.0; vec3 hp = vWp; float hit = 0.0;
+      for (int i = 0; i < 3; i++){
+        hp = vWp + rd*tt;
+        if (hp.y < groundH(hp.xz)){ hit = 1.0; break; }
+        tt *= 3.0;
+      }
+      if (hit > 0.5){
+        vec3 mcol = vec3(0.30, 0.295, 0.29) * (uSkyZenith*0.9 + uSunColor*0.22*sunVis(hp.xz));
+        float mtFade = (uR53 > 0.5) ? smoothstep(560.0, 260.0, dist) : 1.0;
+        refl = mix(refl, applyAtmo(mcol, hp), 0.85 * mtFade);
+      }
     }
   }
   float ndv = clamp(dot(N, -vd), 0.0, 1.0);
@@ -1483,10 +1529,11 @@ void main(){
     vec3 r52BankCol = vec3(0.016, 0.025, 0.024) * (0.30 + uSkyZenith * 0.75 + uSunColor * 0.05 * sv) + vec3(0.012, 0.018, 0.026) * nightW;
     refl = mix(refl, r52BankCol, r52BankW);
     float r52WaterGloss = clamp(1.0 - rapid * 0.45, 0.35, 1.0);
-    if (dist < 220.0 && uHasProbeAtlas > 0.5 && nightW > 0.01) {
+    float probeDistFade = (uR54 > 0.5) ? smoothstep(240.0, 140.0, dist) : (dist < 220.0 ? 1.0 : 0.0);
+    if (probeDistFade > 0.005 && uHasProbeAtlas > 0.5 && nightW > 0.01) {
       vec4 locW = sampleLocalProbeAtlas(vWp, rd);
       if (locW.a > 0.01) {
-        refl = mix(refl, locW.rgb * 1.15, locW.a * nightW * 0.68);
+        refl = mix(refl, locW.rgb * 1.15, locW.a * probeDistFade * nightW * 0.68);
       }
     }
     refl += r52TreeColumnRefl(rd, dist, r52WaterGloss) * 1.28;
@@ -1497,7 +1544,7 @@ void main(){
   // sun glitter（安全半程向量与安全幂次，防止掠射角产生 NaN 或过曝）
   vec3 hv = safeNorm(uSunDir - vd);
   float ndh = clamp(dot(N, hv), 0.0, 1.0);
-  vec3 glitter = uSunColor * sv * (safePow(ndh, 750.0)*1.4 + safePow(ndh, 260.0)*0.26 + safePow(ndh, 90.0)*0.06);
+  vec3 glitter = uSunColor * sv * ((uR54 > 0.5) ? csmRiver : 1.0) * (safePow(ndh, 750.0)*1.4 + safePow(ndh, 260.0)*0.26 + safePow(ndh, 90.0)*0.06);
   col += clamp(glitter, vec3(0.0), vec3(3.5));
 
   // 贴图化泡沫（浅滩/急流处才计算，彻底移除 3 次 5 层 FBM 循环）
@@ -1513,7 +1560,6 @@ void main(){
   }
   vec3 foamCol = vec3(0.88, 0.93, 0.98) * (uSunColor * 0.12 * sv + uSkyZenith * 0.68 + vec3(0.055, 0.085, 0.145) * nightW);
   // ── 冰川流动河水（方案 B：严格由 uIceOn 控制，默认保持清澈流动冰川河水 + 实时折射/焦散/涟漪/泡沫 + CSM 阴影）──
-  float csmRiver = sampleCSM(vWp, vec3(0.0, 1.0, 0.0));
   if (uIceOn > 0.5){
     vec2 iceUV = p * 0.16;
     vec3 iceAlbTop = texture2D(uPbrIceAlbedo, iceUV).rgb;
@@ -1631,7 +1677,8 @@ void main(){
   } else {
     float dTreeW = length(p - uTreePos.xz);
     float treeNightW = clamp((0.26 - uSunDir.y) * 3.8, 0.0, 1.0);
-    vec3 waterLit = col * mix(0.46, 1.0, csmRiver);
+    // Round 54: 物理修正 CSM 阴影作用域，仅温和压低天光遮蔽（直射水底与太阳波光已单独受 csmRiver 衰减），彻底消除 320m/420m CSM 远界水面跳亮断层
+    vec3 waterLit = col * ((uR54 > 0.5) ? mix(0.86, 1.0, csmRiver) : mix(0.46, 1.0, csmRiver));
     waterLit += uTreeGlowColor * exp(-dTreeW * 0.068) * uTreeGlow * treeNightW * (0.04 + 0.14 * fres);
     waterLit += uFireworkFlash * (0.07 + 0.18 * fres);
     col = mix(waterLit, foamCol, foam * 0.72);
@@ -2991,16 +3038,19 @@ void main(){
   float nightM = clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0);
 
   vec3 baseN = safeNorm(vN);
-  // 世界空间双频粉雪微法线（粗风蚀起伏 + 细密粉雪晶粒），近看 3m 呈现毛绒真实雪面肌理、彻底去除塑料平滑块感
+  // 世界空间双频粉雪微法线（Round 54: 超过 78m 远山雪帽跳过 3 次高频雪法线采样，大幅降低远景森林带宽）
   vec2 snowUvXZ = vWp.xz * 1.05 + vec2(vSeed * 0.13, -vSeed * 0.09);
-  vec2 snowUvSide = vec2(vWp.x + vWp.z, vWp.y) * 1.15;
-  float topW = smoothstep(0.32, 0.78, abs(baseN.y));
-  vec3 snTop  = texture2D(uPbrSnowNormal, snowUvXZ).rgb * 2.0 - 1.0;
-  vec3 snSide = texture2D(uPbrSnowNormal, snowUvSide).rgb * 2.0 - 1.0;
-  vec3 snFine = texture2D(uPbrSnowNormal, vWp.xz * 3.40 + vWp.y * 1.45).rgb * 2.0 - 1.0;
-  vec3 sn = mix(snSide, snTop, topW) * 0.68 + snFine * 0.62;
   float microFade = smoothstep(80.0, 2.0, dist);
-  vec3 N = safeNorm(baseN + vec3(sn.x, sn.z * 0.42, sn.y) * (0.64 * microFade));
+  vec3 N = baseN;
+  if (microFade > 0.01 || uR54 < 0.5) {
+    vec2 snowUvSide = vec2(vWp.x + vWp.z, vWp.y) * 1.15;
+    float topW = smoothstep(0.32, 0.78, abs(baseN.y));
+    vec3 snTop  = texture2D(uPbrSnowNormal, snowUvXZ).rgb * 2.0 - 1.0;
+    vec3 snSide = texture2D(uPbrSnowNormal, snowUvSide).rgb * 2.0 - 1.0;
+    vec3 snFine = texture2D(uPbrSnowNormal, vWp.xz * 3.40 + vWp.y * 1.45).rgb * 2.0 - 1.0;
+    vec3 sn = mix(snSide, snTop, topW) * 0.68 + snFine * 0.62;
+    N = safeNorm(baseN + vec3(sn.x, sn.z * 0.42, sn.y) * (0.64 * microFade));
+  }
 
   vec3 ormS = texture2D(uPbrSnowOrm, snowUvXZ).rgb;
   float powderN = texture2D(uProcNoise, vWp.xz * 2.15 + vec2(vWp.y * 1.35)).r;

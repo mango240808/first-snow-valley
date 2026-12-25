@@ -2684,7 +2684,8 @@ export function setupSnowValley(ctx) {
       snow.geometry.setDrawRange(0, drawCount);
       if (snow.spindrift) snow.spindrift.visible = snowMode !== "stopped" && externalSnowScale > 0.05;
 
-      if (snowStreaksEnabled) {
+      const showStreaks = snowStreaksEnabled && weather.streak > 0.005;
+      if (showStreaks) {
         const linePos = snow.lineGeo.attributes.position.array;
         const baseList = snow.base;
         const camX = camera.position.x, camY = camera.position.y + 2, camZ = camera.position.z;
@@ -2705,7 +2706,7 @@ export function setupSnowValley(ctx) {
         snow.lineGeo.attributes.position.needsUpdate = true;
       }
       snow.lineUniforms.uOpacity.value = weather.streak;
-      snow.lines.visible = snowStreaksEnabled && weather.streak > 0.005;
+      snow.lines.visible = showStreaks;
 
       // footprints（分级双通道靴印 + 跳跃落地双坑 + 统一踏雪音效与柔边雪粉 + 指数回雪与叙事联动）
       const justLanded = !wasGrounded && rig.player.grounded && !tween;

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r53b2';
+import * as SH from './shaders.js?v=20261225r54';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
-import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r53b2';
-import { setupSnowValley } from './snowvalley.js?v=20261225r53b1';
-import { buildCabin } from './cabin.js?v=20261224r51b3';
-import { createIslandTree } from './island-tree.js?v=20261223r36';
+import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r54';
+import { setupSnowValley } from './snowvalley.js?v=20261225r54';
+import { buildCabin } from './cabin.js?v=20261225r54';
+import { createIslandTree } from './island-tree.js?v=20261225r54';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
 import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
@@ -30,17 +30,17 @@ import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261225r52b2';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r51b4';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r54';
 import {
   createQualityManager,
   QUALITY_PRESETS,
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261225r53b1';
-import { SSRPass } from './ssr-pass.js?v=20261225r53b1';
+} from './quality.js?v=20261225r54';
+import { SSRPass } from './ssr-pass.js?v=20261225r54';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
-import { VolumetricPass } from './volumetrics.js?v=20261224r46';
+import { VolumetricPass } from './volumetrics.js?v=20261225r54';
 import { CinematicDofPass } from './dof-pass.js?v=20261225r52b1';
 import { CSM } from './vendor/addons/csm/CSM.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
@@ -89,6 +89,8 @@ const qs = new URLSearchParams(location.search);
 let r52Enabled = qs.get('r52') !== '0';
 // Round 53 总开关（?r53=0 精确回退 R52b2 基线：物理球壳极光 + 电影级远景水面连续 + SMAA 无感提帧）
 let r53Enabled = qs.get('r53') !== '0';
+// Round 54 总开关（?r54=0 精确回退 R53 基线：无损提帧 + 1m~2500m 无断层水面反射 + 室内外烘焙光影）
+let r54Enabled = qs.get('r54') !== '0';
 let BASE_ROAM_FOV = r52Enabled ? 45 : 55;
 const FAST_INIT_YIELD = qs.has('shot') || qs.has('norender');
 // 植被重摆 V2 与第 5 年稀疏化双回滚开关（?vegV2=0 可一键回滚原版散布；?vegY5=0 可关闭第 5 年稀疏化）
@@ -991,10 +993,15 @@ async function init(){
     uTime:        { value: 0 },
     uR52:         { value: r52Enabled ? 1.0 : 0.0 },
     uR53:         { value: r53Enabled ? 1.0 : 0.0 },
+    uR54:         { value: r54Enabled ? 1.0 : 0.0 },
     uValleyCoreMap:      { value: r52DummyValleyCoreTex },
     uValleyCoreBounds:   { value: new THREE.Vector4(-86.0, 60.0, 1.0 / 160.0, 1.0 / 128.0) },
     uHasValleyCoreMap:   { value: 0.0 },
     uValleyCoreWarmPeak: { value: 0.77 },
+    uDeckBridgeMap:      { value: r52DummyValleyCoreTex },
+    uDeckBridgeBounds:   { value: new THREE.Vector4(2.0, 110.0, 1.0 / 52.0, 1.0 / 28.0) },
+    uHasDeckBridgeMap:   { value: 0.0 },
+    uDeckBridgeWarmPeak: { value: 0.75 },
     uProbeAtlas:         { value: r52DummyProbeAtlasTex },
     uProbePos:           { value: r52ProbePosArr },
     uHasProbeAtlas:      { value: 0.0 },
@@ -1057,11 +1064,12 @@ async function init(){
   const withU = (extra) => Object.assign({}, U, extra);
   const COMMON = SH.COMMON;
 
-  // Round 52 Batch 2: 异步绑定室外核心区 Cycles 光照图（仅 ~22 KB，支持在线 fetch 与离线 window.__LIGHTMAP_ASSETS 双路径）
+  // Round 52 Batch 2 + Round 54 Batch 2: 异步绑定室外核心区与木桥/河心平台 Cycles 光照图（支持在线与离线双路径）
   let valleyCoreLightmapReady = false;
+  let deckBridgeLightmapReady = false;
   function loadValleyCoreLightmap() {
     const injectedLm = window.__LIGHTMAP_ASSETS || null;
-    const bindTex = (tex, vcMeta) => {
+    const cfgTex = (tex) => {
       tex.colorSpace = THREE.NoColorSpace;
       tex.flipY = false;
       tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -1070,7 +1078,10 @@ async function init(){
       tex.magFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
       tex.needsUpdate = true;
-      U.uValleyCoreMap.value = tex;
+      return tex;
+    };
+    const bindTex = (tex, vcMeta) => {
+      U.uValleyCoreMap.value = cfgTex(tex);
       if (vcMeta) {
         const minX = Number(vcMeta.minX ?? -86.0);
         const maxX = Number(vcMeta.maxX ?? 74.0);
@@ -1082,17 +1093,34 @@ async function init(){
       U.uHasValleyCoreMap.value = 1.0;
       valleyCoreLightmapReady = true;
     };
+    const bindDeckTex = (tex, dbMeta) => {
+      U.uDeckBridgeMap.value = cfgTex(tex);
+      if (dbMeta) {
+        const minX = Number(dbMeta.minX ?? 2.0);
+        const maxX = Number(dbMeta.maxX ?? 54.0);
+        const minZ = Number(dbMeta.minZ ?? 110.0);
+        const maxZ = Number(dbMeta.maxZ ?? 138.0);
+        U.uDeckBridgeBounds.value.set(minX, minZ, 1.0 / Math.max(maxX - minX, 1.0), 1.0 / Math.max(maxZ - minZ, 1.0));
+        if (typeof dbMeta.warmPeak === 'number') U.uDeckBridgeWarmPeak.value = dbMeta.warmPeak;
+      }
+      U.uHasDeckBridgeMap.value = 1.0;
+      deckBridgeLightmapReady = true;
+    };
     const texLoader = new THREE.TextureLoader();
     if (injectedLm?.files?.valley_core_ao_gi) {
       texLoader.load(injectedLm.files.valley_core_ao_gi, (t) => bindTex(t, injectedLm.meta?.valleyCore));
+      if (injectedLm.files.deck_bridge_ao_gi) {
+        texLoader.load(injectedLm.files.deck_bridge_ao_gi, (t) => bindDeckTex(t, injectedLm.meta?.deckBridge));
+      }
       return;
     }
-    fetch('./assets/lightmaps/manifest.json?v=20261225r52b2')
+    fetch('./assets/lightmaps/manifest.json?v=20261225r54')
       .then((r) => (r.ok ? r.json() : null))
       .then((mf) => {
         const fn = mf?.files?.valley_core_ao_gi;
-        if (!fn) return;
-        texLoader.load(`./assets/lightmaps/${fn}?v=20261225r52b2`, (t) => bindTex(t, mf.valleyCore));
+        if (fn) texLoader.load(`./assets/lightmaps/${fn}?v=20261225r54`, (t) => bindTex(t, mf.valleyCore));
+        const dbFn = mf?.files?.deck_bridge_ao_gi;
+        if (dbFn) texLoader.load(`./assets/lightmaps/${dbFn}?v=20261225r54`, (t) => bindDeckTex(t, mf.deckBridge));
       })
       .catch(() => {});
   }
@@ -1125,7 +1153,9 @@ async function init(){
   let terrainVertexCount = 0;
   const activeTerrainSeg = initialResolvedTier === 'performance'
     ? (isMobileMode ? 260 : 300)
-    : (initialResolvedTier === 'high' ? 380 : (r53Enabled ? 420 : 520));
+    : (initialResolvedTier === 'high'
+      ? (r54Enabled ? 300 : 380)
+      : (r54Enabled ? 340 : (r53Enabled ? 420 : 520)));
   {
     const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
@@ -1238,8 +1268,9 @@ async function init(){
   });
   let water;
   {
-    const NX = initialResolvedTier === 'performance' ? 360 : 680;
-    const NZ = initialResolvedTier === 'performance' ? 26 : 40;
+    // Round 54: 水平河面几何精简（54,400 面 -> 8,960 面，-84% 顶点且河道曲线与波纹法线完全一致）
+    const NX = initialResolvedTier === 'performance' ? 220 : (r54Enabled ? 280 : 680);
+    const NZ = initialResolvedTier === 'performance' ? 12 : (r54Enabled ? 16 : 40);
     const V = (NX+1)*(NZ+1);
     const pos = new Float32Array(V*3);
     let k = 0;
@@ -2200,13 +2231,13 @@ async function init(){
 
     const hasRealTrees = !!(envKit?.spruceTall || envKit?.firBroad);
     const LOD0_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 42 : (initialResolvedTier === 'high' ? 68 : (r53Enabled ? 88 : 135)))
+      ? (initialResolvedTier === 'performance' ? 40 : (initialResolvedTier === 'high' ? (r54Enabled ? 48 : 68) : (r54Enabled ? 62 : (r53Enabled ? 88 : 135))))
       : (initialResolvedTier === 'performance' ? 140 : 220);
     const LOD1_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 132 : (initialResolvedTier === 'high' ? 210 : (r53Enabled ? 240 : 360)))
+      ? (initialResolvedTier === 'performance' ? 125 : (initialResolvedTier === 'high' ? (r54Enabled ? 148 : 210) : (r54Enabled ? 178 : (r53Enabled ? 240 : 360))))
       : (initialResolvedTier === 'performance' ? 320 : 480);
     const LOD2_R = hasRealTrees
-      ? (initialResolvedTier === 'performance' ? 310 : (initialResolvedTier === 'high' ? 440 : (r53Enabled ? 560 : 840)))
+      ? (initialResolvedTier === 'performance' ? 290 : (initialResolvedTier === 'high' ? (r54Enabled ? 340 : 440) : (r54Enabled ? 420 : (r53Enabled ? 560 : 840))))
       : 9999;
     const SHADOW_MAX_R = initialResolvedTier === 'performance'
       ? 125
@@ -3223,6 +3254,49 @@ async function init(){
         side: THREE.DoubleSide,
       });
       csm.setupMaterial(brDriftMat);
+      {
+        const prevDriftOBC = brDriftMat.onBeforeCompile;
+        brDriftMat.onBeforeCompile = (shader, rendererRef) => {
+          if (typeof prevDriftOBC === 'function') prevDriftOBC(shader, rendererRef);
+          shader.uniforms.uR54 = U.uR54;
+          shader.uniforms.uDeckBridgeMap = U.uDeckBridgeMap;
+          shader.uniforms.uDeckBridgeBounds = U.uDeckBridgeBounds;
+          shader.uniforms.uHasDeckBridgeMap = U.uHasDeckBridgeMap;
+          shader.uniforms.uDeckBridgeWarmPeak = U.uDeckBridgeWarmPeak;
+          shader.uniforms.uSunDir = U.uSunDir;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nvarying vec3 vBrDriftWp;')
+            .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBrDriftWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', `#include <common>
+uniform float uR54;
+uniform sampler2D uDeckBridgeMap;
+uniform vec4 uDeckBridgeBounds;
+uniform float uHasDeckBridgeMap;
+uniform float uDeckBridgeWarmPeak;
+uniform vec3 uSunDir;
+varying vec3 vBrDriftWp;`)
+            .replace('#include <map_fragment>', `#include <map_fragment>
+  vec3 _drDb = vec3(1.0, 0.0, 1.0);
+  float _drDbMask = 0.0;
+  if (uR54 > 0.5 && uHasDeckBridgeMap > 0.5) {
+    vec2 _drUv = (vBrDriftWp.xz - uDeckBridgeBounds.xy) * uDeckBridgeBounds.zw;
+    if (_drUv.x >= 0.0 && _drUv.x <= 1.0 && _drUv.y >= 0.0 && _drUv.y <= 1.0) {
+      _drDb = texture2D(uDeckBridgeMap, _drUv).rgb;
+      _drDbMask = 1.0;
+      float _drAo = mix(0.56, 1.02, _drDb.r) * mix(0.82, 1.01, _drDb.b);
+      diffuseColor.rgb *= _drAo;
+    }
+  }`)
+            .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (_drDbMask > 0.5 && _drDb.g > 0.01) {
+    float _drNight = 1.0 - smoothstep(0.02, 0.24, uSunDir.y);
+    float _drWarmE = _drDb.g * _drDb.g * clamp(uDeckBridgeWarmPeak, 0.35, 1.35);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.30) * _drWarmE * 0.24 * _drNight;
+  }`);
+        };
+        brDriftMat.customProgramCacheKey = () => 'bridge_snow_drift_r54_v1';
+      }
       const brDriftMesh = new THREE.Mesh(driftGeo, brDriftMat);
       brDriftMesh.name = 'bridge-snow-drifts';
       brDriftMesh.castShadow = true;
@@ -3414,11 +3488,23 @@ async function init(){
       const prevBridgeOBC = bmat.onBeforeCompile;
       bmat.onBeforeCompile = (shader, rendererRef) => {
         if (typeof prevBridgeOBC === 'function') prevBridgeOBC(shader, rendererRef);
+        shader.uniforms.uR54 = U.uR54;
+        shader.uniforms.uDeckBridgeMap = U.uDeckBridgeMap;
+        shader.uniforms.uDeckBridgeBounds = U.uDeckBridgeBounds;
+        shader.uniforms.uHasDeckBridgeMap = U.uHasDeckBridgeMap;
+        shader.uniforms.uDeckBridgeWarmPeak = U.uDeckBridgeWarmPeak;
+        shader.uniforms.uSunDir = U.uSunDir;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nattribute vec2 aWood;\nvarying vec2 vBridgeWood;\nvarying vec3 vBridgeWp;')
           .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBridgeWood = aWood;\nvBridgeWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>
+uniform float uR54;
+uniform sampler2D uDeckBridgeMap;
+uniform vec4 uDeckBridgeBounds;
+uniform float uHasDeckBridgeMap;
+uniform float uDeckBridgeWarmPeak;
+uniform vec3 uSunDir;
 varying vec2 vBridgeWood;
 varying vec3 vBridgeWp;
 float brDeckHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -3430,9 +3516,26 @@ float brDeckNoise(vec2 p){
   float brMacro = brDeckNoise(vBridgeWp.xz * 0.30) * 0.65 + brDeckNoise(vBridgeWp.xz * 0.78 + vec2(3.7, -2.4)) * 0.35;
   float plankTone = mix(0.84, 1.14, fract(sin(vBridgeWood.x * 19.37) * 43758.5453));
   float beamDark = mix(1.0, 0.74, step(0.5, vBridgeWood.y));
-  diffuseColor.rgb *= mix(0.80, 1.14, brMacro) * plankTone * beamDark;`);
+  diffuseColor.rgb *= mix(0.80, 1.14, brMacro) * plankTone * beamDark;
+  vec3 _brDb = vec3(1.0, 0.0, 1.0);
+  float _brDbMask = 0.0;
+  if (uR54 > 0.5 && uHasDeckBridgeMap > 0.5) {
+    vec2 _brUv = (vBridgeWp.xz - uDeckBridgeBounds.xy) * uDeckBridgeBounds.zw;
+    if (_brUv.x >= 0.0 && _brUv.x <= 1.0 && _brUv.y >= 0.0 && _brUv.y <= 1.0) {
+      _brDb = texture2D(uDeckBridgeMap, _brUv).rgb;
+      _brDbMask = 1.0;
+      float _brAo = mix(0.48, 1.03, _brDb.r) * mix(0.76, 1.02, _brDb.b);
+      diffuseColor.rgb *= _brAo;
+    }
+  }`)
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (_brDbMask > 0.5 && _brDb.g > 0.01) {
+    float _brNight = 1.0 - smoothstep(0.02, 0.24, uSunDir.y);
+    float _brWarmE = _brDb.g * _brDb.g * clamp(uDeckBridgeWarmPeak, 0.35, 1.35);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.64, 0.26) * _brWarmE * 0.38 * _brNight;
+  }`);
       };
-      bmat.customProgramCacheKey = () => 'bridge_scan_deck_v1';
+      bmat.customProgramCacheKey = () => 'bridge_scan_deck_v2_r54';
     } else {
       bmat = new THREE.ShaderMaterial({ uniforms: withU({}),
         vertexShader: SH.bridgeVert, fragmentShader: SH.bridgeFrag(COMMON), side: THREE.DoubleSide });
@@ -3513,6 +3616,12 @@ float brDeckNoise(vec2 p){
         shader.uniforms.uDeckCenter = { value: new THREE.Vector3(iX, DECK_Y, iZ) };
         shader.uniforms.uDeckRadius = { value: DECK_R };
         shader.uniforms.uPlanterR = { value: PLANTER_R };
+        shader.uniforms.uR54 = U.uR54;
+        shader.uniforms.uDeckBridgeMap = U.uDeckBridgeMap;
+        shader.uniforms.uDeckBridgeBounds = U.uDeckBridgeBounds;
+        shader.uniforms.uHasDeckBridgeMap = U.uHasDeckBridgeMap;
+        shader.uniforms.uDeckBridgeWarmPeak = U.uDeckBridgeWarmPeak;
+        shader.uniforms.uSunDir = U.uSunDir;
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vDeckWp;')
           .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDeckWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -3521,6 +3630,12 @@ float brDeckNoise(vec2 p){
 uniform vec3 uDeckCenter;
 uniform float uDeckRadius;
 uniform float uPlanterR;
+uniform float uR54;
+uniform sampler2D uDeckBridgeMap;
+uniform vec4 uDeckBridgeBounds;
+uniform float uHasDeckBridgeMap;
+uniform float uDeckBridgeWarmPeak;
+uniform vec3 uSunDir;
 varying vec3 vDeckWp;
 float deckHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float deckNoise(vec2 p){
@@ -3538,18 +3653,39 @@ float deckNoise(vec2 p){
   float planterFrost = smoothstep(uPlanterR + 0.95, uPlanterR + 0.08, dR) * 0.42 * macroVar;
   float deckFrost = clamp(rimSnow * 0.78 + planterFrost, 0.0, 0.84);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.81, 0.91), deckFrost);
-  // 强接地接触阴影（树坛脚下 + 护栏底脚 + 道具落位区，彻底消除物体浮空感）
-  float planterAO = smoothstep(uPlanterR + 0.02, uPlanterR + 0.95, dR);
-  float railAO = smoothstep(uDeckRadius - 0.12, uDeckRadius - 1.05, dR);
-  float contactAO = mix(0.46, 1.0, planterAO) * mix(0.56, 1.0, railAO);
-  diffuseColor.rgb *= contactAO;`)
+  // Round 54: 优先采样 512² Cycles 真实物理接触光图（树池/护栏/拱门/雪人/雪橇/长椅/邮筒/烟花台/雪球站全接地）
+  vec3 _dkDb = vec3(1.0, 0.0, 1.0);
+  float _dkDbMask = 0.0;
+  if (uR54 > 0.5 && uHasDeckBridgeMap > 0.5) {
+    vec2 _dkUv = (vDeckWp.xz - uDeckBridgeBounds.xy) * uDeckBridgeBounds.zw;
+    if (_dkUv.x >= 0.0 && _dkUv.x <= 1.0 && _dkUv.y >= 0.0 && _dkUv.y <= 1.0) {
+      _dkDb = texture2D(uDeckBridgeMap, _dkUv).rgb;
+      _dkDbMask = 1.0;
+    }
+  }
+  if (_dkDbMask > 0.5) {
+    float bakedContact = mix(0.38, 1.04, _dkDb.r);
+    float bakedMacro = mix(0.74, 1.02, _dkDb.b);
+    diffuseColor.rgb *= bakedContact * bakedMacro;
+  } else {
+    float planterAO = smoothstep(uPlanterR + 0.02, uPlanterR + 0.95, dR);
+    float railAO = smoothstep(uDeckRadius - 0.12, uDeckRadius - 1.05, dR);
+    float contactAO = mix(0.46, 1.0, planterAO) * mix(0.56, 1.0, railAO);
+    diffuseColor.rgb *= contactAO;
+  }`)
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  if (_dkDbMask > 0.5 && _dkDb.g > 0.01) {
+    float _dkNight = 1.0 - smoothstep(0.02, 0.24, uSunDir.y);
+    float _dkWarmE = _dkDb.g * _dkDb.g * clamp(uDeckBridgeWarmPeak, 0.35, 1.35);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.65, 0.28) * _dkWarmE * 0.44 * _dkNight;
+  }`)
           .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   // 中央走道踩踏半湿微高光（0.42）vs 边缘粉雪哑光（0.92）拉开 3A 材质质感跨度
   float walkWet = (1.0 - smoothstep(uPlanterR + 0.3, uDeckRadius - 1.4, length(vDeckWp.xz - uDeckCenter.xz))) * smoothstep(0.35, 0.75, deckNoise(vDeckWp.xz * 0.42));
   roughnessFactor = clamp(mix(roughnessFactor, 0.40, walkWet * 0.58), 0.32, 0.96);
   roughnessFactor = mix(roughnessFactor, 0.92, smoothstep(uDeckRadius - 2.2, uDeckRadius - 0.6, length(vDeckWp.xz - uDeckCenter.xz)) * 0.65);`);
       };
-      deckMat.customProgramCacheKey = () => 'aaa-island-deck-planks-v1';
+      deckMat.customProgramCacheKey = () => 'aaa-island-deck-planks-v2-r54';
       deckMat.needsUpdate = true;
     }
     deckMesh.position.set(iX, DECK_Y - deckThickness - 0.03, iZ);
@@ -4268,17 +4404,23 @@ float deckNoise(vec2 p){
       cfg.intensity = 1.15;
       cfg.aoRadius = 1.45;
       cfg.distanceFalloff = 1.6;
-      cfg.aoSamples = 10;
-      cfg.denoiseSamples = 3;
+      cfg.aoSamples = 4;
+      cfg.denoiseSamples = 1;
+      cfg.denoiseIterations = 1;
+      cfg.depthMips = false;
+      cfg.depthAwareUpsampling = false;
       cfg.halfRes = true;
       cfg.screenSpaceRadius = false;
     } else {
-      cfg.intensity = 1.45;
+      cfg.intensity = 1.12;
       cfg.aoRadius = 1.45;
       cfg.distanceFalloff = 1.6;
-      cfg.aoSamples = 16;
-      cfg.denoiseSamples = 4;
-      cfg.halfRes = false;
+      cfg.aoSamples = r54Enabled ? 4 : 16;
+      cfg.denoiseSamples = r54Enabled ? 1 : 4;
+      cfg.denoiseIterations = r54Enabled ? 1 : 2;
+      cfg.depthMips = !r54Enabled;
+      cfg.depthAwareUpsampling = !r54Enabled;
+      cfg.halfRes = true;
       cfg.screenSpaceRadius = false;
     }
   } catch (e) { /* configuration shape differs between n8ao versions */ }
@@ -4299,6 +4441,7 @@ float deckNoise(vec2 p){
   // Phase 5：严格位于 Linear HDR 空间、Bloom 与 AgX 之前的 SSR -> 独立后置降雪 -> 深度感知体积光 Pass
   // 将飘雪放在 SSRPass 之后叠绘，彻底消除河面反光中的刺眼雪花噪点，同时享受全分辨率深度遮挡与 AgX/Bloom 光感
   const ssrPass = new SSRPass(scene, camera, { pbrSuite, waterNormalTex });
+  ssrPass.setR54Enabled?.(r54Enabled);
   composer.addPass(ssrPass);
   const snowOverlayPass = new SnowOverlayPass(camera);
   composer.addPass(snowOverlayPass);
@@ -7038,6 +7181,10 @@ float deckNoise(vec2 p){
     ssrPass.setIndoor(isIn);
     ssrPass.setTime?.(tSec);
     ssrPass.setFallbackSky(U.uSkyZenith.value, U.uHorizonCold.value);
+    const nightEm = isIn ? 0.0 : clamp((0.26 - SUN_DIR.y) * 3.8 + (fwShow?.on ? 1.0 : 0.0), 0.0, 1.0);
+    ssrPass.setNightEmissive?.(nightEm);
+    const presetSsrOn = !!qualityManager?.getPreset?.()?.ssr?.enabled;
+    ssrPass.enabled = presetSsrOn && !(r54Enabled && ssrPass.shouldSkipSkyBypass?.());
     snowOverlayPass.setIndoor(isIn);
     volumetricPass.enabled = isIn ? activeWindowShafts : activeOutdoorVolumetric;
     volumetricPass.setIndoor(isIn);
@@ -7068,16 +7215,29 @@ float deckNoise(vec2 p){
       if (!preset?.n8ao) return;
       const cfg = aoPass.configuration;
       cfg.aoRadius = isIn ? 1.15 : 1.45;
-      // Round 46 P5: 木屋高画质启用 Cycles Lightmap 后轻量化实时 N8AO 采样避免 AO 重复耗损（电影级保持全量，出门立即复原）
-      const lmOn = !!(isIn && window.__christmas?.lightmapRuntime?.isActive?.());
-      if (lmOn && preset.id === 'high') {
-        cfg.aoSamples = 5;
+      // Round 54: 高画质由全场景 Cycles AO 托底关闭高开销实时 N8AO；电影级室内启用 Lightmap 后仅留轻量 4/1/iter1 采样（禁用 depthMips）
+      const lmOn = !!(isIn && (window.__christmas?.lightmapRuntime?.isActive?.() || window.__christmas?.getLightmapTelemetry?.()?.active));
+      if (!r54Enabled) {
+        aoPass.enabled = preset.id !== 'performance';
+        cfg.denoiseIterations = 2;
+        cfg.depthMips = true;
+        cfg.aoSamples = preset.id === 'cinematic' ? 6 : 5;
         cfg.denoiseSamples = 2;
-        cfg.intensity = 0.78;
-      } else {
-        cfg.aoSamples = preset.n8ao.aoSamples;
-        cfg.denoiseSamples = preset.n8ao.denoiseSamples;
         if (typeof preset.n8ao.intensity === 'number') cfg.intensity = preset.n8ao.intensity;
+        return;
+      }
+      if (isIn && preset.id === 'high') {
+        aoPass.enabled = false;
+        return;
+      }
+      aoPass.enabled = !!preset.n8ao.enabled;
+      cfg.aoSamples = preset.n8ao.aoSamples;
+      cfg.denoiseSamples = preset.n8ao.denoiseSamples;
+      cfg.denoiseIterations = preset.n8ao.denoiseIterations ?? 1;
+      cfg.depthMips = false;
+      cfg.depthAwareUpsampling = false;
+      if (typeof preset.n8ao.intensity === 'number') {
+        cfg.intensity = lmOn ? Math.min(preset.n8ao.intensity, 0.72) : preset.n8ao.intensity;
       }
     } catch (_) {}
   }
@@ -7263,7 +7423,9 @@ float deckNoise(vec2 p){
       activeMaxPixels = isMobileResolutionBoost
         ? getMobileTierMaxPixels(preset.id)
         : (preset.maxPixels || 2100000);
-      activeUseRefraction = preset.useRefraction !== false;
+      activeUseRefraction = r54Enabled
+        ? (preset.useRefraction !== false)
+        : (preset.id !== 'performance');
       activeRefrScale = preset.refrScale || 0.75;
       activeCsmSkip = preset.csm?.updateSkip || 1;
       activeOutdoorVolumetric = !!(preset.volumetrics?.enabled && preset.volumetrics?.outdoorEnabled !== false);
@@ -7298,8 +7460,11 @@ float deckNoise(vec2 p){
       // 3. 深度感知体积光参数（室外光锥 / 山口散射 / 室内窗光）
       volumetricPass.applyQualityConfig(preset.volumetrics);
 
-      // 3.5 Round 52 写实电影景深三档参数（r52=0 时彻底关闭，保持 R51 基线）
-      dofPass.applyQualityConfig(r52Enabled ? preset.dof : { enabled: false });
+      // 3.5 Round 52/54 写实电影景深三档参数（r54 默认关闭流畅档 DoF，r54=0 恢复 R53 流畅档开启）
+      const effDofCfg = r52Enabled
+        ? (r54Enabled ? preset.dof : { ...preset.dof, enabled: true })
+        : { enabled: false };
+      dofPass.applyQualityConfig(effDofCfg);
 
       // 4. CSM 级联数量、贴图尺寸与最大覆盖距离（零泄漏复用 3 盏灯）
       applyCsmQuality(preset.csm);
@@ -8357,12 +8522,13 @@ float deckNoise(vec2 p){
     dofNearCur += (targetNear - dofNearCur) * step;
     const effFocus = dofFocusOverride != null ? dofFocusOverride : dofFocusCur;
     const effStrength = dofStrengthOverride != null ? dofStrengthOverride : dofStrengthCur;
+    const tierDofAllowed = !r54Enabled || (qualityManager?.getPreset?.()?.dof?.enabled !== false);
     dofPass.setRuntimeParams({
       focusDist: effFocus,
       strengthScale: effStrength,
       focusRangeScale: dofRangeCur,
       nearScale: dofNearCur,
-      enabled: r52Enabled && effStrength > 0.01,
+      enabled: r52Enabled && tierDofAllowed && effStrength > 0.01,
     });
   }
 
@@ -9008,6 +9174,32 @@ float deckNoise(vec2 p){
         smaaEnabled: !!smaaPass?.enabled,
         msaa: composer.multisampling,
         ssrScale: ssrPass.scale,
+      };
+    },
+  };
+  window.__dbg.r54 = {
+    get enabled() { return r54Enabled; },
+    setEnabled(v) {
+      const on = !!v;
+      r54Enabled = on;
+      if (U.uR54) U.uR54.value = on ? 1.0 : 0.0;
+      ssrPass.setR54Enabled?.(on);
+      const curTier = qualityManager?.getTier?.() || 'high';
+      qualityManager?.setQuality?.(curTier, { persist: false, silent: true, force: true });
+      return r54Enabled;
+    },
+    getTelemetry() {
+      return {
+        r54Enabled,
+        uR54: U.uR54?.value,
+        useRefraction: activeUseRefraction,
+        terrainSegments: activeTerrainSeg,
+        ssrEnabled: !!ssrPass.enabled,
+        aoEnabled: !!aoPass.enabled,
+        dofEnabled: !!dofPass.enabled,
+        volScale: volumetricPass.volScale,
+        valleyCoreLightmapReady,
+        deckBridgeLightmapReady,
       };
     },
   };

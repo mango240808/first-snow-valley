@@ -11,15 +11,17 @@
     "fire": "cabin_gi_fire.webp",
     "window": "cabin_gi_window.webp",
     "ao": "cabin_gi_ao.webp",
-    "valley_core_ao_gi": "valley_core_ao_gi.webp"
+    "valley_core_ao_gi": "valley_core_ao_gi.webp",
+    "deck_bridge_ao_gi": "deck_bridge_ao_gi.webp"
   },
   "sizesBytes": {
     "fire": 98348,
     "window": 134432,
-    "ao": 109172,
-    "total": 341952,
-    "totalKB": 333.9,
-    "valley_core_ao_gi": 22288
+    "ao": 111908,
+    "total": 344688,
+    "totalKB": 336.6,
+    "valley_core_ao_gi": 44870,
+    "deck_bridge_ao_gi": 20390
   },
   "stats": {
     "fire": {
@@ -47,10 +49,60 @@
     "maxX": 74.0,
     "minZ": 60.0,
     "maxZ": 188.0,
-    "warmPeak": 0.7489,
-    "bytes": 22288,
-    "sizeKB": 21.8,
-    "treeCount": 145,
-    "backend": "OPTIX"
+    "warmPeak": 0.7629,
+    "bytes": 44870,
+    "sizeKB": 43.8,
+    "landmarks": [
+      "cabin_aaa",
+      "bridge_piers",
+      "exact_s_trail_22posts_4lamps",
+      "snow_campfire",
+      "wishing_stand",
+      "shore_snowball_station",
+      "trail_signpost",
+      "island_deck"
+    ],
+    "backend": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU"
+  },
+  "deckBridge": {
+    "file": "deck_bridge_ao_gi.webp",
+    "resolution": 512,
+    "encoding": "R=contactAO_2.2m, G=gamma2_warmGI, B=macroOcc_7.5m",
+    "minX": 2.0,
+    "maxX": 54.0,
+    "minZ": 110.0,
+    "maxZ": 138.0,
+    "warmPeak": 3.1727,
+    "bytes": 20390,
+    "sizeKB": 19.9,
+    "casters": [
+      "bridge_rails_4lamps",
+      "nordic_christmas_arch",
+      "platform_railing_kit",
+      "stone_planter_tree",
+      "island_snowman",
+      "porch_nordic_sleigh",
+      "nordic_bench",
+      "christmas_postbox",
+      "firework_launcher_ro",
+      "island_snowball_station",
+      "candy_canes"
+    ],
+    "backend": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU"
+  },
+  "r54FurnitureContactAO": {
+    "casters": [
+      "nordic_sofa",
+      "nordic_armchair",
+      "vintage_gramophone",
+      "vinyl_record_crate",
+      "brass_telescope",
+      "christmas_tree"
+    ],
+    "distanceM": 0.72,
+    "affectedTexels": 11010,
+    "meanAoDrop": 0.1381,
+    "bytes": 111908,
+    "device": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU"
   }
 }

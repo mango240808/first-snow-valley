@@ -47,6 +47,7 @@ function upgradeToPhysicalWithSheen(src, {
     metalnessMap: maxMetalness > 0.01 ? (src.metalnessMap || null) : null,
     aoMap: src.aoMap || null,
     aoMapIntensity: src.aoMapIntensity ?? 0.8,
+    vertexColors: !!src.vertexColors,
     emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: src.emissiveMap || null,
     emissiveIntensity: src.emissiveMap ? (src.emissiveIntensity ?? 1.0) : 0.0,
@@ -341,6 +342,10 @@ export function calibrateHeroGLB(sceneRoot, {
       if (!isIndoor && preset !== 'sleigh_hero' && csm && typeof csm.setupMaterial === 'function') {
         try { csm.setupMaterial(outMat); } catch (_) {}
       }
+      // Round 54: 修复 upgradeToPhysicalWithSheen / 部分 glTF 导出遗漏 vertexColors 导致 Cycles 烘焙 COLOR_0 接触 AO 失效的问题
+      if (geo.attributes?.color && !isGlowPart && outMat && typeof outMat.vertexColors === 'boolean') {
+        outMat.vertexColors = true;
+      }
       outMat.needsUpdate = true;
       return outMat;
     });
@@ -399,7 +404,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261224r48`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261225r54`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -524,7 +529,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261224r48`;
+          const url = `${basePath}/${targetFile}?v=20261225r54`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {
