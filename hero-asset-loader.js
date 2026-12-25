@@ -183,43 +183,56 @@ export function calibrateHeroGLB(sceneRoot, {
         if (outMat.normalScale) outMat.normalScale.set(1.08, 1.08);
         src.dispose?.();
       } else if (preset === 'painted_wood') {
+        // Batch 56-4B: 全屋彩绘木器/陶瓷/书册统一 R56 低饱和包浆色阶 + 增强接触 AO 立体深度
         if (outMat.roughnessMap) {
           outMat.roughness = 1.0;
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.65, outMat.metalness ?? 0.08);
-          outMat.aoMapIntensity = 0.72;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.68, outMat.metalness ?? 0.08);
+          outMat.aoMapIntensity = 0.88;
         } else {
-          outMat.roughness = Math.max(0.32, Math.min(0.84, outMat.roughness ?? 0.52));
-          outMat.metalness = Math.min(0.65, outMat.metalness ?? 0.08);
+          outMat.roughness = Math.max(0.30, Math.min(0.84, outMat.roughness ?? 0.54));
+          outMat.metalness = Math.min(0.68, outMat.metalness ?? 0.08);
         }
+        if (isIndoor && outMat.color) outMat.color.multiplyScalar(0.90);
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-        outMat.envMapIntensity = 0.76;
+        outMat.envMapIntensity = 0.86;
       } else if (preset === 'antique_brass_wood') {
-        // Round 48: 精准区分黄铜喇叭与胡桃木边柜，根治留声机木柜门上的亮白塑料反光斑
+        // Batch 56-4B: 精准区分发光亚麻灯罩、氧化黄铜/红铜/锻铁金属件与手刮做旧老木家具，全面对齐 R56 写实质感！
         const matHint = `${obj.name || ''} ${src.name || ''}`;
-        const isPureBrass = /(horn|brass|gold|arm|platter|metal)/i.test(matHint) && !/(wood|cab|box|gramo|base)/i.test(matHint);
-        if (isPureBrass) {
-          outMat.roughness = outMat.roughnessMap ? 1.0 : Math.max(0.28, Math.min(0.62, outMat.roughness ?? 0.36));
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.88, Math.max(0.45, outMat.metalness ?? 0.78));
-          outMat.envMapIntensity = 0.78;
+        const isShade = /shade/i.test(matHint);
+        const isPureMetal = !isShade && /(horn|brass|copper|gold|iron|rivet|arm|platter|metal|kettle|lens|tube|ring|trim)/i.test(matHint)
+          && !/(wood|oak|walnut|cab|box|gramo|base|knob)/i.test(matHint);
+        if (isShade) {
+          outMat.side = THREE.DoubleSide;
+          outMat.roughness = Math.max(0.76, outMat.roughness ?? 0.82);
+          outMat.metalness = 0.0;
+          outMat.envMapIntensity = 0.35;
+        } else if (isPureMetal) {
+          outMat.roughness = outMat.roughnessMap ? 0.96 : Math.max(0.24, Math.min(0.44, outMat.roughness ?? 0.34));
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.max(0.86, outMat.metalness ?? 0.90);
+          if (/lamp.*brass|desk.*brass/i.test(matHint) && outMat.color) {
+            outMat.color.multiplyScalar(0.64);
+          }
+          outMat.envMapIntensity = /lamp.*brass|desk.*brass/i.test(matHint) ? 1.05 : 1.38;
         } else {
-          outMat.roughness = Math.max(0.64, outMat.roughness ?? 0.72);
-          outMat.metalness = Math.min(0.18, outMat.metalness ?? 0.10);
-          outMat.aoMapIntensity = 0.85;
-          if (outMat.color) outMat.color.multiply(new THREE.Color(0.72, 0.62, 0.54));
-          outMat.envMapIntensity = 0.26;
+          outMat.roughness = outMat.roughnessMap ? 1.0 : Math.max(0.62, outMat.roughness ?? 0.72);
+          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.14, outMat.metalness ?? 0.08);
+          outMat.aoMapIntensity = 0.94;
+          if (outMat.color) outMat.color.multiply(new THREE.Color(0.76, 0.66, 0.58));
+          outMat.envMapIntensity = 0.34;
         }
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
       } else if (preset === 'wrought_iron') {
+        // Batch 56-2 & 56-4B: 室外/室内锻铁统一高金属度 + 锋利冷暖高光反差（室内吊灯/壁灯/炉具/烤栗子锅同步拉升金属光影！）
         if (outMat.roughnessMap) {
-          outMat.roughness = 1.0;
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.90, Math.max(0.25, outMat.metalness ?? 0.75));
-          outMat.aoMapIntensity = 0.76;
+          outMat.roughness = isIndoor ? 0.90 : 0.86;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : (isIndoor ? 0.90 : 0.92);
+          outMat.aoMapIntensity = 0.86;
         } else {
-          outMat.roughness = Math.max(0.30, Math.min(0.72, outMat.roughness ?? 0.46));
-          outMat.metalness = Math.min(0.90, Math.max(0.25, outMat.metalness ?? 0.75));
+          outMat.roughness = isIndoor ? Math.max(0.24, Math.min(0.48, outMat.roughness ?? 0.34)) : Math.max(0.22, Math.min(0.42, outMat.roughness ?? 0.30));
+          outMat.metalness = isIndoor ? 0.90 : 0.92;
         }
         if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-        outMat.envMapIntensity = 0.78;
+        outMat.envMapIntensity = isIndoor ? 1.38 : 2.15;
       } else if (preset === 'foliage_festive') {
         outMat = upgradeToPhysicalWithSheen(src, {
           sheen: 0.45,
@@ -270,14 +283,16 @@ export function calibrateHeroGLB(sceneRoot, {
         }
         src.dispose?.();
       } else if (preset === 'porch_festive_hero') {
-        const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine_card)/i.test(outMat.name || '');
+        const mn = (outMat.name || '').toLowerCase();
+        const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine_card)/i.test(mn);
+        const isMetalPart = /(iron|brass|gold|metal|runner|trim|scroll|bell|lantern)/i.test(mn) && !/(wood|snow|pine|velvet|gift|ribbon)/i.test(mn);
         if (outMat.roughnessMap) {
-          outMat.roughness = 1.0;
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.95, outMat.metalness ?? 0.08);
+          outMat.roughness = isMetalPart ? 0.84 : 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : (isMetalPart ? 0.92 : Math.min(0.95, outMat.metalness ?? 0.08));
           outMat.aoMapIntensity = 0.78;
         } else {
-          outMat.roughness = Math.max(0.10, Math.min(0.94, outMat.roughness ?? 0.42));
-          outMat.metalness = Math.min(0.95, outMat.metalness ?? 0.08);
+          outMat.roughness = isMetalPart ? Math.max(0.20, Math.min(0.38, outMat.roughness ?? 0.28)) : Math.max(0.10, Math.min(0.94, outMat.roughness ?? 0.42));
+          outMat.metalness = isMetalPart ? 0.92 : Math.min(0.95, outMat.metalness ?? 0.08);
         }
         if (isAlphaSprig) {
           outMat.side = THREE.DoubleSide;
@@ -286,19 +301,19 @@ export function calibrateHeroGLB(sceneRoot, {
           outMat.depthWrite = true;
           outMat.envMapIntensity = 0.52;
         } else {
-          outMat.envMapIntensity = 0.88;
+          outMat.envMapIntensity = isMetalPart ? 2.05 : 0.92;
         }
       } else if (preset === 'timber_stone_iron') {
         const mn = (outMat.name || '').toLowerCase();
         const isAlphaSprig = (outMat.alphaTest || 0) > 0 || /(foliage|sprig|pine|garland|holly)/i.test(mn);
-        const isMetalOrEnamel = /(enamel|brass|iron|metal)/i.test(mn);
+        const isMetalOrEnamel = /(enamel|brass|iron|metal|bell|chime|bronze|copper|hoop|cast|postbox)/i.test(mn);
         if (outMat.roughnessMap) {
-          outMat.roughness = 1.0;
-          outMat.metalness = outMat.metalnessMap ? 1.0 : Math.min(0.92, outMat.metalness ?? 0.12);
+          outMat.roughness = (!isIndoor && isMetalOrEnamel) ? 0.86 : 1.0;
+          outMat.metalness = outMat.metalnessMap ? 1.0 : (isMetalOrEnamel ? 0.90 : Math.min(0.92, outMat.metalness ?? 0.12));
           outMat.aoMapIntensity = 0.78;
         } else {
-          outMat.roughness = Math.max(0.24, Math.min(0.92, outMat.roughness ?? 0.72));
-          outMat.metalness = Math.min(0.92, outMat.metalness ?? 0.12);
+          outMat.roughness = isMetalOrEnamel ? Math.max(0.20, Math.min(0.42, outMat.roughness ?? 0.30)) : Math.max(0.24, Math.min(0.92, outMat.roughness ?? 0.72));
+          outMat.metalness = isMetalOrEnamel ? 0.90 : Math.min(0.92, outMat.metalness ?? 0.12);
         }
         if (isAlphaSprig) {
           outMat.side = THREE.DoubleSide;
@@ -308,7 +323,7 @@ export function calibrateHeroGLB(sceneRoot, {
           outMat.envMapIntensity = 0.52;
         } else {
           if (isIndoor && indoorEnvMap) outMat.envMap = indoorEnvMap;
-          outMat.envMapIntensity = isIndoor ? (isMetalOrEnamel ? 0.68 : 0.26) : (isMetalOrEnamel ? 0.90 : 0.68);
+          outMat.envMapIntensity = isIndoor ? (isMetalOrEnamel ? 0.78 : 0.26) : (isMetalOrEnamel ? 1.95 : 0.68);
           outMat.side = THREE.FrontSide;
         }
       } else if (preset === 'gift_wrap') {
@@ -404,7 +419,7 @@ export async function createHeroAssetSystem({
     loadSource = 'inline_single_file';
   } else {
     try {
-      const resp = await fetch(`${basePath}/manifest.json?v=20261225r54`);
+      const resp = await fetch(`${basePath}/manifest.json?v=20261225r56`);
       if (resp.ok) {
         manifest = await resp.json();
         loadSource = 'http_meshopt_webp';
@@ -463,6 +478,7 @@ export async function createHeroAssetSystem({
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
     'hearth_stone_body', 'entry_coat_rack',
+    'coffee_table', 'floor_lamp', 'shearling_slippers', 'copper_kettle', 'desk_lamp',
   ]);
   // 纯室内槽位放入后台错峰懒加载（杜绝增加首屏阻塞；支持 bindSlot 热挂载与 onLoaded 回调）
   const DEFERRED_INDOOR_SLOTS = new Set([
@@ -475,6 +491,7 @@ export async function createHeroAssetSystem({
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
     'hearth_stone_body', 'entry_coat_rack',
+    'coffee_table', 'floor_lamp', 'shearling_slippers', 'copper_kettle', 'desk_lamp',
   ]);
   const ALWAYS_NO_SHADOW_SLOT_IDS = new Set([
     'santa_sleigh', 'iron_chandelier', 'wall_sconce', 'entry_coat_rack',
@@ -483,6 +500,7 @@ export async function createHeroAssetSystem({
     'jack_in_box', 'open_diary_book',
     'hearth_tools', 'hearth_bellows', 'firewood_basket',
     'hearth_chestnut_skillet', 'cat_fish_dish', 'cat_yarn_ball',
+    'shearling_slippers', 'copper_kettle', 'desk_lamp',
     'wishing_lantern', 'wishing_lantern_lotus',
     'wishing_lantern_chalet', 'wishing_lantern_dome',
   ]);
@@ -529,7 +547,7 @@ export async function createHeroAssetSystem({
           gltf = await loader.parseAsync(buf, '');
         } else {
           const targetFile = effectiveLod === 'lod0' ? cfg.lod0File : cfg.file;
-          const url = `${basePath}/${targetFile}?v=20261225r54`;
+          const url = `${basePath}/${targetFile}?v=20261225r56`;
           let buf = null;
           let lastErr = null;
           for (let attempt = 0; attempt < 2; attempt++) {

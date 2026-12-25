@@ -4,15 +4,15 @@ import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261224r48";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r48";
-import { createRoom } from "./scene/room.js?v=20261225r55";
-import { createBouquetStudio } from "../bouquet-studio.js?v=20261224r50b4";
+import { createRoom } from "./scene/room.js?v=20261225r56";
+import { createBouquetStudio } from "../bouquet-studio.js?v=20261225r56";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261224r47";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
-import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
-import { createFireplace } from "./scene/fireplace.js?v=20261225r55";
-import { createTree } from "./scene/tree.js?v=20261225r55";
-import { createTable } from "./scene/table.js?v=20261222r26";
-import { createOutside } from "./outside.js?v=20261225r55";
+import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261225r56";
+import { createFireplace } from "./scene/fireplace.js?v=20261225r56";
+import { createTree } from "./scene/tree.js?v=20261225r56";
+import { createTable } from "./scene/table.js?v=20261225r56";
+import { createOutside } from "./outside.js?v=20261225r56";
 import { createLighting } from "./lighting.js?v=20261225r55";
 import { AudioEngine } from "./audio.js?v=20261224r47";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
@@ -363,7 +363,7 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
   if (R55_INDOOR_ARCH && typeof room.attachInteriorArchGLB === "function") {
     const archUrl = (typeof window !== "undefined" && window.__CABIN_INTERIOR_ARCH_GLB)
       ? window.__CABIN_INTERIOR_ARCH_GLB
-      : "./assets/cabin_interior_arch.glb?v=20261225r55";
+      : "./assets/cabin_interior_arch.glb?v=20261225r56";
     new GLTFLoader().loadAsync(archUrl).then((gltf) => {
       if (!gltf || !gltf.scene) return;
       const archFloor = room.attachInteriorArchGLB(gltf.scene, envMap);

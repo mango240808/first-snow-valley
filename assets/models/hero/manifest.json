@@ -3,7 +3,7 @@
   "note": "Drop any Tripo3D/Hunyuan/Meshy .glb into assets/models/hero/_raw/<slot>.glb and re-run `node scripts/pack-hero-models.mjs` to auto-normalize, decimate, WebP & Meshopt compress.",
   "blenderVersion": "5.3.0",
   "compression": "EXT_meshopt_compression+WEBP",
-  "slotCount": 53,
+  "slotCount": 58,
   "totalRawMB": 227.51,
   "totalBytes": 27578860,
   "totalKB": 26932.5,
@@ -124,16 +124,16 @@
       "file": "nordic_armchair.glb",
       "enabled": true,
       "preset": "furniture_fabric",
-      "source": "blender_sculpt_cycles_gi",
+      "source": "r56_cycles_ao_fabric_refined",
       "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
       "rawTris": 10172,
-      "triangles": 3661,
+      "triangles": 4272,
       "rawBytes": 2006808,
-      "bytes": 324344,
-      "sizeKB": 316.7,
+      "bytes": 429244,
+      "sizeKB": 419.2,
       "compressionRatio": 0.8249,
       "targetHeight": 0.86,
       "dimensionsXYZ": [
@@ -170,8 +170,8 @@
       "seconds": 1.26,
       "lod0File": "nordic_armchair_lod0.glb",
       "lod0Triangles": 10172,
-      "lod0Bytes": 514432,
-      "lod0SizeKB": 502.4
+      "lod0Bytes": 640024,
+      "lod0SizeKB": 625.0
     },
     "nutcracker": {
       "slot": "nutcracker",
@@ -319,16 +319,16 @@
       "file": "nordic_sofa.glb",
       "enabled": true,
       "preset": "furniture_fabric",
-      "source": "blender_sculpt_cycles_gi",
+      "source": "r56_cycles_ao_fabric_refined",
       "compression": "webp",
       "texMaxRes": 1024,
       "keepParts": false,
       "partNames": [],
       "rawTris": 15408,
-      "triangles": 8011,
+      "triangles": 8936,
       "rawBytes": 2247444,
-      "bytes": 485708,
-      "sizeKB": 474.3,
+      "bytes": 686064,
+      "sizeKB": 670.0,
       "compressionRatio": 0.8052,
       "targetHeight": 0.85,
       "dimensionsXYZ": [
@@ -365,8 +365,8 @@
       "seconds": 1.53,
       "lod0File": "nordic_sofa_lod0.glb",
       "lod0Triangles": 15408,
-      "lod0Bytes": 703360,
-      "lod0SizeKB": 686.9
+      "lod0Bytes": 917624,
+      "lod0SizeKB": 896.1
     },
     "vintage_gramophone": {
       "slot": "vintage_gramophone",
@@ -2180,6 +2180,127 @@
       "sizeKB": 866.6,
       "targetHeight": 0.72,
       "minY": -0.65,
+      "yawOffset": 0,
+      "groundOffsetY": 0
+    },
+    "coffee_table": {
+      "slot": "coffee_table",
+      "file": "coffee_table.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "r56_blender_craft_ao",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 3064,
+      "bytes": 247940,
+      "sizeKB": 242.1,
+      "targetHeight": 0.455,
+      "dimensionsXYZ": [
+        1.38,
+        0.455,
+        0.8
+      ],
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0
+    },
+    "floor_lamp": {
+      "slot": "floor_lamp",
+      "file": "floor_lamp.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "r56_blender_craft_ao",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "keepParts": true,
+      "partNames": [
+        "FloorLamp_Metal",
+        "FloorLamp_Shade"
+      ],
+      "triangles": 3564,
+      "bytes": 187768,
+      "sizeKB": 183.4,
+      "targetHeight": 1.69,
+      "dimensionsXYZ": [
+        0.47,
+        1.69,
+        0.47
+      ],
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0
+    },
+    "shearling_slippers": {
+      "slot": "shearling_slippers",
+      "file": "shearling_slippers.glb",
+      "enabled": true,
+      "preset": "plush",
+      "source": "r56_blender_craft_ao",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 1992,
+      "bytes": 153316,
+      "sizeKB": 149.7,
+      "targetHeight": 0.088,
+      "dimensionsXYZ": [
+        0.28,
+        0.088,
+        0.28
+      ],
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0
+    },
+    "copper_kettle": {
+      "slot": "copper_kettle",
+      "file": "copper_kettle.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "r56_blender_craft_ao",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "keepParts": false,
+      "partNames": [],
+      "triangles": 940,
+      "bytes": 96852,
+      "sizeKB": 94.6,
+      "targetHeight": 0.238,
+      "dimensionsXYZ": [
+        0.21,
+        0.238,
+        0.16
+      ],
+      "minY": 0,
+      "yawOffset": 0,
+      "groundOffsetY": 0
+    },
+    "desk_lamp": {
+      "slot": "desk_lamp",
+      "file": "desk_lamp.glb",
+      "enabled": true,
+      "preset": "antique_brass_wood",
+      "source": "r56_blender_craft_ao",
+      "compression": "webp",
+      "texMaxRes": 512,
+      "keepParts": true,
+      "partNames": [
+        "DeskLamp_Metal",
+        "DeskLamp_Shade"
+      ],
+      "triangles": 1848,
+      "bytes": 116752,
+      "sizeKB": 114.0,
+      "targetHeight": 0.352,
+      "dimensionsXYZ": [
+        0.19,
+        0.352,
+        0.19
+      ],
+      "minY": 0,
       "yawOffset": 0,
       "groundOffsetY": 0
     }

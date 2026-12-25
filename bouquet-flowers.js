@@ -1,5 +1,6 @@
-// 《圣诞书 · 初雪山谷》雪夜电子插花 · 8 种真 3D 程序化立体花冠 + 绿叶骨架 + 手抓双层花纸 + 丝绒燕尾缎带
-// 纯原生 Canvas 2D + Three.js，100% 离线，零外部库依赖
+// 《圣诞书 · 初雪山谷》雪夜电子插花 · 8 种真 3D 植物学实体花冠 + 绿叶骨架 + 手抓双层花纸 + 丝绒燕尾缎带
+// 纯原生 Canvas 2D + Three.js + Blender 3D 植物学花冠资产库，100% 离线，零外部库依赖
+import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
 export const BOUQUET_STORAGE_KEY = "fsv_cabin_bouquet_v1";
 
@@ -131,6 +132,161 @@ export function getBuiltInFlowerCutoutUrl(id) {
   const key = `${id}_cutout`;
   if (inline && typeof inline[key] === "string" && inline[key]) return inline[key];
   return `./assets/flowers/${id}_cutout.webp?v=${FLOWER_PHOTO_VER}`;
+}
+
+// Batch 56-4A: 8 种冬日花材 Blender 真 3D 植物学多瓣花冠 GLB 单例懒加载器（支持离线 base64 内联与线上相对路径）
+let _flowers3dPromise = null;
+let _flowers3dMap = null;
+const _flowers3dListeners = new Set();
+
+function decodeBase64ToBuf(b64) {
+  const clean = b64.includes(",") ? b64.slice(b64.indexOf(",") + 1) : b64;
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function ensure3DFlowerLibrary(THREE) {
+  if (_flowers3dMap) return Promise.resolve(_flowers3dMap);
+  if (_flowers3dPromise) return _flowers3dPromise;
+  const loader = new GLTFLoader();
+  const inline = getOfflineFlowerAssets();
+  const inlineB64 = inline && typeof inline.flowers3dGlb === "string" ? inline.flowers3dGlb : null;
+  const parseFromGltf = (gltf) => {
+    const map = new Map();
+    for (const child of (gltf.scene.children || [])) {
+      if (!child?.name?.startsWith("flower_")) continue;
+      const fid = child.name.slice("flower_".length);
+      child.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m) continue;
+          m.side = THREE.DoubleSide;
+          if (obj.geometry?.attributes?.color) m.vertexColors = true;
+          if (m.color) m.color.setHex(0xffffff);
+          if (m.normalScale) m.normalScale.set(0.85, 0.85);
+          m.needsUpdate = true;
+        }
+      });
+      map.set(fid, child);
+    }
+    _flowers3dMap = map;
+    for (const cb of _flowers3dListeners) {
+      try { cb(map); } catch (_) {}
+    }
+    _flowers3dListeners.clear();
+    return map;
+  };
+  _flowers3dPromise = new Promise((resolve) => {
+    if (inlineB64) {
+      try {
+        loader.parse(decodeBase64ToBuf(inlineB64), "", (gltf) => resolve(parseFromGltf(gltf)), () => resolve(null));
+        return;
+      } catch (_) {}
+    }
+    loader.load(
+      "./assets/flowers/bouquet_flowers_3d.glb?v=20261225r56",
+      (gltf) => resolve(parseFromGltf(gltf)),
+      undefined,
+      () => resolve(null),
+    );
+  });
+  return _flowers3dPromise;
+}
+
+function mount3DBotanicalHead(THREE, flowerId, headPivot, {
+  headSize = 0.22,
+  isVase = false,
+  seed = 0.5,
+  sharedSpring = null,
+  sharedFlutter = null,
+  sharedTime = null,
+  pTip = null,
+  baseHeight = 0.84,
+  disposables = [],
+} = {}) {
+  // 1) 0ms 即刻显示真 3D 实体多瓣花冠兜底（绝无任何一帧 2D 十字纸片！）
+  const fallbackGeo = buildFlowerHeadGeometry(THREE, flowerId);
+  const fallbackMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSpringBend: { value: sharedSpring || new THREE.Vector2(0, 0) },
+      uFlutter: sharedFlutter || { value: 0.0 },
+      uTime: sharedTime || { value: 0.0 },
+      uSeed: { value: seed },
+      uTipAnchor: { value: pTip ? pTip.clone() : new THREE.Vector3() },
+      uRefHeight: { value: baseHeight },
+      uEnvMode: { value: isVase ? 1.0 : 0.0 },
+      uExposure: { value: isVase ? 1.06 : 1.12 },
+    },
+    vertexShader: PETAL_3D_VERT,
+    fragmentShader: PETAL_3D_FRAG,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  });
+  const fallbackMesh = new THREE.Mesh(fallbackGeo, fallbackMat);
+  const fbScale = (headSize / 0.30);
+  fallbackMesh.scale.setScalar(fbScale);
+  fallbackMesh.rotation.z = (seed - 0.5) * 0.5;
+  fallbackMesh.renderOrder = 2;
+  fallbackMesh.userData.isBloomHead = true;
+  fallbackMesh.userData.is3DFlowerHead = true;
+  fallbackMesh.userData.noBatch = true;
+  headPivot.add(fallbackMesh);
+  disposables.push(fallbackMat);
+
+  let disposed = false;
+  disposables.push({ dispose: () => { disposed = true; } });
+
+  const upgradeToGlb = (map) => {
+    if (disposed || !map || !headPivot.parent) return;
+    const tpl = map.get(flowerId);
+    if (!tpl) return;
+    const clone = tpl.clone(true);
+    clone.traverse((node) => {
+      if (!node.isMesh) return;
+      const srcMats = Array.isArray(node.material) ? node.material : [node.material];
+      const clonedMats = srcMats.map((sm) => {
+        const cm = sm.clone();
+        cm.side = THREE.DoubleSide;
+        if (node.geometry?.attributes?.color) cm.vertexColors = true;
+        if (isVase) {
+          cm.emissive = new THREE.Color(0x302218);
+          cm.emissiveIntensity = 0.24;
+          cm.envMapIntensity = 1.15;
+        } else {
+          cm.emissive = new THREE.Color(0x1f1916);
+          cm.emissiveIntensity = 0.20;
+          cm.envMapIntensity = 1.25;
+        }
+        disposables.push(cm);
+        return cm;
+      });
+      node.material = Array.isArray(node.material) ? clonedMats : clonedMats[0];
+      node.renderOrder = 2;
+      node.userData.isBloomHead = true;
+      node.userData.is3DFlowerHead = true;
+      node.userData.is3DGlbFlower = true;
+      node.userData.noBatch = true;
+    });
+    const glbScale = headSize / 0.22;
+    clone.scale.setScalar(glbScale);
+    clone.rotation.set(0, 0, (seed - 0.5) * 0.55);
+    clone.userData.isBloomHead = true;
+    clone.userData.is3DFlowerHead = true;
+    clone.userData.is3DGlbFlower = true;
+    clone.userData.noBatch = true;
+    fallbackMesh.visible = false;
+    headPivot.add(clone);
+  };
+
+  if (_flowers3dMap) {
+    upgradeToGlb(_flowers3dMap);
+  } else {
+    _flowers3dListeners.add(upgradeToGlb);
+    ensure3DFlowerLibrary(THREE);
+  }
 }
 
 function makeRng(seed) {
@@ -1645,70 +1801,19 @@ export function createFlowerStemMesh(THREE, flowerId, pose, { baseHeight = 0.84,
     headPivot.add(mainHead, crossHead);
     extraDisposables.push(headGeo, headMat);
   } else {
-    // 内置 8 种花材：Cycles 光追零杂边透明花冠双层立体兜杯 + 3D 绿色花萼底托
-    const headSize = baseWidth * pose.widthScale * 0.98;
-    const headGeo = new THREE.PlaneGeometry(headSize, headSize, 14, 14);
-    const headMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uMap: { value: getFlowerThreeTexture(THREE, flowerId) },
-        uUvMinY: { value: 0.0 },
-        uSpringBend: { value: sharedSpring },
-        uCupCurl: { value: pose.cupCurl * 1.12 },
-        uFlutter: sharedFlutter,
-        uTime: sharedTime,
-        uSeed: { value: pose.seed },
-        uTipAnchor: { value: pTip.clone() },
-        uRefHeight: { value: baseHeight },
-        uTintWarm: { value: 0.18 },
-        uEnvMode: { value: 0.0 },
-      },
-      vertexShader: FLOWER_HEAD_VERT,
-      fragmentShader: FLOWER_HEAD_FRAG,
-      side: THREE.DoubleSide,
-      transparent: false,
-      depthWrite: true,
+    // Batch 56-4A: 内置 8 种冬日花材全面升级为 Blender 真 3D 植物学多瓣立体花冠（彻底替代 2D 十字贴片）
+    const headSize = baseWidth * pose.widthScale * 0.94;
+    mount3DBotanicalHead(THREE, flowerId, headPivot, {
+      headSize,
+      isVase: false,
+      seed: pose.seed,
+      sharedSpring,
+      sharedFlutter,
+      sharedTime,
+      pTip,
+      baseHeight,
+      disposables: extraDisposables,
     });
-    const mainHead = new THREE.Mesh(headGeo, headMat);
-    mainHead.rotation.z = (pose.seed - 0.5) * 0.45;
-    mainHead.renderOrder = 2;
-    mainHead.userData.isBloomHead = true;
-    mainHead.userData.noBatch = true;
-
-    const crossHead = new THREE.Mesh(headGeo, headMat);
-    crossHead.rotation.y = Math.PI * 0.46;
-    crossHead.rotation.z = (pose.seed - 0.5) * 0.45 + 0.12;
-    crossHead.position.z = -0.014;
-    crossHead.scale.set(0.86, 0.92, 0.86);
-    crossHead.renderOrder = 2;
-    crossHead.userData.isBloomHead = true;
-    crossHead.userData.noBatch = true;
-
-    // 背面 3D 绿色花萼杯托，消除背面平插感
-    const calyxParts = [];
-    addCalyxParts(THREE, calyxParts, { radius: 0.026, height: 0.042, sepals: 5, col: "#355331", zOffset: -0.026 });
-    const calyxGeo = mergePartGeometries(THREE, calyxParts);
-    const calyxMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uSpringBend: { value: sharedSpring },
-        uFlutter: sharedFlutter,
-        uTime: sharedTime,
-        uSeed: { value: pose.seed },
-        uTipAnchor: { value: pTip.clone() },
-        uRefHeight: { value: baseHeight },
-        uEnvMode: { value: 0.0 },
-        uExposure: { value: 1.04 },
-      },
-      vertexShader: PETAL_3D_VERT,
-      fragmentShader: PETAL_3D_FRAG,
-      vertexColors: true,
-      side: THREE.DoubleSide,
-    });
-    const calyxMesh = new THREE.Mesh(calyxGeo, calyxMat);
-    calyxMesh.renderOrder = 2;
-    calyxMesh.userData.noBatch = true;
-
-    headPivot.add(mainHead, crossHead, calyxMesh);
-    extraDisposables.push(headGeo, headMat, calyxGeo, calyxMat);
   }
 
   const pivot = new THREE.Group();
@@ -2167,64 +2272,16 @@ export function buildCabinVaseBouquet(THREE, recipe) {
       headPivot.add(mainHead, crossHead);
       disposables.push(headGeo, headMat);
     } else {
-      // Cycles 光追高清透明花冠图（uEnvMode = 1.0：木屋炉火暖光 + 窗外雪夜微融）+ 双层拱弯立体花杯 + 3D 花萼底托
-      const headSize = 0.114 * pose.widthScale;
-      const headGeo = new THREE.PlaneGeometry(headSize, headSize, 10, 10);
-      const headMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uMap: { value: getFlowerThreeTexture(THREE, flowerId) },
-          uUvMinY: { value: 0.0 },
-          uSpringBend: { value: new THREE.Vector2(0, 0) },
-          uCupCurl: { value: 0.020 },
-          uFlutter: { value: 0.0 },
-          uTime: { value: 0.0 },
-          uSeed: { value: pose.seed },
-          uTipAnchor: { value: pTip.clone() },
-          uRefHeight: { value: 0.35 },
-          uTintWarm: { value: 0.28 },
-          uEnvMode: { value: 1.0 },
-        },
-        vertexShader: FLOWER_HEAD_VERT,
-        fragmentShader: FLOWER_HEAD_FRAG,
-        side: THREE.DoubleSide,
-        transparent: false,
-        depthWrite: true,
+      // Batch 56-4A: 木屋东窗玻璃花瓶插花全面升级为 Blender 真 3D 植物学多瓣花冠（360° 俯仰侧视皆为实体鲜花！）
+      const headSize = 0.112 * pose.widthScale;
+      mount3DBotanicalHead(THREE, flowerId, headPivot, {
+        headSize,
+        isVase: true,
+        seed: pose.seed,
+        pTip,
+        baseHeight: 0.35,
+        disposables,
       });
-      const mainHead = new THREE.Mesh(headGeo, headMat);
-      mainHead.rotation.z = (pose.seed - 0.5) * 0.50;
-      mainHead.userData.noBatch = true;
-
-      const crossHead = new THREE.Mesh(headGeo, headMat);
-      crossHead.rotation.y = Math.PI * 0.46;
-      crossHead.rotation.z = (pose.seed - 0.5) * 0.50 + 0.12;
-      crossHead.position.z = -0.004;
-      crossHead.scale.set(0.86, 0.92, 0.86);
-      crossHead.userData.noBatch = true;
-
-      const calyxParts = [];
-      addCalyxParts(THREE, calyxParts, { radius: 0.0085, height: 0.014, sepals: 5, col: "#355331", zOffset: -0.007 });
-      const calyxGeo = mergePartGeometries(THREE, calyxParts);
-      const calyxMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uSpringBend: { value: new THREE.Vector2(0, 0) },
-          uFlutter: { value: 0.0 },
-          uTime: { value: 0.0 },
-          uSeed: { value: pose.seed },
-          uTipAnchor: { value: pTip.clone() },
-          uRefHeight: { value: 0.35 },
-          uEnvMode: { value: 1.0 },
-          uExposure: { value: 0.94 },
-        },
-        vertexShader: PETAL_3D_VERT,
-        fragmentShader: PETAL_3D_FRAG,
-        vertexColors: true,
-        side: THREE.DoubleSide,
-      });
-      const calyxMesh = new THREE.Mesh(calyxGeo, calyxMat);
-      calyxMesh.userData.noBatch = true;
-
-      headPivot.add(mainHead, crossHead, calyxMesh);
-      disposables.push(headGeo, headMat, calyxGeo, calyxMat);
     }
 
     root.add(headPivot);

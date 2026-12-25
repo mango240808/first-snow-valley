@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261225r55";
+import { createChristmasInterior } from "./christmas/index.js?v=20261225r56";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -200,8 +200,12 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   const lampHaloUniforms = [];
   const lampPoolMats = [];
 
-  const lampIronMat = new THREE.MeshStandardMaterial({ color: 0x1e2126, roughness: 0.42, metalness: 0.86 });
-  const lampBrassMat = new THREE.MeshStandardMaterial({ color: 0xb88b44, roughness: 0.34, metalness: 0.88 });
+  const lampIronMat = new THREE.MeshPhysicalMaterial({
+    color: 0x242930, roughness: 0.28, metalness: 0.92, clearcoat: 0.28, clearcoatRoughness: 0.22, envMapIntensity: 2.15,
+  });
+  const lampBrassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xc99c4e, roughness: 0.22, metalness: 0.94, clearcoat: 0.35, clearcoatRoughness: 0.18, envMapIntensity: 2.25,
+  });
   const lampStoneBaseMat = new THREE.MeshStandardMaterial({ color: 0x454b54, roughness: 0.92, metalness: 0.04 });
   const lampSnowCapMat = new THREE.MeshStandardMaterial({ color: 0xe2ecf6, roughness: 0.92, metalness: 0.0 });
   const lampIcicleMat = new THREE.MeshPhysicalMaterial({
@@ -577,6 +581,43 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
 
   const localPoint = new THREE.Vector3();
   const worldPoint = new THREE.Vector3();
+  const _walkQueryLocal = new THREE.Vector3();
+  let _wasOnPorchZone = null; // null | 'stairs' | 'porch'
+  const _porchObstacles = [
+    { x: -4.10, z: 5.12, r: 0.34 },
+    { x: -1.55, z: 5.12, r: 0.34 },
+    { x:  1.55, z: 5.12, r: 0.34 },
+    { x:  4.10, z: 5.12, r: 0.34 },
+    { x: -2.72, z: 4.62, r: 0.58 }, // 门廊左圣诞树
+    { x: -3.32, z: 3.82, r: 0.52 }, // 门廊左柴堆
+    { x:  3.16, z: 4.18, r: 0.58 }, // 门廊右长凳
+    { x:  4.82, z: 7.35, r: 0.92 }, // 门口右雪橇
+  ];
+
+  // Batch 56-1: 室外三级宽踏步 + 全宽门廊甲板可走物理高度查询（接入 main.js groundAt 与木板脚步声）
+  function queryExteriorWalkSurface(wx, wz) {
+    if (state.inside || !isR55Cabin) return null;
+    root.updateMatrixWorld(false);
+    _walkQueryLocal.set(wx, groundY, wz);
+    root.worldToLocal(_walkQueryLocal);
+    const lx = _walkQueryLocal.x;
+    const lz = _walkQueryLocal.z;
+    // 1) 正门三级宽踏步：lx ∈ [-1.22, +1.22], lz ∈ [5.39, 6.24]，从地面 0.02m 平滑抬升至甲板 0.50m
+    if (Math.abs(lx) <= 1.22 && lz >= 5.39 && lz <= 6.24) {
+      const t = Math.max(0, Math.min(1, (6.24 - lz) / 0.85));
+      const st = t * 3.0;
+      const si = Math.min(2, Math.floor(st));
+      const sf = st - si;
+      const stepSmooth = (si + sf * sf * (3.0 - 2.0 * sf)) / 3.0;
+      const hNorm = t * 0.78 + stepSmooth * 0.22;
+      return { zone: "stairs", y: groundY + 0.02 + 0.48 * hNorm, lx, lz, t };
+    }
+    // 2) 全宽两翼通廊实木甲板：lx ∈ [-4.24, +4.24], lz ∈ [3.30, 5.39]，顶面精确 groundY + 0.50m
+    if (Math.abs(lx) <= 4.24 && lz >= 3.30 && lz < 5.39) {
+      return { zone: "porch", y: groundY + 0.50, lx, lz, t: 1.0 };
+    }
+    return null;
+  }
   let modelExterior = null;
   let modelDoorPivot = null;
   let dedupedCount = 0;
@@ -755,6 +796,88 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   const woodDetailNormTex = buildCabinDetailNormalTex("wood");
   const metalDetailNormTex = buildCabinDetailNormalTex("metal");
   const stoneDetailNormTex = buildCabinDetailNormalTex("stone");
+
+  // Batch 56-2: 室外金属物理光影增强（深墨铸铁/氧化古铜底色 + 手锻锤纹微起伏 + 锐利冷银月光钢脊 + 近源暖金反射）
+  function enhanceOutdoorMetalMat(mat, { warmRim = 0.55, lunarRim = 0.62, metalBoost = 1.65, roughMul = 0.84, darkenBase = 1.0 } = {}) {
+    if (!mat || mat.userData?._b56MetalEnhanced) return;
+    mat.userData = mat.userData || {};
+    mat.userData._b56MetalEnhanced = true;
+    mat.envMapIntensity = Math.max(mat.envMapIntensity || 1.0, metalBoost);
+    if (darkenBase < 0.99 && mat.color) {
+      mat.color.multiplyScalar(darkenBase);
+    }
+    if (!mat.metalnessMap && typeof mat.metalness === "number") {
+      mat.metalness = Math.max(mat.metalness, 0.90);
+    }
+    if (mat.roughnessMap) {
+      mat.roughness = Math.min(mat.roughness ?? 1.0, roughMul);
+    } else if (typeof mat.roughness === "number") {
+      mat.roughness = Math.max(0.20, Math.min(0.38, mat.roughness * roughMul));
+    }
+    const prevOBC = mat.onBeforeCompile;
+    const prevKey = mat.customProgramCacheKey?.bind(mat);
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : "") + `_b56metal_${warmRim.toFixed(2)}_${lunarRim.toFixed(2)}`;
+    mat.onBeforeCompile = (shader, r) => {
+      if (typeof prevOBC === "function") prevOBC.call(mat, shader, r);
+      shader.uniforms.uMetalHammerTex = { value: metalDetailNormTex };
+      shader.uniforms.uMetalWarmRim = { value: warmRim };
+      shader.uniforms.uMetalLunarRim = { value: lunarRim };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vMetWP;\nvarying vec3 vMetWN;")
+        .replace(
+          "#include <worldpos_vertex>",
+          `#include <worldpos_vertex>
+          {
+            vec4 _mWp = vec4(transformed, 1.0);
+            vec3 _mWn = objectNormal;
+            #ifdef USE_INSTANCING
+              _mWp = instanceMatrix * _mWp;
+              _mWn = mat3(instanceMatrix) * _mWn;
+            #endif
+            vMetWP = (modelMatrix * _mWp).xyz;
+            vMetWN = normalize(mat3(modelMatrix) * _mWn);
+          }`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform sampler2D uMetalHammerTex;\nuniform float uMetalWarmRim;\nuniform float uMetalLunarRim;\nvarying vec3 vMetWP;\nvarying vec3 vMetWN;")
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `#include <metalnessmap_fragment>
+          float _mHit = texture2D(uMetalHammerTex, (vMetWP.xz + vMetWP.xy) * 6.5).a;
+          float _isMet = smoothstep(0.35, 0.72, metalnessFactor);
+          roughnessFactor = mix(roughnessFactor, clamp(roughnessFactor + (_mHit - 0.5) * 0.20, 0.14, 0.62), _isMet);`,
+        )
+        .replace(
+          "#include <lights_fragment_end>",
+          `#include <lights_fragment_end>
+          if (_isMet > 0.05) {
+            vec3 _mV = normalize(cameraPosition - vMetWP);
+            vec3 _mN = normalize(vMetWN);
+            float _mFres = pow(1.0 - clamp(abs(dot(_mN, _mV)), 0.0, 1.0), 3.6);
+            // 冷银月光锋利金属高光脊线（赋予深黑铸铁路灯与锻铁提灯冷冽钢质感，不泛灰白）
+            vec3 _mMoon = normalize(vec3(-0.42, 0.62, 0.66));
+            vec3 _mH = normalize(_mMoon + _mV);
+            float _mSpec = pow(max(dot(_mN, _mH), 0.0), mix(76.0, 24.0, roughnessFactor));
+            reflectedLight.directSpecular += vec3(0.62, 0.78, 1.00) * (_mSpec * 0.88 + _mFres * 0.18) * uMetalLunarRim * _isMet;
+            // 灯笼/门廊顶部高光暖金金属反光（仅留边缘掠射，保底色深邃乌黑）
+            float _mUp = smoothstep(0.25, 0.95, _mN.y);
+            reflectedLight.indirectSpecular += vec3(1.0, 0.68, 0.30) * (_mFres * 0.24 + _mUp * 0.07) * uMetalWarmRim * _isMet;
+          }`,
+        );
+    };
+    mat.needsUpdate = true;
+  }
+
+  // 为全部 4 盏室外铸铁雪夜路灯注入金属光影（不破坏石座/雪帽，靠 metalnessFactor 精准限定铁艺与黄铜部位！）
+  if (useGlbStreetLamp && lampKit?.bodyMat) {
+    const lmats = Array.isArray(lampKit.bodyMat) ? lampKit.bodyMat : [lampKit.bodyMat];
+    for (const lm of lmats) {
+      enhanceOutdoorMetalMat(lm, { warmRim: 0.68, lunarRim: 0.85, metalBoost: 1.55, roughMul: 0.76, darkenBase: 0.68 });
+    }
+  } else {
+    enhanceOutdoorMetalMat(lampIronMat, { warmRim: 0.68, lunarRim: 0.85, metalBoost: 1.55, roughMul: 0.78, darkenBase: 0.78 });
+    enhanceOutdoorMetalMat(lampBrassMat, { warmRim: 0.85, lunarRim: 0.75, metalBoost: 1.85, roughMul: 0.74 });
+  }
 
   function createSoftSmokeTex() {
     const s = 128;
@@ -1591,8 +1714,13 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
             m.envMapIntensity = 0.38;
             injectCabinSnow(m, 0.08, false, { isStone: true, detailStrength: 0.14, detailScale: 6.5, frost: 0.12, damp: 0.18 });
           } else if (mn.includes("iron") || mn.includes("brass")) {
-            m.normalScale = new THREE.Vector2(0.90, 0.90);
-            m.envMapIntensity = mn.includes("brass") ? 0.96 : 0.76;
+            m.normalScale = new THREE.Vector2(0.95, 0.95);
+            enhanceOutdoorMetalMat(m, {
+              warmRim: mn.includes("brass") ? 0.78 : 0.62,
+              lunarRim: 0.72,
+              metalBoost: mn.includes("brass") ? 2.25 : 1.95,
+              roughMul: 0.82,
+            });
           } else if (mn.includes("logs")) {
             m.normalScale = new THREE.Vector2(1.22, 1.22);
             m.envMapIntensity = 0.44;
@@ -1654,7 +1782,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         return;
       }
       if (isR55Cabin) {
-        // 保护 Hyper3D 提灯与原生精雕门环自带贴图与 UV，仅克制 IBL 反光并启用各向异性过滤
+        // 保护 Hyper3D 提灯与原生精雕门环自带贴图与 UV；为 Hyper3D 锻铁提灯注入强金属质感与暖/冷高光
         if (!fixedMats.has(m.uuid)) {
           fixedMats.add(m.uuid);
           const targetAniso = lowSpec ? 4 : Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
@@ -1662,7 +1790,13 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
             if (!m[tk]) continue;
             m[tk].anisotropy = targetAniso;
           }
-          if (typeof m.envMapIntensity === "number") m.envMapIntensity = Math.min(m.envMapIntensity, 0.65);
+          const isHyperLantern = /Hyper3D_PorchLantern/i.test(o.name || "") || /Hyper3D_PorchLantern/i.test(o.parent?.name || "");
+          if (isHyperLantern) {
+            m.metalness = Math.max(m.metalness ?? 0.85, 0.88);
+            enhanceOutdoorMetalMat(m, { warmRim: 0.92, lunarRim: 0.76, metalBoost: 2.30, roughMul: 0.76 });
+          } else {
+            if (typeof m.envMapIntensity === "number") m.envMapIntensity = Math.min(m.envMapIntensity, 0.65);
+          }
           m.needsUpdate = true;
         }
         return;
@@ -2926,18 +3060,81 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           localPoint.x = Math.max(-2.55, Math.min(2.55, localPoint.x));
           localPoint.z = Math.max(-1.75, Math.min(1.85, localPoint.z));
         }
+      } else if (isR55Cabin) {
+        // Batch 56-1: 室外精细分区域物理碰撞（主屋实墙 + 背烟囱 + 门廊三面栏杆 + 三级台阶左右扶手 + 门廊摆件，彻底杜绝穿台阶/钻地基）
+        const onPorchNow = _wasOnPorchZone === "porch" || ((player.y - groundY) > 0.34 && localPoint.z >= 3.30 && localPoint.z <= 5.42 && Math.abs(localPoint.x) <= 4.26);
+        const onStairsNow = _wasOnPorchZone === "stairs" || (Math.abs(localPoint.x) <= 1.14 && localPoint.z > 5.32 && localPoint.z <= 6.26);
+
+        // 1) 主屋四面实体墙与背侧石烟囱硬碰撞（门廊上走到大门前 lz=3.42 自然停在门外 18cm）
+        const pushOutBox = (minX, maxX, minZ, maxZ) => {
+          if (localPoint.x > minX && localPoint.x < maxX && localPoint.z > minZ && localPoint.z < maxZ) {
+            const dl = maxX - localPoint.x;
+            const dr = localPoint.x - minX;
+            const db = maxZ - localPoint.z;
+            const df = localPoint.z - minZ;
+            const m = Math.min(dl, dr, db, df);
+            if (m === dl) localPoint.x = maxX;
+            else if (m === dr) localPoint.x = minX;
+            else if (m === db) localPoint.z = maxZ;
+            else localPoint.z = minZ;
+          }
+        };
+        pushOutBox(-4.56, 4.56, -3.66, 3.44);
+        pushOutBox(-1.42, 0.24, -3.96, -3.18); // 背侧同轴花岗岩烟囱基座
+
+        // 2) 门廊栏杆与三级台阶实体侧帮分态阻挡
+        if (onPorchNow && localPoint.z < 5.44) {
+          // 在门廊甲板上：左右围栏钳制在 ±3.96；前围栏仅放行中央踏步口 |lx| <= 1.02
+          if (localPoint.x < -3.96) localPoint.x = -3.96;
+          if (localPoint.x >  3.96) localPoint.x =  3.96;
+          if (localPoint.z > 5.14 && Math.abs(localPoint.x) > 1.02) {
+            localPoint.z = 5.14;
+          }
+        } else if (onStairsNow && localPoint.z >= 5.20 && localPoint.z <= 6.28) {
+          // 正在三级台阶上：左右台阶扶手侧墙钳制在 ±1.06，前后自由上下
+          if (localPoint.x < -1.06) localPoint.x = -1.06;
+          if (localPoint.x >  1.06) localPoint.x =  1.06;
+        } else {
+          // 在门廊外雪地：禁止穿进门廊底座或从侧面横穿三级台阶（仅正中踏步口 |lx|<=1.06, lz>=5.34 开放上台阶）
+          const enteringStairsFront = Math.abs(localPoint.x) <= 1.06 && localPoint.z >= 5.34;
+          if (!enteringStairsFront) {
+            // 台阶左右翼墙硬阻挡：从侧面企图穿台阶时强制外推至 ±1.56，绝不推入台阶内侧
+            if (localPoint.z >= 5.34 && localPoint.z <= 6.28 && Math.abs(localPoint.x) > 1.06 && Math.abs(localPoint.x) < 1.56) {
+              localPoint.x = Math.sign(localPoint.x || 1) * 1.56;
+            }
+            pushOutBox(-4.62, 4.62, 3.30, 5.62);
+          }
+        }
+
+        // 3) 门廊立柱、圣诞树、柴堆、长凳与门口雪橇软碰撞推挤
+        for (const ob of _porchObstacles) {
+          const dx = localPoint.x - ob.x;
+          const dz = localPoint.z - ob.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < ob.r && dist > 1e-4) {
+            localPoint.x = ob.x + (dx / dist) * ob.r;
+            localPoint.z = ob.z + (dz / dist) * ob.r;
+          }
+        }
+
+        // 记录本帧所处可走区域，用于下一帧精确判定护栏内外侧
+        if (Math.abs(localPoint.x) <= 4.18 && localPoint.z >= 3.36 && localPoint.z < 5.39) {
+          _wasOnPorchZone = "porch";
+        } else if (Math.abs(localPoint.x) <= 1.14 && localPoint.z >= 5.39 && localPoint.z <= 6.24) {
+          _wasOnPorchZone = "stairs";
+        } else {
+          _wasOnPorchZone = null;
+        }
       } else {
-        const hx = isR55Cabin ? 4.55 : 4.45;
-        const minZ = isR55Cabin ? -3.68 : -5.40;
-        const maxZ = isR55Cabin ? 5.65 : 5.40;
+        const hx = 4.45;
+        const minZ = -5.40;
+        const maxZ = 5.40;
         if (
           Math.abs(localPoint.x) < hx + 0.4 &&
           localPoint.z > minZ &&
           localPoint.z < maxZ
         ) {
-          const throughDoor = isR55Cabin
-            ? (localPoint.z > 2.2 && Math.abs(localPoint.x) < 1.35)
-            : (localPoint.z > 0 && Math.abs(localPoint.x) < 1.55);
+          const throughDoor = localPoint.z > 0 && Math.abs(localPoint.x) < 1.55;
           if (!throughDoor) {
             const dl = hx + 0.4 - localPoint.x;
             const dr = hx + 0.4 + localPoint.x;
@@ -2975,6 +3172,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     ensurePorchWoodPBRSync: () => (_ensurePorchWoodPBRSyncImpl ? _ensurePorchWoodPBRSyncImpl() : false),
     isPorchWoodWarmed: () => _porchWoodWarmed,
     getVolumetricLightAnchors: () => volumetricLightAnchors,
+    queryExteriorWalkSurface,
     floorYWorld: groundY + floorYLocal,
     outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, isR55Cabin ? 7.65 : 5.6)),
     indoorSpawn: () => root.localToWorld(new THREE.Vector3(0.35, floorYLocal + 1.55, isR55Cabin ? 2.32 : 1.72)),

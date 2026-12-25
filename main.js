@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r54';
+import * as SH from './shaders.js?v=20261225r56';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r54';
-import { setupSnowValley } from './snowvalley.js?v=20261225r54';
-import { buildCabin } from './cabin.js?v=20261225r55';
+import { setupSnowValley } from './snowvalley.js?v=20261225r56';
+import { buildCabin } from './cabin.js?v=20261225r56';
 import { createIslandTree } from './island-tree.js?v=20261225r54';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
-import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js';
+import { GestureController, GESTURES, HAND_CONNECTIONS } from './island-gesture.js?v=20261225r56';
 import { createTeddyNPC } from './teddy-npc.js?v=20261222r32';
 import { createInteractiveSnowman } from './snowman-physics.js?v=20261224r42';
 import { buildBridgeToCabinPath, computeCabinPathControl2D } from './cabin-path.js?v=20261224r44';
@@ -30,7 +30,7 @@ import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261225r52b2';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r54';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r56';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -622,7 +622,7 @@ async function init(){
       if (MeshoptDecoder && MeshoptDecoder.ready) await MeshoptDecoder.ready;
       const cabinLoader = new GLTFLoader();
       cabinLoader.setMeshoptDecoder(MeshoptDecoder);
-      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261225r55');
+      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261225r56');
     } catch (aaaError) {
       console.warn('cabin_aaa.glb failed to load, using procedural cabin', aaaError);
       return null;
@@ -1114,13 +1114,13 @@ async function init(){
       }
       return;
     }
-    fetch('./assets/lightmaps/manifest.json?v=20261225r54')
+    fetch('./assets/lightmaps/manifest.json?v=20261225r56')
       .then((r) => (r.ok ? r.json() : null))
       .then((mf) => {
         const fn = mf?.files?.valley_core_ao_gi;
-        if (fn) texLoader.load(`./assets/lightmaps/${fn}?v=20261225r54`, (t) => bindTex(t, mf.valleyCore));
+        if (fn) texLoader.load(`./assets/lightmaps/${fn}?v=20261225r56`, (t) => bindTex(t, mf.valleyCore));
         const dbFn = mf?.files?.deck_bridge_ao_gi;
-        if (dbFn) texLoader.load(`./assets/lightmaps/${dbFn}?v=20261225r54`, (t) => bindDeckTex(t, mf.deckBridge));
+        if (dbFn) texLoader.load(`./assets/lightmaps/${dbFn}?v=20261225r56`, (t) => bindDeckTex(t, mf.deckBridge));
       })
       .catch(() => {});
   }
@@ -2678,6 +2678,7 @@ async function init(){
   // 桥面与河心木制平台物理查询接口（由玩家高度采样与护栏/树池碰撞调用）
   let bridgeSurfaceQuery = () => null;
   let islandDeckQuery = () => null;
+  let cabinPorchQuery = () => null;
   let islandDeckInfo = { deckY: WATER_Y + 3.18, deckR: 8.4, planterR: 2.35, entryAngle: Math.PI };
   {
     const bpos = [], bnrm = [], bwood = [], buv = [], bidx = [];
@@ -4853,13 +4854,15 @@ float deckNoise(vec2 p){
   function terrainGroundAt(x, z){
     return bakedTerrain.sampleHeight(x, z);
   }
-  // 融合木桥与河心八角木制观景平台高度：高差 = 0 无缝衔接，全程畅通可行走
+  // 融合木桥、河心八角木制观景平台与木屋三级宽踏步/门廊甲板高度：高差 = 0 无缝衔接，全程畅通可行走
   function groundAt(x, z){
     let h = terrainGroundAt(x, z);
     const bq = bridgeSurfaceQuery(x, z);
     if (bq && bq.y > h) h = bq.y;
     const dq = islandDeckQuery(x, z);
     if (dq && dq.y > h) h = dq.y;
+    const cpq = cabinPorchQuery(x, z);
+    if (cpq && cpq.y > h) h = cpq.y;
     return h;
   }
   const keys = Object.create(null);
@@ -4995,7 +4998,8 @@ float deckNoise(vec2 p){
     isOnBridge: () => {
       const bq = bridgeSurfaceQuery(player.x, player.z);
       const dq = islandDeckQuery(player.x, player.z);
-      return !!(dq || (bq && bq.u > 0.04 && bq.u < 0.98));
+      const cpq = cabinPorchQuery(player.x, player.z);
+      return !!(dq || cpq || (bq && bq.u > 0.04 && bq.u < 0.98));
     },
     requestLookLock,
     exitLookLock,
@@ -5044,7 +5048,9 @@ float deckNoise(vec2 p){
   });
   await tick('正在装点河心星云圣诞树…', 0.91);
   markStage('cabin');
+  cabinPorchQuery = (x, z) => cabin.queryExteriorWalkSurface?.(x, z) || null;
   window.__dbg.cabin = cabin;
+  window.__dbg.cabinPorchQuery = cabinPorchQuery;
 
   // 注册 Phase 5 选择性 SSR 反射体（室外冰面 / 室内磨损木地板严格隔离）与深度感知体积光锚点
   ssrPass.registerReflector(water, 'ice', 'outdoor');
@@ -5713,14 +5719,23 @@ float deckNoise(vec2 p){
   });
   syncNebulaMorphUI();
 
-  const handState = { present: false, x: 0.5 };
+  const handState = { present: false, x: 0.5, grabbing: false, smoothX: 0.5 };
   function handleTreeHand(h) {
     handState.present = !!h.present;
-    if (h.present) handState.x = h.x;
-    const off = h.present ? (h.x - 0.5) : 0;
-    const side = Math.abs(off) > 0.06;
-    if (side) {
-      const boost = 1.6 + Math.min(2.6, Math.abs(off) * 5.2);
+    if (h.present) {
+      handState.smoothX += (h.x - handState.smoothX) * 0.35;
+      handState.x = handState.smoothX;
+    } else {
+      handState.smoothX = 0.5;
+      handState.grabbing = false;
+    }
+    const off = h.present ? (handState.x - 0.5) : 0;
+    const absOff = Math.abs(off);
+    // 迟滞死区（进入 0.085 / 退出 0.055），消除手微晃导致星云树反复抽动旋转
+    if (!handState.grabbing && absOff > 0.085) handState.grabbing = true;
+    else if (handState.grabbing && absOff < 0.055) handState.grabbing = false;
+    if (h.present && handState.grabbing) {
+      const boost = 1.45 + Math.min(2.4, (absOff - 0.05) * 4.8);
       islandTree.setSpinTarget(Math.sign(off), boost);
       highlightGesture('GRAB');
       setCandidateUI('GRAB');
@@ -8126,7 +8141,8 @@ float deckNoise(vec2 p){
       speed = (keys.ShiftLeft || keys.ShiftRight || joySprint) ? 8.0 : 3.6;
       const bqNow = bridgeSurfaceQuery(player.x, player.z);
       const dqNow = islandDeckQuery(player.x, player.z);
-      if (!snowValley.indoor && !bqNow && !dqNow && terrainGroundAt(player.x, player.z) < WATER_Y - 0.05) speed *= 0.45;
+      const cpqNow = cabinPorchQuery(player.x, player.z);
+      if (!snowValley.indoor && !bqNow && !dqNow && !cpqNow && terrainGroundAt(player.x, player.z) < WATER_Y - 0.05) speed *= 0.45;
       player.x += mx/ml*speed*dtStep;
       player.z += mz/ml*speed*dtStep;
       // 桥面护栏窄限位：仅在跨河桥段防止玩家侧滑掉下桥，中央通道与桥口衔接处 100% 畅通

@@ -69,10 +69,10 @@ const PHASES = [
 ];
 
 const SNOW_MODES = {
-  stopped: { density: 0.0, wind: 0.1, speed: 0.3, size: 0.72, opacity: 0.2, streak: 0, label: "雪势：停雪" },
-  fine: { density: 0.42, wind: 0.3, speed: 0.72, size: 0.9, opacity: 0.8, streak: 0, label: "雪势：细雪" },
-  heavy: { density: 1.0, wind: 0.55, speed: 1.15, size: 1.3, opacity: 0.92, streak: 0.08, label: "雪势：大雪" },
-  blizzard: { density: 1.0, wind: 2.6, speed: 1.65, size: 1.5, opacity: 0.98, streak: 0.4, label: "雪势：风雪" },
+  stopped: { density: 0.0, wind: 0.08, speed: 0.25, size: 0.72, opacity: 0.15, streak: 0, label: "雪势：停雪" },
+  fine: { density: 0.44, wind: 0.28, speed: 0.52, size: 0.92, opacity: 0.84, streak: 0, label: "雪势：细雪" },
+  heavy: { density: 1.0, wind: 0.56, speed: 0.78, size: 1.24, opacity: 0.92, streak: 0.05, label: "雪势：大雪" },
+  blizzard: { density: 1.0, wind: 2.25, speed: 1.32, size: 1.38, opacity: 0.96, streak: 0.32, label: "雪势：风雪" },
 };
 
 function buildAurora(THREE, scene) {
@@ -264,7 +264,99 @@ function buildAurora(THREE, scene) {
   return { mesh: group, uniforms };
 }
 
-// ── 电影级四层景深视差降雪系统（独立 snowScene 渲染于 SSR 之后：近景柔焦星晶 Bokeh + 中景湍流摇曳 + 远景风雪幕帘 + 贴地风吹雪 + 三点暖光染色）──
+// ── Batch 56-2: 生成 256×128 4×2 真实微距多晶雪絮图集（0 网络体积，8 种自然不规则绒团与枝晶，告别单调圆盘）──
+function createSnowflakeAtlasTex(THREE) {
+  const w = 256, h = 128;
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.clearRect(0, 0, w, h);
+  let s = 918273;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      const idx = row * 4 + col;
+      const cx = col * 64 + 32;
+      const cy = row * 64 + 32;
+      g.save();
+      g.translate(cx, cy);
+      if (idx < 4) {
+        // 0..3: 蓬松不规则多晶雪絮团（Fluffy Aggregate Clumps）
+        const blobs = 5 + (idx % 3) * 2;
+        for (let b = 0; b < blobs; b++) {
+          const ang = (b / blobs) * Math.PI * 2 + rnd() * 0.8;
+          const dist = b === 0 ? 0 : (4.5 + rnd() * 11.5);
+          const bx = Math.cos(ang) * dist;
+          const by = Math.sin(ang) * dist;
+          const br = 8.5 + rnd() * 9.5;
+          const rg = g.createRadialGradient(bx, by, 1.0, bx, by, br);
+          rg.addColorStop(0.0, "rgba(255,255,255,0.94)");
+          rg.addColorStop(0.45, "rgba(244,250,255,0.62)");
+          rg.addColorStop(1.0, "rgba(225,240,255,0.0)");
+          g.fillStyle = rg;
+          g.beginPath();
+          g.arc(bx, by, br, 0, Math.PI * 2);
+          g.fill();
+        }
+      } else if (idx < 6) {
+        // 4..5: 自然微缺损六角枝晶（Dendritic Crystal + Soft Rim）
+        const rg = g.createRadialGradient(0, 0, 1, 0, 0, 22);
+        rg.addColorStop(0, "rgba(255,255,255,0.90)");
+        rg.addColorStop(0.45, "rgba(235,246,255,0.34)");
+        rg.addColorStop(1, "rgba(220,238,255,0.0)");
+        g.fillStyle = rg;
+        g.beginPath(); g.arc(0, 0, 22, 0, Math.PI * 2); g.fill();
+
+        g.strokeStyle = "rgba(255,255,255,0.88)";
+        g.lineCap = "round";
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + idx * 0.25;
+          const armL = 16 + rnd() * 7;
+          g.lineWidth = 2.0 + rnd() * 0.8;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(Math.cos(a) * armL, Math.sin(a) * armL);
+          g.stroke();
+          for (const t of [0.46, 0.74]) {
+            const px = Math.cos(a) * armL * t;
+            const py = Math.sin(a) * armL * t;
+            const bl = armL * (0.34 - t * 0.14);
+            g.lineWidth = 1.4;
+            for (const sgn of [-1, 1]) {
+              const ba = a + sgn * 0.92;
+              g.beginPath();
+              g.moveTo(px, py);
+              g.lineTo(px + Math.cos(ba) * bl, py + Math.sin(ba) * bl);
+              g.stroke();
+            }
+          }
+        }
+      } else {
+        // 6..7: 细密干粉雪片 / 钻石尘微粒（Compact Soft Crystal）
+        const rg = g.createRadialGradient(0, 0, 0.5, 0, 0, 18);
+        rg.addColorStop(0.0, "rgba(255,255,255,1.0)");
+        rg.addColorStop(0.32, "rgba(245,252,255,0.78)");
+        rg.addColorStop(0.70, "rgba(225,242,255,0.18)");
+        rg.addColorStop(1.0, "rgba(215,236,255,0.0)");
+        g.fillStyle = rg;
+        g.beginPath();
+        g.ellipse(0, 0, 17, 13 + (idx - 6) * 3, idx * 0.7, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ── Batch 56-2 物理写实四层降雪系统（真实空气动力学质量谱 + 空间相干 3D Curl 阵风 + 8 态实拍雪絮图集 + 3D 翻滚 + 木屋/门廊避雪遮罩）──
 function buildSnow(THREE, snowScene) {
   const count = 22000;
   const rng = (() => {
@@ -274,46 +366,57 @@ function buildSnow(THREE, snowScene) {
       return s / 2147483647;
     };
   })();
+  const flakeAtlasTex = createSnowflakeAtlasTex(THREE);
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count);
   const sizes = new Float32Array(count);
-  const layers = new Float32Array(count); // 0=近景柔焦星晶Bokeh, 1=中景湍流摇曳蓬松雪, 2=远景风雪幕帘
+  const layers = new Float32Array(count); // 0=近景柔焦雪絮, 1=中景湍流干雪, 2=远景风雪幕帘
+  const flakeMeta = new Float32Array(count * 2); // x=图集子格 [0..7], y=质量阻力谱 (0=轻絮慢落, 1=细粉晶, 2=中粒干雪)
   for (let i = 0; i < count; i++) {
     const r = rng();
     const layer = r < 0.16 ? 0 : (r < 0.74 ? 1 : 2);
     layers[i] = layer;
-    const span = layer === 0 ? 34 : (layer === 1 ? 115 : 210);
-    const hSpan = layer === 0 ? 30 : (layer === 1 ? 105 : 170);
+    const span = layer === 0 ? 32 : (layer === 1 ? 110 : 205);
+    const hSpan = layer === 0 ? 28 : (layer === 1 ? 96 : 165);
     positions[i * 3] = (rng() * 2 - 1) * span;
     positions[i * 3 + 1] = rng() * hSpan;
     positions[i * 3 + 2] = (rng() * 2 - 1) * span;
     seeds[i] = rng();
-    // Round 22 P1: 三层雪花整体缩至 0.55x，更精细灵动、不遮挡视野
-    sizes[i] = layer === 0
-      ? (0.96 + rng() * 0.80)
-      : (layer === 1 ? (0.48 + Math.pow(rng(), 1.55) * 0.65) : (0.29 + rng() * 0.32));
+    const mt = rng();
+    const massKind = mt < 0.28 ? 0 : (mt < 0.50 ? 1 : 2);
+    const cellIdx = massKind === 0 ? Math.floor(rng() * 4) : (massKind === 1 ? (6 + Math.floor(rng() * 2)) : (4 + Math.floor(rng() * 2)));
+    flakeMeta[i * 2] = cellIdx;
+    flakeMeta[i * 2 + 1] = massKind;
+    const baseSz = layer === 0
+      ? (0.98 + rng() * 0.72)
+      : (layer === 1 ? (0.50 + Math.pow(rng(), 1.45) * 0.62) : (0.30 + rng() * 0.30));
+    sizes[i] = baseSz * (massKind === 0 ? 1.24 : (massKind === 1 ? 0.72 : 0.96));
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
   geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
   geometry.setAttribute("aLayer", new THREE.BufferAttribute(layers, 1));
+  geometry.setAttribute("aFlakeMeta", new THREE.BufferAttribute(flakeMeta, 2));
   geometry.setDrawRange(0, Math.floor(count * 0.45));
 
   const uniforms = {
     uTime: { value: 0 },
-    uWind: { value: 0.3 },
-    uSpeed: { value: 0.72 },
+    uWind: { value: 0.28 },
+    uSpeed: { value: 0.52 },
     uGust: { value: 0 },
-    uOpacity: { value: 0.8 },
+    uOpacity: { value: 0.84 },
     uPixelRatio: { value: 1 },
-    uSize: { value: 0.9 },
+    uSize: { value: 0.92 },
     uMaxPointPx: { value: 16.0 },
     uCamPos: { value: new THREE.Vector3() },
     uWarmLightPos: { value: new THREE.Vector3(-52, 2.5, 118) },
     uWarmLightPos2: { value: new THREE.Vector3(0, 6.0, 95) },
     uWarmLightPos3: { value: new THREE.Vector3(-24, 3.0, 118) },
     uWarmScatter: { value: 1.0 },
+    uFlakeAtlas: { value: flakeAtlasTex },
+    uCabinPos: { value: new THREE.Vector3(9999, 0, 9999) },
+    uCabinCosSin: { value: new THREE.Vector2(1, 0) }, // cos(-rotY), sin(-rotY)
     uSceneDepth: { value: null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
     uNear: { value: 0.1 },
@@ -327,6 +430,7 @@ function buildSnow(THREE, snowScene) {
       attribute float aSeed;
       attribute float aSize;
       attribute float aLayer;
+      attribute vec2 aFlakeMeta;
       uniform float uTime;
       uniform float uWind;
       uniform float uSpeed;
@@ -339,60 +443,103 @@ function buildSnow(THREE, snowScene) {
       uniform vec3 uWarmLightPos2;
       uniform vec3 uWarmLightPos3;
       uniform float uWarmScatter;
+      uniform vec3 uCabinPos;
+      uniform vec2 uCabinCosSin;
       varying float vAlpha;
       varying float vLayer;
       varying float vWarm;
       varying float vSpin;
+      varying float vTumble;
       varying float vStretch;
       varying float vBokeh;
       varying float vSparkle;
       varying float vEyeDepth;
+      varying float vCellIdx;
+
+      // 空间相干 3D 伪旋度阵风场（相邻雪花同频飘旋、自然随风卷起而非各自乱抖）
+      vec3 curlWindField(vec3 wp, float t) {
+        vec3 q = wp * 0.055 + vec3(t * 0.24, -t * 0.09, t * 0.16);
+        float a = sin(q.y * 1.7 + q.z * 1.1 + t * 0.45);
+        float b = cos(q.x * 1.3 - q.y * 1.5 + t * 0.38);
+        float c = sin(q.z * 1.4 + q.x * 1.2 - t * 0.52);
+        return vec3(a * 0.65 + c * 0.35, (b - a) * 0.16, b * 0.68 - c * 0.32);
+      }
+
       void main(){
         vLayer = aLayer;
-        float span = aLayer < 0.5 ? 34.0 : (aLayer < 1.5 ? 115.0 : 210.0);
-        float hSpan = aLayer < 0.5 ? 30.0 : (aLayer < 1.5 ? 105.0 : 170.0);
-        float fallBase = aLayer < 0.5 ? 4.4 : (aLayer < 1.5 ? 3.2 : 2.1);
-        float fall = (fallBase + aSeed * 4.2) * uSpeed;
+        vCellIdx = aFlakeMeta.x;
+        float massKind = aFlakeMeta.y;
+        float span = aLayer < 0.5 ? 32.0 : (aLayer < 1.5 ? 110.0 : 205.0);
+        float hSpan = aLayer < 0.5 ? 28.0 : (aLayer < 1.5 ? 96.0 : 165.0);
+
+        // 真实空气动力学终端沉降速度（蓬松大雪絮 0.72x 慢漂、细钻石尘 0.58x 悬浮、中粒干雪 1.05x）
+        float massMul = massKind < 0.5 ? 0.72 : (massKind < 1.5 ? 0.58 : 1.05);
+        float fallBase = aLayer < 0.5 ? 1.55 : (aLayer < 1.5 ? 1.38 : 1.15);
+        float fall = (fallBase + aSeed * 0.95) * massMul * uSpeed;
+
         vec3 p = uCamPos + position;
         p.y = uCamPos.y - 4.0 + mod(position.y - uTime * fall + hSpan, hSpan);
-        // 3D 伪旋度湍流涡旋摆动（模拟真实空气气流飘荡）
-        float turb1 = sin(uTime * (0.62 + aSeed * 0.85) + aSeed * 34.0 + p.y * 0.14);
-        float turb2 = cos(uTime * (0.46 + aSeed * 0.68) + aSeed * 21.0 - p.y * 0.11);
-        float turb3 = sin(uTime * 1.15 + p.x * 0.08 + p.z * 0.08 + aSeed * 19.0);
-        float swayAmp = aLayer < 0.5 ? 1.55 : (aLayer < 1.5 ? 3.3 : 4.6);
-        p.x += (turb1 * 0.75 + turb3 * 0.25) * swayAmp * (0.45 + aSeed * 0.75);
-        p.z += turb2 * swayAmp * 0.68;
-        float windPush = (uWind + uGust * 1.45);
-        float travel = uTime * (2.5 + aSeed * 3.8) * windPush;
-        p.x = uCamPos.x + mod(p.x - uCamPos.x + travel + span, span * 2.0) - span;
-        p.z = uCamPos.z + mod(p.z - uCamPos.z + windPush * uTime * 1.2 + span, span * 2.0) - span;
 
-        // 三点暖光源次表面染色：木屋门廊、河心星云树、木桥与雪径路灯
-        float w1 = exp(-length(p - uWarmLightPos) * 0.068);
-        float w2 = exp(-length(p - uWarmLightPos2) * 0.052) * 0.92;
+        // 贴近地表风切变边界层（高空风急、近地 0..3m 柔和减速）
+        float hAbove = max(0.0, p.y - (uCamPos.y - 1.6));
+        float shear = 0.62 + 0.38 * smoothstep(0.0, 6.5, hAbove);
+        float windPush = (uWind + uGust * 1.35) * shear;
+        float dragMul = massKind < 0.5 ? 1.28 : (massKind < 1.5 ? 1.12 : 0.86);
+
+        // 主风向平流 + 空间相干 3D 旋度阵风 + 微弱个体落叶摆动（Flutter）
+        float travel = uTime * (1.25 + aSeed * 0.95) * windPush * dragMul;
+        p.x = uCamPos.x + mod(p.x - uCamPos.x + travel + span, span * 2.0) - span;
+        p.z = uCamPos.z + mod(p.z - uCamPos.z + windPush * uTime * 0.52 * dragMul + span, span * 2.0) - span;
+        vec3 curl = curlWindField(p, uTime);
+        float curlAmp = (aLayer < 0.5 ? 0.95 : 1.85) * (0.45 + windPush * 0.55) * dragMul;
+        p += curl * curlAmp;
+        // 轻雪絮个体空气阻力微幅飘摆
+        p.x += sin(uTime * (1.1 + aSeed * 1.1) + aSeed * 37.0) * 0.28 * dragMul;
+        p.z += cos(uTime * (0.9 + aSeed * 0.9) + aSeed * 23.0) * 0.24 * dragMul;
+
+        // 世界空间木屋屋顶 + 全宽门廊避雪遮罩（Shelter Occlusion：站在门廊檐下真正避雪，雪擦檐口外缘飘落！）
+        vec2 relCab = p.xz - uCabinPos.xz;
+        float clx = relCab.x * uCabinCosSin.x - relCab.y * uCabinCosSin.y;
+        float clz = relCab.x * uCabinCosSin.y + relCab.y * uCabinCosSin.x;
+        float cly = p.y - uCabinPos.y;
+        float inRoofX = 1.0 - smoothstep(4.55, 4.92, abs(clx));
+        float inRoofZ = smoothstep(-3.85, -3.45, clz) * (1.0 - smoothstep(5.45, 5.82, clz));
+        float belowEave = 1.0 - smoothstep(3.15, 3.65, cly);
+        float shelterMask = 1.0 - inRoofX * inRoofZ * belowEave;
+
+        // 三点暖光源前向散射次表面染色（逆光看灯下雪花晶莹暖亮）
+        vec3 viewDir = normalize(p - uCamPos);
+        float fg1 = 0.55 + 0.45 * max(dot(viewDir, normalize(uWarmLightPos - uCamPos)), 0.0);
+        float fg2 = 0.55 + 0.45 * max(dot(viewDir, normalize(uWarmLightPos2 - uCamPos)), 0.0);
+        float w1 = exp(-length(p - uWarmLightPos) * 0.068) * fg1;
+        float w2 = exp(-length(p - uWarmLightPos2) * 0.052) * 0.92 * fg2;
         float w3 = exp(-length(p - uWarmLightPos3) * 0.062) * 0.85;
-        vWarm = clamp((w1 + w2 + w3) * uWarmScatter, 0.0, 1.15);
-        vSpin = uTime * (1.4 + aSeed * 2.8) + aSeed * 6.283;
-        vStretch = clamp((windPush - 0.55) * 0.65 + (aLayer < 0.5 ? 0.25 : 0.0), 0.0, 1.0);
-        vSparkle = 0.5 + 0.5 * sin(uTime * (3.2 + aSeed * 5.0) + aSeed * 61.0);
+        vWarm = clamp((w1 + w2 + w3) * uWarmScatter, 0.0, 1.20);
+
+        vSpin = uTime * (0.85 + aSeed * 1.45) + aSeed * 6.283;
+        vTumble = uTime * (1.6 + aSeed * 2.2) + aSeed * 19.0;
+        vStretch = clamp((windPush - 0.85) * 0.45, 0.0, 0.85);
+        vSparkle = (massKind > 0.5 && massKind < 1.5)
+          ? pow(0.5 + 0.5 * sin(uTime * (5.2 + aSeed * 7.0) + aSeed * 61.0), 4.0)
+          : (0.25 + 0.25 * sin(uTime * (2.4 + aSeed * 3.0) + aSeed * 41.0));
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float dist = max(-mv.z, 0.8);
         vEyeDepth = -mv.z;
-        // Round 22 P1: 收紧近景 Bokeh 放大倍率并精细化雪片尺寸上限（9 / 13 / 16 CSS px）
-        vBokeh = aLayer < 0.5 ? (1.0 - smoothstep(1.0, 4.2, dist)) : 0.0;
-        float sizeMul = aLayer < 0.5 ? (142.0 + vBokeh * 38.0) : (aLayer < 1.5 ? 118.0 : 96.0);
-        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.0, min(14.0 + vBokeh * 4.0, uMaxPointPx) * uPixelRatio);
-        float nearFade = aLayer < 0.5 ? smoothstep(0.75, 2.4, dist) : smoothstep(3.2, 15.0, dist);
-        float farFade = aLayer < 0.5 ? (1.0 - smoothstep(24.0, 36.0, dist)) : (1.0 - smoothstep(180.0, 280.0, dist));
-        float layerAlpha = aLayer < 0.5 ? mix(0.88, 0.52, vBokeh) : (aLayer < 1.5 ? 0.76 : 0.42);
-        vAlpha = nearFade * farFade * layerAlpha;
+        vBokeh = aLayer < 0.5 ? (1.0 - smoothstep(0.9, 2.2, dist)) : 0.0;
+        float sizeMul = aLayer < 0.5 ? (148.0 + vBokeh * 34.0) : (aLayer < 1.5 ? 122.0 : 98.0);
+        gl_PointSize = clamp(aSize * uSize * uPixelRatio * (sizeMul / dist), 1.2, min(14.0 + vBokeh * 4.0, uMaxPointPx) * uPixelRatio);
+        float nearFade = aLayer < 0.5 ? smoothstep(0.65, 2.0, dist) : smoothstep(3.0, 14.0, dist);
+        float farFade = aLayer < 0.5 ? (1.0 - smoothstep(24.0, 34.0, dist)) : (1.0 - smoothstep(175.0, 275.0, dist));
+        float layerAlpha = aLayer < 0.5 ? mix(0.88, 0.50, vBokeh) : (aLayer < 1.5 ? 0.78 : 0.44);
+        vAlpha = nearFade * farFade * layerAlpha * shelterMask;
         gl_Position = projectionMatrix * mv;
       }
     `,
     fragmentShader: `
       precision highp float;
       uniform float uOpacity;
+      uniform sampler2D uFlakeAtlas;
       uniform sampler2D uSceneDepth;
       uniform vec2 uResolution;
       uniform float uNear;
@@ -402,18 +549,19 @@ function buildSnow(THREE, snowScene) {
       varying float vLayer;
       varying float vWarm;
       varying float vSpin;
+      varying float vTumble;
       varying float vStretch;
       varying float vBokeh;
       varying float vSparkle;
       varying float vEyeDepth;
+      varying float vCellIdx;
 
       float linearizeDepth(float d) {
         float z = d * 2.0 - 1.0;
         return (2.0 * uNear * uFar) / max(uFar + uNear - z * (uFar - uNear), 1e-4);
       }
       void main(){
-        if (vEyeDepth <= 0.05) discard;
-        // 与主场景深度纹理做柔和遮挡对比（建筑/雪山/桥柱精准遮挡飘雪）
+        if (vEyeDepth <= 0.05 || vAlpha < 0.008) discard;
         float depthVis = 1.0;
         if (uHasDepth > 0.5) {
           vec2 suv = clamp(gl_FragCoord.xy / max(uResolution, vec2(1.0)), vec2(0.001), vec2(0.999));
@@ -423,27 +571,29 @@ function buildSnow(THREE, snowScene) {
         }
 
         vec2 c = gl_PointCoord - 0.5;
-        float windAng = mix(0.16, 0.68, vStretch * (1.0 - vBokeh * 0.7));
-        float cw = cos(windAng), sw = sin(windAng);
-        vec2 wc = mat2(cw, -sw, sw, cw) * c;
-        vec2 sc = vec2(wc.x * (1.0 + vStretch * (1.0 - vBokeh * 0.75) * 1.45), wc.y * 1.04);
-        float d = length(sc);
-        if (d > 0.48) discard;
-
-        // 近景六角星晶柔边 + 光学 Bokeh 亮环，中远景蓬松雪絮
+        // 旋转 + 3D 翻滚透视压扁 + 强风动态拉伸
         float cs = cos(vSpin), sn = sin(vSpin);
         vec2 rc = mat2(cs, -sn, sn, cs) * c;
-        float ang = atan(rc.y, rc.x);
-        float hex = 0.84 + 0.16 * cos(ang * 6.0);
-        float petal = vLayer < 0.5 ? mix(hex, 1.0, vBokeh * 0.55) : (vLayer < 1.5 ? (0.90 + 0.10 * cos(ang * 6.0)) : 1.0);
-        float core = smoothstep(0.44 * petal, 0.05, d);
-        float bokehRim = vBokeh * smoothstep(0.46, 0.34, d) * smoothstep(0.18, 0.35, d) * 0.32;
-        float halo = smoothstep(0.46, 0.12, d) * (vLayer > 1.5 ? 0.30 : 0.20);
+        float tumbleY = mix(0.56 + 0.44 * abs(cos(vTumble)), 1.0, vBokeh * 0.75);
+        rc.y /= max(0.48, tumbleY);
+        rc.x /= (1.0 + vStretch * (1.0 - vBokeh * 0.8) * 0.65);
+        if (abs(rc.x) > 0.48 || abs(rc.y) > 0.48) discard;
 
-        vec3 coldSnow = vec3(0.86, 0.93, 1.0) * (0.94 + vSparkle * 0.16);
-        vec3 warmSnow = vec3(1.26, 0.92, 0.56) * (0.96 + vSparkle * 0.20);
-        vec3 col = mix(coldSnow, warmSnow, clamp(vWarm, 0.0, 0.94));
-        float a = (core * (0.82 - vBokeh * 0.24) + bokehRim + halo) * vAlpha * uOpacity * depthVis;
+        // 采样 4×2 真实微距雪絮图集（近景极近失焦时自动柔化为柔和雪雾光斑）
+        float idx = floor(clamp(vCellIdx, 0.0, 7.0) + 0.01);
+        float colI = mod(idx, 4.0);
+        float rowI = floor(idx / 4.0);
+        vec2 cellUv = (rc + 0.5);
+        vec2 atlasUv = vec2((colI + clamp(cellUv.x, 0.02, 0.98)) * 0.25, (rowI + clamp(cellUv.y, 0.02, 0.98)) * 0.5);
+        float texA = texture2D(uFlakeAtlas, atlasUv).a;
+        float softDisk = smoothstep(0.48, 0.06, length(c));
+        float shapeA = mix(texA, softDisk * 0.78, vBokeh * 0.65);
+        if (shapeA < 0.02) discard;
+
+        vec3 coldSnow = vec3(0.86, 0.93, 1.0) * (0.92 + vSparkle * 0.42);
+        vec3 warmSnow = vec3(1.28, 0.94, 0.56) * (0.96 + vSparkle * 0.32);
+        vec3 col = mix(coldSnow, warmSnow, clamp(vWarm, 0.0, 0.96));
+        float a = shapeA * vAlpha * uOpacity * depthVis;
         if (a < 0.01) discard;
         gl_FragColor = vec4(col, a);
       }
@@ -2658,6 +2808,11 @@ export function setupSnowValley(ctx) {
       snow.uniforms.uGust.value = gust;
       snow.uniforms.uPixelRatio.value = renderer.getPixelRatio();
       snow.uniforms.uCamPos.value.copy(camera.position);
+      if (snow.uniforms.uCabinPos && cabin?.root) {
+        snow.uniforms.uCabinPos.value.copy(cabin.root.position);
+        const rot = cabin.root.rotation.y;
+        snow.uniforms.uCabinCosSin.value.set(Math.cos(rot), Math.sin(rot));
+      }
       if (snow.uniforms.uWarmLightPos) {
         snow.uniforms.uWarmLightPos.value.copy(cabin.doorWorld());
         snow.uniforms.uWarmLightPos.value.y += 1.8;

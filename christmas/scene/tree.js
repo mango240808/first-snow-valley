@@ -41,7 +41,7 @@ export function createTree(materials, textures, heroAssets = null) {
   const tree = group("christmas-tree");
   // Round 55: 扩建 45.2㎡ 后移至开阔左后角（与西墙、北墙及大壁炉均保留 >= 0.70m 呼吸空间，树姿更挺拔丰茂）
   if (R55_TREE) {
-    tree.position.set(-2.85, 0.032, -1.95);
+    tree.position.set(-2.98, 0.032, -1.96);
     tree.scale.set(0.95, 1.12, 0.95);
   } else {
     tree.position.set(-2.22, 0.032, -1.52);

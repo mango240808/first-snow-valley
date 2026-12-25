@@ -1,5 +1,5 @@
 import * as THREE from "../../vendor/three.module.min.js";
-import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261223r40";
+import { buildCabinVaseBouquet, loadSavedBouquetRecipe, getSmoothVaseProfilePoints, getVaseInnerRadius } from "../../bouquet-flowers.js?v=20261225r56";
 import {
   box,
   bevelBox,
@@ -1552,14 +1552,16 @@ export function createRoom(materials, textures, heroAssets = null) {
   const winCenterY = R55_ROOM_REBUILD ? 1.58 : 1.50;
   for (const wx of frontWinXs) {
     const fw = createDeepWindow(materials, R55_ROOM_REBUILD ? 1.04 : 0.96, R55_ROOM_REBUILD ? 1.24 : 1.18);
-    fw.position.set(wx, winCenterY, R55_ROOM_REBUILD ? (hd + 0.15) : (hd - 0.03));
+    fw.position.set(wx, winCenterY, R55_ROOM_REBUILD ? (hd + 0.08) : (hd - 0.03));
     fw.rotation.y = Math.PI;
+    fw.userData.isWindowBackdrop = true;
     room.add(fw);
   }
   const sideWin = createDeepWindow(materials, R55_ROOM_REBUILD ? 1.04 : 0.96, R55_ROOM_REBUILD ? 1.24 : 1.18, 0.09);
   sideWin.name = "right-side-window";
-  sideWin.position.set(R55_ROOM_REBUILD ? (hw + 0.15) : (hw - 0.03), winCenterY, 0.35);
+  sideWin.position.set(R55_ROOM_REBUILD ? (hw + 0.08) : (hw - 0.03), winCenterY, 0.35);
   sideWin.rotation.y = -Math.PI / 2;
+  sideWin.userData.isWindowBackdrop = true;
   room.add(sideWin);
 
   // ── 窗台独立治愈交互组：复古窄口通透玻璃花瓶（含 bouquetSlotGroup）+ 微摊开布面《雪谷花影相册》──
@@ -1856,6 +1858,12 @@ export function createRoom(materials, textures, heroAssets = null) {
   const initialSavedBouquet = loadSavedBouquetRecipe();
   if (initialSavedBouquet && initialSavedBouquet.stems.length > 0) {
     setVaseBouquet(initialSavedBouquet);
+  } else {
+    // Batch 56-4A: 首次入屋未自定义时，东窗玻璃花瓶默认盛开一束 5 枝真 3D 初雪冬日花束（玩家去工坊扎花即刻替换）
+    setVaseBouquet({
+      stems: ["burgundy_orchid", "cream_hollyhock", "blush_lily", "frost_edelweiss", "fir_red_berry"],
+      wrapStyle: "cotton",
+    });
   }
 
   // 右墙前段挂复古木框「1889 初雪山谷铜版水彩地形测绘图」（真实山谷高程测绘 + 复古胡桃木框与黄铜角件）

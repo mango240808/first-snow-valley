@@ -1310,23 +1310,79 @@ export function createTable(materials, textures, opts = {}) {
   lounge.add(chairSlot);
   lounge.add(contactShadowDecal(0.94, 0.88, materials.contactShadow, 1.94, 0.52, 0.0018, 0.74));
 
+  // Batch 56-4B: 翻毛皮羊羔毛家居拖鞋接入双容器 Hero GLB 热替换槽位
+  const slippersSlot = group("shearling-slippers-slot");
+  slippersSlot.userData.noBatch = true;
+  slippersSlot.userData.noLightmap = true;
+  slippersSlot.position.set(1.38, ROOM_SPEC.RUG_TOP_Y, 0.78);
+  slippersSlot.rotation.y = -2.35;
   const slippers = createShearlingSlippers(materials);
-  slippers.position.set(1.38, ROOM_SPEC.RUG_TOP_Y, 0.78);
-  slippers.rotation.y = -2.35;
-  lounge.add(slippers);
-  snapToLocalY(slippers, ROOM_SPEC.RUG_TOP_Y, lounge);
+  slippers.userData.noBatch = true;
+  slippersSlot.add(slippers);
+  snapToLocalY(slippers, 0, slippersSlot);
+  const slippersGlb = group("shearling-slippers-glb");
+  slippersGlb.userData.noBatch = true;
+  slippersGlb.userData.noLightmap = true;
+  slippersGlb.visible = false;
+  slippersSlot.add(slippersGlb);
+  if (opts.heroAssets && typeof opts.heroAssets.bindSlot === "function") {
+    opts.heroAssets.bindSlot("shearling_slippers", { proceduralGroup: slippers, glbGroup: slippersGlb });
+  }
+  lounge.add(slippersSlot);
   lounge.add(contactShadowDecal(0.36, 0.32, materials.contactShadow, 1.38, 0.78, ROOM_SPEC.RUG_TOP_Y + 0.0014, 0.62));
 
+  // Batch 56-4B: 复古黄铜褶皱亚麻落地灯接入双容器 Hero GLB 热替换槽位（同步保持开关灯发光联动！）
   const floorLampObj = createFloorLamp(materials, textures);
+  floorLampObj.lamp.userData.noBatch = true;
+  const floorLampGlb = group("floor-lamp-glb");
+  floorLampGlb.userData.noBatch = true;
+  floorLampGlb.userData.noLightmap = true;
+  floorLampGlb.visible = false;
+  setInteractive(floorLampGlb, "toggle-lamp");
+  const floorLampProcWrap = group("floor-lamp-proc-wrap");
+  floorLampProcWrap.userData.noBatch = true;
+  while (floorLampObj.lamp.children.length > 0) {
+    const ch = floorLampObj.lamp.children[0];
+    if (ch === floorLampObj.bulb || ch === floorLampObj.glow) break;
+    floorLampProcWrap.add(ch);
+  }
+  floorLampObj.lamp.add(floorLampProcWrap, floorLampGlb);
+  let floorLampGlbShadeMat = null;
+  if (opts.heroAssets && typeof opts.heroAssets.bindSlot === "function") {
+    opts.heroAssets.bindSlot("floor_lamp", {
+      proceduralGroup: floorLampProcWrap,
+      glbGroup: floorLampGlb,
+      onLoaded: (root) => {
+        setInteractive(root, "toggle-lamp");
+        root.traverse((o) => {
+          if (o.isMesh && /shade/i.test(`${o.name} ${o.material?.name || ""}`)) {
+            floorLampGlbShadeMat = o.material;
+            if (floorLampGlbShadeMat) {
+              floorLampGlbShadeMat.emissiveIntensity = 0.45;
+            }
+          }
+        });
+      },
+    });
+  }
   floorLampObj.lamp.position.set(2.38, 0, -0.22);
   lounge.add(floorLampObj.lamp);
   snapToLocalY(floorLampObj.lamp, 0, lounge);
   lounge.add(contactShadowDecal(0.46, 0.46, materials.contactShadow, 2.38, -0.22, 0.0018, 0.68));
 
-  // 3. 榫卯厚重实木茶几 + 「微型圣诞游乐场」全套趣味桌面交互（全部精确贴合 TABLE_TOP_Y = 0.455，0 穿模）
+  // 3. 榫卯厚重实木茶几（Batch 56-4B: 接入精雕老橡木+锻铁角码 Hero GLB 双容器槽位，顶面严锁 TABLE_TOP_Y = 0.455）
   const tableGrp = group("coffee-table");
   tableGrp.position.set(0.05, ROOM_SPEC.RUG_TOP_Y, 0.05);
-  tableGrp.add(createCoffeeTableBase(materials));
+  const tableBaseProc = createCoffeeTableBase(materials);
+  tableBaseProc.userData.noBatch = true;
+  const tableBaseGlb = group("coffee-table-base-glb");
+  tableBaseGlb.userData.noBatch = true;
+  tableBaseGlb.userData.noLightmap = true;
+  tableBaseGlb.visible = false;
+  tableGrp.add(tableBaseProc, tableBaseGlb);
+  if (opts.heroAssets && typeof opts.heroAssets.bindSlot === "function") {
+    opts.heroAssets.bindSlot("coffee_table", { proceduralGroup: tableBaseProc, glbGroup: tableBaseGlb });
+  }
 
   const TABLE_TOP_Y = 0.455;
 
@@ -1605,18 +1661,68 @@ export function createTable(materials, textures, opts = {}) {
     snapToLocalY(pc, TABLE_TOP_Y, tableGrp);
   }
 
-  // 右前：复古暖光小台灯 + 桌角小礼盒（与《边角账》均保持 >= 3cm 净空）
+  // 右前：复古暖光小台灯（Batch 56-4B 接入双容器 Hero GLB 槽位，保持开关灯同步！）
   const deskLamp = createDeskLamp(materials, textures);
+  deskLamp.group.userData.noBatch = true;
+  const deskLampProcWrap = group("desk-lamp-proc-wrap");
+  deskLampProcWrap.userData.noBatch = true;
+  while (deskLamp.group.children.length > 0) {
+    const ch = deskLamp.group.children[0];
+    if (ch === deskLamp.bulb || ch === deskLamp.glow) break;
+    deskLampProcWrap.add(ch);
+  }
+  const deskLampGlb = group("desk-lamp-glb");
+  deskLampGlb.userData.noBatch = true;
+  deskLampGlb.userData.noLightmap = true;
+  deskLampGlb.visible = false;
+  setInteractive(deskLampGlb, "toggle-lamp");
+  deskLamp.group.add(deskLampProcWrap, deskLampGlb);
+  let deskLampGlbShadeMat = null;
+  if (opts.heroAssets && typeof opts.heroAssets.bindSlot === "function") {
+    opts.heroAssets.bindSlot("desk_lamp", {
+      proceduralGroup: deskLampProcWrap,
+      glbGroup: deskLampGlb,
+      onLoaded: (root) => {
+        setInteractive(root, "toggle-lamp");
+        root.traverse((o) => {
+          if (o.isMesh && /shade/i.test(`${o.name} ${o.material?.name || ""}`)) {
+            deskLampGlbShadeMat = o.material;
+            if (deskLampGlbShadeMat) {
+              deskLampGlbShadeMat.emissiveIntensity = 0.50;
+            }
+          }
+        });
+      },
+    });
+  }
   deskLamp.group.position.set(0.59, TABLE_TOP_Y, 0.02);
   tableGrp.add(deskLamp.group);
   snapToLocalY(deskLamp.group, TABLE_TOP_Y, tableGrp);
 
-  // 下层实木置物板右侧：复古铜壶
+  // 下层实木置物板右侧：手锻锤纹红铜壶（Batch 56-4B 接入双容器 Hero GLB 槽位）
+  const kettleSlot = group("copper-kettle-slot");
+  kettleSlot.userData.noBatch = true;
+  kettleSlot.userData.noLightmap = true;
+  kettleSlot.position.set(0.28, 0.156, 0.02);
+  kettleSlot.rotation.y = 0.55;
   const kettle = createCopperKettle(materials);
-  kettle.position.set(0.28, 0.156, 0.02);
-  kettle.rotation.y = 0.55;
-  tableGrp.add(kettle);
-  snapToLocalY(kettle, 0.156, tableGrp);
+  kettle.userData.noBatch = true;
+  kettleSlot.add(kettle);
+  snapToLocalY(kettle, 0, kettleSlot);
+  const kettleGlb = group("copper-kettle-glb");
+  kettleGlb.userData.noBatch = true;
+  kettleGlb.userData.noLightmap = true;
+  kettleGlb.visible = false;
+  setInteractive(kettleGlb, "drink-cocoa");
+  kettleSlot.add(kettleGlb);
+  if (opts.heroAssets && typeof opts.heroAssets.bindSlot === "function") {
+    opts.heroAssets.bindSlot("copper_kettle", {
+      proceduralGroup: kettle,
+      glbGroup: kettleGlb,
+      onLoaded: (root) => setInteractive(root, "drink-cocoa"),
+    });
+  }
+  tableGrp.add(kettleSlot);
 
   // 桌角小礼盒（优先采用 P0 北欧格纹丝绒吊牌精模，6 Draw Calls -> 1，点击弹跳绽放星光）
   const smallGift = group("table-gift");
@@ -1696,9 +1802,11 @@ export function createTable(materials, textures, opts = {}) {
       floorLampObj.bulb.visible = state.lampOn;
       floorLampObj.glow.visible = state.lampOn;
       floorLampObj.shadeMat.emissiveIntensity = state.lampOn ? 0.42 : 0.0;
+      if (floorLampGlbShadeMat) floorLampGlbShadeMat.emissiveIntensity = state.lampOn ? 0.45 : 0.0;
       deskLamp.bulb.visible = state.lampOn;
       deskLamp.glow.visible = state.lampOn;
       deskLamp.shadeMat.emissiveIntensity = state.lampOn ? 0.48 : 0.0;
+      if (deskLampGlbShadeMat) deskLampGlbShadeMat.emissiveIntensity = state.lampOn ? 0.50 : 0.0;
     },
     setFireHeat(level) {
       state.fireHeatLevel = Math.max(1, Math.min(3, Math.round(level)));

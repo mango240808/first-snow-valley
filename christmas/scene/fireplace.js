@@ -533,8 +533,8 @@ function createBrassCandlesticks(materials, textures, heroAssets = null) {
       onLoaded: (root, meta) => {
         if (glb.children.length > 0) return;
         const placements = [
-          { x: -0.70, z: 0.0, ry: 0.22 },
-          { x: 0.70, z: 0.0, ry: -0.34 },
+          { x: -0.78, z: 0.0, ry: 0.22 },
+          { x: 0.78, z: 0.0, ry: -0.34 },
         ];
         const haloCoords = [];
         const fLocal = Array.isArray(meta?.flamePositions) ? meta.flamePositions : [[0, 0.34, -0.018], [0.056, 0.268, 0.024], [-0.056, 0.215, 0.022]];
@@ -1430,32 +1430,34 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(frame);
 
   const clock = createVintageClock(materials, heroAssets);
-  // 防穿模校准：上部烟囱石块最前缘 Z=0.436，时钟深度 0.111m，放至 Z=0.545（后缘 Z=0.489，净空 +5.3cm）
-  clock.group.position.set(-0.36, MANTLE_TOP_Y, 0.545);
+  // Batch 56-1 防穿模精校：R55 上部粗石烟囱前缘在 fp.z=0.55，台面延至 0.76；钟/球/烛台统一移至中前段零穿石体
+  clock.group.position.set(R55_HEARTH ? -0.34 : -0.36, MANTLE_TOP_Y, R55_HEARTH ? 0.650 : 0.545);
   fp.add(clock.group);
   snapToLocalY(clock.group, MANTLE_TOP_Y, fp);
 
   const globe = createSnowGlobe(materials, heroAssets);
-  // 防穿模校准：水晶球半径 0.085m，放至 Z=0.555（后缘 Z=0.470，净空 +3.4cm，稳坐于 Z=0.660 台面内）
-  globe.group.position.set(0.36, MANTLE_TOP_Y, 0.555);
+  globe.group.position.set(R55_HEARTH ? 0.34 : 0.36, MANTLE_TOP_Y, R55_HEARTH ? 0.658 : 0.555);
   fp.add(globe.group);
 
   const candles = createBrassCandlesticks(materials, textures, heroAssets);
-  candles.group.position.set(0, MANTLE_TOP_Y, 0.545);
+  candles.group.position.set(0, MANTLE_TOP_Y, R55_HEARTH ? 0.655 : 0.545);
   fp.add(candles.group);
 
-  // 炉前圆形编织窝与酣睡橘猫（位于壁炉红砖石台右前方，避开火焰与茶几，精确贴地 y = 0）
+  // 炉前圆形编织窝与酣睡橘猫（Batch 56-1：前移至石台前缘 -2.02 外留 +6.8cm 净空，彻底消除嵌进石台 29.2cm 穿模）
+  const catPosX = R55_HEARTH ? 0.36 : 0.38;
+  const catPosZ = R55_HEARTH ? 1.46 : 1.00;
   const sleepingCat = createSleepingCat(materials, textures, heroAssets);
-  sleepingCat.group.position.set(0.38, 0, 1.00);
+  sleepingCat.group.position.set(catPosX, 0, catPosZ);
   sleepingCat.group.rotation.y = -0.32;
   fp.add(sleepingCat.group);
   snapToLocalY(sleepingCat.group, 0, fp);
-  fp.add(contactShadowDecal(0.62, 0.62, materials.contactShadow, 0.38, 1.00, 0.0018, 0.68));
+  fp.add(contactShadowDecal(0.62, 0.62, materials.contactShadow, catPosX, catPosZ, 0.0018, 0.68));
 
-  // ── 新增室内互动 1：炉边烤栗子铸铁烤盘（左前石台面，P3-B Blender 铸铁烤锅+9 颗开口板栗 Hero GLB 热挂载）──
+  // ── 新增室内互动 1：炉边烤栗子铸铁烤盘（Batch 56-1：贴齐炉口左前石台面，后缘避开粗石墩 0 穿模）──
   const chestnutGrp = group("hearth-chestnut-skillet");
   chestnutGrp.userData.noBatch = true;
-  chestnutGrp.position.set(-0.56, hearthH, 0.66);
+  chestnutGrp.position.set(R55_HEARTH ? -0.34 : -0.56, hearthH, R55_HEARTH ? 0.82 : 0.66);
+  if (R55_HEARTH) chestnutGrp.rotation.y = -0.18;
   const chestnutProc = group("chestnut-skillet-proc");
   const chestnutGlb = group("chestnut-skillet-glb");
   chestnutGlb.userData.noBatch = true;
@@ -1509,9 +1511,11 @@ export function createFireplace(materials, textures, heroAssets = null) {
   setInteractive(chestnutGrp, "roast-chestnuts");
   fp.add(chestnutGrp);
 
-  // ── 新增室内互动 2：橘猫身旁手绕粗毛线球（P3-B Hero GLB，保持球心滚动弹回）+ 北欧釉面小鱼干瓷碟（P3-B Hero GLB）──
+  // ── 新增室内互动 2：橘猫身旁手绕粗毛线球（Batch 56-1 修复：改为局部空间居中，根治世界坐标 Box3 导致毛线球飞出 128m Bug）──
+  const yarnBaseX = R55_HEARTH ? 0.90 : 0.72;
+  const yarnBaseZ = R55_HEARTH ? 1.50 : 1.12;
   const yarnBall = group("cat-yarn-ball");
-  yarnBall.position.set(0.72, 0.052, 1.12);
+  yarnBall.position.set(yarnBaseX, 0.052, yarnBaseZ);
   yarnBall.userData.dynamic = true;
   yarnBall.userData.noBatch = true;
   const yarnProc = group("yarn-ball-proc");
@@ -1528,10 +1532,21 @@ export function createFireplace(materials, textures, heroAssets = null) {
       glbGroup: yarnGlb,
       attachRoot: true,
       onLoaded: (root) => {
-        // 居中贴合球心 (0,0,0) 以确保滚动旋转轴心自然
-        const b3 = new THREE.Box3().setFromObject(root);
-        const c = b3.getCenter(new THREE.Vector3());
-        root.position.sub(c);
+        // 严格在 yarnGlb 局部坐标系下计算几何中心并居中至 (0,0,0)，避免世界偏移把球推到百米外！
+        yarnGlb.updateMatrixWorld(true);
+        const invParent = yarnGlb.matrixWorld.clone().invert();
+        const localBox = new THREE.Box3();
+        root.traverse((m) => {
+          if (!m.isMesh || !m.geometry) return;
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          const b = m.geometry.boundingBox.clone();
+          b.applyMatrix4(invParent.clone().multiply(m.matrixWorld));
+          localBox.union(b);
+        });
+        if (!localBox.isEmpty()) {
+          const c = localBox.getCenter(new THREE.Vector3());
+          root.position.sub(c);
+        }
       },
     });
   }
@@ -1540,7 +1555,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
 
   const fishDish = group("cat-fish-dish");
   fishDish.userData.noBatch = true;
-  fishDish.position.set(0.02, 0, 1.16);
+  fishDish.position.set(R55_HEARTH ? -0.32 : 0.02, 0, R55_HEARTH ? 1.48 : 1.16);
   const fishProc = group("cat-fish-dish-proc");
   const fishGlb = group("cat-fish-dish-glb");
   fishGlb.userData.noBatch = true;
@@ -1571,29 +1586,33 @@ export function createFireplace(materials, textures, heroAssets = null) {
   fp.add(wallPolaroidGroup);
   const pinnedWallPhotos = [];
 
-  // 6. 炉旁地面：右侧锻铁工具架 + 鼓风皮囊 + 左侧编织劈柴筐（精确贴地 y = 0；P3-A Blender Hero GLB 热挂载）
+  // 6. 炉旁地面：右侧锻铁工具架 + 鼓风皮囊 + 左侧编织劈柴筐（Batch 56-1 全量对齐 R55 粗石底座外侧，0 穿模）
+  const toolsX = R55_HEARTH ? 1.26 : 1.06;
+  const toolsZ = R55_HEARTH ? 0.58 : 0.48;
   const tools = createToolStand(materials, heroAssets);
-  tools.position.set(1.06, 0, 0.48);
+  tools.position.set(toolsX, 0, toolsZ);
   fp.add(tools);
   snapToLocalY(tools, 0, fp);
 
   const bellows = createBellows(materials, heroAssets);
-  bellows.position.set(0.76, hearthH, 0.54);
-  bellows.rotation.set(-0.22, -0.35, 0.12);
+  bellows.position.set(R55_HEARTH ? 0.80 : 0.76, hearthH, R55_HEARTH ? 0.88 : 0.54);
+  bellows.rotation.set(R55_HEARTH ? -0.06 : -0.22, R55_HEARTH ? -0.38 : -0.35, 0.10);
   fp.add(bellows);
   snapToLocalY(bellows, hearthH, fp);
 
+  const basketX = R55_HEARTH ? -1.36 : -0.98;
+  const basketZ = R55_HEARTH ? 0.96 : 0.96;
   const basket = createFirewoodBasket(materials, heroAssets);
-  // 防穿模校准：移至壁炉石台左前方洁净区（距左后圣诞树 > 10cm、距石台前缘 > 5cm，零穿模）
+  // 防穿模校准：移至壁炉石台左外侧洁净区（距左后圣诞树 > 10cm、距石台左缘 > 6cm，零穿模）
   basket.scale.setScalar(0.92);
-  basket.position.set(-0.98, 0, 0.96);
+  basket.position.set(basketX, 0, basketZ);
   fp.add(basket);
   snapToLocalY(basket, 0, fp);
 
   // 壁炉底座、劈柴篮与工具架接地接触暗影（Contact AO，0 悬浮感）
   fp.add(contactShadowDecal(2.12, 0.96, materials.contactShadow, 0, 0.42, 0.0018, 0.78));
-  fp.add(contactShadowDecal(0.56, 0.56, materials.contactShadow, -0.98, 0.96, 0.0018, 0.76));
-  fp.add(contactShadowDecal(0.38, 0.38, materials.contactShadow, 1.06, 0.48, 0.0018, 0.68));
+  fp.add(contactShadowDecal(0.56, 0.56, materials.contactShadow, basketX, basketZ, 0.0018, 0.76));
+  fp.add(contactShadowDecal(0.38, 0.38, materials.contactShadow, toolsX, toolsZ, 0.0018, 0.68));
 
   // 交互动画状态
   const flurry = { active: false, time: 0 };
@@ -1779,11 +1798,11 @@ export function createFireplace(materials, textures, heroAssets = null) {
       if (yarnRollT < 1.0) {
         yarnRollT = Math.min(1.0, yarnRollT + dt * 0.55);
         const arc = Math.sin(yarnRollT * Math.PI);
-        yarnBall.position.set(0.72 + arc * 0.36, 0.052 + Math.abs(Math.sin(yarnRollT * Math.PI * 3)) * 0.025, 1.12 + arc * 0.42);
+        yarnBall.position.set(yarnBaseX + arc * 0.34, 0.052 + Math.abs(Math.sin(yarnRollT * Math.PI * 3)) * 0.025, yarnBaseZ + arc * 0.36);
         yarnBall.rotation.x += dt * 11.0;
         yarnBall.rotation.z -= dt * 7.5;
       } else {
-        yarnBall.position.set(0.72, 0.052, 1.12);
+        yarnBall.position.set(yarnBaseX, 0.052, yarnBaseZ);
       }
       if (catWatchTimer > 0) catWatchTimer = Math.max(0, catWatchTimer - dt);
 

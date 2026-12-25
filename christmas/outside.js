@@ -263,9 +263,9 @@ export function createOutside(materials, textures, heroAssets = null) {
   sky.userData.noBatch = true;
   out.add(sky);
 
-  // 2. 深凹实木窗框（R55 下由 cabin_interior_arch.glb 的 36cm 真厚实木窗龛接管，此处隐藏旧薄框，仅保留窗心精雕花环）
+  // 2. 深凹实木窗框（R55 下由 cabin_interior_arch.glb 的 36cm 真厚实木窗龛接管，此处隐藏旧薄框，花环稳挂于深窗洞室内缘零穿墙）
   const fg = group("aurora-window-frame");
-  fg.position.set(WIN.x, WIN.y, WIN.z + 0.068);
+  fg.position.set(WIN.x, WIN.y, R55_WIN_REBUILD ? -2.86 : (WIN.z + 0.068));
   const fT = 0.072, fD = 0.14;
   if (!R55_WIN_REBUILD) {
     fg.add(bevelBox(WIN.w + fT * 2.0, fT, fD, 0.008, materials.darkOak, 0, WIN.h / 2 + fT / 2, 0));
@@ -529,7 +529,7 @@ export function createOutside(materials, textures, heroAssets = null) {
   });
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(WIN.w - 0.02, WIN.h - 0.02), dynamicFrostMat);
   glass.name = "frost-window-glass";
-  glass.position.set(WIN.x, WIN.y, WIN.z + 0.055);
+  glass.position.set(WIN.x, WIN.y, R55_WIN_REBUILD ? -2.965 : (WIN.z + 0.055));
   glass.renderOrder = 2;
   glass.userData.noBatch = true;
   setInteractive(glass, "window-frost");
@@ -616,7 +616,7 @@ export function createOutside(materials, textures, heroAssets = null) {
   const condH = 0.50;
   const condensationMesh = new THREE.Mesh(new THREE.PlaneGeometry(WIN.w - 0.04, condH), condensationMat);
   condensationMesh.name = "window-condensation-drops";
-  condensationMesh.position.set(WIN.x, WIN.y - WIN.h / 2 + condH / 2 + 0.012, WIN.z + 0.059);
+  condensationMesh.position.set(WIN.x, WIN.y - WIN.h / 2 + condH / 2 + 0.012, R55_WIN_REBUILD ? -2.961 : (WIN.z + 0.059));
   condensationMesh.renderOrder = 3;
   condensationMesh.userData.noBatch = true;
   out.add(condensationMesh);
