@@ -114,8 +114,9 @@ if (_cabinLmMask > 0.5) {
   vec3 _lmWinTex  = texture2D(uCabinGiWinMap, vCabinLmUv).rgb;
   vec3 _lmFire = (_lmFireTex * _lmFireTex) * uCabinGiFireMax * uCabinFireGiWeight;
   vec3 _lmWin  = (_lmWinTex * _lmWinTex) * uCabinGiWinMax * uCabinWinGiTint * uCabinWinGiWeight;
-  vec3 _lmChan = vec3(0.048, 0.032, 0.018) * uCabinChandelierGiLift;
-  irradiance += (_lmFire + _lmWin + _lmChan) * 3.14159265;
+  vec3 _lmChan = vec3(0.056, 0.038, 0.022) * uCabinChandelierGiLift;
+  vec3 _lmSum  = _lmFire / (vec3(1.0) + _lmFire * 0.48) + _lmWin / (vec3(1.0) + _lmWin * 0.35) + _lmChan;
+  irradiance += _lmSum * 3.14159265;
 }`,
         )
         .replace(
@@ -147,17 +148,27 @@ if (_cabinLmMask > 0.5) {
     patchedMaterialCount++;
   }
 
-  // Patch every unique PBR material used by any lightmapped mesh in cabin root
+  // Patch every unique PBR material used by any lightmapped mesh in cabin root (supports dynamic subtree patching for R55 cabin_interior_arch.glb)
   const seenMats = new Set();
   let lightmappedMeshes = 0;
-  root.traverse((o) => {
-    if (!o.isMesh || !o.userData?.hasLightmapUV || !o.geometry?.attributes?.uv1) return;
-    lightmappedMeshes++;
-    if (o.material && !Array.isArray(o.material) && !seenMats.has(o.material.uuid)) {
-      seenMats.add(o.material.uuid);
-      patchMaterialWithCabinLightmap(o.material);
-    }
-  });
+  function patchSubtree(subRoot) {
+    if (!subRoot) return 0;
+    let added = 0;
+    subRoot.traverse((o) => {
+      if (!o.isMesh || !o.userData?.hasLightmapUV || !o.geometry?.attributes?.uv1) return;
+      lightmappedMeshes++;
+      added++;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m && !seenMats.has(m.uuid)) {
+          seenMats.add(m.uuid);
+          patchMaterialWithCabinLightmap(m);
+        }
+      }
+    });
+    return added;
+  }
+  patchSubtree(root);
 
   // Async loader (zero-404 in both HTTP dev server & single-file file:// mode)
   const loader = new THREE.TextureLoader();
@@ -186,16 +197,16 @@ if (_cabinLmMask > 0.5) {
         meta = injected.meta || {};
         loadedSource = "inline_single_file";
       } else {
-        const resp = await fetch(`${basePath}/manifest.json?v=20261225r54`);
+        const resp = await fetch(`${basePath}/manifest.json?v=20261225r55`);
         if (!resp.ok) {
           loadedSource = "missing_manifest";
           return false;
         }
         const json = await resp.json();
         meta = json;
-        fireUrl = json?.files?.fire ? `${basePath}/${json.files.fire}?v=20261225r54` : null;
-        winUrl = json?.files?.window ? `${basePath}/${json.files.window}?v=20261225r54` : null;
-        aoUrl = json?.files?.ao ? `${basePath}/${json.files.ao}?v=20261225r54` : null;
+        fireUrl = json?.files?.fire ? `${basePath}/${json.files.fire}?v=20261225r55` : null;
+        winUrl = json?.files?.window ? `${basePath}/${json.files.window}?v=20261225r55` : null;
+        aoUrl = json?.files?.ao ? `${basePath}/${json.files.ao}?v=20261225r55` : null;
         loadedSource = "http_cycles_webp";
       }
 
@@ -272,6 +283,7 @@ if (_cabinLmMask > 0.5) {
     isActive: () => loadedReady && enabledFlag,
     setEnabled,
     updateDynamicGI,
+    patchSubtree,
     getTelemetry,
     dispose() {
       for (const t of loadedTextures) t.dispose?.();

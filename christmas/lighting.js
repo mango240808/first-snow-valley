@@ -4,65 +4,64 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
   const group = new THREE.Group();
   group.name = "nordic-lighting";
 
+  const R55_LIGHT = !(typeof window !== "undefined" && /[?&]r55=0(?:&|$)/.test(window.location.search || ""));
+
   // 适度压低无源环境光但保留暗部可读层次，彻底避免右侧墙面死黑
-  const ambient = new THREE.AmbientLight(0x465d75, 0.15);
+  const ambient = new THREE.AmbientLight(0x465d75, R55_LIGHT ? 0.22 : 0.15);
   group.add(ambient);
 
-  const hemisphere = new THREE.HemisphereLight(0x7cc4ea, 0x3b2212, 0.38);
+  const hemisphere = new THREE.HemisphereLight(0x7cc4ea, 0x3b2212, R55_LIGHT ? 0.44 : 0.38);
   group.add(hemisphere);
 
-  // 核心投射阴影主光 1（冷光源 7500K）：窗外清冷月蓝/极光天光斜射地板与右侧阅读角（Round 48: 适度强化冷暖塑形对撞）
-  const windowLight = new THREE.DirectionalLight(0x6ecbff, 3.25);
-  windowLight.position.set(2.55, 2.38, -2.35);
+  // 核心投射阴影主光 1（冷光源 7500K）：窗外清冷月蓝/极光天光斜射地板与右侧阅读角（R55 对齐 2.10m 新极光大窗）
+  const windowLight = new THREE.DirectionalLight(0x6ecbff, R55_LIGHT ? 3.55 : 3.25);
+  windowLight.position.set(R55_LIGHT ? 2.85 : 2.55, R55_LIGHT ? 2.72 : 2.38, R55_LIGHT ? -3.15 : -2.35);
   windowLight.target.position.set(-0.15, 0.28, 0.75);
   windowLight.castShadow = true;
   windowLight.shadow.mapSize.set(lowSpec ? 512 : 1024, lowSpec ? 512 : 1024);
   windowLight.shadow.camera.near = 0.25;
-  windowLight.shadow.camera.far = 8.4;
-  windowLight.shadow.camera.left = -3.2;
-  windowLight.shadow.camera.right = 3.2;
-  windowLight.shadow.camera.top = 2.6;
-  windowLight.shadow.camera.bottom = -2.2;
+  windowLight.shadow.camera.far = R55_LIGHT ? 10.6 : 8.4;
+  windowLight.shadow.camera.left = R55_LIGHT ? -4.2 : -3.2;
+  windowLight.shadow.camera.right = R55_LIGHT ? 4.2 : 3.2;
+  windowLight.shadow.camera.top = R55_LIGHT ? 3.4 : 2.6;
+  windowLight.shadow.camera.bottom = R55_LIGHT ? -2.6 : -2.2;
   windowLight.shadow.bias = -0.00035;
   windowLight.shadow.normalBias = 0.018;
   windowLight.shadow.radius = 3.8;
-  // Round 46 P3: 静止窗光阴影按需重绘（窗帘/画质变化或初始帧才刷，其余帧 0 阴影光栅化耗损，画质 100% 像素级不变）
   windowLight.shadow.autoUpdate = false;
   windowLight.shadow.needsUpdate = true;
   group.add(windowLight, windowLight.target);
 
-  // 窗洞冷月蓝天光局部溢射补光（不投阴影，精准照亮右侧原木泥灰墙、窗框五金与扶手椅冷光面，强化冷暖对撞）
-  const windowBounce = new THREE.PointLight(0x5ebcf2, 13.5, 6.2, 1.85);
-  windowBounce.position.set(1.65, 1.56, -1.55);
+  // 窗洞冷月蓝天光局部溢射补光（R55 收束半径 5.8m，优雅停留在北极光窗周遭不染蓝西墙书柜）
+  const windowBounce = new THREE.PointLight(0x5ebcf2, R55_LIGHT ? 11.5 : 13.5, R55_LIGHT ? 5.8 : 6.2, 1.95);
+  windowBounce.position.set(R55_LIGHT ? 1.97 : 1.65, R55_LIGHT ? 1.64 : 1.56, R55_LIGHT ? -2.28 : -1.55);
   group.add(windowBounce);
 
-  // 核心投射阴影主光 2（暖光源 2200K）：壁炉主火光（Round 48: 强化炉火雕塑主光、收束平铺漫光，营造电影级 Chiaroscuro 立体感）
-  const baseFire = 76;
-  const baseFireFill = 15.0;
-  const fireSpotBase = anchors.fire.clone().add(new THREE.Vector3(0.0, 0.42, 0.14));
-  const fireSpot = new THREE.SpotLight(0xff7422, baseFire, 9.2, 1.26, 0.78, 2.0);
+  // 核心投射阴影主光 2（暖光源 2200K）：壁炉主火光（R55 扩展覆盖 45.2㎡ 大厅）
+  const baseFire = R55_LIGHT ? 92 : 76;
+  const baseFireFill = R55_LIGHT ? 20.0 : 15.0;
+  const fireSpotBase = anchors.fire.clone().add(new THREE.Vector3(0.0, 0.44, 0.16));
+  const fireSpot = new THREE.SpotLight(0xff7422, baseFire, R55_LIGHT ? 12.2 : 9.2, 1.32, 0.78, 2.0);
   fireSpot.position.copy(fireSpotBase);
   fireSpot.target.position.set(0.05, 0.36, 0.65);
   fireSpot.castShadow = true;
-  // Round 54: 室内已有 192-spp Cycles Lightmap 托底，壁炉柔阴影用 1536²（低配 1024²）省 44% 阴影填充率且肉眼零差异
   fireSpot.shadow.mapSize.set(lowSpec ? 1024 : 1536, lowSpec ? 1024 : 1536);
   fireSpot.shadow.camera.near = 0.2;
-  fireSpot.shadow.camera.far = 7.8;
+  fireSpot.shadow.camera.far = R55_LIGHT ? 10.5 : 7.8;
   fireSpot.shadow.bias = -0.00025;
   fireSpot.shadow.normalBias = 0.015;
   fireSpot.shadow.radius = 4.6;
-  // Round 46 P3: 壁炉火光阴影分档调度（电影级 60Hz 全刷，高画质/流畅档隔帧 30Hz 刷新，阴影开销直接减半且火影流畅无感）
   fireSpot.shadow.autoUpdate = false;
   fireSpot.shadow.needsUpdate = true;
   group.add(fireSpot, fireSpot.target);
 
   const fireFillBase = anchors.fire.clone();
-  const fireFill = new THREE.PointLight(0xff6a1c, baseFireFill, 5.8, 2.0);
+  const fireFill = new THREE.PointLight(0xff6a1c, baseFireFill, R55_LIGHT ? 7.8 : 5.8, 2.0);
   fireFill.position.copy(fireFillBase);
   group.add(fireFill);
 
-  // 顶部锻铁吊灯受控暖光（2600K，严控实时光源总数以守住 60fps 红线，其余台灯/烛台/串灯使用自发光+光晕贴花）
-  const chandelierLight = new THREE.PointLight(0xffbe6c, 16.5, 7.6, 2.0);
+  // 顶部锻铁吊灯受控暖光（R55 挑高至 3.06m 柔和照亮 45.2㎡ 粗木大桁架与西墙大书柜）
+  const chandelierLight = new THREE.PointLight(0xffbe6c, R55_LIGHT ? 26.0 : 16.5, R55_LIGHT ? 11.2 : 7.6, 1.85);
   chandelierLight.position.copy(anchors.chandelier);
   group.add(chandelierLight);
 
@@ -397,29 +396,30 @@ export function createLighting(scene, anchors, textures, { lowSpec = false } = {
       const cinLightBoost = isCinematic ? flameDyn * 0.035 : 0.0;
       fireSpot.color.setHSL(0.068 + hueShift + cinTempDrift + Math.sin(elapsed * 3.2) * 0.004, 0.90, Math.min(0.62, Math.max(0.48, 0.55 + cinLightBoost)));
 
-      // 吊灯主补光略带台灯与树灯的微弱环境权重（Round 48: 收束吊灯漫平泛光，让屋角/壁炉两侧沉出厚重暗调）
+      // 吊灯主补光略带台灯与树灯的微弱环境权重（R55 挑高大厅适度提升暖金漫射，温润照亮 2.2m 西墙大书柜与大桁架）
       const auxWarm = 0.14 * lampSmooth + 0.10 * treeSmooth;
-      chandelierLight.intensity = (10.8 * chandelierSmooth + 4.4 * auxWarm + warmBoost * 5.0 + Math.sin(elapsed * 1.4) * 0.35) * (lmActive ? 0.84 : 1.0);
+      const chanBase = R55_LIGHT ? 14.5 : 10.8;
+      chandelierLight.intensity = (chanBase * chandelierSmooth + 4.8 * auxWarm + warmBoost * 5.0 + Math.sin(elapsed * 1.4) * 0.35) * (lmActive ? 0.86 : 1.0);
 
       // 窗口冷光（7500K 清冷月蓝/极光）随室外四时段与窗帘开合实时联动
       const cFrom = PHASE_GI_WIN_TINTS[phaseFromKey] || PHASE_GI_WIN_TINTS.night;
       const cTo = PHASE_GI_WIN_TINTS[phaseToKey] || PHASE_GI_WIN_TINTS.night;
       liveWinGiTint.copy(cFrom).lerp(cTo, phaseBlendVal);
       windowLight.color.copy(nightWinCol).lerp(dayWinCol, daylight).lerp(liveWinGiTint, 0.28);
-      windowLight.intensity = (3.25 + daylight * 1.65) * curtainSmooth * (isCinematic ? 1.14 : 1.0);
+      windowLight.intensity = ((R55_LIGHT ? 2.85 : 3.25) + daylight * 1.65) * curtainSmooth * (isCinematic ? 1.14 : 1.0);
       windowBounce.color.copy(nightWinCol).lerp(dayWinCol, daylight * 0.7).lerp(liveWinGiTint, 0.32);
-      windowBounce.intensity = (11.8 + daylight * 4.2 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.42 : 1.0) * (isCinematic ? 1.16 : 1.0);
+      windowBounce.intensity = ((R55_LIGHT ? 8.2 : 11.8) + daylight * 4.2 + Math.sin(elapsed * 0.7) * 0.45) * curtainSmooth * (lmActive ? 0.38 : 1.0) * (isCinematic ? 1.16 : 1.0);
       const lightFrac = 0.38 + 0.26 * chandelierSmooth + 0.12 * lampSmooth + 0.08 * treeSmooth + 0.12 * curtainSmooth;
       ambient.intensity = lmActive ? 0.026 : 0.105;
       hemisphere.intensity = (lmActive ? (0.075 + daylight * 0.06) : (0.28 + daylight * 0.20)) * lightFrac;
 
       if (lightmapRuntime) {
         lightmapRuntime.updateDynamicGI({
-          fireWeight: fireMul * (0.98 + slow * 0.72 + fast * 0.35) * (1 + soundBoost * 0.45) * (1 + warmBoost * 0.22),
-          winWeight: (0.92 + daylight * 0.52 + windowMeltBoost * 0.26) * curtainSmooth,
+          fireWeight: fireMul * (R55_LIGHT ? 1.14 : 0.98) * (1.0 + slow * 0.72 + fast * 0.35) * (1 + soundBoost * 0.45) * (1 + warmBoost * 0.22),
+          winWeight: ((R55_LIGHT ? 0.58 : 0.92) + daylight * 0.48 + windowMeltBoost * 0.22) * curtainSmooth,
           winTint: liveWinGiTint,
-          chandelierWeight: chandelierSmooth * 0.62 + lampSmooth * 0.14 + treeSmooth * 0.10,
-          aoStrength: 0.92,
+          chandelierWeight: chandelierSmooth * (R55_LIGHT ? 0.86 : 0.62) + lampSmooth * 0.16 + treeSmooth * 0.10,
+          aoStrength: 0.90,
         });
       }
 

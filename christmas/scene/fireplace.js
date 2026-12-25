@@ -949,12 +949,14 @@ function createFirewoodBasket(materials, heroAssets = null) {
 }
 
 export function createFireplace(materials, textures, heroAssets = null) {
+  const R55_HEARTH = !(typeof window !== "undefined" && /[?&]r55=0(?:&|$)/.test(window.location.search || ""));
   const fp = group("stone-fireplace");
-  fp.position.set(-0.35, 0, -2.18);
+  fp.position.set(R55_HEARTH ? -0.58 : -0.35, 0, R55_HEARTH ? -2.90 : -2.18);
 
-  // Round 48: 干砌粗凿花岗岩毛石拱炉主体 + 手斧老橡木壁炉梁（支持 Blender 5.3 hearth_stone_body.glb 无缝热替换）
-  const hearthH = 0.10;
-  const MANTLE_TOP_Y = 1.50;
+  // Round 55: 扩建粗凿花岗岩拱门大壁炉（炉台高 0.14m，橡木壁炉台顶面精确 1.615m；当 cabin_interior_arch.glb 就绪时隐藏旧薄壁炉壳体与旧卡通画框）
+  const hearthH = R55_HEARTH ? 0.14 : 0.10;
+  const MANTLE_TOP_Y = R55_HEARTH ? 1.615 : 1.50;
+  const DZ_ARCH = R55_HEARTH ? 0.14 : 0.0;
   const stoneBodyProc = group("hearth-stone-body-proc");
   stoneBodyProc.userData.noBatch = true;
   stoneBodyProc.userData.noLightmap = true;
@@ -1093,7 +1095,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
     stoneBodyProc.add(vStone);
   }
 
-  if (heroAssets && typeof heroAssets.bindSlot === "function") {
+  if (!R55_HEARTH && heroAssets && typeof heroAssets.bindSlot === "function") {
     heroAssets.bindSlot("hearth_stone_body", {
       proceduralGroup: stoneBodyProc,
       glbGroup: stoneBodyGlb,
@@ -1406,6 +1408,7 @@ export function createFireplace(materials, textures, heroAssets = null) {
 
   // 厚重复古雕花金框冬日雪谷油画（多层雕花金框 + 四角压花装饰 + 暖灯雪谷风景）
   const frame = group("mantle-painting");
+  frame.userData.noBatch = true;
   frame.add(bevelBox(1.04, 0.76, 0.056, 0.012, materials.gold, 0, 0, 0));
   frame.add(bevelBox(0.96, 0.68, 0.060, 0.008, materials.darkOak, 0, 0, 0.004));
   frame.add(bevelBox(0.90, 0.62, 0.062, 0.006, materials.gold, 0, 0, 0.008));
@@ -1641,7 +1644,14 @@ export function createFireplace(materials, textures, heroAssets = null) {
 
   return {
     group: fp,
-    fireAnchor: fp.position.clone().add(new THREE.Vector3(0, 0.46, 0.64)),
+    setUseArchHearth(useArch) {
+      const hideOld = !!(useArch && R55_HEARTH);
+      stoneBodyProc.visible = !hideOld;
+      stoneBodyGlb.visible = !hideOld && stoneBodyGlb.children.length > 0;
+      opening.visible = !hideOld;
+      frame.visible = !hideOld;
+    },
+    fireAnchor: fp.position.clone().add(new THREE.Vector3(0, 0.50, 0.58 + DZ_ARCH)),
     setFireLevel(level) {
       fireLevel = Math.max(1, Math.min(3, Math.round(level)));
     },

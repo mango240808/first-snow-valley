@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "./vendor/BufferGeometryUtils.js";
-import { createChristmasInterior } from "./christmas/index.js?v=20261225r51b6";
+import { createChristmasInterior } from "./christmas/index.js?v=20261225r55";
 
 // First Snow Cabin — exterior GLB (with procedural fallback) + Christmas interior,
 // placed onto the glacial-valley heightfield. Personal study.
@@ -48,6 +48,8 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
 
   const W = 6, H = 2.6, D = 4.5;
   const floorYLocal = 0.52;
+  const R55_CABIN_UNIFIED = !(typeof window !== "undefined" && /[?&]r55=0(?:&|$)/.test(window.location.search || ""));
+  const isR55Cabin = !!(R55_CABIN_UNIFIED && model?.scene && model.scene.getObjectByName("Ext_Hyper3D_PorchLantern"));
 
   const woodExt = new THREE.MeshStandardMaterial({ color: 0x4d2f1c, roughness: 0.92 });
   const woodDark = new THREE.MeshStandardMaterial({ color: 0x241309, roughness: 0.9 });
@@ -186,7 +188,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
   );
   doorHitMesh.name = "cabin-door-hitbox";
-  doorHitMesh.position.set(0, floorYLocal + 1.18, 3.05);
+  doorHitMesh.position.set(0, floorYLocal + 1.18, isR55Cabin ? 3.35 : 3.05);
   doorHitMesh.userData.noBatch = true;
   root.add(doorHitMesh);
 
@@ -249,15 +251,24 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
 
   // 收集门廊提灯与雪径路灯局部锚点，供 Phase 5 深度感知体积光锥绑定
   const volumetricLightAnchors = [
-    { localPos: new THREE.Vector3(0.96, 2.08, 3.72), height: 2.35, topRadius: 0.16, bottomRadius: 1.38, intensity: 0.68, kind: "porch" },
+    isR55Cabin
+      ? { localPos: new THREE.Vector3(0.98, 2.46, 3.44), height: 2.35, topRadius: 0.14, bottomRadius: 1.32, intensity: 0.52, kind: "porch" }
+      : { localPos: new THREE.Vector3(0.96, 2.08, 3.72), height: 2.35, topRadius: 0.16, bottomRadius: 1.38, intensity: 0.68, kind: "porch" },
   ];
 
-  const lampPosts = [
-    { lx: 1.85, lz: 5.1, yaw: -0.35, hasLight: true },
-    { lx: -2.55, lz: 8.4, yaw: 0.42, hasLight: true },
-    { lx: 2.75, lz: 11.6, yaw: -0.25, hasLight: false },
-    { lx: 3.95, lz: 16.2, yaw: -0.45, hasLight: false },
-  ];
+  const lampPosts = isR55Cabin
+    ? [
+        { lx: 3.05, lz: 7.15, yaw: -0.42, hasLight: true },
+        { lx: -2.85, lz: 9.25, yaw: 0.42, hasLight: true },
+        { lx: 2.85, lz: 12.20, yaw: -0.25, hasLight: false },
+        { lx: 3.95, lz: 16.50, yaw: -0.45, hasLight: false },
+      ]
+    : [
+        { lx: 1.85, lz: 5.1, yaw: -0.35, hasLight: true },
+        { lx: -2.55, lz: 8.4, yaw: 0.42, hasLight: true },
+        { lx: 2.75, lz: 11.6, yaw: -0.25, hasLight: false },
+        { lx: 3.95, lz: 16.2, yaw: -0.45, hasLight: false },
+      ];
 
   // 合并所有 4 盏路灯的同材质静态几何（极低 Draw Call）
   const lampStaticBuckets = new Map();
@@ -582,6 +593,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
   let fairyGlowMat = null;
   let fairyBulbMat = null;
   let extTreeStarMat = null;
+  let r55LanternBulbMat = null;
   const warmGlassCol = new THREE.Color(0xffbe72);
   const fireGlassCol = new THREE.Color(0xff7c2e);
   const curGlassCol = new THREE.Color();
@@ -1500,9 +1512,9 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
                 float _hearthPulse = 0.93 + 0.07 * sin(uWinTime * 4.9 + vWinWP.x * 2.3) + 0.03 * sin(uWinTime * 11.3);
                 float _wFres = pow(1.0 - clamp(abs(dot(_wToCam, _wN)), 0.0, 1.0), 3.6);
                 vec3 _parRoom = mix(_roomMid, _roomDeep * vec3(1.08, 0.96, 0.84) * _hearthPulse, 0.66);
-                // 霜花边缘柔化室内暖光并透出淡青冰晶微光
-                vec3 _frostGlow = mix(_parRoom, _parRoom * 0.58 + vec3(0.08, 0.14, 0.22), _wFrostMask * 0.72);
-                totalEmissiveRadiance = emissive * _frostGlow * (1.0 - _wFres * 0.48);
+                // 霜花边缘柔化室内暖光并透出淡青冰晶微光（R55 保持窗心通透暖琥珀火光感）
+                vec3 _frostGlow = mix(_parRoom, _parRoom * 0.68 + vec3(0.06, 0.10, 0.16), _wFrostMask * ${isR55Cabin ? "0.45" : "0.72"});
+                totalEmissiveRadiance = emissive * _frostGlow * (1.0 - _wFres * ${isR55Cabin ? "0.34" : "0.48"});
               #endif`,
             );
         };
@@ -1511,6 +1523,25 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         o.castShadow = false;
         extGlassMats.push(g);
         return;
+      }
+      if (isR55Cabin && o.name === "Ext_PorchLanternBulb") {
+        r55LanternBulbMat = new THREE.MeshStandardMaterial({
+          name: "ext_lantern_bulb",
+          color: 0xffe4aa,
+          emissive: 0xffa642,
+          emissiveIntensity: 3.2,
+          roughness: 0.18,
+          metalness: 0.0,
+        });
+        o.material = r55LanternBulbMat;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.userData.noBatch = true;
+        return;
+      }
+      if (isR55Cabin && o.geometry?.attributes?.color && m.name !== "glass" && m.name !== "aaa_icicles") {
+        // 激活 Cycles OPTIX 烘焙至 COLOR_0 的建筑阴角/檐下/踏步接触 AO
+        m.vertexColors = true;
       }
       if (isAAACabin && m.name === "aaa_icicles") {
         // Blender 5.3 雕塑挂冰凌（4,900 tris）：通透结晶物理冰材质 + 高光清漆
@@ -1549,6 +1580,43 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           m.aoMapIntensity = 0.78;
         }
         const mn = m.name.toLowerCase();
+        if (isR55Cabin) {
+          // Round 55：严控室外深烟熏木/粗石 IBL 反射与霜雪冲白，彻底与山谷雪夜/白昼光照统一
+          if (mn.includes("log_end")) {
+            m.normalScale = new THREE.Vector2(1.18, 1.18);
+            m.envMapIntensity = 0.42;
+            injectCabinSnow(m, 0.08, false, { isWood: true, detailStrength: 0.16, detailScale: 5.5, frost: 0.10, damp: 0.30 });
+          } else if (mn.includes("chinking")) {
+            m.normalScale = new THREE.Vector2(0.85, 0.85);
+            m.envMapIntensity = 0.38;
+            injectCabinSnow(m, 0.08, false, { isStone: true, detailStrength: 0.14, detailScale: 6.5, frost: 0.12, damp: 0.18 });
+          } else if (mn.includes("iron") || mn.includes("brass")) {
+            m.normalScale = new THREE.Vector2(0.90, 0.90);
+            m.envMapIntensity = mn.includes("brass") ? 0.96 : 0.76;
+          } else if (mn.includes("logs")) {
+            m.normalScale = new THREE.Vector2(1.22, 1.22);
+            m.envMapIntensity = 0.44;
+            injectCabinSnow(m, 0.18, false, { isWood: true, detailStrength: 0.18, detailScale: 6.0, frost: 0.14, damp: 0.65 });
+          } else if (mn.includes("stone")) {
+            m.normalScale = new THREE.Vector2(1.30, 1.30);
+            m.envMapIntensity = 0.46;
+            injectCabinSnow(m, 0.30, true, { isStone: true, detailStrength: 0.24, detailScale: 4.8, frost: 0.22, damp: 0.82 });
+          } else if (mn.includes("shingles")) {
+            m.normalScale = new THREE.Vector2(1.24, 1.24);
+            m.envMapIntensity = 0.42;
+            injectCabinSnow(m, 0.26, false, { isWood: true, detailStrength: 0.18, detailScale: 5.2, frost: 0.18, damp: 0.40 });
+          } else if (mn.includes("door")) {
+            m.normalScale = new THREE.Vector2(1.12, 1.12);
+            m.envMapIntensity = 0.46;
+            injectCabinSnow(m, 0.05, false, { isWood: true, detailStrength: 0.14, detailScale: 6.0, frost: 0.08, damp: 0.22 });
+          } else if (mn.includes("snow")) {
+            m.normalScale = new THREE.Vector2(0.95, 0.95);
+            m.envMapIntensity = 0.72;
+            injectCabinSnow(m, 0.42, false, { isStone: true, detailStrength: 0.18, detailScale: 7.5, frost: 0.22, damp: 0.0 });
+          }
+          m.needsUpdate = true;
+          return;
+        }
         if (mn.includes("log_end")) {
           m.normalScale = new THREE.Vector2(1.28, 1.28);
           m.envMapIntensity = 0.78;
@@ -1583,6 +1651,20 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           injectCabinSnow(m, 0.52, false, { isStone: true, detailStrength: 0.22, detailScale: 7.5, frost: 0.32, damp: 0.0 });
         }
         m.needsUpdate = true;
+        return;
+      }
+      if (isR55Cabin) {
+        // 保护 Hyper3D 提灯与原生精雕门环自带贴图与 UV，仅克制 IBL 反光并启用各向异性过滤
+        if (!fixedMats.has(m.uuid)) {
+          fixedMats.add(m.uuid);
+          const targetAniso = lowSpec ? 4 : Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() || 8);
+          for (const tk of ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap"]) {
+            if (!m[tk]) continue;
+            m[tk].anisotropy = targetAniso;
+          }
+          if (typeof m.envMapIntensity === "number") m.envMapIntensity = Math.min(m.envMapIntensity, 0.65);
+          m.needsUpdate = true;
+        }
         return;
       }
       const wMode = woodModeFor(m.name || "");
@@ -1659,40 +1741,61 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     const localMax = root.worldToLocal(extBox.max.clone());
     const eaveY = localMin.y + (localMax.y - localMin.y) * 0.56;
 
-    // Round 54: 为 112K 面 cabin_aaa.glb 生成精准轮廓轻量 ShadowProxy（~36 面），从室外 3 级 CSM 中直接减去 33.6 万面
+    // Round 54/55: 为 cabin_aaa.glb 生成精准轮廓轻量 ShadowProxy，从室外 3 级 CSM 中减去高模阴影面
     if (isAAACabin) {
-      const cx = (localMin.x + localMax.x) * 0.5;
-      const cz = (localMin.z + localMax.z) * 0.5;
-      const wx = Math.max(2.0, (localMax.x - localMin.x) * 0.88);
-      const wz = Math.max(2.0, (localMax.z - localMin.z) * 0.86);
-      const wallH = Math.max(1.2, eaveY - localMin.y + 0.15);
-      const roofH = Math.max(0.8, localMax.y - eaveY - 0.15);
       const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-      const wallBox = new THREE.Mesh(new THREE.BoxGeometry(wx, wallH, wz), proxyMat);
-      wallBox.position.set(cx, localMin.y + wallH * 0.5, cz);
-      // 双坡屋顶三棱柱（沿较长轴起脊，完整覆住挑檐投影）
-      const ridgeAlongX = wx >= wz;
-      const rw = (localMax.x - localMin.x) * 0.98;
-      const rd = (localMax.z - localMin.z) * 0.96;
-      const shape = new THREE.Shape();
-      const halfSpan = (ridgeAlongX ? rd : rw) * 0.5;
-      shape.moveTo(-halfSpan, 0);
-      shape.lineTo(halfSpan, 0);
-      shape.lineTo(0, roofH);
-      shape.closePath();
-      const ridgeLen = ridgeAlongX ? rw : rd;
-      const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: ridgeLen, bevelEnabled: false });
-      roofGeo.translate(0, 0, -ridgeLen * 0.5);
-      if (ridgeAlongX) roofGeo.rotateY(Math.PI * 0.5);
-      const roofMesh = new THREE.Mesh(roofGeo, proxyMat);
-      roofMesh.position.set(cx, eaveY, cz);
-      const chimneyProxy = new THREE.Mesh(new THREE.BoxGeometry(0.92, roofH + 1.15, 0.92), proxyMat);
-      chimneyProxy.position.set(cx - wx * 0.24, eaveY + roofH * 0.45, cz - wz * 0.18);
       const proxyGroup = new THREE.Group();
       proxyGroup.name = "cabin-aaa-shadow-proxy";
       proxyGroup.userData.noBatch = true;
       proxyGroup.userData.noRefr = true;
-      for (const pm of [wallBox, roofMesh, chimneyProxy]) {
+      const proxyMeshes = [];
+      if (isR55Cabin) {
+        const wallBox = new THREE.Mesh(new THREE.BoxGeometry(8.48, 3.45, 6.48), proxyMat);
+        wallBox.position.set(0, 1.725, 0);
+        const shape = new THREE.Shape();
+        shape.moveTo(-4.15, 0);
+        shape.lineTo(4.15, 0);
+        shape.lineTo(0, 2.05);
+        shape.closePath();
+        const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: 9.75, bevelEnabled: false });
+        roofGeo.translate(0, 0, -9.75 * 0.5);
+        roofGeo.rotateY(Math.PI * 0.5);
+        const roofMesh = new THREE.Mesh(roofGeo, proxyMat);
+        roofMesh.position.set(0, 3.25, 0);
+        const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(8.90, 0.45, 2.35), proxyMat);
+        porchRoof.position.set(0, 3.12, 4.35);
+        const chimneyProxy = new THREE.Mesh(new THREE.BoxGeometry(1.18, 6.80, 0.92), proxyMat);
+        chimneyProxy.position.set(-0.58, 3.50, -3.38);
+        proxyMeshes.push(wallBox, roofMesh, porchRoof, chimneyProxy);
+      } else {
+        const cx = (localMin.x + localMax.x) * 0.5;
+        const cz = (localMin.z + localMax.z) * 0.5;
+        const wx = Math.max(2.0, (localMax.x - localMin.x) * 0.88);
+        const wz = Math.max(2.0, (localMax.z - localMin.z) * 0.86);
+        const wallH = Math.max(1.2, eaveY - localMin.y + 0.15);
+        const roofH = Math.max(0.8, localMax.y - eaveY - 0.15);
+        const wallBox = new THREE.Mesh(new THREE.BoxGeometry(wx, wallH, wz), proxyMat);
+        wallBox.position.set(cx, localMin.y + wallH * 0.5, cz);
+        const ridgeAlongX = wx >= wz;
+        const rw = (localMax.x - localMin.x) * 0.98;
+        const rd = (localMax.z - localMin.z) * 0.96;
+        const shape = new THREE.Shape();
+        const halfSpan = (ridgeAlongX ? rd : rw) * 0.5;
+        shape.moveTo(-halfSpan, 0);
+        shape.lineTo(halfSpan, 0);
+        shape.lineTo(0, roofH);
+        shape.closePath();
+        const ridgeLen = ridgeAlongX ? rw : rd;
+        const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: ridgeLen, bevelEnabled: false });
+        roofGeo.translate(0, 0, -ridgeLen * 0.5);
+        if (ridgeAlongX) roofGeo.rotateY(Math.PI * 0.5);
+        const roofMesh = new THREE.Mesh(roofGeo, proxyMat);
+        roofMesh.position.set(cx, eaveY, cz);
+        const chimneyProxy = new THREE.Mesh(new THREE.BoxGeometry(0.92, roofH + 1.15, 0.92), proxyMat);
+        chimneyProxy.position.set(cx - wx * 0.24, eaveY + roofH * 0.45, cz - wz * 0.18);
+        proxyMeshes.push(wallBox, roofMesh, chimneyProxy);
+      }
+      for (const pm of proxyMeshes) {
         pm.castShadow = true;
         pm.receiveShadow = false;
         pm.userData.noBatch = true;
@@ -1806,14 +1909,18 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       return mesh;
     };
 
-    // 3b) 外部石砌烟囱顶（实测中心 X=1.50, Z=-0.95, Y=6.25）补锻铁防雪帽罩
-    const chX = 1.50, chZ = -0.95, chTopY = 6.24;
-    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.06, 0.96), ironExtMat), chX, chTopY, chZ);
-    for (const [sx, sz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
-      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.36, 6), ironExtMat), chX + sx, chTopY + 0.18, chZ + sz);
+    // 3b) 外部石砌烟囱顶（R55 同轴石烟囱 X=-0.58, Z=-3.38, Y=6.95 已内置精雕铁帽；旧版补程序化铁帽）
+    const chX = isR55Cabin ? -0.58 : 1.50;
+    const chZ = isR55Cabin ? -3.38 : -0.95;
+    const chTopY = isR55Cabin ? 6.95 : 6.24;
+    if (!isR55Cabin) {
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.06, 0.96), ironExtMat), chX, chTopY, chZ);
+      for (const [sx, sz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
+        addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.36, 6), ironExtMat), chX + sx, chTopY + 0.18, chZ + sz);
+      }
+      const chCap = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.28, 4), ironExtMat);
+      addExt(chCap, chX, chTopY + 0.44, chZ, 0, Math.PI / 4, 0);
     }
-    const chCap = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.28, 4), ironExtMat);
-    addExt(chCap, chX, chTopY + 0.44, chZ, 0, Math.PI / 4, 0);
 
     // 3c) 烟囱动态炊烟粒子 + 偶发上升火星（实时联动室内壁炉 3 档火候）
     const smCount = 52;
@@ -1906,41 +2013,63 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       g.computeVertexNormals();
       return new THREE.Mesh(g, snowDriftExtMat);
     }
-    addExt(makeRoughSnowSkirt(7.8, 0.24, 0.68, 1.2), 0, 0.11, -3.12, 0, 0, 0, false, true);
-    addExt(makeRoughSnowSkirt(0.65, 0.24, 5.8, 2.7), -4.02, 0.11, -0.1, 0, 0, 0, false, true);
-    addExt(makeRoughSnowSkirt(0.65, 0.24, 5.8, 4.1), 4.02, 0.11, -0.1, 0, 0, 0, false, true);
+    if (isR55Cabin) {
+      addExt(makeRoughSnowSkirt(9.2, 0.24, 0.68, 1.2), 0, 0.11, -3.52, 0, 0, 0, false, true);
+      addExt(makeRoughSnowSkirt(0.68, 0.24, 7.6, 2.7), -4.52, 0.11, 0.10, 0, 0, 0, false, true);
+      addExt(makeRoughSnowSkirt(0.68, 0.24, 7.6, 4.1), 4.52, 0.11, 0.10, 0, 0, 0, false, true);
+    } else {
+      addExt(makeRoughSnowSkirt(7.8, 0.24, 0.68, 1.2), 0, 0.11, -3.12, 0, 0, 0, false, true);
+      addExt(makeRoughSnowSkirt(0.65, 0.24, 5.8, 2.7), -4.02, 0.11, -0.1, 0, 0, 0, false, true);
+      addExt(makeRoughSnowSkirt(0.65, 0.24, 5.8, 4.1), 4.02, 0.11, -0.1, 0, 0, 0, false, true);
+    }
 
     // 3e) 门廊生活化陈设（精准落在甲板顶面 Y = 0.50，避开门中轴通道 X ∈ [-0.85, +0.85]）
     const DECK_Y = 0.50;
-    // ① 门廊壁挂锻铁暖光提灯（门右侧外墙 0.96, 2.02, 2.98）
-    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.04), ironExtMat), 0.96, 2.04, 2.92);
-    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.24), ironExtMat), 0.96, 2.11, 3.04);
-    addExt(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.08, 6), ironExtMat), 0.96, 2.03, 3.14);
-    addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.16, 8), ironExtMat), 0.96, 1.90, 3.14);
-    const lanternCoreMat = new THREE.MeshStandardMaterial({
-      color: 0xffe4aa,
-      emissive: 0xffa642,
-      emissiveIntensity: 3.2,
-      roughness: 0.2,
-    });
-    const porchLanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.040, 0.12, 10), lanternCoreMat);
-    porchLanternCore.userData.noBatch = true;
-    addExt(porchLanternCore, 0.96, 1.91, 3.14, 0, 0, 0, false, false);
-    const porchHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: smokeTex,
-      color: 0xffba64,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }));
-    porchHalo.position.set(0.96, 1.91, 3.14);
-    porchHalo.scale.setScalar(0.55);
-    porchHalo.userData.noBatch = true;
-    modelExterior.add(porchHalo);
+    // ① 门廊壁挂锻铁暖光提灯（R55 已在 GLB 内置 Hyper3D 锻铁提灯，仅叠一缕极柔暖雾光晕）
+    if (isR55Cabin) {
+      const porchHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: smokeTex,
+        color: 0xffba64,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }));
+      porchHalo.position.set(0.98, 2.50, 3.40);
+      porchHalo.scale.setScalar(0.46);
+      porchHalo.userData.noBatch = true;
+      modelExterior.add(porchHalo);
+    } else {
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.04), ironExtMat), 0.96, 2.04, 2.92);
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.24), ironExtMat), 0.96, 2.11, 3.04);
+      addExt(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.08, 6), ironExtMat), 0.96, 2.03, 3.14);
+      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.16, 8), ironExtMat), 0.96, 1.90, 3.14);
+      const lanternCoreMat = new THREE.MeshStandardMaterial({
+        color: 0xffe4aa,
+        emissive: 0xffa642,
+        emissiveIntensity: 3.2,
+        roughness: 0.2,
+      });
+      const porchLanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.040, 0.12, 10), lanternCoreMat);
+      porchLanternCore.userData.noBatch = true;
+      addExt(porchLanternCore, 0.96, 1.91, 3.14, 0, 0, 0, false, false);
+      const porchHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: smokeTex,
+        color: 0xffba64,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }));
+      porchHalo.position.set(0.96, 1.91, 3.14);
+      porchHalo.scale.setScalar(0.55);
+      porchHalo.userData.noBatch = true;
+      modelExterior.add(porchHalo);
+    }
 
     // ② 门廊左侧屋檐下整齐码放的劈柴堆（带顶部薄积雪）
-    const pileX = -2.35, pileZ = 3.20;
+    const pileX = isR55Cabin ? -3.32 : -2.35;
+    const pileZ = isR55Cabin ? 3.82 : 3.20;
     addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.04, 0.34), oakExtMat), pileX, DECK_Y + 0.02, pileZ);
     const logRows = [5, 4, 3];
     let prng = 3031;
@@ -1959,25 +2088,28 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     pileSnow.scale.set(1.25, 0.22, 0.62);
     addExt(pileSnow, pileX, DECK_Y + 0.43, pileZ, 0, 0, 0, false, true);
 
-    // ③ 门廊右侧实木长凳（2.16, DECK_Y, 3.32）
-    const bX = 2.16, bZ = 3.32;
+    // ③ 门廊右侧实木长凳
+    const bX = isR55Cabin ? 3.16 : 2.16;
+    const bZ = isR55Cabin ? 4.18 : 3.32;
     addExt(new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.055, 0.38), oakExtMat), bX, DECK_Y + 0.44, bZ);
     for (const [lx, lz] of [[-0.44, -0.13], [0.44, -0.13], [-0.44, 0.13], [0.44, 0.13]]) {
       addExt(new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), oakExtMat), bX + lx, DECK_Y + 0.21, bZ + lz);
     }
     addExt(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.045, 0.045), oakExtMat), bX, DECK_Y + 0.15, bZ);
 
-    // ④ 倚在右前外墙的老式木滑雪板与竹杖（2.98, DECK_Y, 3.16）
+    // ④ 倚在右前外墙的老式木滑雪板与竹杖
+    const skiBaseX = isR55Cabin ? 3.88 : 2.98;
+    const skiBaseZ = isR55Cabin ? 3.68 : 3.16;
     for (const sx of [-0.075, 0.075]) {
-      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.095, 1.54, 0.022), redExtMat), 2.98 + sx, DECK_Y + 0.76, 3.16, -0.14, 0.08, 0.02);
-      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.24, 6), cutWoodMat), 3.14 + sx * 0.4, DECK_Y + 0.61, 3.18, -0.13, 0, 0.04);
+      addExt(new THREE.Mesh(new THREE.BoxGeometry(0.095, 1.54, 0.022), redExtMat), skiBaseX + sx, DECK_Y + 0.76, skiBaseZ, -0.14, 0.08, 0.02);
+      addExt(new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.24, 6), cutWoodMat), skiBaseX + 0.16 + sx * 0.4, DECK_Y + 0.61, skiBaseZ + 0.02, -0.13, 0, 0.04);
     }
 
-    // ⑤ 门口编织踏雪门垫（0, DECK_Y + 0.008, 3.30）
-    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.016, 0.54), matExtMat), 0, DECK_Y + 0.008, 3.30, 0, 0, 0, false, true);
+    // ⑤ 门口编织踏雪门垫
+    addExt(new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.016, 0.54), matExtMat), 0, DECK_Y + 0.008, isR55Cabin ? 3.88 : 3.30, 0, 0, 0, false, true);
 
-    // ⑥ 正门外侧松枝圣诞花环（Phase 3 双容器 Hero GLB 热替换）+ 复古黄铜门把手（精确锚定前门外墙面 Z=2.96, Y=1.78, X=0）
-    {
+    // ⑥ 正门外侧松枝圣诞花环 + ⑥b 旧建筑程序化细部（R55 已在 GLB 一体精雕并挂于 DoorPivot 随门旋转）
+    if (!isR55Cabin) {
       const wreath = new THREE.Group();
       wreath.name = "door-christmas-wreath";
       wreath.position.set(0, 1.78, 2.965);
@@ -2039,11 +2171,8 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       handle.position.set(0.36, -0.44, 0.042);
       wreath.add(lockPlate, handle);
       modelExterior.add(wreath);
-    }
 
-    // ⑥b 3A 建筑榫卯与锻铁细节升级（门廊柱脚锻铁靴 + 45° 榫卯斜撑 + 外露檐口椽尾 + 窗侧木百叶与铁合页 + 烟囱石压顶）
-    {
-      // 门廊 4 根立柱底部锻铁靴与顶部双向 45° 斜撑木
+      // ⑥b 3A 建筑榫卯与锻铁细节升级（旧版程序化补充）
       for (const px of [-3.12, -1.02, 1.02, 3.12]) {
         addExt(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.24), ironExtMat), px, DECK_Y + 0.06, 3.56);
         addExt(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.26), ironExtMat), px, DECK_Y + 2.02, 3.56);
@@ -2056,12 +2185,10 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           );
         }
       }
-      // 门廊前檐外露木椽尾（13 根，勾勒北欧原木建筑立体阴影轮廓）
       for (let r = 0; r < 13; r++) {
         const rx = -3.18 + (r / 12) * 6.36;
         addExt(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.11, 0.34), oakExtMat), rx, 2.51, 3.58, 0.22, 0, 0);
       }
-      // 主屋正前两扇外窗左右深橡木百叶窗扇 + 锻铁长合页带 + 积雪窗台板
       for (const wx of [-2.05, 2.05]) {
         addExt(new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.07, 0.16), oakExtMat), wx, 1.12, 2.96);
         addExt(new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.05, 0.12), snowDriftExtMat), wx, 1.175, 2.98, 0, 0, 0, false, true);
@@ -2073,7 +2200,6 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           }
         }
       }
-      // 烟囱石砌阶梯压顶与防火星锻铁护栏圈
       addExt(new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.09, 1.06), ironExtMat), chX, chTopY - 0.08, chZ);
       addExt(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.84), ironExtMat), chX, chTopY + 0.18, chZ);
     }
@@ -2096,25 +2222,35 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
         new THREE.Color(0xffca74), // 暖黄金
       ];
 
-      // 7a) 门廊前檐波浪形细藤绳 + InstancedMesh 真实深冷杉针叶松簇 + 小铜铃 + 暖金呼吸串灯（彻底去除塑料绿管）
-      const swagCount = 5;
+      // 7a) 门廊前檐波浪形细藤绳 + InstancedMesh 真实深冷杉针叶松簇 + 小铜铃 + 暖金呼吸串灯
       const sprigMatrices = [];
       const sprigM4 = new THREE.Matrix4();
       const sprigPos = new THREE.Vector3();
       const sprigQuat = new THREE.Quaternion();
       const sprigEuler = new THREE.Euler();
       const sprigScale = new THREE.Vector3();
-      for (let s = 0; s < swagCount; s++) {
-        const x0 = -3.22 + (s / swagCount) * 6.44;
-        const x1 = -3.22 + ((s + 1) / swagCount) * 6.44;
+      const swagSpans = isR55Cabin
+        ? [
+            [-4.32, -2.96, 2.86, 2.62, 5.42],
+            [-2.96, -1.60, 2.86, 2.62, 5.42],
+            [1.60, 2.96, 2.86, 2.62, 5.42],
+            [2.96, 4.32, 2.86, 2.62, 5.42],
+          ]
+        : Array.from({ length: 5 }, (_, s) => [
+            -3.22 + (s / 5) * 6.44,
+            -3.22 + ((s + 1) / 5) * 6.44,
+            2.54,
+            2.28,
+            3.64,
+          ]);
+      swagSpans.forEach(([x0, x1, yHi, yLo, zEave], s) => {
         const xm = (x0 + x1) * 0.5;
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(x0, 2.54, 3.64),
-          new THREE.Vector3(xm, 2.28, 3.67),
-          new THREE.Vector3(x1, 2.54, 3.64),
+          new THREE.Vector3(x0, yHi, zEave),
+          new THREE.Vector3(xm, yLo, zEave + 0.03),
+          new THREE.Vector3(x1, yHi, zEave),
         ]);
         addExt(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.011, 6, false), garlandWireMat), 0, 0, 0, 0, 0, 0, false, false);
-        // 沿波浪弧线密排松针分叉小簇（1 次 InstancedMesh 绘制，蓬松自然零橡胶管感）
         for (let k = 0; k < 28; k++) {
           const u = k / 27;
           const pt = curve.getPoint(u);
@@ -2135,13 +2271,22 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           sprigM4.compose(sprigPos, sprigQuat, sprigScale);
           sprigMatrices.push(sprigM4.clone());
         }
-        // 挂节点精致小金铃（去掉突兀粉色大环）
-        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 5), goldOrnMat), xm, 2.22, 3.70, 0, 0, 0, false, false);
-        // 沿檐垂挂暖金呼吸串灯
+        addExt(new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 5), goldOrnMat), xm, yLo - 0.06, zEave + 0.06, 0, 0, 0, false, false);
         for (let b = 0; b <= 9; b++) {
           const pt = curve.getPoint(b / 9);
           bulbPositions.push(pt.x, pt.y - 0.032, pt.z + 0.045);
           bulbColors.push(festivalPalette[(s * 11 + b) % festivalPalette.length]);
+        }
+      });
+      if (isR55Cabin) {
+        // 中央双坡人字门头斜檐暖金呼吸串灯
+        for (let i = 0; i <= 16; i++) {
+          const u = i / 16;
+          const lx = -1.62 + u * 3.24;
+          const gableT = 1.0 - Math.abs(u - 0.5) * 2.0;
+          const ly = 2.90 + gableT * 0.94;
+          bulbPositions.push(lx, ly, 5.50);
+          bulbColors.push(festivalPalette[(i * 3) % festivalPalette.length]);
         }
       }
       if (sprigMatrices.length > 0) {
@@ -2158,25 +2303,29 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       // 主屋正前斜坡屋檐灯串（双坡轮廓灯光，雪夜极具辨识度）
       for (let i = 0; i <= 26; i++) {
         const u = i / 26;
-        const lx = -3.85 + u * 7.70;
+        const lx = isR55Cabin ? (-4.68 + u * 9.36) : (-3.85 + u * 7.70);
         const ridgeT = 1.0 - Math.abs(u - 0.5) * 2.0;
-        const ly = 2.76 + ridgeT * 1.95;
-        bulbPositions.push(lx, ly, 3.16);
+        const ly = isR55Cabin ? (3.28 + ridgeT * 2.15) : (2.76 + ridgeT * 1.95);
+        bulbPositions.push(lx, ly, isR55Cabin ? 3.56 : 3.16);
         bulbColors.push(festivalPalette[i % festivalPalette.length]);
       }
 
-      // 7b) 门廊立柱保留精致暖金呼吸灯珠（彻底移除粗绿塑料蛇管与遮挡窗台雪板的绿圆柱棒）
-      for (const px of [-3.12, -1.02, 1.02, 3.12]) {
+      // 7b) 门廊立柱保留精致暖金呼吸灯珠
+      const postXs = isR55Cabin ? [-4.10, -1.55, 1.55, 4.10] : [-3.12, -1.02, 1.02, 3.12];
+      const postZ = isR55Cabin ? 5.12 : 3.56;
+      const postRad = isR55Cabin ? 0.135 : 0.105;
+      for (const px of postXs) {
         for (let k = 1; k < 10; k += 2) {
           const t = k / 10;
           const a = t * Math.PI * 4.5;
-          bulbPositions.push(px + Math.cos(a) * 0.105, DECK_Y + 0.25 + t * 1.78, 3.56 + Math.sin(a) * 0.105);
+          bulbPositions.push(px + Math.cos(a) * postRad, DECK_Y + 0.25 + t * (isR55Cabin ? 2.02 : 1.78), postZ + Math.sin(a) * postRad);
           bulbColors.push(festivalPalette[(k + Math.abs(Math.round(px))) % festivalPalette.length]);
         }
       }
 
-      // 7c) 门廊左侧 1.92m 高覆雪户外圣诞树 + 顶星 + 红金礼盒堆（Round 15 3A 真松针 Alpha-Card GLB 优先 + 程序化兜底）
-      const tx = -2.22, tz = 3.92;
+      // 7c) 门廊左侧覆雪户外圣诞树 + 顶星 + 红金礼盒堆
+      const tx = isR55Cabin ? -2.72 : -2.22;
+      const tz = isR55Cabin ? 4.62 : 3.92;
       const porchTreeRoot = new THREE.Group();
       porchTreeRoot.name = "porch-christmas-tree-slot";
       porchTreeRoot.position.set(tx, DECK_Y, tz);
@@ -2267,19 +2416,24 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       }
 
       // 门廊右侧长凳旁礼盒（保留）
-      const benchGifts = [
-        { x: 1.55, z: 3.36, w: 0.28, h: 0.22, d: 0.26, ry: -0.18, m: ribbonRedMat, r: goldOrnMat },
-        { x: 1.88, z: 3.55, w: 0.20, h: 0.16, d: 0.20, ry: 0.42, m: garlandPineMat, r: goldOrnMat },
-      ];
+      const benchGifts = isR55Cabin
+        ? [
+            { x: 2.35, z: 4.22, w: 0.28, h: 0.22, d: 0.26, ry: -0.18, m: ribbonRedMat, r: goldOrnMat },
+            { x: 2.66, z: 4.44, w: 0.20, h: 0.16, d: 0.20, ry: 0.42, m: garlandPineMat, r: goldOrnMat },
+          ]
+        : [
+            { x: 1.55, z: 3.36, w: 0.28, h: 0.22, d: 0.26, ry: -0.18, m: ribbonRedMat, r: goldOrnMat },
+            { x: 1.88, z: 3.55, w: 0.20, h: 0.16, d: 0.20, ry: 0.42, m: garlandPineMat, r: goldOrnMat },
+          ];
       for (const g of benchGifts) {
         addExt(new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), g.m), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0);
         addExt(new THREE.Mesh(new THREE.BoxGeometry(0.032, g.h + 0.01, g.d + 0.014), g.r), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0, false, false);
         addExt(new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.014, g.h + 0.01, 0.032), g.r), g.x, DECK_Y + g.h * 0.5, g.z, 0, g.ry, 0, false, false);
       }
 
-      // 7d) 门前右侧雪地复古红木圣诞雪橇（Round 15 3A 巴洛克锻铁滑刃 + 酒红漆木弧厢 GLB 优先 + 程序化兜底）
-      // 避开右侧门前路灯 (1.85, 5.10)，以 3/4 侧面角度展露巴洛克金色卷草与 S 形锻铁滑刃
-      const slX = 3.25, slZ = 5.55;
+      // 7d) 门前右侧雪地复古红木圣诞雪橇（避开新门廊与右前路灯）
+      const slX = isR55Cabin ? 4.82 : 3.25;
+      const slZ = isR55Cabin ? 7.35 : 5.55;
       const slW = root.localToWorld(new THREE.Vector3(slX, 0, slZ));
       const slLocalY = new THREE.Vector3(slW.x, sample(slW.x, slW.z), slW.z).applyMatrix4(invRootForLamps).y;
       const slYaw = -0.82;
@@ -2450,7 +2604,8 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
       if (isDoorNode(o)) return;
       const m = o.material;
-      const key = `${m.uuid}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}`;
+      const hasCol = !!o.geometry.attributes.color;
+      const key = `${m.uuid}|${o.castShadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${hasCol ? 1 : 0}`;
       let list = extBuckets.get(key);
       if (!list) { list = []; extBuckets.set(key, list); }
       list.push(o);
@@ -2471,7 +2626,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
           g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
         }
         for (const attr of Object.keys(g.attributes)) {
-          if (attr !== "position" && attr !== "normal" && attr !== "uv") g.deleteAttribute(attr);
+          if (attr !== "position" && attr !== "normal" && attr !== "uv" && attr !== "color") g.deleteAttribute(attr);
         }
         relExt.multiplyMatrices(invExt, mesh.matrixWorld);
         g.applyMatrix4(relExt);
@@ -2494,22 +2649,24 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     if (extBatchGroup.children.length > 0) modelExterior.add(extBatchGroup);
     modelExterior.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) extAfterMeshes++; });
     try {
-      window.__CABIN_AAA_INFO = { isAAACabin, totalTris: aaaTotalTris, parts: aaaPartTris, extBeforeMeshes, extAfterMeshes, hasDoorPivot: !!modelDoorPivot };
+      window.__CABIN_AAA_INFO = { isAAACabin, isR55Cabin, totalTris: aaaTotalTris, parts: aaaPartTris, extBeforeMeshes, extAfterMeshes, hasDoorPivot: !!modelDoorPivot };
     } catch (_) {}
 
-    // 室外天光与柔和补光（当全局 3 级 CSM 启用时，由 CSM 主导木屋实时定向光与锐利阴影，避免局部无影灯冲淡阴影对比）
-    extHemiLight = new THREE.HemisphereLight(0x5c84b6, 0x263142, csm ? 0.45 : 0.72);
-    modelExterior.add(extHemiLight);
+    // Round 55：拆除室外 3 盏独立棚拍无影灯，100% 接入全山谷 CSM + probe_cabin.hdr + 大气雾（保留 ?r55=0 回滚）
+    if (!isR55Cabin) {
+      extHemiLight = new THREE.HemisphereLight(0x5c84b6, 0x263142, csm ? 0.45 : 0.72);
+      modelExterior.add(extHemiLight);
 
-    extSunLight = new THREE.DirectionalLight(0x88b2e2, csm ? 0.22 : 0.85);
-    extSunLight.position.set(10, 14, 15);
-    extSunLight.target.position.set(0, 2.2, 0);
-    modelExterior.add(extSunLight, extSunLight.target);
+      extSunLight = new THREE.DirectionalLight(0x88b2e2, csm ? 0.22 : 0.85);
+      extSunLight.position.set(10, 14, 15);
+      extSunLight.target.position.set(0, 2.2, 0);
+      modelExterior.add(extSunLight, extSunLight.target);
 
-    extFillLight = new THREE.DirectionalLight(0xd2e6ff, csm ? 0.18 : 0.35);
-    extFillLight.position.set(14, 6, 4);
-    extFillLight.target.position.set(0, 2.2, 0);
-    modelExterior.add(extFillLight, extFillLight.target);
+      extFillLight = new THREE.DirectionalLight(0xd2e6ff, csm ? 0.18 : 0.35);
+      extFillLight.position.set(14, 6, 4);
+      extFillLight.target.position.set(0, 2.2, 0);
+      modelExterior.add(extFillLight, extFillLight.target);
+    }
 
     // 将 3 级 CSM 注册到木屋外部及路灯所有标准 PBR 材质（链式保留原有积雪 onBeforeCompile）
     if (csm) {
@@ -2533,16 +2690,16 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       bindCsm(lampStaticGroup);
     }
 
-    // 门廊壁挂提灯暖光 + 窗外雪地暖光溢出（Phase 2：更温润柔和的暖橙反弹光晕，受室内灯火与昼夜实时驱动）
-    porchLight = new THREE.PointLight(0xffad58, 25, 21, 1.85);
-    porchLight.position.set(0.96, 1.98, 3.45);
+    // 门廊壁挂提灯暖光 + 窗外雪地暖光溢出（R55 精准锚定 Hyper3D 提灯与左前深窗，光强克制不过曝）
+    porchLight = new THREE.PointLight(0xffad58, isR55Cabin ? 12.0 : 25, isR55Cabin ? 15 : 21, 1.85);
+    porchLight.position.set(isR55Cabin ? 0.98 : 0.96, isR55Cabin ? 2.48 : 1.98, isR55Cabin ? 3.60 : 3.45);
     modelExterior.add(porchLight);
 
-    windowSpillLight = new THREE.PointLight(0xff9e44, 21, 19, 1.85);
-    windowSpillLight.position.set(-1.85, 1.85, 3.85);
+    windowSpillLight = new THREE.PointLight(0xff9e44, isR55Cabin ? 10.5 : 21, isR55Cabin ? 15 : 19, 1.85);
+    windowSpillLight.position.set(isR55Cabin ? -2.62 : -1.85, isR55Cabin ? 1.92 : 1.85, isR55Cabin ? 3.95 : 3.85);
     modelExterior.add(windowSpillLight);
 
-    // Round 44：木屋外墙墙脚有机贴地风吹雪坡（彻底取代 6 个 10×7 低模球体“白馒头”，接扫描雪 PBR + CSM + 冷蓝雪地色温对齐）
+    // Round 44/55：木屋外墙墙脚有机贴地风吹雪坡
     {
       const skSnowPBR = pbrSuite?.snow ? pbrSuite.snow.cloneWithRepeat(2.0, 2.0) : null;
       const skirtSnowMat = new THREE.MeshStandardMaterial({
@@ -2557,14 +2714,23 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       if (csm) {
         try { csm.setupMaterial(skirtSnowMat); } catch (_) {}
       }
-      const drifts = [
-        [-3.45, 0.0, 2.55, 1.45, 0.24, 0.85, 1.1],
-        [3.40,  0.0, 2.55, 1.38, 0.22, 0.82, 2.4],
-        [-4.05, 0.0, 0.15, 0.92, 0.28, 2.65, 3.7],
-        [4.05,  0.0, 0.15, 0.92, 0.26, 2.65, 4.9],
-        [-1.95, 0.0, -3.45, 2.25, 0.30, 1.05, 6.2],
-        [1.95,  0.0, -3.45, 2.25, 0.28, 1.05, 7.5],
-      ];
+      const drifts = isR55Cabin
+        ? [
+            [-4.45, 0.0, 3.65, 1.45, 0.24, 1.15, 1.1],
+            [4.45,  0.0, 3.65, 1.40, 0.22, 1.10, 2.4],
+            [-4.65, 0.0, 0.20, 0.95, 0.28, 3.25, 3.7],
+            [4.65,  0.0, 0.20, 0.95, 0.26, 3.25, 4.9],
+            [-2.35, 0.0, -3.72, 2.55, 0.30, 1.05, 6.2],
+            [2.35,  0.0, -3.72, 2.55, 0.28, 1.05, 7.5],
+          ]
+        : [
+            [-3.45, 0.0, 2.55, 1.45, 0.24, 0.85, 1.1],
+            [3.40,  0.0, 2.55, 1.38, 0.22, 0.82, 2.4],
+            [-4.05, 0.0, 0.15, 0.92, 0.28, 2.65, 3.7],
+            [4.05,  0.0, 0.15, 0.92, 0.26, 2.65, 4.9],
+            [-1.95, 0.0, -3.45, 2.25, 0.30, 1.05, 6.2],
+            [1.95,  0.0, -3.45, 2.25, 0.28, 1.05, 7.5],
+          ];
       for (const [dx, dy, dz, sx, sy, sz, sd] of drifts) {
         const m = new THREE.Mesh(buildOrganicDriftGeo(sx, sy, sz, sd), skirtSnowMat);
         m.position.set(dx, dy, dz);
@@ -2635,7 +2801,7 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       const fireW = sh.fireLevel === 3 ? 0.62 : sh.fireLevel === 1 ? 0.14 : 0.34;
       const curtainMul = sh.curtainsOpen ? 1.0 : 0.22;
       const flicker = 1.0 + (Math.sin(elapsed * 5.2) * 0.06 + Math.sin(elapsed * 11.7) * 0.03) * (fireW / (lightSum + fireW + 0.01));
-      const glassIntensity = Math.max(0.08, (lightSum * 1.35 + fireW * 1.15) * curtainMul * flicker * (1.0 - daylight * 0.45));
+      const glassIntensity = Math.max(0.08, (lightSum * 1.35 + fireW * 1.15) * (isR55Cabin ? 1.24 : 1.0) * curtainMul * flicker * (1.0 - daylight * 0.45));
       const warmMix = lightSum / Math.max(0.05, lightSum + fireW);
       curGlassCol.copy(fireGlassCol).lerp(warmGlassCol, warmMix);
       for (const gm of extGlassMats) {
@@ -2659,10 +2825,14 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       }
       if (windowSpillLight) {
         windowSpillLight.color.copy(curGlassCol);
-        windowSpillLight.intensity = Math.max(0.6, glassIntensity * 14.0 * nightLampFade);
+        windowSpillLight.intensity = Math.max(0.5, glassIntensity * (isR55Cabin ? 9.2 : 14.0) * nightLampFade);
       }
       if (porchLight) {
-        porchLight.intensity = (16.5 + Math.sin(elapsed * 3.1) * 1.2 + glassIntensity * 2.2) * nightLampFade;
+        const basePorch = isR55Cabin ? 11.2 : 16.5;
+        porchLight.intensity = (basePorch + Math.sin(elapsed * 3.1) * 0.9 + glassIntensity * 1.6) * nightLampFade;
+      }
+      if (r55LanternBulbMat) {
+        r55LanternBulbMat.emissiveIntensity = Math.max(0.15, 3.2 * Math.max(0, 1.0 - daylight * 1.25));
       }
       for (const pl of pathLampLights) {
         pl.intensity = 7.5 * nightLampFade;
@@ -2747,27 +2917,37 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
       localPoint.set(player.x, player.y, player.z);
       root.worldToLocal(localPoint);
       if (state.inside) {
-        // 严格对齐 5.84m × 4.40m 北欧木屋室内净空（含 32 cm 相机防穿墙余量）
-        localPoint.x = Math.max(-2.55, Math.min(2.55, localPoint.x));
-        localPoint.z = Math.max(-1.75, Math.min(1.85, localPoint.z));
+        if (isR55Cabin) {
+          // 严格对齐 R55 7.80m × 5.80m 木屋大空间净空（含 45 cm 相机防穿墙余量）
+          localPoint.x = Math.max(-3.42, Math.min(3.42, localPoint.x));
+          localPoint.z = Math.max(-2.36, Math.min(2.46, localPoint.z));
+        } else {
+          // 严格对齐 5.84m × 4.40m 北欧木屋室内净空（含 32 cm 相机防穿墙余量）
+          localPoint.x = Math.max(-2.55, Math.min(2.55, localPoint.x));
+          localPoint.z = Math.max(-1.75, Math.min(1.85, localPoint.z));
+        }
       } else {
-        const hx = 4.45, hz = 5.0;
+        const hx = isR55Cabin ? 4.55 : 4.45;
+        const minZ = isR55Cabin ? -3.68 : -5.40;
+        const maxZ = isR55Cabin ? 5.65 : 5.40;
         if (
           Math.abs(localPoint.x) < hx + 0.4 &&
-          localPoint.z > -hz - 0.4 &&
-          localPoint.z < hz + 0.4
+          localPoint.z > minZ &&
+          localPoint.z < maxZ
         ) {
-          const throughDoor = localPoint.z > 0 && Math.abs(localPoint.x) < 1.55;
+          const throughDoor = isR55Cabin
+            ? (localPoint.z > 2.2 && Math.abs(localPoint.x) < 1.35)
+            : (localPoint.z > 0 && Math.abs(localPoint.x) < 1.55);
           if (!throughDoor) {
             const dl = hx + 0.4 - localPoint.x;
             const dr = hx + 0.4 + localPoint.x;
-            const db = hz + 0.4 - localPoint.z;
-            const df = hz + 0.4 + localPoint.z;
+            const db = maxZ - localPoint.z;
+            const df = localPoint.z - minZ;
             const m = Math.min(dl, dr, db, df);
             if (m === dl) localPoint.x = hx + 0.4;
             else if (m === dr) localPoint.x = -hx - 0.4;
-            else if (m === db) localPoint.z = hz + 0.4;
-            else localPoint.z = -hz - 0.4;
+            else if (m === db) localPoint.z = maxZ;
+            else localPoint.z = minZ;
           }
         }
       }
@@ -2796,11 +2976,11 @@ export function buildCabin({ THREE, scene, U, CAM, site, sample, model, camera, 
     isPorchWoodWarmed: () => _porchWoodWarmed,
     getVolumetricLightAnchors: () => volumetricLightAnchors,
     floorYWorld: groundY + floorYLocal,
-    outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, 5.6)),
-    indoorSpawn: () => root.localToWorld(new THREE.Vector3(0.35, floorYLocal + 1.55, 1.72)),
-    doorWorld: () => root.localToWorld(new THREE.Vector3(0, floorYLocal, 2.95)),
+    outdoorSpawn: () => root.localToWorld(new THREE.Vector3(0, 1.6, isR55Cabin ? 7.65 : 5.6)),
+    indoorSpawn: () => root.localToWorld(new THREE.Vector3(0.35, floorYLocal + 1.55, isR55Cabin ? 2.32 : 1.72)),
+    doorWorld: () => root.localToWorld(new THREE.Vector3(0, floorYLocal, isR55Cabin ? 3.24 : 2.95)),
     getDoorHitMesh: () => doorHitMesh,
-    windowSpawns: [-1.55, 1.55].map((wx) => () =>
+    windowSpawns: (isR55Cabin ? [-2.62, 2.62] : [-1.55, 1.55]).map((wx) => () =>
       root.localToWorld(new THREE.Vector3(wx, floorYLocal + 1.62, D / 2 - 0.4)),
     ),
   };

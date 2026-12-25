@@ -1,21 +1,22 @@
 // 北欧电影感写实木屋室内（1:1 真实物理净空，严丝合缝对齐 cabin.glb 门窗与坡顶）
 import * as THREE from "../vendor/three.module.min.js";
+import { GLTFLoader } from "../vendor/GLTFLoader.js";
 import { mergeGeometries } from "../vendor/BufferGeometryUtils.js";
 import { createProceduralTextures } from "./scene/textures.js?v=20261224r48";
 import { createInteriorEnvMap, createMaterials } from "./scene/materials.js?v=20261224r48";
-import { createRoom } from "./scene/room.js?v=20261224r48";
+import { createRoom } from "./scene/room.js?v=20261225r55";
 import { createBouquetStudio } from "../bouquet-studio.js?v=20261224r50b4";
 import { createVinylShelf } from "../vinyl-shelf.js?v=20261224r47";
 import { createCrumpledPaperNote } from "../crumpled-paper-note.js?v=20261222r33";
 import { getVaseInnerRadius } from "../bouquet-flowers.js?v=20261223r40";
-import { createFireplace } from "./scene/fireplace.js?v=20261224r48";
-import { createTree } from "./scene/tree.js?v=20261224r48";
+import { createFireplace } from "./scene/fireplace.js?v=20261225r55";
+import { createTree } from "./scene/tree.js?v=20261225r55";
 import { createTable } from "./scene/table.js?v=20261222r26";
-import { createOutside } from "./outside.js?v=20261224r43";
-import { createLighting } from "./lighting.js?v=20261224r48";
+import { createOutside } from "./outside.js?v=20261225r55";
+import { createLighting } from "./lighting.js?v=20261225r55";
 import { AudioEngine } from "./audio.js?v=20261224r47";
 import { assignCabinLightmapUVs, buildCabinBakeProxyGLB } from "./scene/lightmap-uv.js";
-import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js";
+import { createCabinLightmapRuntime } from "./scene/lightmap-runtime.js?v=20261225r55";
 
 const KEYMAP = {
   Digit1: "starlight",
@@ -355,6 +356,30 @@ export function createChristmasInterior({ THREE: T, parent, floorY, camera, rend
     basePath: "./assets/lightmaps",
   });
   lighting.setLightmapRuntime?.(lightmapRuntime);
+
+  // ── Round 55: 异步加载并热挂载 Blender 厚实体 45.2㎡ 室内架构 (cabin_interior_arch.glb)，带完整 uv1 Lightmap + 橡木地板 SSR ──
+  const R55_INDOOR_ARCH = !(typeof window !== "undefined" && /[?&]r55=0(?:&|$)/.test(window.location.search || ""));
+  let indoorArchLoaded = false;
+  if (R55_INDOOR_ARCH && typeof room.attachInteriorArchGLB === "function") {
+    const archUrl = (typeof window !== "undefined" && window.__CABIN_INTERIOR_ARCH_GLB)
+      ? window.__CABIN_INTERIOR_ARCH_GLB
+      : "./assets/cabin_interior_arch.glb?v=20261225r55";
+    new GLTFLoader().loadAsync(archUrl).then((gltf) => {
+      if (!gltf || !gltf.scene) return;
+      const archFloor = room.attachInteriorArchGLB(gltf.scene, envMap);
+      fireplace.setUseArchHearth?.(true);
+      lightmapRuntime.patchSubtree?.(gltf.scene);
+      indoorArchLoaded = true;
+      try {
+        window.__R55_INDOOR_ARCH_READY = true;
+        if (archFloor && window.__merged?.registerIndoorFloorSSR) {
+          window.__merged.registerIndoorFloorSSR(archFloor);
+        }
+      } catch (_) {}
+    }).catch((err) => {
+      console.warn("[R55] cabin_interior_arch.glb fallback to procedural:", err);
+    });
+  }
 
   const raycaster = new T.Raycaster();
   raycaster.params.Points.threshold = 0.05;

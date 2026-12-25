@@ -3,7 +3,7 @@ import * as SH from './shaders.js?v=20261225r54';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r54';
 import { setupSnowValley } from './snowvalley.js?v=20261225r54';
-import { buildCabin } from './cabin.js?v=20261225r54';
+import { buildCabin } from './cabin.js?v=20261225r55';
 import { createIslandTree } from './island-tree.js?v=20261225r54';
 import { createIslandFireworks } from './island-fireworks.js';
 import { ISLAND_THEMES } from './island-themes.js';
@@ -622,7 +622,7 @@ async function init(){
       if (MeshoptDecoder && MeshoptDecoder.ready) await MeshoptDecoder.ready;
       const cabinLoader = new GLTFLoader();
       cabinLoader.setMeshoptDecoder(MeshoptDecoder);
-      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261224r41');
+      return await cabinLoader.loadAsync(window.__CABIN_GLB || './assets/cabin_aaa.glb?v=20261225r55');
     } catch (aaaError) {
       console.warn('cabin_aaa.glb failed to load, using procedural cabin', aaaError);
       return null;
@@ -7626,6 +7626,10 @@ float deckNoise(vec2 p){
 
   // 挂载三档画质 API 至 window.__merged（供 HUD 与自动化压测调用）
   if (window.__merged) {
+    // Round 55：室内建筑高模异步就绪后无缝注册新橡木地板至 SSR
+    window.__merged.registerIndoorFloorSSR = (floorMesh) => {
+      if (floorMesh) ssrPass.registerReflector(floorMesh, 'wood_floor', 'indoor');
+    };
     // Module A：河心小岛星云 7 态变形与比心害羞公开 API
     window.__merged.setNebulaShape = (shape, opts = {}) => {
       const info = treeActions.setShape(shape, opts);

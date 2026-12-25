@@ -1,14 +1,24 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { box, bevelBox, cylinder, sphere, torus, group, setInteractive } from "./scene/primitives.js";
 
-// 对齐新北欧木屋后墙右侧大观景窗（后墙内表面 z = -2.20，右墙内表面 x = +2.92）
-const WIN = {
-  x: 1.70,
-  y: 1.58,
-  w: 1.58,
-  h: 1.44,
-  z: -2.185,
-};
+const R55_WIN_REBUILD = !(typeof window !== "undefined" && /[?&]r55=0(?:&|$)/.test(window.location.search || ""));
+
+// Round 55: 严丝合缝对齐 45.2㎡ 厚墙北极光全景大窗（2.10m × 1.56m，沉入 0.34m 实墙深窗龛中轴 z = -3.07）
+const WIN = R55_WIN_REBUILD
+  ? {
+      x: 1.97,
+      y: 1.64,
+      w: 2.10,
+      h: 1.56,
+      z: -3.07,
+    }
+  : {
+      x: 1.70,
+      y: 1.58,
+      w: 1.58,
+      h: 1.44,
+      z: -2.185,
+    };
 
 const AURORA_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -253,23 +263,24 @@ export function createOutside(materials, textures, heroAssets = null) {
   sky.userData.noBatch = true;
   out.add(sky);
 
-  // 2. 深凹实木窗框 + 紧凑厚窗台（收在窗帘杆后方，杜绝窗台刺穿左右窗帘）+ 六格窗棂 + 锻铁窗栓
+  // 2. 深凹实木窗框（R55 下由 cabin_interior_arch.glb 的 36cm 真厚实木窗龛接管，此处隐藏旧薄框，仅保留窗心精雕花环）
   const fg = group("aurora-window-frame");
   fg.position.set(WIN.x, WIN.y, WIN.z + 0.068);
   const fT = 0.072, fD = 0.14;
-  fg.add(bevelBox(WIN.w + fT * 2.0, fT, fD, 0.008, materials.darkOak, 0, WIN.h / 2 + fT / 2, 0));
-  fg.add(bevelBox(WIN.w + fT * 1.9, 0.058, fD + 0.025, 0.008, materials.darkOak, 0, -WIN.h / 2 - 0.029, 0.012));
-  fg.add(bevelBox(fT, WIN.h, fD, 0.008, materials.darkOak, -WIN.w / 2 - fT / 2, 0, 0));
-  fg.add(bevelBox(fT, WIN.h, fD, 0.008, materials.darkOak, WIN.w / 2 + fT / 2, 0, 0));
-  // 六格木窗棂 + 黄铜窗扣与左右黄铜合页
-  fg.add(box(0.032, WIN.h, 0.038, materials.darkOak, 0, 0, -0.01));
-  fg.add(box(WIN.w, 0.028, 0.038, materials.darkOak, 0, WIN.h * 0.16, -0.01));
-  fg.add(box(WIN.w, 0.028, 0.038, materials.darkOak, 0, -WIN.h * 0.18, -0.01));
-  fg.add(bevelBox(0.024, 0.085, 0.024, 0.003, materials.brass, 0.026, -0.08, 0.016, { cast: false }));
-  fg.add(cylinder(0.008, 0.008, 0.052, materials.brass, 0.050, -0.08, 0.024, 10, { cast: false }).rotateZ(Math.PI / 2));
-  for (const hy of [-WIN.h * 0.33, WIN.h * 0.33]) {
-    fg.add(bevelBox(0.018, 0.075, 0.016, 0.002, materials.brass, -WIN.w / 2 + 0.012, hy, 0.014, { cast: false }));
-    fg.add(bevelBox(0.018, 0.075, 0.016, 0.002, materials.brass, WIN.w / 2 - 0.012, hy, 0.014, { cast: false }));
+  if (!R55_WIN_REBUILD) {
+    fg.add(bevelBox(WIN.w + fT * 2.0, fT, fD, 0.008, materials.darkOak, 0, WIN.h / 2 + fT / 2, 0));
+    fg.add(bevelBox(WIN.w + fT * 1.9, 0.058, fD + 0.025, 0.008, materials.darkOak, 0, -WIN.h / 2 - 0.029, 0.012));
+    fg.add(bevelBox(fT, WIN.h, fD, 0.008, materials.darkOak, -WIN.w / 2 - fT / 2, 0, 0));
+    fg.add(bevelBox(fT, WIN.h, fD, 0.008, materials.darkOak, WIN.w / 2 + fT / 2, 0, 0));
+    fg.add(box(0.032, WIN.h, 0.038, materials.darkOak, 0, 0, -0.01));
+    fg.add(box(WIN.w, 0.028, 0.038, materials.darkOak, 0, WIN.h * 0.16, -0.01));
+    fg.add(box(WIN.w, 0.028, 0.038, materials.darkOak, 0, -WIN.h * 0.18, -0.01));
+    fg.add(bevelBox(0.024, 0.085, 0.024, 0.003, materials.brass, 0.026, -0.08, 0.016, { cast: false }));
+    fg.add(cylinder(0.008, 0.008, 0.052, materials.brass, 0.050, -0.08, 0.024, 10, { cast: false }).rotateZ(Math.PI / 2));
+    for (const hy of [-WIN.h * 0.33, WIN.h * 0.33]) {
+      fg.add(bevelBox(0.018, 0.075, 0.016, 0.002, materials.brass, -WIN.w / 2 + 0.012, hy, 0.014, { cast: false }));
+      fg.add(bevelBox(0.018, 0.075, 0.016, 0.002, materials.brass, WIN.w / 2 - 0.012, hy, 0.014, { cast: false }));
+    }
   }
   // 窗心垂挂高精 3A 真松针圣诞花环（优先挂载 14.5k 面 Hyper3D cabin_wreath.glb，零额外包体成本，保留程序化兜底）
   const winWreath = group("window-center-wreath");
@@ -647,10 +658,10 @@ export function createOutside(materials, textures, heroAssets = null) {
   snow.userData.noBatch = true;
   out.add(snow);
 
-  // 4. 锻铁罗马杆 + 金属吊环 + 两侧自然垂坠厚麻布窗帘（挂杆位于窗台前缘 5 cm 外，零穿模）
-  const rodY = WIN.y + WIN.h / 2 + 0.13;
-  const rodZ = WIN.z + 0.215;
-  const rodW = 2.02; // [0.69, 2.71]，离右墙 2.92 留足 21 cm
+  // 4. 锻铁罗马杆 + 金属吊环 + 两侧自然垂坠厚麻布窗帘（R55 紧贴 2.10m 深窗套上沿、跨度 2.66m）
+  const rodY = WIN.y + WIN.h / 2 + (R55_WIN_REBUILD ? 0.11 : 0.13);
+  const rodZ = R55_WIN_REBUILD ? -2.74 : (WIN.z + 0.215);
+  const rodW = R55_WIN_REBUILD ? 2.66 : 2.02;
   const rod = cylinder(0.016, 0.016, rodW, materials.wroughtIron, WIN.x, rodY, rodZ, 12);
   rod.rotation.z = Math.PI / 2;
   out.add(rod);
@@ -669,9 +680,9 @@ export function createOutside(materials, textures, heroAssets = null) {
 
   const curtains = [];
   const cH = rodY - 0.06; // 垂到离地板 6 cm
-  const leftOpenX = WIN.x - WIN.w / 2 - 0.02;
+  const leftOpenX = WIN.x - WIN.w / 2 - (R55_WIN_REBUILD ? 0.14 : 0.02);
   const leftClosedX = WIN.x - WIN.w * 0.24;
-  const rightOpenX = WIN.x + WIN.w / 2 + 0.02;
+  const rightOpenX = WIN.x + WIN.w / 2 + (R55_WIN_REBUILD ? 0.14 : 0.02);
   const rightClosedX = WIN.x + WIN.w * 0.24;
 
   // 双容器深勃艮第丝绒垂褶窗帘：优先挂载 Blender 5.3 雕塑级束带垂褶窗帘 cabin_curtains.glb，保留程序化兜底

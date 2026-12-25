@@ -2,11 +2,11 @@
   "schema": "cabin-cycles-lightmap-v1",
   "encoding": "gamma2_scaled_hdr_webp",
   "resolution": 1024,
-  "blenderVersion": "5.3.0",
+  "blenderVersion": "4.5.5",
   "device": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU",
-  "samples": 192,
-  "fireMaxRadiance": 0.7688,
-  "windowMaxRadiance": 0.4116,
+  "samples": 96,
+  "fireMaxRadiance": 15.1502,
+  "windowMaxRadiance": 3.1624,
   "files": {
     "fire": "cabin_gi_fire.webp",
     "window": "cabin_gi_window.webp",
@@ -15,30 +15,30 @@
     "deck_bridge_ao_gi": "deck_bridge_ao_gi.webp"
   },
   "sizesBytes": {
-    "fire": 98348,
-    "window": 134432,
-    "ao": 111908,
-    "total": 344688,
-    "totalKB": 336.6,
-    "valley_core_ao_gi": 44870,
+    "fire": 18128,
+    "window": 25390,
+    "ao": 34454,
+    "total": 77972,
+    "totalKB": 76.1,
+    "valley_core_ao_gi": 43700,
     "deck_bridge_ao_gi": 20390
   },
   "stats": {
     "fire": {
-      "peakEncoded": 0.7688,
-      "rawMeanNZ": 0.054,
-      "rawP996": 0.6685,
-      "rawMax": 2.1905
+      "peakEncoded": 15.1502,
+      "rawMeanNZ": 0.3272,
+      "rawP996": 13.1741,
+      "rawMax": 20.6698
     },
     "window": {
-      "peakEncoded": 0.4116,
-      "rawMeanNZ": 0.045,
-      "rawP996": 0.3579,
-      "rawMax": 2.9255
+      "peakEncoded": 3.1624,
+      "rawMeanNZ": 0.188,
+      "rawP996": 2.7499,
+      "rawMax": 3.6449
     },
     "ao": {
-      "meanNZ": 0.4027,
-      "p05NZ": 0.0172
+      "meanNZ": 0.2895,
+      "p05NZ": 0.0163
     }
   },
   "valleyCore": {
@@ -49,9 +49,9 @@
     "maxX": 74.0,
     "minZ": 60.0,
     "maxZ": 188.0,
-    "warmPeak": 0.7629,
-    "bytes": 44870,
-    "sizeKB": 43.8,
+    "warmPeak": 0.6652,
+    "bytes": 43700,
+    "sizeKB": 42.7,
     "landmarks": [
       "cabin_aaa",
       "bridge_piers",
@@ -104,5 +104,17 @@
     "meanAoDrop": 0.1381,
     "bytes": 111908,
     "device": "OPTIX:NVIDIA GeForce RTX 4070 Laptop GPU"
+  },
+  "r55InteriorArch": {
+    "roomSpec": {
+      "W": 7.8,
+      "D": 5.8,
+      "EAVE_H": 2.9,
+      "RIDGE_H": 4.55
+    },
+    "interiorArchTris": 45058,
+    "interiorArchBytes": 5262584,
+    "exteriorCabinTris": 76227,
+    "exteriorCabinBytes": 5932288
   }
 }
