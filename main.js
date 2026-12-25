@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r57w3';
+import * as SH from './shaders.js?v=20261225r59';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r54';
 import { setupSnowValley } from './snowvalley.js?v=20261225r56b1';
@@ -28,7 +28,7 @@ import { initHelpGuide } from './ui-help-guide.js?v=20261224r51b1';
 import { createSeamlessTransitions } from './seamless-transitions.js?v=20261225r51b6';
 import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
-import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
+import { loadGlacierTerrain } from './terrain-loader.js?v=20261225r59';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261225r52b2';
 import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r58';
 import {
@@ -93,6 +93,8 @@ let r53Enabled = qs.get('r53') !== '0';
 let r54Enabled = qs.get('r54') !== '0';
 // Round 57 电影级水面全面升级总开关（?r57water=0 精确回退 R56b1 电影级水面基线，支持热切换 A/B 实测）
 let r57WaterEnabled = qs.get('r57water') !== '0';
+// Round 59 现实三层冰川雪山布局 + 24方位角 SkyAO + 6步宏观山影 + 高山岩雪/林线/日照金山升级总开关（?r59mtn=0 回退）
+let r59MtnEnabled = qs.get('r59mtn') !== '0';
 let BASE_ROAM_FOV = r52Enabled ? 45 : 55;
 const FAST_INIT_YIELD = qs.has('shot') || qs.has('norender');
 // 植被重摆 V2 与第 5 年稀疏化双回滚开关（?vegV2=0 可一键回滚原版散布；?vegY5=0 可关闭第 5 年稀疏化）
@@ -352,11 +354,14 @@ async function bakeShadowsAsync(grid, sunDir, p0, p1, label){
   return vis;
 }
 
-function gridTexture(grid, visM, visE){
+function gridTexture(grid, visM, visE, skyAO = null){
   const { res, h } = grid;
   const data = new Float32Array(res*res*4);
   for (let i=0;i<res*res;i++){
-    data[i*4] = h[i]; data[i*4+1] = visM[i]; data[i*4+2] = visE[i]; data[i*4+3] = 1;
+    data[i*4] = h[i];
+    data[i*4+1] = visM[i];
+    data[i*4+2] = visE[i];
+    data[i*4+3] = skyAO ? skyAO[i] : 1;
   }
   const tex = new THREE.DataTexture(data, res, res, THREE.RGBAFormat, THREE.FloatType);
   tex.magFilter = THREE.LinearFilter;
@@ -824,12 +829,15 @@ async function init(){
   }
 
   let coarseVisM, fineVisM, coarseVisE, fineVisE;
+  let coarseSkyAO = null, fineSkyAO = null;
   let shadowBakeMode = 'runtime';
   if (bakedTerrain.bakedShadows) {
     coarseVisM = bakedTerrain.bakedShadows.coarseVisM;
     coarseVisE = bakedTerrain.bakedShadows.coarseVisE;
+    coarseSkyAO = bakedTerrain.bakedShadows.coarseSkyAO || null;
     fineVisM = bakedTerrain.bakedShadows.fineVisM;
     fineVisE = bakedTerrain.bakedShadows.fineVisE;
+    fineSkyAO = bakedTerrain.bakedShadows.fineSkyAO || null;
     shadowBakeMode = 'prebaked';
     await tick('已秒载离线烘焙雪山光影贴图…', 0.36, { forceYield: false });
   } else {
@@ -840,8 +848,8 @@ async function init(){
   }
   markStage('shadowBake');
 
-  const texCoarse = gridTexture(coarse, coarseVisM, coarseVisE);
-  const texFine = gridTexture(fine, fineVisM, fineVisE);
+  const texCoarse = gridTexture(coarse, coarseVisM, coarseVisE, coarseSkyAO);
+  const texFine = gridTexture(fine, fineVisM, fineVisE, fineSkyAO);
 
   // ── 汇总已并发启动的 PBR / 夜空 IBL / 首屏 2 件核心英雄资产 ──
   await tick('正在同步扫描级冰雪 PBR 与极光天光…', 0.48, { forceYield: false });
@@ -997,6 +1005,7 @@ async function init(){
     uR53:         { value: r53Enabled ? 1.0 : 0.0 },
     uR54:         { value: r54Enabled ? 1.0 : 0.0 },
     uR57Water:    { value: r57WaterEnabled ? 1.0 : 0.0 },
+    uR59Mtn:      { value: r59MtnEnabled ? 1.0 : 0.0 },
     uValleyCoreMap:      { value: r52DummyValleyCoreTex },
     uValleyCoreBounds:   { value: new THREE.Vector4(-86.0, 60.0, 1.0 / 160.0, 1.0 / 128.0) },
     uHasValleyCoreMap:   { value: 0.0 },
@@ -1023,7 +1032,7 @@ async function init(){
     uSplatMap:    { value: bakedTerrain.splatMapTex },
     uTerrainOrigin:{ value: new THREE.Vector2(bakedTerrain.meta.originX, bakedTerrain.meta.originZ) },
     uTerrainSize: { value: new THREE.Vector2(bakedTerrain.meta.worldSizeX, bakedTerrain.meta.worldSizeZ) },
-    uTerrainRes:  { value: bakedTerrain.res },
+    uTerrainRes:  { value: Number(bakedTerrain.meta?.detailMapRes) || bakedTerrain.normalMacroTex?.image?.width || bakedTerrain.res },
     uPbrSnowAlbedo:{ value: pbrSuite.snow.albedo },
     uPbrSnowNormal:{ value: pbrSuite.snow.normal_gl },
     uPbrSnowOrm:   { value: pbrSuite.snow.orm },
@@ -1150,15 +1159,21 @@ async function init(){
 
   // ── terrain: graded grid clamped strictly to baked 16-bit heightmap domain (CPU-GPU parity < 1mm)
   await tick('正在雕刻冰川峡谷地形…', 0.56);
-  const grade = (u) => WORLD_HALF * u * (0.045 + 0.955*Math.pow(Math.abs(u), 4));
+  // Round 59: 远山保形双次幂网格分布——中远雪山(600-2600m)顶点密度提升 2.6x，彻底告别远山钝折线剪影，近景保持 ~1.2m 精度
+  const grade = r59MtnEnabled
+    ? (u) => {
+        const au = Math.abs(u);
+        return WORLD_HALF * u * (0.064 + 0.356 * Math.pow(au, 1.85) + 0.580 * Math.pow(au, 3.65));
+      }
+    : (u) => WORLD_HALF * u * (0.045 + 0.955 * Math.pow(Math.abs(u), 4));
   let terrainMat = null;
   let terrain = null;
   let terrainVertexCount = 0;
   const activeTerrainSeg = initialResolvedTier === 'performance'
     ? (isMobileMode ? 260 : 300)
     : (initialResolvedTier === 'high'
-      ? (r54Enabled ? 300 : 380)
-      : (r54Enabled ? 340 : (r53Enabled ? 420 : 520)));
+      ? (r59MtnEnabled ? 320 : (r54Enabled ? 300 : 380))
+      : (r59MtnEnabled ? 380 : (r54Enabled ? 340 : (r53Enabled ? 420 : 520))));
   {
     const N = activeTerrainSeg, V = N+1;
     terrainVertexCount = V * V;
@@ -1180,28 +1195,42 @@ async function init(){
         const x = xs[i];
         // Strictly share the exact same bilinear height sampler as CPU getGroundHeight()
         let h = bakedTerrain.sampleHeight(x, z);
+        const dxSpan = i > 0 && i < N ? (xs[i+1] - xs[i-1]) * 0.5 : 1.0;
+        const cellSpan = Math.max(dxSpan, dzSpan);
         // Round 53: 远景地形格距 > 2.0m 跨越弯曲河道时做 5 点保谷下沉保护，杜绝粗三角面斜拉切穿 WATER_Y 形成水面间断
-        if (r53Enabled) {
-          const dxSpan = i > 0 && i < N ? (xs[i+1] - xs[i-1]) * 0.5 : 1.0;
-          const cellSpan = Math.max(dxSpan, dzSpan);
-          if (cellSpan > 2.0) {
-            const dRiver = Math.abs(z - meanderC(x));
-            const hwRiver = halfWidth(x);
-            if (dRiver < hwRiver * 1.08) {
-              const hx = Math.min(dxSpan * 0.45, 10.0);
-              const hz = Math.min(dzSpan * 0.45, 10.0);
-              const hMin = Math.min(
-                h,
-                bakedTerrain.sampleHeight(x - hx, z),
-                bakedTerrain.sampleHeight(x + hx, z),
-                bakedTerrain.sampleHeight(x, z - hz),
-                bakedTerrain.sampleHeight(x, z + hz)
-              );
-              if (hMin < WATER_Y - 0.05) {
-                const centerW = 1.0 - sstep(hwRiver * 0.55, hwRiver * 1.08, dRiver);
-                h = Math.min(h, lerp(h, hMin, centerW));
-              }
+        if (r53Enabled && cellSpan > 2.0) {
+          const dRiver = Math.abs(z - meanderC(x));
+          const hwRiver = halfWidth(x);
+          if (dRiver < hwRiver * 1.08) {
+            const hx = Math.min(dxSpan * 0.45, 10.0);
+            const hz = Math.min(dzSpan * 0.45, 10.0);
+            const hMin = Math.min(
+              h,
+              bakedTerrain.sampleHeight(x - hx, z),
+              bakedTerrain.sampleHeight(x + hx, z),
+              bakedTerrain.sampleHeight(x, z - hz),
+              bakedTerrain.sampleHeight(x, z + hz)
+            );
+            if (hMin < WATER_Y - 0.05) {
+              const centerW = 1.0 - sstep(hwRiver * 0.55, hwRiver * 1.08, dRiver);
+              h = Math.min(h, lerp(h, hMin, centerW));
             }
+          }
+        }
+        // Round 59: 柔和远山刀脊保峰（仅在真实高脊微幅保形，避免在粗网格边缘人为拉出假陡壁）
+        if (r59MtnEnabled && cellSpan > 8.0 && h > 95.0) {
+          const hx = Math.min(dxSpan * 0.32, 12.0);
+          const hz = Math.min(dzSpan * 0.32, 12.0);
+          const hMax = Math.max(
+            h,
+            bakedTerrain.sampleHeight(x - hx, z),
+            bakedTerrain.sampleHeight(x + hx, z),
+            bakedTerrain.sampleHeight(x, z - hz),
+            bakedTerrain.sampleHeight(x, z + hz)
+          );
+          if (hMax > h + 3.0) {
+            const ridgeW = sstep(95.0, 280.0, hMax) * 0.24;
+            h = lerp(h, hMax, ridgeW);
           }
         }
         pos[k++] = x; pos[k++] = h; pos[k++] = z;
@@ -9287,6 +9316,14 @@ float deckNoise(vec2 p){
         valleyCoreLightmapReady,
         deckBridgeLightmapReady,
       };
+    },
+  };
+  window.__dbg.r59Mtn = {
+    get enabled() { return r59MtnEnabled; },
+    setEnabled(v) {
+      r59MtnEnabled = !!v;
+      if (U.uR59Mtn) U.uR59Mtn.value = r59MtnEnabled ? 1.0 : 0.0;
+      return r59MtnEnabled;
     },
   };
   window.__dbg.r57Water = {

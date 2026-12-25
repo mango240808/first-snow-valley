@@ -73,7 +73,7 @@ function loadImageOptional(url, timeoutMs = 7000) {
   });
 }
 
-function extractShadowRG(image, expectedRes) {
+function extractShadowRGB(image, expectedRes) {
   if (!image) return null;
   try {
     const w = image.naturalWidth || image.width || 0;
@@ -89,12 +89,19 @@ function extractShadowRG(image, expectedRes) {
     const inv = 1.0 / 255.0;
     const visM = new Float32Array(n);
     const visE = new Float32Array(n);
+    const skyAO = new Float32Array(n);
+    let bMax = 0;
     for (let i = 0; i < n; i++) {
       const o = i * 4;
       visM[i] = rgba[o] * inv;
       visE[i] = rgba[o + 1] * inv;
+      const b = rgba[o + 2];
+      if (b > bMax) bMax = b;
+      skyAO[i] = b * inv;
     }
-    return { visM, visE };
+    // Backward compatibility: legacy RG-only shadow maps have B=0 -> default skyAO to 1.0
+    if (bMax <= 2) skyAO.fill(1.0);
+    return { visM, visE, skyAO, hasSkyAO: bMax > 2 };
   } catch (_) {
     return null;
   }
@@ -108,14 +115,15 @@ function extractShadowRG(image, expectedRes) {
 export async function loadGlacierTerrain(basePath = './assets/terrain', { onProgress } = {}) {
   const injected = window.__TERRAIN_ASSETS || null;
 
-  const metaUrl = `${basePath}/terrain-meta.json`;
-  const binUrl = `${basePath}/heightmap.bin`;
-  const normUrl = injected?.normalMacroUrl || `${basePath}/normal_macro.webp`;
-  const normFallbackUrl = `${basePath}/normal_macro.png`;
-  const splatUrl = injected?.splatMapUrl || `${basePath}/splatmap.webp`;
-  const splatFallbackUrl = `${basePath}/splatmap.png`;
-  const shadowCoarseUrl = injected?.shadowCoarseUrl || `${basePath}/shadow_coarse.png`;
-  const shadowFineUrl = injected?.shadowFineUrl || `${basePath}/shadow_fine.png`;
+  const TERRAIN_VER = 'v=20261225r59';
+  const metaUrl = `${basePath}/terrain-meta.json?${TERRAIN_VER}`;
+  const binUrl = `${basePath}/heightmap.bin?${TERRAIN_VER}`;
+  const normUrl = injected?.normalMacroUrl || `${basePath}/normal_macro.webp?${TERRAIN_VER}`;
+  const normFallbackUrl = `${basePath}/normal_macro.png?${TERRAIN_VER}`;
+  const splatUrl = injected?.splatMapUrl || `${basePath}/splatmap.webp?${TERRAIN_VER}`;
+  const splatFallbackUrl = `${basePath}/splatmap.png?${TERRAIN_VER}`;
+  const shadowCoarseUrl = injected?.shadowCoarseUrl || `${basePath}/shadow_coarse.png?${TERRAIN_VER}`;
+  const shadowFineUrl = injected?.shadowFineUrl || `${basePath}/shadow_fine.png?${TERRAIN_VER}`;
 
   const texLoader = new THREE.TextureLoader();
   const loadTex = async (url, fallbackRGBA = [128, 128, 255, 255], altUrl = null) => {
@@ -257,14 +265,17 @@ export async function loadGlacierTerrain(basePath = './assets/terrain', { onProg
     return lerp(a0, a1, tz) * (1.0 / 255.0);
   }
 
-  const coarseShadowRG = extractShadowRG(shadowCoarseImg, res);
-  const fineShadowRG = extractShadowRG(shadowFineImg, res);
-  const bakedShadows = (coarseShadowRG && fineShadowRG)
+  const coarseShadowRGB = extractShadowRGB(shadowCoarseImg, res);
+  const fineShadowRGB = extractShadowRGB(shadowFineImg, res);
+  const bakedShadows = (coarseShadowRGB && fineShadowRGB)
     ? {
-        coarseVisM: coarseShadowRG.visM,
-        coarseVisE: coarseShadowRG.visE,
-        fineVisM: fineShadowRG.visM,
-        fineVisE: fineShadowRG.visE,
+        coarseVisM: coarseShadowRGB.visM,
+        coarseVisE: coarseShadowRGB.visE,
+        coarseSkyAO: coarseShadowRGB.skyAO,
+        fineVisM: fineShadowRGB.visM,
+        fineVisE: fineShadowRGB.visE,
+        fineSkyAO: fineShadowRGB.skyAO,
+        hasSkyAO: coarseShadowRGB.hasSkyAO && fineShadowRGB.hasSkyAO,
       }
     : null;
 

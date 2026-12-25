@@ -47,6 +47,7 @@ uniform float uR52;             // Round 52 photoreal upgrades (1.0 on, <0.5 -> 
 uniform float uR53;             // Round 53 physical aurora + far water continuity + 3D snow-cap trees (1.0 on, <0.5 -> R52 rollback)
 uniform float uR54;             // Round 54 zero-loss perf + seamless 2000m water reflection + baked AO upgrades (1.0 on, <0.5 -> R53 rollback)
 uniform float uR57Water;        // Round 57 cinematic water optics + synchronized SSR + anti-leak refraction (1.0 on, <0.5 -> R56 rollback)
+uniform float uR59Mtn;          // Round 59 realistic 3-layer alpine mountains + 24-az horizon SkyAO + geological strata/treeline/alpenglow (1.0 on, <0.5 -> R58 rollback)
 uniform float uWaterY;
 uniform vec2  uWindDir;
 uniform float uWindStrength;
@@ -281,6 +282,15 @@ float sunVis(vec2 xz){
   float vc = visFrom(texture2D(uMapCoarse, gridTexUV(uRegCoarse, xz)));
   float vf = visFrom(texture2D(uMapFine,   gridTexUV(uRegFine, xz)));
   return mix(mix(1.0, vc, mc), vf*vc, mf);
+}
+// Round 59: 0 新增纹理槽采样离线烘焙 24 方位角地平线天光遮蔽 + 冰斗/雪槽多尺度 Cavity AO（存于 uMapCoarse.a / uMapFine.a）
+float terrainSkyAO(vec2 xz){
+  if (uR59Mtn < 0.5) return 1.0;
+  vec2 uvf = mapUV(uRegFine, xz);   float mf = regionMask(uvf);
+  vec2 uvc = mapUV(uRegCoarse, xz); float mc = regionMask(uvc);
+  float ac = texture2D(uMapCoarse, gridTexUV(uRegCoarse, xz)).a;
+  float af = texture2D(uMapFine,   gridTexUV(uRegFine, xz)).a;
+  return clamp(mix(mix(1.0, ac, mc), min(ac, af), mf * 0.72), 0.24, 1.0);
 }
 float cloudShadow(vec2 xz){
   float n = texture2D(uProcNoise, xz * 0.00018 + uTime * vec2(0.0014, 0.0004)).r;
@@ -649,8 +659,32 @@ vec3 applyAtmo(vec3 col, vec3 wp){
     hazeCol = mix(hazeCol, hazeCol * vec3(0.92, 0.97, 1.08), ridgeClarity * uCinematicOptics * 0.45);
   }
 
-  col = mix(col, hazeCol, clamp(f, 0.0, 0.68));
-  col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.42, 0.58, duskF));
+  // Round 59: 真实雪山多层空气透视分级——低谷缠绕轻柔层间冰蓝/柔金谷岚拉开前/中/远三层剪影，高海拔主峰突破云岚清透锐利
+  if (uR59Mtn > 0.5) {
+    // 1) 高海拔主峰空气更稀薄清澈：削减上层平庸灰雾，保留 2km 主峰的冷暖雕刻对比与锯齿天际线
+    float peakThinAir = smoothstep(140.0, 520.0, altAboveWater);
+    f *= mix(1.0, 0.66, peakThinAir);
+    // 2) 中远山峦之间的层间冰川谷雾带（Inter-Ridge Valley Mist：自 320m 后渐起，保留近山麓松林清晰度同时拉开三层山峦空气深度）
+    float bandAlt = smoothstep(8.0, 56.0, altAboveWater) * (1.0 - smoothstep(130.0, 300.0, altAboveWater));
+    float bandDist = smoothstep(320.0, 1280.0, dist) * (1.0 - smoothstep(2600.0, 3400.0, dist) * 0.25);
+    float bandWisp = 0.72 + 0.28 * texture2D(uProcNoise, wp.xz * 0.00055 + vec2(uTime * 0.0008, -0.17)).r;
+    float valleyLayerMist = bandAlt * bandDist * bandWisp * mix(0.24, 0.33, duskF);
+    vec3 layerMistCol = mix(
+      mix(vec3(0.42, 0.56, 0.78), vec3(0.76, 0.84, 0.95), noonF * 0.65),
+      mix(vec3(0.36, 0.27, 0.48), vec3(1.05, 0.56, 0.42), sw * 0.62 + 0.16),
+      duskF
+    );
+    layerMistCol = mix(layerMistCol, vec3(0.032, 0.056, 0.112) + vec3(0.010, 0.032, 0.044) * uAurora * northFacing, nightF);
+    // 远景整体空气蓝移（越远的雪山暗部被清冽 Rayleigh 钴蓝空气托起，呈现三层叠峦深度）
+    vec3 alpineAirCol = mix(vec3(0.34, 0.52, 0.80), vec3(0.56, 0.70, 0.90), noonF * 0.55);
+    hazeCol = mix(hazeCol, mix(alpineAirCol, hazeCol, 0.42), (1.0 - nightF) * (1.0 - duskF * 0.75) * smoothstep(320.0, 1850.0, dist) * 0.62);
+    col = mix(col, hazeCol, clamp(f, 0.0, 0.62));
+    col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.38, 0.52, duskF));
+    col = mix(col, layerMistCol, clamp(valleyLayerMist, 0.0, 0.42));
+  } else {
+    col = mix(col, hazeCol, clamp(f, 0.0, 0.68));
+    col = mix(col, mistCol, clamp(mist, 0.0, 1.0) * mix(0.42, 0.58, duskF));
+  }
 
   // Round 52: all-tier zero-raymarch analytic Mie backlit air glow (perf tier included, damped on cinematic to avoid double-boost)
   if (uR52 > 0.5) {
@@ -724,11 +758,39 @@ float sampleContactShadow(vec3 wp, vec3 lDir, float distCam){
   }
   return 1.0 - occ * 0.52 * fade;
 }
-// Batch 56-2: 远山宏观 4 步手工展开指数高度场自阴影（0 新增纹理槽、仅采 uMapCoarse 省 67% 带宽、无循环彻底消除 HLSL X3595 警告；低画质档跳过保手机满帧）
+// Batch 56-2 + Round 59: 远山宏观 6 步手工展开指数高度场自阴影（全时段生效，正午斜阳/晨昏低阳/东北满月均投出锐利柔和的巨型山体投影；0 新增纹理槽）
 float sampleMountainMacroShadow(vec3 wp, vec3 lDir, float distCam){
-  if (uCinematicOptics < 0.25) return 1.0;
-  float activeW = clamp(max(smoothstep(65.0, 175.0, distCam), smoothstep(14.0, 32.0, wp.y)), 0.0, 1.0);
+  float activeW = clamp(max(smoothstep(55.0, 165.0, distCam), smoothstep(12.0, 28.0, wp.y)), 0.0, 1.0);
   if (activeW <= 0.001) return 1.0;
+  if (uR59Mtn > 0.5) {
+    vec3 dir = safeNorm(vec3(lDir.x, max(lDir.y, 0.12), lDir.z));
+    float occ = 0.0;
+    if (uCinematicOptics < 0.25) {
+      // 性能档 3 步快速宏观山影
+      vec3 p0 = wp + dir * 55.0;
+      occ = max(occ, smoothstep(0.6, 15.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, p0.xz)).r - p0.y) * 1.00);
+      vec3 p1 = wp + dir * 185.0;
+      occ = max(occ, smoothstep(1.2, 26.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, p1.xz)).r - p1.y) * 0.85);
+      vec3 p2 = wp + dir * 490.0;
+      occ = max(occ, smoothstep(2.0, 44.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, p2.xz)).r - p2.y) * 0.68);
+      return mix(1.0, 1.0 - occ * 0.78, activeW);
+    }
+    // 高画质 / 电影级：6 步对数步进覆盖 32m..1080m 跨谷投射影，带真实距离半影衰减
+    vec3 s0 = wp + dir * 32.0;
+    occ = max(occ, smoothstep(0.4, 11.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, s0.xz)).r - s0.y) * 1.00);
+    vec3 s1 = wp + dir * 82.0;
+    occ = max(occ, smoothstep(0.7, 17.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, s1.xz)).r - s1.y) * 0.94);
+    vec3 s2 = wp + dir * 180.0;
+    occ = max(occ, smoothstep(1.1, 25.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, s2.xz)).r - s2.y) * 0.88);
+    vec3 s3 = wp + dir * 360.0;
+    occ = max(occ, smoothstep(1.6, 36.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, s3.xz)).r - s3.y) * 0.80);
+    vec3 s4 = wp + dir * 660.0;
+    occ = max(occ, smoothstep(2.4, 52.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, s4.xz)).r - s4.y) * 0.70);
+    vec3 s5 = wp + dir * 1080.0;
+    occ = max(occ, smoothstep(3.5, 74.0, texture2D(uMapCoarse, gridTexUV(uRegCoarse, s5.xz)).r - s5.y) * 0.58);
+    return mix(1.0, 1.0 - occ * 0.84, activeW);
+  }
+  if (uCinematicOptics < 0.25) return 1.0;
   vec3 dir = safeNorm(vec3(lDir.x, max(lDir.y, 0.16), lDir.z));
   float occ = 0.0;
   vec3 sp0 = wp + dir * 42.0;
@@ -749,9 +811,14 @@ vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float roug
   float csmVis = sampleCSM(wp, N);
   float distCam = length(wp - cameraPosition);
   float nightM = clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0);
-  vec3 moonDir = normalize(vec3(-0.42, 0.62, 0.66));
+  // Round 59: 远山高海拔雪峰夜间受光平滑对齐天空实景东北冬月 (0.74, 0.265, -0.62)，山脊银边与实景月亮方向严格一致
+  vec3 valleyMoonDir = normalize(vec3(-0.42, 0.62, 0.66));
+  vec3 skyMoonDir    = normalize(vec3(0.74, 0.265, -0.62));
+  float farMtnBlend  = (uR59Mtn > 0.5) ? clamp(max(smoothstep(70.0, 220.0, distCam), smoothstep(14.0, 48.0, wp.y)), 0.0, 1.0) : 0.0;
+  vec3 moonDir       = safeNorm(mix(valleyMoonDir, skyMoonDir, farMtnBlend * 0.88));
   vec3 contactDir = nightM > 0.5 ? moonDir : uSunDir;
   float mtnShadow = sampleMountainMacroShadow(wp, contactDir, distCam);
+  float skyAO = terrainSkyAO(wp.xz);
   float r52NightW = 0.0;
   float r52NightContact = 1.0;
   if (uR52 > 0.5) {
@@ -770,22 +837,47 @@ vec3 litSurface(vec3 albedo, vec3 N, vec3 wp, vec3 vd, float specAmt, float roug
   }
   float sv = sunVis(wp.xz) * cloudShadow(wp.xz) * csmVis * contactVis * mtnShadow;
   float ndl = max(dot(N, uSunDir), 0.0);
-  vec3 col = albedo * uSunColor * ndl * sv;
-  // 电影级冷暖光过渡：背光面沉入清澈冷钴天光，高海拔雪峰背阴带次表面冰川蓝散射（Glacial SSS）
-  vec3 skyFill = mix(uGroundBounce, uSkyZenith * 1.15, clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
+  vec3 sunEffCol = uSunColor;
+  // Round 59: 晨曦/暮色高海拔真实「日照金山 (Alpenglow)」——低太阳仰角穿过厚大气后将高山受光峰脊染成暖琥珀/玫瑰金暖晖
+  if (uR59Mtn > 0.5 && nightM < 0.92) {
+    float lowSunBand = (1.0 - smoothstep(0.18, 0.42, uSunDir.y)) * smoothstep(-0.04, 0.025, uSunDir.y);
+    float alpenAlt = smoothstep(75.0, 360.0, wp.y);
+    float alpenW = lowSunBand * alpenAlt;
+    if (alpenW > 0.005) {
+      vec3 alpenTint = mix(vec3(1.30, 0.80, 0.50), vec3(1.42, 0.64, 0.42), clamp((0.20 - uSunDir.y) * 4.5, 0.0, 1.0));
+      sunEffCol *= mix(vec3(1.0), alpenTint, alpenW * 0.92);
+    }
+  }
+  vec3 col = albedo * sunEffCol * ndl * sv;
+  // 电影级冷暖光过渡：背光面沉入清澈冷钴天光（受 24-方位角离线 SkyAO 调制），高海拔雪峰背阴带次表面冰川蓝散射
+  float mtnSkyShade = mix(1.0, mix(0.44, 1.08, skyAO), farMtnBlend);
+  vec3 zenithCol = (uR59Mtn > 0.5)
+    ? mix(uSkyZenith * 1.15, uSkyZenith * vec3(0.84, 1.00, 1.32), farMtnBlend * (1.0 - nightM) * 0.65)
+    : uSkyZenith * 1.15;
+  vec3 skyFill = mix(uGroundBounce * mix(1.0, 0.72, farMtnBlend), zenithCol, clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * mtnSkyShade;
   float warmFacing = max(dot(N, normalize(vec3(uSunDir.x, 0.22, uSunDir.z))), 0.0);
   float shadowMask = 1.0 - ndl * sv;
-  float highPeakW = smoothstep(14.0, 75.0, wp.y);
-  vec3 glacialSss = mix(vec3(0.08, 0.17, 0.34), vec3(0.18, 0.36, 0.62), 1.0 - nightM) * shadowMask * highPeakW * 0.36;
-  vec3 amb = skyFill * (1.0 + shadowMask * 0.16) + glacialSss;
-  amb += uHorizonWarm * 0.16 * warmFacing;
+  float highPeakW = smoothstep(18.0, 110.0, wp.y);
+  // 压实背阴雪坡清冽阿尔卑斯钴蓝深度（正午不再灰白一团）
+  float noonShadowDepth = (uR59Mtn > 0.5) ? (smoothstep(0.20, 0.48, uSunDir.y) * farMtnBlend) : 0.0;
+  skyFill *= mix(1.0, 0.74 + 0.26 * skyAO, noonShadowDepth * shadowMask);
+  vec3 glacialSss = mix(vec3(0.06, 0.16, 0.36), vec3(0.14, 0.34, 0.68), 1.0 - nightM) * shadowMask * highPeakW * mix(0.36, 0.48, farMtnBlend) * mtnSkyShade;
+  vec3 amb = skyFill * (1.0 + shadowMask * mix(0.16, 0.08, farMtnBlend)) + glacialSss;
+  amb += uHorizonWarm * mix(0.16, 0.11, farMtnBlend) * warmFacing * mtnSkyShade;
   amb *= mix(1.0, r52NightContact, r52NightW);
-  // 纯粹冷蓝夜空月光/星光漫反射（接入 CSM + 远山宏观山脊自阴影，拉出雪峰刀削感）
+  // 纯粹冷蓝夜空月光/星光漫反射（接入 CSM + 远山宏观山脊自阴影 + SkyAO，拉出雪峰刀削银脊与极光冷辉）
   if (nightM > 0.001){
     float moonNdl = max(dot(N, moonDir), 0.0);
-    float moonShadow = mix(0.24, 1.0, csmVis * contactVis * mtnShadow);
-    amb += vec3(0.068, 0.108, 0.195) * nightM * clamp(N.y * 0.55 + 0.45, 0.0, 1.0);
-    col += albedo * vec3(0.18, 0.28, 0.45) * moonNdl * moonShadow * nightM * ao * r52NightContact;
+    float moonShadow = mix(0.18, 1.0, csmVis * contactVis * mtnShadow);
+    // 实景月光勾边（面朝东北冬月的雪峰高脊泛起清冷银白月华）
+    float lunarRim = (uR59Mtn > 0.5) ? (safePow(1.0 - max(dot(N, -vd), 0.0), 2.8) * max(dot(N, skyMoonDir) * 0.5 + 0.5, 0.0) * farMtnBlend * highPeakW) : 0.0;
+    amb += vec3(0.064, 0.106, 0.202) * nightM * clamp(N.y * 0.55 + 0.45, 0.0, 1.0) * mtnSkyShade;
+    // 极光物理天光反光：仅极克制映在高海拔向北白雪坡面，让天顶极光真正照亮雪脊
+    if (uR59Mtn > 0.5 && uAurora > 0.05 && farMtnBlend > 0.05) {
+      float auroraFace = clamp(N.y * 0.65 + max(-N.z, 0.0) * 0.55, 0.0, 1.0) * smoothstep(35.0, 260.0, wp.y);
+      amb += vec3(0.018, 0.068, 0.056) * uAurora * auroraFace * farMtnBlend * nightM * mtnSkyShade;
+    }
+    col += albedo * vec3(0.22, 0.34, 0.54) * (moonNdl * moonShadow * mix(1.0, 1.62, farMtnBlend) + lunarRim * 0.68 * moonShadow) * nightM * ao * r52NightContact;
   }
   // 河心小岛互动圣诞树环境光晕（随 4 套主题变色，按物理照度仅在暮色/雪夜显现，正午强日光下不染黄雪面）+ 烟花闪光
   float treeNightW = clamp((0.26 - uSunDir.y) * 3.8, 0.0, 1.0);
@@ -912,13 +1004,14 @@ void main(){
   float dist = length(toP);
   vec3 vd = toP / max(dist, 0.001);
 
-  // 1) 精确半像素对齐采样 1024² Linear 烘焙宏观法线（float32 Scharr）与物理侵蚀 RGBA Splatmap
+  // 1) 精确半像素对齐采样 2048² Linear 烘焙宏观法线（float32 Scharr）与物理侵蚀 RGBA Splatmap
   vec2 tUV = terrainTexUV(vWp.xz);
   vec3 macroN = safeNorm(texture2D(uNormalMacro, tUV).rgb * 2.0 - 1.0);
   vec4 splat = texture2D(uSplatMap, tUV);
   float splatSnow = splat.r;
   float splatRock = splat.g;
   float splatWet  = splat.b;
+  float splatForest = splat.a;
 
   // 域边缘安全过渡：域内主导 Scharr 宏观地质法线（清晰展现树枝状水力冲沟与热力倒石堆）
   vec2 domUV = (vWp.xz - uTerrainOrigin) / max(uTerrainSize, vec2(1.0)) + 0.5;
@@ -958,17 +1051,35 @@ void main(){
     snowWeight *= smoothstep(summerLine, summerLine + 80.0, relH);
   }
 
-  // 仅在有岩石/陡崖露出时采样扫描 PBR rock（平缓岩地单平面 3 次，陡崖才走三平面，彻底移除 12 次运行时 Voronoi）
+  // 仅在有岩石/陡崖露出时采样扫描 PBR rock（Round 59: 中远山切换双频错角超宏观反平铺岩理，彻底杜绝百米崖壁11.7m格子平铺！）
   vec3 rockCol = vec3(0.11, 0.13, 0.17);
   vec3 pbrRockOrm = vec3(0.88, 0.86, 0.0);
   vec3 pbrRockNDelta = vec3(0.0);
   float rockH0 = 0.5;
   bool needRock = (valleyFlat < 0.92) || (shoreKeep < 0.98) || (snowWeight < 0.88);
   if (needRock) {
+    float farRockBlend = (uR59Mtn > 0.5) ? smoothstep(75.0, 260.0, dist) : 0.0;
     float rockScale = 0.085;
-    vec3 pbrRockAlb;
+    vec3 pbrRockAlb = vec3(0.20);
     vec4 rockProc;
-    if (steepW < 0.08) {
+    if (farRockBlend > 0.98) {
+      // 远山零平铺：双频错角域扭曲地质噪声 + 宏观扫描岩纹理（92m 与 240m 双尺度，完全消除重复网格！）
+      vec2 wWarp = texture2D(uProcNoise, vec2(vWp.x * 0.0021, vWp.z * 0.0021) + vec2(0.17, -0.23)).rg * 2.0 - 1.0;
+      vec3 aw = vec3(safePow(abs(baseN.x), 3.0), safePow(abs(baseN.y), 3.0), safePow(abs(baseN.z), 3.0));
+      aw /= max(aw.x + aw.y + aw.z, 1e-4);
+      vec2 domP = (aw.x >= aw.z) ? vec2(vWp.z, vWp.y * 1.15) : vec2(vWp.x, vWp.y * 1.15);
+      vec2 uvMacro1 = domP * 0.0115 + wWarp * 0.34;
+      vec2 uvMacro2 = vec2(domP.x * 0.80 - domP.y * 0.60, domP.x * 0.60 + domP.y * 0.80) * 0.0046 - wWarp * 0.28 + vec2(0.41, 0.19);
+      vec3 rA1 = texture2D(uPbrRockAlbedo, uvMacro1).rgb;
+      vec3 rA2 = texture2D(uPbrRockAlbedo, uvMacro2).rgb;
+      pbrRockAlb = mix(rA1, rA2, 0.52);
+      pbrRockOrm = mix(texture2D(uPbrRockOrm, uvMacro1).rgb, texture2D(uPbrRockOrm, uvMacro2).rgb, 0.52);
+      vec3 nM1 = texture2D(uPbrRockNormal, uvMacro1).rgb * 2.0 - 1.0;
+      vec3 nM2 = texture2D(uPbrRockNormal, uvMacro2).rgb * 2.0 - 1.0;
+      vec3 nMix = nM1 * 0.55 + nM2 * 0.45;
+      pbrRockNDelta = (aw.x >= aw.z) ? vec3(0.0, nMix.y, nMix.x) : vec3(nMix.x, nMix.y, 0.0);
+      rockProc = texture2D(uProcNoise, domP * 0.014 + wWarp * 0.42 + vec2(0.17, -0.09));
+    } else if (steepW < 0.08) {
       vec2 ruv = vWp.xz * rockScale;
       pbrRockAlb = texture2D(uPbrRockAlbedo, ruv).rgb;
       pbrRockOrm = texture2D(uPbrRockOrm, ruv).rgb;
@@ -993,38 +1104,89 @@ void main(){
       vec3 rNorZ = texture2D(uPbrRockNormal, vWp.xy * rockScale).rgb * 2.0 - 1.0;
       pbrRockNDelta = vec3(0.0, rNorX.y, rNorX.x) * aw.x + vec3(rNorY.x, 0.0, -rNorY.y) * aw.y + vec3(rNorZ.x, rNorZ.y, 0.0) * aw.z;
 
-      // 陡崖取主投影轴单次采样预烘焙岩理噪声（0 循环）
       vec2 domRockUV = (aw.x >= aw.z) ? vec2(vWp.z, vWp.y) : vec2(vWp.x, vWp.y);
       rockProc = texture2D(uProcNoise, domRockUV * 0.022 + vec2(0.17, -0.09));
+      if (farRockBlend > 0.01) {
+        vec2 uvM = domRockUV * 0.0115 + vec2(0.23, -0.17);
+        pbrRockAlb = mix(pbrRockAlb, texture2D(uPbrRockAlbedo, uvM).rgb, farRockBlend);
+        pbrRockOrm = mix(pbrRockOrm, texture2D(uPbrRockOrm, uvM).rgb, farRockBlend);
+        vec3 nM = texture2D(uPbrRockNormal, uvM).rgb * 2.0 - 1.0;
+        vec3 nMD = (aw.x >= aw.z) ? vec3(0.0, nM.y, nM.x) : vec3(nM.x, nM.y, 0.0);
+        pbrRockNDelta = mix(pbrRockNDelta, nMD, farRockBlend);
+      }
     }
-    // Batch 56-2: 三级多尺度花岗岩断层与冰蚀节理（Macro 95m 地质层理 + Meso 14m 三平面扫描岩 + 陡崖竖向裂隙），彻底打破百米崖壁平铺感
-    vec4 macroGeo = texture2D(uProcNoise, vec2((vWp.x + vWp.z) * 0.0046, vWp.y * 0.0075) + vec2(0.31, -0.19));
-    float strata = 0.5 + 0.5 * sin(vWp.y * 0.22 + (vWp.x + vWp.z) * 0.032 + rockWarp * 7.8 + macroGeo.r * 3.4);
-    float vertJoint = smoothstep(0.22, 0.82, macroGeo.g);
-    float ridgeFissure = smoothstep(0.16, 0.78, rockProc.a);
-    rockH0 = clamp(mix(strata * 0.30 + rockProc.g * 0.38 + ridgeFissure * 0.18 + vertJoint * 0.14, dot(pbrRockAlb, vec3(0.35, 0.40, 0.25)) * 2.75, 0.48), 0.0, 1.0);
-    // 压实玄武花岗岩冷青暗腔与风化岩脊反差（雪夜下保留冷灰花岗岩层理，避免死黑墨块）
-    vec3 procRockCol = mix(vec3(0.036, 0.048, 0.072), vec3(0.210, 0.240, 0.292), clamp(rockProc.r * 0.36 + rockH0 * 0.64, 0.0, 1.0));
-    rockCol = mix(procRockCol, pbrRockAlb * vec3(0.84, 0.92, 1.08), 0.72);
-    rockCol *= 0.62 + 0.56 * rockWarp;
-    rockCol *= 0.62 + 0.48 * smoothstep(0.06, 0.42, rockProc.a);
-    rockCol *= 0.80 + 0.36 * macroGeo.r;
-    // 陡崖迎风岩脊霜晶银边 + 冰川凹槽深青影
-    float frostEdge = smoothstep(0.54, 0.88, rockH0) * steepW * 0.38;
-    rockCol = mix(rockCol, vec3(0.54, 0.66, 0.82), frostEdge);
+    // Round 59 v2: 非周期冰蚀花岗岩断层与碎裂节理（彻底移除规则水平波浪横杠，仅留有机断裂岩纹与碎雪挂边）
+    vec2 geoWarp = texture2D(uProcNoise, vec2(vWp.x * 0.0024 - vWp.z * 0.0018, vWp.y * 0.0032)).rg * 2.0 - 1.0;
+    vec4 macroGeo = texture2D(uProcNoise, vec2((vWp.x + vWp.z) * 0.0038 + geoWarp.x * 0.35, vWp.y * 0.0062 + geoWarp.y * 0.28) + vec2(0.31, -0.19));
+    vec4 mesoGeo  = texture2D(uProcNoise, vec2((vWp.x * 0.72 - vWp.z * 0.69) * 0.012, vWp.y * 0.015 + geoWarp.x * 0.22) + vec2(-0.17, 0.41));
+    float vertJoint = smoothstep(0.18, 0.84, macroGeo.g * 0.56 + mesoGeo.b * 0.44);
+    float ridgeFissure = smoothstep(0.14, 0.78, rockProc.a);
+    float strata = (uR59Mtn > 0.5)
+      ? clamp(macroGeo.r * 0.55 + mesoGeo.r * 0.45, 0.0, 1.0)
+      : (0.5 + 0.5 * sin(vWp.y * 0.22 + (vWp.x + vWp.z) * 0.032 + rockWarp * 7.8 + macroGeo.r * 3.4));
+    rockH0 = clamp(mix(strata * 0.28 + rockProc.g * 0.34 + ridgeFissure * 0.20 + vertJoint * 0.18, dot(pbrRockAlb, vec3(0.35, 0.40, 0.25)) * 2.65, 0.42), 0.0, 1.0);
+    if (uR59Mtn > 0.5) {
+      // 真实高寒花岗岩/板岩：深靛青岩缝 -> 冷钢青花岗岩体 -> 银灰霜岩棱（零暖棕脏泥、零平铺网格）
+      vec3 graniteDark = vec3(0.052, 0.068, 0.102);
+      vec3 graniteMid  = vec3(0.155, 0.186, 0.236);
+      vec3 graniteHi   = vec3(0.285, 0.324, 0.386);
+      float gVal = clamp(rockProc.r * 0.28 + rockH0 * 0.54 + mesoGeo.g * 0.18, 0.0, 1.0);
+      vec3 procRockCol = mix(graniteDark, mix(graniteMid, graniteHi, smoothstep(0.42, 0.90, gVal)), smoothstep(0.08, 0.84, gVal));
+      float pbrLum = dot(pbrRockAlb, vec3(0.299, 0.587, 0.114));
+      vec3 coolScanRock = vec3(pbrLum * 0.82, pbrLum * 0.94, pbrLum * 1.14);
+      rockCol = mix(procRockCol, coolScanRock * 1.15, mix(0.46, 0.26, farRockBlend));
+      rockCol *= 0.68 + 0.48 * rockWarp;
+      rockCol *= 0.68 + 0.42 * smoothstep(0.06, 0.44, rockProc.a);
+      rockCol *= 0.82 + 0.34 * macroGeo.r;
+      // 有机碎裂霜雪微点（非周期！杜绝水平条带感），仅点缀在陡岩细缝与微平台上
+      float frostDust = smoothstep(0.56, 0.86, mesoGeo.r * 0.55 + rockH0 * 0.45) * smoothstep(0.35, 0.80, macroGeo.g) * steepW * 0.46;
+      rockCol = mix(rockCol, vec3(0.60, 0.70, 0.84), frostDust);
+    } else {
+      vec3 procRockCol = mix(vec3(0.036, 0.048, 0.072), vec3(0.210, 0.240, 0.292), clamp(rockProc.r * 0.36 + rockH0 * 0.64, 0.0, 1.0));
+      rockCol = mix(procRockCol, pbrRockAlb * vec3(0.84, 0.92, 1.08), 0.72);
+      rockCol *= 0.62 + 0.56 * rockWarp;
+      rockCol *= 0.62 + 0.48 * smoothstep(0.06, 0.42, rockProc.a);
+      rockCol *= 0.80 + 0.36 * macroGeo.r;
+      float frostEdge = smoothstep(0.54, 0.88, rockH0) * steepW * 0.38;
+      rockCol = mix(rockCol, vec3(0.54, 0.66, 0.82), frostEdge);
+    }
   }
 
-  float snowMicroH = clamp(0.46 + drift0 * 0.26 + (1.0 - rockH0) * 0.30, 0.0, 1.0);
-  float contrast = mix(0.13, 0.052, steepW);
-  float snowM = heightLerpMask(rockH0, snowMicroH, snowWeight, contrast);
+  // Round 59 v3: 3D 陡崖抗拉伸岩雪融合——缓坡沿用 2048² 冲沟 Splatmap，陡壁(>38°)平滑切换含 Y 维度的真 3D 碎雪/岩架场，彻底杜绝任何垂直拉条！
+  vec2 triWallUV = (abs(baseN.x) >= abs(baseN.z)) ? vec2(vWp.z, vWp.y * 1.15) : vec2(vWp.x, vWp.y * 1.15);
+  float snowBreakMacro = texture2D(uProcNoise, triWallUV * 0.0052 + vec2(0.17, -0.31)).r;
+  float snowBreakMeso  = texture2D(uProcNoise, vec2(triWallUV.x * 0.0145 - triWallUV.y * 0.011, triWallUV.y * 0.0165 + triWallUV.x * 0.009) + vec2(0.41, 0.23)).g;
+  float snowBreakFine  = texture2D(uProcNoise, triWallUV * 0.036 + vec2(-0.29, 0.57)).b;
+  float cliffAntiStretch = (uR59Mtn > 0.5) ? (smoothstep(0.80, 0.58, baseN.y) * smoothstep(75.0, 240.0, dist) * (1.0 - valleyFlat)) : 0.0;
+  // 在陡峭崖壁上用 3D 世界坐标的物理坡度+碎雪架接管 2D XZ 俯视 Splatmap，彻底粉碎垂直拉伸白带
+  float triSnowWeight = clamp(
+    smoothstep(0.50, 0.84, baseN.y) * 0.92
+    + (snowBreakMacro - 0.48) * 0.48
+    + (snowBreakMeso - 0.50) * 0.36
+    + (snowBreakFine - 0.50) * 0.22
+    + smoothstep(220.0, 560.0, relH) * 0.14,
+    0.0, 1.0
+  );
+  float blendedSnowWeight = mix(snowWeight, triSnowWeight, cliffAntiStretch * 0.88);
+  float snowMicroH = (uR59Mtn > 0.5)
+    ? clamp(0.32 + drift0 * 0.14 * smoothstep(240.0, 28.0, dist) + (1.0 - rockH0) * 0.24 + snowBreakMacro * 0.24 + snowBreakMeso * 0.18 + snowBreakFine * 0.10, 0.0, 1.0)
+    : clamp(0.46 + drift0 * 0.24 + (1.0 - rockH0) * 0.34, 0.0, 1.0);
+  float contrast = mix(0.14, 0.068, steepW);
+  float effSnowWeight = (uR59Mtn > 0.5)
+    ? clamp(blendedSnowWeight * 1.12 + (snowBreakMeso - 0.5) * 0.24 * (1.0 - valleyFlat) + (1.0 - steepW) * 0.14 * smoothstep(12.0, 95.0, relH) - splatRock * (1.0 - cliffAntiStretch * 0.72) * 0.16 * steepW, 0.0, 1.0)
+    : snowWeight;
+  float snowM = heightLerpMask(rockH0, snowMicroH, effSnowWeight, contrast);
   snowM = mix(snowM, 1.0, valleyFlat * 0.94);
-  // 极陡峭壁（坡度 > 40°）保留凌厉冷青花岗岩裸岩，雪仅挂于岩架与水平裂缝
-  snowM *= 1.0 - smoothstep(0.68, 0.46, baseN.y) * 0.84;
+  // 极陡峭壁（坡度 > 42°）保留凌厉冷青花岗岩裸岩，雪自然破碎挂于 3D 岩架与裂隙
+  snowM *= 1.0 - smoothstep(0.68, 0.44, baseN.y) * mix(0.84, 0.68, uR59Mtn);
   snowM *= shoreKeep;
 
+  // B 通道双海拔复用：低海拔(<6m)为河岸湿砾；高海拔(>155m)为冰斗冰川蓝冰露头
+  float lowShoreMask = 1.0 - smoothstep(2.5, 8.5, relH);
   float wetEdge = uWinter > 0.5 ? (0.045 + 0.045 * microN0.r) : (0.28 + 0.28 * microN0.r);
-  float splatWetEff = uWinter > 0.5 ? (splatWet * (1.0 - smoothstep(-0.01, 0.10, relH)) * 0.58) : (splatWet * 0.88);
+  float splatWetEff = uWinter > 0.5 ? (splatWet * lowShoreMask * (1.0 - smoothstep(-0.01, 0.10, relH)) * 0.58) : (splatWet * lowShoreMask * 0.88);
   float wetM = clamp(max(splatWetEff, 1.0 - smoothstep(-0.02, wetEdge + 0.05, relH)), 0.0, 1.0);
+  float glacierIceM = (uR59Mtn > 0.5) ? (splatWet * smoothstep(145.0, 260.0, relH) * (1.0 - steepW * 0.55)) : 0.0;
   float rockM = clamp(max(splatRock, steepW) * (1.0 - snowM * 0.84), 0.0, 1.0);
 
   // 3) 扫描雪面 PBR 按距离跳过近景层（远山 85% 像素省去 3 次纹理读取）
@@ -1058,9 +1220,36 @@ void main(){
   vec3 snowTone = mix(vec3(0.50, 0.58, 0.72), vec3(0.72, 0.77, 0.85), clamp(nearDriftVis * 0.55 + 0.50, 0.0, 1.0));
   vec3 snowCol = snowTone * mix(vec3(1.0), pbrSnowAlb * 1.12, 0.65);
   snowCol *= 0.985 + 0.03 * grain0 * snowNearW;
+  // Round 59: 高海拔冰斗冰川蓝冰露头微着色（冷翡翠冰川青，带细密冰缝起伏）
+  if (glacierIceM > 0.02) {
+    float crev = texture2D(uProcNoise, vWp.xz * 0.016 + vec2(0.11, -0.23)).a;
+    vec3 iceTint = mix(vec3(0.28, 0.49, 0.68), vec3(0.56, 0.74, 0.88), smoothstep(0.15, 0.75, crev));
+    snowCol = mix(snowCol, iceTint, glacierIceM * 0.58);
+  }
   float snowLip = smoothstep(0.24, 0.50, snowM) * (1.0 - smoothstep(0.60, 0.86, snowM));
   snowCol += vec3(0.04, 0.055, 0.075) * snowLip * (1.0 - valleyFlat);
   alb = mix(alb, snowCol, snowM);
+
+  // Round 59 v2: 远景亚高山针叶林冠生态绒毯（自然衔接3D松林向上攀爬至林线带，消除山麓惨白空地！）
+  float farForestTapestry = 0.0;
+  if (uR59Mtn > 0.5 && dist > 95.0 && splatForest > 0.06 && relH > 2.0 && relH < 215.0) {
+    float fDistW = smoothstep(95.0, 260.0, dist) * (1.0 - smoothstep(1950.0, 2850.0, dist) * 0.32);
+    float fAltW  = smoothstep(2.0, 12.0, relH) * (1.0 - smoothstep(130.0, 200.0, relH));
+    vec4 cN1 = texture2D(uProcNoise, vWp.xz * 0.028 + vec2(0.19, 0.43));
+    vec4 cN2 = texture2D(uProcNoise, vWp.xz * 0.088 - vec2(0.31, 0.17));
+    float canopyDots = smoothstep(0.22, 0.74, cN1.r * 0.52 + cN2.g * 0.48);
+    float clumpMask = smoothstep(0.06, 0.46, splatForest) * (0.52 + 0.48 * smoothstep(0.20, 0.70, cN1.g));
+    farForestTapestry = fDistW * fAltW * clumpMask * (0.42 + 0.58 * canopyDots) * (1.0 - steepW * 0.85);
+    if (farForestTapestry > 0.01) {
+      // 深墨北欧雪杉针叶林带 + 树冠顶覆初雪颗粒（自然浓密、不泛荧光绿）
+      vec3 spruceDark = vec3(0.020, 0.044, 0.036);
+      vec3 spruceSnowTop = vec3(0.24, 0.31, 0.37);
+      vec3 canopyCol = mix(spruceDark, spruceSnowTop, smoothstep(0.60, 0.90, cN2.r) * 0.55);
+      alb = mix(alb, canopyCol, clamp(farForestTapestry * 0.88, 0.0, 0.88));
+      vec3 canopyN = safeNorm(vec3((cN2.r - 0.5) * 0.68 * farForestTapestry, 1.0, (cN2.g - 0.5) * 0.68 * farForestTapestry));
+      N = blendWhiteoutY(N, canopyN);
+    }
+  }
 
   // 4) UDN / Whiteout 法线融合（近景风吹雪纹限 165m 防远山搓衣板 + 远峰大尺度非周期冰川风脊法线）+ Specular AA
   if (snowM > 0.02){
@@ -1092,31 +1281,38 @@ void main(){
     }
   }
 
-  // 陡崖采用离线扫描 PBR rock normal_gl（加强权重至 1.48 并延展至 1650m 环谷主峰）+ 地质断层起伏斜率
+  // 陡崖采用离线扫描 PBR rock normal_gl（远山平滑切换双频非周期宏观岩法线，消除 11.7m 平铺与横条纹）
   if (needRock && snowM < 0.96 && dist < 1650.0){
     float rockDetailFade = smoothstep(1650.0, 32.0, dist);
     float rockStr = clamp(rockM * 0.90 + steepW * 0.65, 0.0, 1.0) * (1.0 - snowM * 0.74) * rockDetailFade;
-    float strataSlope = cos(vWp.y * 0.22 + (vWp.x + vWp.z) * 0.032 + rockWarp * 6.8) * 0.38 * steepW;
+    float strataSlope = (uR59Mtn > 0.5)
+      ? ((texture2D(uProcNoise, vec2(vWp.x * 0.0085, vWp.y * 0.012 + vWp.z * 0.0065)).g - 0.5) * 0.44 * steepW)
+      : (cos(vWp.y * 0.22 + (vWp.x + vWp.z) * 0.032 + rockWarp * 6.8) * 0.38 * steepW);
+    float nMul = (uR59Mtn > 0.5) ? mix(1.42, 0.95, smoothstep(90.0, 420.0, dist)) : 1.48;
     vec3 rockDetN = safeNorm(vec3(
-      (pbrRockNDelta.x * 1.48 + baseN.x * strataSlope) * rockStr,
+      (pbrRockNDelta.x * nMul + baseN.x * strataSlope) * rockStr,
       1.0,
-      (pbrRockNDelta.z * 1.48 + baseN.z * strataSlope) * rockStr
+      (pbrRockNDelta.z * nMul + baseN.z * strataSlope) * rockStr
     ));
     N = blendWhiteoutY(N, rockDetN);
   }
 
-  // 局部凹缝、ORM 物理 AO 与水力冲沟 Cavity AO
+  // 局部凹缝、ORM 物理 AO 与水力冲沟 Cavity AO（叠加远景针叶林冠自遮蔽）
   float pbrAO = mix(pbrRockOrm.r, pbrSnowOrm.r, snowM);
   float ao = 1.0 - 0.22 * cracks * nearW * (1.0 - snowM) - 0.14 * (1.0 - peb) * nearW * wetM;
   float gullyCavity = mix(0.76 + 0.26 * rockH0, 0.82 + 0.20 * clamp(nearDriftVis * 0.5 + 0.5, 0.0, 1.0), snowM);
   float erosionRelief = 1.0 - 0.24 * splatSnow * splatRock * (1.0 - valleyFlat) * (1.0 - rockH0);
   ao *= gullyCavity * erosionRelief * mix(0.78, 1.06, pbrAO);
+  ao *= (1.0 - farForestTapestry * 0.28);
 
   // ORM 物理粗糙度 + Geometric Specular AA 抗闪烁
   float farAntiAlias = smoothstep(260.0, 1100.0, dist);
   float pbrRough = mix(pbrRockOrm.g, pbrSnowOrm.g, snowM);
-  float specAmt = mix(0.04 + wetM * 0.44 + snowM * 0.045, 0.02, farAntiAlias * (1.0 - wetM));
+  float specAmt = mix(0.04 + wetM * 0.44 + snowM * 0.045 + glacierIceM * 0.26, 0.02 + glacierIceM * 0.18, farAntiAlias * (1.0 - wetM));
+  specAmt *= (1.0 - farForestTapestry * 0.85);
   float rough = mix(pbrRough, 0.26, wetM * (1.0 - snowM * 0.7));
+  rough = mix(rough, 0.34, glacierIceM * 0.65);
+  rough = mix(rough, 0.94, farForestTapestry);
   rough = geometricSpecularAA(N, mix(rough, max(rough, 0.90), farAntiAlias));
 
   // 高精度近景真 3D 立体踩雪（Steep POM 8 步视差遮蔽 + -7.5cm 下陷 / +2.4cm 挤雪唇边 + 克制冷蓝阴影 + 真相纸面压痕）
@@ -1310,9 +1506,15 @@ void main(){
     }
   }
 
-  // 正午高光软膝压缩：进一步压稳肩部曲线，确保强日光下树枝状冲沟与雪坡明暗层次毕现
+  // 正午高光软膝压缩：Round 59 改为仅柔护极高亮肩部(不压灰远山雪脊中调)，保留阳坡暖白与阴坡钴蓝高对比立体感
   float noonSoft = clamp(uSunDir.y * 2.4, 0.0, 1.0) * snowM;
-  col = mix(col, col / (1.0 + col * 0.42), noonSoft);
+  if (uR59Mtn > 0.5) {
+    float farKeepContrast = smoothstep(55.0, 220.0, dist);
+    float kSoft = mix(0.38, 0.20, farKeepContrast);
+    col = mix(col, col / (1.0 + col * kSoft), noonSoft);
+  } else {
+    col = mix(col, col / (1.0 + col * 0.42), noonSoft);
+  }
 
   col = applyAtmo(col, vWp);
   gl_FragColor = vec4(sanitizeColor(col, 14.0), 1.0);
@@ -1701,13 +1903,15 @@ void main(){
   rd.y = max(rd.y, 0.018);
   vec3 refl = sanitizeColor(skyRadiance(rd), 5.0);
   if (uR54 > 0.5) {
-    if (rd.y < 0.44) {
+    float maxReflEl = (uR59Mtn > 0.5) ? 0.56 : 0.44;
+    if (rd.y < maxReflEl) {
       float tt = 25.0; float prevT = 0.0; vec3 hp = vWp; float hit = 0.0;
-      for (int i = 0; i < 5; i++){
+      for (int i = 0; i < 6; i++){
+        if (i == 5 && uR59Mtn < 0.5) break;
         hp = vWp + rd * tt;
         if (hp.y < groundH(hp.xz)){ hit = 1.0; break; }
         prevT = tt;
-        tt *= 2.65;
+        tt *= (uR59Mtn > 0.5) ? 2.38 : 2.65;
       }
       if (hit > 0.5){
         if (cinWater > 0.01) {
@@ -1723,18 +1927,23 @@ void main(){
           float hX = groundH(hp.xz + vec2(12.0, 0.0));
           float hZ = groundH(hp.xz + vec2(0.0, 12.0));
           vec3 mN = safeNorm(vec3(hC - hX, 12.0, hC - hZ));
-          float steepMt = smoothstep(0.66, 0.44, mN.y);
+          float steepMt = smoothstep(0.68, 0.46, mN.y);
           float hSnow = smoothstep(10.0, 88.0, hp.y - uWaterY);
-          float mtSnowM = clamp(hSnow * (1.0 - steepMt * 0.82), 0.0, 1.0);
-          vec3 mtRock = mix(vec3(0.048, 0.072, 0.092), vec3(0.16, 0.20, 0.24), smoothstep(0.2, 0.85, mN.y));
-          vec3 mtSnow = mix(vec3(0.45, 0.54, 0.66), vec3(0.72, 0.77, 0.85), clamp(dot(mN, uSunDir) * 0.5 + 0.5, 0.0, 1.0));
+          float mtSnowM = clamp(hSnow * (1.0 - steepMt * 0.80), 0.0, 1.0);
+          vec3 mtRock = mix(vec3(0.048, 0.068, 0.098), vec3(0.16, 0.20, 0.26), smoothstep(0.2, 0.85, mN.y));
+          vec3 mtSnow = mix(vec3(0.42, 0.54, 0.72), vec3(0.76, 0.80, 0.88), clamp(dot(mN, uSunDir) * 0.5 + 0.5, 0.0, 1.0));
           vec3 baseMt = mix(mtRock, mtSnow, mtSnowM);
+          if (uR59Mtn > 0.5) {
+            float mtForest = smoothstep(8.0, 26.0, hp.y - uWaterY) * (1.0 - smoothstep(115.0, 175.0, hp.y - uWaterY)) * (1.0 - steepMt);
+            baseMt = mix(baseMt, vec3(0.055, 0.095, 0.085), mtForest * 0.55);
+          }
           float mNdl = max(dot(mN, uSunDir), 0.0);
-          vec3 mcol = baseMt * (uSkyZenith * 0.82 + uSunColor * (0.14 + 0.34 * mNdl) * sunVis(hp.xz) + vec3(0.020, 0.044, 0.068) * nightW);
+          float mSkyAO = terrainSkyAO(hp.xz);
+          vec3 mcol = baseMt * (uSkyZenith * 0.82 * mix(0.55, 1.05, mSkyAO) + uSunColor * (0.14 + 0.38 * mNdl) * sunVis(hp.xz) + vec3(0.022, 0.046, 0.075) * nightW);
           refl = mix(refl, applyAtmo(mcol, hp), 0.90);
         } else {
           float hSnow = smoothstep(14.0, 95.0, hp.y - uWaterY);
-          vec3 baseMt = mix(vec3(0.14, 0.18, 0.22), vec3(0.42, 0.47, 0.56), hSnow);
+          vec3 baseMt = mix(vec3(0.14, 0.18, 0.24), vec3(0.45, 0.52, 0.64), hSnow);
           vec3 mcol = baseMt * (uSkyZenith * 0.85 + uSunColor * 0.22 * sunVis(hp.xz) + vec3(0.025, 0.042, 0.078) * clamp((0.04 - uSunDir.y) * 8.0, 0.0, 1.0));
           refl = mix(refl, applyAtmo(mcol, hp), 0.86);
         }
