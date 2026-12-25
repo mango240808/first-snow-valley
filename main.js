@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r56b1';
+import * as SH from './shaders.js?v=20261225r57w3';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261225r54';
 import { setupSnowValley } from './snowvalley.js?v=20261225r56b1';
@@ -37,8 +37,8 @@ import {
   QUALITY_STORAGE_KEY,
   detectHardwareQualityTier,
   getSavedQualityTierRaw,
-} from './quality.js?v=20261225r54';
-import { SSRPass } from './ssr-pass.js?v=20261225r54';
+} from './quality.js?v=20261225r57w3';
+import { SSRPass } from './ssr-pass.js?v=20261225r57w3';
 import { SnowOverlayPass } from './snow-overlay-pass.js';
 import { VolumetricPass } from './volumetrics.js?v=20261225r54';
 import { CinematicDofPass } from './dof-pass.js?v=20261225r52b1';
@@ -91,6 +91,8 @@ let r52Enabled = qs.get('r52') !== '0';
 let r53Enabled = qs.get('r53') !== '0';
 // Round 54 总开关（?r54=0 精确回退 R53 基线：无损提帧 + 1m~2500m 无断层水面反射 + 室内外烘焙光影）
 let r54Enabled = qs.get('r54') !== '0';
+// Round 57 电影级水面全面升级总开关（?r57water=0 精确回退 R56b1 电影级水面基线，支持热切换 A/B 实测）
+let r57WaterEnabled = qs.get('r57water') !== '0';
 let BASE_ROAM_FOV = r52Enabled ? 45 : 55;
 const FAST_INIT_YIELD = qs.has('shot') || qs.has('norender');
 // 植被重摆 V2 与第 5 年稀疏化双回滚开关（?vegV2=0 可一键回滚原版散布；?vegY5=0 可关闭第 5 年稀疏化）
@@ -994,6 +996,7 @@ async function init(){
     uR52:         { value: r52Enabled ? 1.0 : 0.0 },
     uR53:         { value: r53Enabled ? 1.0 : 0.0 },
     uR54:         { value: r54Enabled ? 1.0 : 0.0 },
+    uR57Water:    { value: r57WaterEnabled ? 1.0 : 0.0 },
     uValleyCoreMap:      { value: r52DummyValleyCoreTex },
     uValleyCoreBounds:   { value: new THREE.Vector4(-86.0, 60.0, 1.0 / 160.0, 1.0 / 128.0) },
     uHasValleyCoreMap:   { value: 0.0 },
@@ -1248,17 +1251,45 @@ async function init(){
 
   // ── water: meander-following strip ────────────────────────────────────────
   await tick('正在注入冰川河谷流水…', 0.65);
-  const refrRT = new THREE.WebGLRenderTarget((innerWidth*0.75)|0, (innerHeight*0.75)|0, {
-    type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true, stencilBuffer: false });
+  const refrInitW = Math.max(1, (innerWidth * 0.38) | 0);
+  const refrInitH = Math.max(1, (innerHeight * 0.38) | 0);
+  const refrDepthTex = new THREE.DepthTexture(refrInitW, refrInitH, THREE.UnsignedIntType);
+  refrDepthTex.format = THREE.DepthFormat;
+  refrDepthTex.minFilter = THREE.NearestFilter;
+  refrDepthTex.magFilter = THREE.NearestFilter;
+  refrDepthTex.generateMipmaps = false;
+  const refrRT = new THREE.WebGLRenderTarget(refrInitW, refrInitH, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: true,
+    stencilBuffer: false,
+    depthTexture: refrDepthTex,
+  });
+  const waterObstaclesArr = [
+    new THREE.Vector4(ISL.x, WATER_Y, ISL.z, ISL.R * 0.92),
+    new THREE.Vector4(0, -999, 0, 0),
+    new THREE.Vector4(0, -999, 0, 0),
+    new THREE.Vector4(0, -999, 0, 0),
+  ];
   const initDB = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const initUseRefr = !isMobileMode && (
+    r54Enabled
+      ? (QUALITY_PRESETS[initialResolvedTier]?.useRefraction !== false && (initialResolvedTier !== 'cinematic' || r57WaterEnabled))
+      : (initialResolvedTier !== 'performance')
+  );
   const waterMat = new THREE.ShaderMaterial({
     uniforms: withU({
       tRefr: { value: refrRT.texture },
+      tRefrDepth: { value: refrDepthTex },
       tWaterNormal: { value: waterNormalTex },
       uResolution: { value: new THREE.Vector2(Math.max(1, initDB.x), Math.max(1, initDB.y)) },
       uInvResolution: { value: new THREE.Vector2(1 / Math.max(1, initDB.x), 1 / Math.max(1, initDB.y)) },
       uIceOn: { value: 0.0 },   // river stays liquid; ice branch kept for reference
-      uUseRefraction: { value: (QUALITY_PRESETS[initialResolvedTier]?.useRefraction === false) ? 0.0 : 1.0 },
+      uUseRefraction: { value: initUseRefr ? 1.0 : 0.0 },
+      uCamNear: { value: camera.near || OUTDOOR_NEAR },
+      uCamFar: { value: camera.far || OUTDOOR_FAR },
+      uWaterObstacles: { value: waterObstaclesArr },
     }),
     vertexShader: SH.waterVert, fragmentShader: SH.waterFrag(COMMON),
     transparent: false, depthTest: true, depthWrite: true,
@@ -3060,9 +3091,14 @@ async function init(){
     };
 
     // 2) 河道中 3 组实木排架桥墩 + 破冰分水石墩（GLB `Bridge_Pier_Icebreaker` <-> 程序化双容器）
+    let pierObsIdx = 1;
     for (const bu of [0.25, 0.50, 0.75]) {
       const s = Math.min(NSEG, Math.round(bu * NSEG));
       const c = deckAt(bu);
+      if (pierObsIdx < waterObstaclesArr.length) {
+        waterObstaclesArr[pierObsIdx].set(c.x, WATER_Y, c.z, 2.35);
+        pierObsIdx += 1;
+      }
       const fwd = tangentAt(s);
       const right = new V().crossVectors(new V(0, 1, 0), fwd).normalize();
       const capY = c.y - 0.28;
@@ -3692,6 +3728,7 @@ float deckNoise(vec2 p){
     deckMesh.position.set(iX, DECK_Y - deckThickness - 0.03, iZ);
     deckMesh.receiveShadow = true;
     deckMesh.castShadow = true;
+    deckMesh.userData.noRefr = true;
     scene.add(deckMesh);
 
     // 2.2 平台下方粗大原木支撑桩（外圈 16 + 内圈 8 根扎入河床与冻土）+ 纵横承重木梁
@@ -4032,6 +4069,7 @@ float deckNoise(vec2 p){
     const soilMesh = new THREE.Mesh(soilGeo, soilMat);
     soilMesh.position.set(iX, DECK_Y, iZ);
     soilMesh.receiveShadow = true;
+    soilMesh.userData.noRefr = true;
     scene.add(soilMesh);
 
     const soilTopY = DECK_Y + 0.44;
@@ -4441,8 +4479,10 @@ float deckNoise(vec2 p){
 
   // Phase 5：严格位于 Linear HDR 空间、Bloom 与 AgX 之前的 SSR -> 独立后置降雪 -> 深度感知体积光 Pass
   // 将飘雪放在 SSRPass 之后叠绘，彻底消除河面反光中的刺眼雪花噪点，同时享受全分辨率深度遮挡与 AgX/Bloom 光感
-  const ssrPass = new SSRPass(scene, camera, { pbrSuite, waterNormalTex });
+  const ssrPass = new SSRPass(scene, camera, { pbrSuite, waterNormalTex, procNoiseTex });
   ssrPass.setR54Enabled?.(r54Enabled);
+  ssrPass.setR57WaterEnabled?.(r57WaterEnabled);
+  ssrPass.setCinematicOptics?.(U.uCinematicOptics.value);
   composer.addPass(ssrPass);
   const snowOverlayPass = new SnowOverlayPass(camera);
   composer.addPass(snowOverlayPass);
@@ -5369,6 +5409,7 @@ float deckNoise(vec2 p){
     onLaunch: () => playOutdoorFireworkSound('launch'),
     onExplode: () => playOutdoorFireworkSound('burst'),
   });
+  islandFireworks.points.userData.noRefr = true;
   scene.add(islandFireworks.points);
   outdoorNodes.push(islandFireworks.points);
   markStage('islandFireworks');
@@ -7193,6 +7234,8 @@ float deckNoise(vec2 p){
   let activeOutdoorVolumetric = QUALITY_PRESETS[initialResolvedTier]?.volumetrics?.outdoorEnabled !== false;
   let activeWindowShafts = QUALITY_PRESETS[initialResolvedTier]?.volumetrics?.windowShafts !== false;
   function syncPhase5Passes(isIn, tSec) {
+    if (waterMat?.uniforms?.uCamNear) waterMat.uniforms.uCamNear.value = camera.near || OUTDOOR_NEAR;
+    if (waterMat?.uniforms?.uCamFar) waterMat.uniforms.uCamFar.value = camera.far || OUTDOOR_FAR;
     ssrPass.setIndoor(isIn);
     ssrPass.setTime?.(tSec);
     ssrPass.setFallbackSky(U.uSkyZenith.value, U.uHorizonCold.value);
@@ -7438,9 +7481,11 @@ float deckNoise(vec2 p){
       activeMaxPixels = isMobileResolutionBoost
         ? getMobileTierMaxPixels(preset.id)
         : (preset.maxPixels || 2100000);
-      activeUseRefraction = r54Enabled
-        ? (preset.useRefraction !== false)
-        : (preset.id !== 'performance');
+      activeUseRefraction = !isMobileMode && (
+        r54Enabled
+          ? (preset.useRefraction !== false && (preset.id !== 'cinematic' || r57WaterEnabled))
+          : (preset.id !== 'performance')
+      );
       activeRefrScale = preset.refrScale || 0.75;
       activeCsmSkip = preset.csm?.updateSkip || 1;
       activeOutdoorVolumetric = !!(preset.volumetrics?.enabled && preset.volumetrics?.outdoorEnabled !== false);
@@ -7469,8 +7514,11 @@ float deckNoise(vec2 p){
       }
       syncRenderTargets();
 
-      // 2. 选择性半分辨率 SSR 参数与开关
-      ssrPass.applyQualityConfig(preset.ssr);
+      // 2. 选择性半分辨率 SSR 参数与开关（?r57water=0 时电影级精确回退至 R56b1 SSR 参数）
+      const effSsrCfg = (!r57WaterEnabled && preset.id === 'cinematic')
+        ? { ...preset.ssr, scale: 0.5, steps: 12, binarySteps: 2, blurPasses: 1, temporalBlend: 0.0 }
+        : preset.ssr;
+      ssrPass.applyQualityConfig(effSsrCfg);
 
       // 3. 深度感知体积光参数（室外光锥 / 山口散射 / 室内窗光）
       volumetricPass.applyQualityConfig(preset.volumetrics);
@@ -7515,6 +7563,7 @@ float deckNoise(vec2 p){
       }
       if (U.uCinematicOptics) {
         U.uCinematicOptics.value = typeof preset.optics === 'number' ? preset.optics : 0.0;
+        ssrPass.setCinematicOptics?.(U.uCinematicOptics.value);
       }
       if (!r52Enabled) {
         // R51 精确回退基线：电影混合、Bloom 阈值与 CSM practical lambda 恢复旧版数值
@@ -7818,12 +7867,15 @@ float deckNoise(vec2 p){
   let _noRefrCache = [];
   let _noRefrSceneChildCount = -1;
   let _hidTreeForRefr = false;
-  // P0 精简水下折射 Pass：水下折射仅需河床/岸线/桥墩，跳过岸上建筑、装饰与空中节点（水面倒影由 SSRPass 负责）
+  // P0/R57w2 极简水下折射 Pass：水下折射仅需河床/岸线/入水桥墩与岸石，跳过所有水上建筑、桥面装饰、护栏、空中粒子与相机子物体
   const REFR_SKIP_GROUP_NAMES = new Set([
     'FirstSnowCabin',
     'porch-christmas-tree-slot',
     'porch-nordic-sleigh-slot',
     'bridge-to-cabin-path',
+    'bridge-decor-slot',
+    'bridge-snow-drifts',
+    'platform-railing-slot',
     'npc-teddy-bear-3d',
     'teddy-3d-rig',
     'snowball-game-root',
@@ -7836,6 +7888,8 @@ float deckNoise(vec2 p){
     'firework-station',
     'wishing-lanterns',
     'snow-campfire',
+    'aurora-meteor-shower',
+    'outdoor-pointlight-pool',
   ]);
   function setRefrPass(on){
     if (on){
@@ -7854,11 +7908,20 @@ float deckNoise(vec2 p){
         const o = _noRefrCache[i];
         if (o.visible) { o.visible = false; hidden.push(o); }
       }
+      // 跳过相机子物体（手部/呼气白雾）、小岛粒子树与天空穹顶
+      for (let i = 0; i < camera.children.length; i++) {
+        const ch = camera.children[i];
+        if (ch.visible) { ch.visible = false; hidden.push(ch); }
+      }
       // 折射 RT 跳过非水下小岛粒子树（water 倒影由 SSR 负责，水下无需重绘空中粒子树）
       _hidTreeForRefr = false;
       if (islandTree.root?.visible) {
         islandTree.root.visible = false;
         _hidTreeForRefr = true;
+      }
+      if (sky?.visible) {
+        sky.visible = false;
+        hidden.push(sky);
       }
       water.visible = false;
     } else {
@@ -8794,7 +8857,10 @@ float deckNoise(vec2 p){
             camera.position.distanceToSquared(_lastRefrCamPos) < 0.0005 &&
             Math.abs(yaw - _lastRefrYaw) < 0.002 &&
             Math.abs(pitch - _lastRefrPitch) < 0.002;
-          const refrSkip = (baseRefrSkip > 1 && camStill && shotFrames > 6) ? 4 : baseRefrSkip;
+          // Round 57w3: 动相机隔帧更新极简折射深度缓冲（兼顾顺滑 55+ FPS 与无错位），静置降至每 16 帧刷新一次消除抖动
+          const refrSkip = r57WaterEnabled
+            ? ((camStill && shotFrames > 4) ? 16 : 2)
+            : ((baseRefrSkip > 1 && camStill && shotFrames > 6) ? 4 : baseRefrSkip);
           const refrPhase = refrSkip > 1 ? 1 : 0;
           if (shotFrames % refrSkip === refrPhase || shotFrames <= 2) {
             const prevShadowAuto = renderer.shadowMap.autoUpdate;
@@ -9220,6 +9286,30 @@ float deckNoise(vec2 p){
         volScale: volumetricPass.volScale,
         valleyCoreLightmapReady,
         deckBridgeLightmapReady,
+      };
+    },
+  };
+  window.__dbg.r57Water = {
+    get enabled() { return r57WaterEnabled; },
+    setEnabled(v) {
+      const on = !!v;
+      r57WaterEnabled = on;
+      if (U.uR57Water) U.uR57Water.value = on ? 1.0 : 0.0;
+      ssrPass.setR57WaterEnabled?.(on);
+      const curTier = qualityManager?.getTier?.() || 'high';
+      qualityManager?.setQuality?.(curTier, { persist: false, silent: true, force: true });
+      return r57WaterEnabled;
+    },
+    getTelemetry() {
+      return {
+        r57WaterEnabled,
+        uR57Water: U.uR57Water?.value,
+        uCinematicOptics: U.uCinematicOptics?.value,
+        useRefraction: activeUseRefraction,
+        refrSize: [refrRT.width, refrRT.height],
+        hasRefrDepth: !!refrRT.depthTexture,
+        obstacles: waterObstaclesArr.map((v) => v.toArray().map((n) => +n.toFixed(2))),
+        ssr: ssrPass.getTelemetry(),
       };
     },
   };

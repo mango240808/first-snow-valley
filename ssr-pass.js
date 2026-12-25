@@ -30,6 +30,7 @@ varying vec3 vWp;
 uniform sampler2D uPbrIceNormal;
 uniform sampler2D uPbrIceOrm;
 uniform sampler2D uWaterNormal;
+uniform sampler2D uProcNoise;
 uniform sampler2D uSceneDepth;
 uniform vec2 uReflectorSize;
 uniform vec2 uFullDepthInvSize;
@@ -37,6 +38,12 @@ uniform float uTime;
 uniform float uNear;
 uniform float uFar;
 uniform float uR54;
+uniform float uR57Water;
+uniform float uCinematicOptics;
+
+float r57Meander(float x) {
+  return 40.0 * sin(x * 0.0042 + 1.3) + 15.0 * sin(x * 0.0126 + 0.4) + 6.0 * sin(x * 0.031);
+}
 
 float linearizeDepth(float d) {
   float z = d * 2.0 - 1.0;
@@ -69,17 +76,40 @@ void main() {
     : clamp(0.16 + fragLinZ * 0.0060, 0.16, 4.8);
   if (fragLinZ > sceneLinZ + depthTol) discard;
 
-  // Round 46 P4: 直接硬件采样预烘焙无缝流动水波法线图
+  // Round 46/57: 电影级与 waterFrag 100% 同源河道流向 + 阵风镜面斑块 + 3 层法线相位同步
   vec2 p = vWp.xz;
   float dist = length(vWp - cameraPosition);
-  float distFade = smoothstep(520.0, 14.0, dist);
-  vec2 wn1 = texture2D(uWaterNormal, p * vec2(0.085, 0.145) + vec2(-uTime * 0.055, uTime * 0.012)).rg * 2.0 - 1.0;
-  vec2 wn2 = texture2D(uWaterNormal, p * vec2(0.175, 0.290) + vec2(-uTime * 0.092, -uTime * 0.022)).rg * 2.0 - 1.0;
-  vec2 wSlope = (wn1 * 0.65 + wn2 * 0.35) * (0.12 * distFade);
-  vec3 worldN = normalize(vec3(wSlope.x, 1.0, wSlope.y));
+  float cinWater = clamp((uCinematicOptics - 0.55) / 0.45, 0.0, 1.0) * uR57Water;
+  vec3 worldN;
+  float rough;
+  if (cinWater > 0.01) {
+    float mc = r57Meander(p.x);
+    vec2 flowCoord = mix(p, vec2(p.x, p.y - mc), cinWater);
+    float gust1 = texture2D(uProcNoise, p * 0.011 + vec2(-uTime * 0.0085, -uTime * 0.0022)).r;
+    float gust2 = texture2D(uProcNoise, p * 0.024 + vec2(-uTime * 0.014, uTime * 0.004) + vec2(0.37, 0.19)).g;
+    float windPatch = smoothstep(0.28, 0.74, gust1 * 0.65 + gust2 * 0.35);
+    vec2 wn1 = texture2D(uWaterNormal, flowCoord * vec2(0.055, 0.115) + vec2(-uTime * 0.085, uTime * 0.014)).rg * 2.0 - 1.0;
+    vec2 wn2 = texture2D(uWaterNormal, flowCoord * vec2(0.115, 0.215) + vec2(-uTime * 0.135, -uTime * 0.026) + vec2(0.37, 0.61)).rg * 2.0 - 1.0;
+    vec2 wSlope = wn1 * 0.68 + wn2 * 0.46;
+    if (dist < 105.0) {
+      vec2 wn3 = texture2D(uWaterNormal, flowCoord * vec2(0.36, 0.62) + vec2(-uTime * 0.24, uTime * 0.045)).rg * 2.0 - 1.0;
+      wSlope += wn3 * (0.48 * mix(0.36, 1.35, windPatch) / (1.0 + dist * 0.028));
+    }
+    float gustWaveScale = mix(0.76, 1.24, windPatch);
+    // 同相位适度低通（0.40 倍率）：让 SSR 倒影波纹与 waterFrag 灵动水波 100% 咬合且远景不碎裂
+    float nscale = (0.58 * gustWaveScale * 0.40) / (1.0 + dist * 0.014);
+    worldN = normalize(vec3(wSlope.x * nscale, 1.0, wSlope.y * nscale));
+    rough = clamp(mix(0.030, 0.155, windPatch) + dist * 0.00016, 0.028, 0.22);
+  } else {
+    float distFade = smoothstep(520.0, 14.0, dist);
+    vec2 wn1 = texture2D(uWaterNormal, p * vec2(0.085, 0.145) + vec2(-uTime * 0.055, uTime * 0.012)).rg * 2.0 - 1.0;
+    vec2 wn2 = texture2D(uWaterNormal, p * vec2(0.175, 0.290) + vec2(-uTime * 0.092, -uTime * 0.022)).rg * 2.0 - 1.0;
+    vec2 wSlope = (wn1 * 0.65 + wn2 * 0.35) * (0.12 * distFade);
+    worldN = normalize(vec3(wSlope.x, 1.0, wSlope.y));
+    rough = mix(0.055, 0.11, clamp(dist / 460.0, 0.0, 1.0));
+  }
   vec3 viewN = normalize(mat3(viewMatrix) * worldN);
 
-  float rough = mix(0.055, 0.11, clamp(dist / 460.0, 0.0, 1.0));
   // Round 54: 废除假色 Fallback 后，SSR 在 85m..280m 丝滑淡出、无缝透出 waterFrag 全程 2000m+ 远山解析反射
   float mask = (uR54 > 0.5)
     ? clamp(smoothstep(280.0, 85.0, dist), 0.0, 1.0)
@@ -177,6 +207,8 @@ uniform float uFrameJitter;
 uniform float uIndoor;
 uniform float uMaxRough;
 uniform float uR54;
+uniform float uR57Water;
+uniform float uCinematicOptics;
 uniform float uNightEmissive;
 uniform vec3 uFallbackSky;
 uniform vec3 uFallbackHorizon;
@@ -259,8 +291,11 @@ void main() {
     return;
   }
 
-  // 起点沿法线与反射方向微小偏移防自相交
-  vec3 rayStart = viewPos + viewN * (uIndoor > 0.5 ? 0.018 : 0.065) + reflDir * (uIndoor > 0.5 ? 0.015 : 0.05);
+  float cinWater = (uIndoor < 0.5 && uR57Water > 0.5 && uCinematicOptics > 0.55) ? 1.0 : 0.0;
+  // 起点沿法线与反射方向微小偏移防自相交（电影级收紧近距起跳，消除桥墩入水根部 0.5px 亮缝）
+  vec3 rayStart = viewPos
+    + viewN * (uIndoor > 0.5 ? 0.018 : (cinWater > 0.5 ? 0.028 : 0.065))
+    + reflDir * (uIndoor > 0.5 ? 0.015 : (cinWater > 0.5 ? 0.022 : 0.05));
   float jitter = ign(gl_FragCoord.xy + vec2(uFrameJitter * 13.7, uFrameJitter * 7.3));
 
   int steps = int(uMaxSteps);
@@ -270,7 +305,7 @@ void main() {
   vec2 hitUv = vec2(0.0);
   float hitConfidence = 0.0;
 
-  // 非线性步进：近景细密捕获桥栏/壁炉/家具，远景加速覆盖雪山、河心圣诞树、极光与高空烟花
+  // 非线性步进：近景细密捕获桥栏/桥墩根部/壁炉，远景加速覆盖雪山、河心圣诞树、极光与高空烟花
   float prevT = 0.0;
   vec3 prevPos = rayStart;
   float bestSkyHit = 0.0;
@@ -281,9 +316,10 @@ void main() {
 
   for (int i = 0; i < 48; i++) {
     if (i >= steps) break;
-    float f0 = (float(i) + 0.25 + 0.75 * jitter) / max(uMaxSteps, 1.0);
-    // 室内偏线性、室外二次曲线加速
-    float curT = uMaxDist * mix(f0 * f0, f0, uIndoor > 0.5 ? 0.55 : 0.22);
+    float f0 = (float(i) + (cinWater > 0.5 ? 0.14 : 0.25) + (cinWater > 0.5 ? 0.86 : 0.75) * jitter) / max(uMaxSteps, 1.0);
+    // 室内偏线性、室外二次曲线加速；电影级加密中近景采样捕获木桥栏杆/灯柱/岸树
+    float linearMix = uIndoor > 0.5 ? 0.55 : (cinWater > 0.5 ? 0.14 : 0.22);
+    float curT = uMaxDist * mix(f0 * f0, f0, linearMix);
     vec3 curPos = rayStart + reflDir * curT;
     if (curPos.z >= -0.08) break;
 
@@ -330,12 +366,14 @@ void main() {
     float depthDelta = sampleVp.z - curPos.z;
     float adaptiveThick = uThickness * (1.0 + abs(curPos.z) * (uIndoor > 0.5 ? 0.16 : 0.045));
 
-    // 室外防冰面自相交守卫：绝不允许冰面射线在起步或中近距命中水平冰面自身（否则会截断高空烟花/圣诞树倒影）
+    // 室外防冰面自相交守卫：电影级放行 0.18m~1.2m 的垂直桥墩根部命中，同时严防踩中水平水面自身
     bool selfIce = false;
     if (uIndoor < 0.5) {
-      if (curT < 1.2) {
+      float minSelfT = (cinWater > 0.5) ? 0.18 : 1.2;
+      float selfYTol = (cinWater > 0.5) ? 0.75 : 1.2;
+      if (curT < minSelfT) {
         selfIce = true;
-      } else if (texture2D(tReflector, scr.xy).a > 0.12 && abs(sampleVp.y - viewPos.y) < 1.2) {
+      } else if (texture2D(tReflector, scr.xy).a > 0.12 && abs(sampleVp.y - viewPos.y) < selfYTol) {
         selfIce = true;
       }
     }
@@ -607,6 +645,94 @@ void main() {
 }
 `;
 
+// ── 3.5 Round 57: 电影级时域重投影 + 3x3 邻域防鬼影稳噪（消除半分辨率静态抖动颗粒）──
+const SSR_TEMPORAL_FRAG = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+
+uniform sampler2D tCurr;
+uniform sampler2D tHistory;
+uniform sampler2D tReflector;
+uniform sampler2D tDepth;
+uniform mat4 uInvProjection;
+uniform mat4 uCamWorldMat;
+uniform mat4 uPrevViewProj;
+uniform vec2 uInvSize;
+uniform float uTemporalBlend;
+uniform float uHistoryValid;
+
+vec3 sanitizeHdr(vec3 c, float hi) {
+  c.r = (c.r >= 0.0 && c.r <= 1e4) ? min(c.r, hi) : 0.0;
+  c.g = (c.g >= 0.0 && c.g <= 1e4) ? min(c.g, hi) : 0.0;
+  c.b = (c.b >= 0.0 && c.b <= 1e4) ? min(c.b, hi) : 0.0;
+  return c;
+}
+
+vec3 viewPosFromDepth(vec2 uv, float depth) {
+  vec4 ndc = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  vec4 vp = uInvProjection * ndc;
+  return vp.xyz / max(abs(vp.w), 1e-5);
+}
+
+void main() {
+  vec4 curr = texture2D(tCurr, vUv);
+  curr.rgb = sanitizeHdr(curr.rgb, 10.0);
+  curr.a = clamp(curr.a, 0.0, 1.0);
+
+  vec4 refl = texture2D(tReflector, vUv);
+  if (refl.a < 0.01 || uHistoryValid < 0.5 || uTemporalBlend <= 0.005) {
+    gl_FragColor = curr;
+    return;
+  }
+
+  float rawDepth = texture2D(tDepth, vUv).r;
+  if (rawDepth >= 0.99999) {
+    gl_FragColor = curr;
+    return;
+  }
+
+  vec3 viewPos = viewPosFromDepth(vUv, rawDepth);
+  vec4 worldPos = uCamWorldMat * vec4(viewPos, 1.0);
+  vec4 prevClip = uPrevViewProj * worldPos;
+  if (prevClip.w <= 1e-4) {
+    gl_FragColor = curr;
+    return;
+  }
+  vec2 prevUv = (prevClip.xy / prevClip.w) * 0.5 + 0.5;
+  if (prevUv.x < 0.004 || prevUv.x > 0.996 || prevUv.y < 0.004 || prevUv.y > 0.996) {
+    gl_FragColor = curr;
+    return;
+  }
+
+  // 3x3 邻域 AABB 夹紧（彻底防止水波流动/烟花/旋转树拖影鬼影）
+  vec4 nMin = curr;
+  vec4 nMax = curr;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      if (dx == 0 && dy == 0) continue;
+      vec2 suv = clamp(vUv + vec2(float(dx), float(dy)) * uInvSize, vec2(0.001), vec2(0.999));
+      vec4 smp = texture2D(tCurr, suv);
+      smp.rgb = sanitizeHdr(smp.rgb, 10.0);
+      smp.a = clamp(smp.a, 0.0, 1.0);
+      nMin = min(nMin, smp);
+      nMax = max(nMax, smp);
+    }
+  }
+
+  vec4 hist = texture2D(tHistory, prevUv);
+  hist.rgb = sanitizeHdr(hist.rgb, 10.0);
+  hist.a = clamp(hist.a, 0.0, 1.0);
+  vec4 clampedHist = clamp(hist, nMin, nMax);
+
+  // 屏幕位移越大越偏向当前帧，静止或缓移时拉满平滑稳噪
+  float velPx = length((vUv - prevUv) / max(uInvSize, vec2(1e-5)));
+  float velFade = exp(-velPx * 0.14);
+  float w = clamp(uTemporalBlend * velFade, 0.0, 0.78);
+  vec4 outCol = mix(curr, clampedHist, w);
+  gl_FragColor = vec4(sanitizeHdr(outCol.rgb, 10.0), clamp(outCol.a, 0.0, 1.0));
+}
+`;
+
 // ── 4. Linear HDR 物理菲涅尔能量守恒合成 ─────────────────────────────────────
 const SSR_COMPOSITE_FRAG = /* glsl */ `
 precision highp float;
@@ -623,6 +749,8 @@ uniform float uIndoor;
 uniform float uIntensity;
 uniform float uIndirectBounce;
 uniform float uR54;
+uniform float uR57Water;
+uniform float uCinematicOptics;
 
 vec3 safeNorm(vec3 v) {
   float l = length(v);
@@ -695,7 +823,8 @@ void main() {
   float rough = clamp(refl.b, 0.04, 0.95);
 
   float ndv = clamp(dot(viewN, safeNorm(-viewPos)), 0.0, 1.0);
-  float f0 = uIndoor > 0.5 ? 0.042 : 0.045;
+  float cinWater = (uIndoor < 0.5 && uR57Water > 0.5 && uCinematicOptics > 0.55) ? 1.0 : 0.0;
+  float f0 = uIndoor > 0.5 ? 0.042 : (cinWater > 0.5 ? 0.020 : 0.045);
   float fresnel = f0 + (1.0 - f0) * safePow(1.0 - ndv, 5.0);
   float glossSq = (1.0 - rough) * (1.0 - rough);
 
@@ -707,6 +836,16 @@ void main() {
     col = mix(base.rgb, max(ssr.rgb, base.rgb * 0.34), ssrWeight);
     if (uIndirectBounce > 0.001) {
       col += ssr.rgb * (uIndirectBounce * 0.22 * mask * ssr.a * (1.0 - rough * 0.50));
+    }
+  } else if (cinWater > 0.5) {
+    // Round 57: 物理 F0=0.02 能量守恒合成（俯视清澈见底、掠射角镜面拉满、彻底根除夜间双叠死白过曝）
+    float ssrWeight = clamp((fresnel * 1.08 + 0.055) * glossSq * mask * ssr.a * uIntensity, 0.0, 0.86);
+    col = mix(base.rgb, ssr.rgb, ssrWeight);
+    float hiLum = max(0.0, dot(ssr.rgb, vec3(0.2126, 0.7152, 0.0722)) - 0.38);
+    float hiSat = max(ssr.r, max(ssr.g, ssr.b)) - min(ssr.r, min(ssr.g, ssr.b));
+    col += ssr.rgb * clamp((hiLum * 0.075 * smoothstep(0.06, 0.24, hiSat) + hiSat * 0.11), 0.0, 0.20) * glossSq * mask * ssr.a * uIntensity;
+    if (uIndirectBounce > 0.001) {
+      col += ssr.rgb * (uIndirectBounce * 0.045 * mask * ssr.a * (1.0 - rough * 0.65));
     }
   } else {
     float ssrWeight = (uR54 > 0.5)
@@ -729,7 +868,7 @@ void main() {
 `;
 
 export class SSRPass extends Pass {
-  constructor(scene, camera, { pbrSuite = null, waterNormalTex = null } = {}) {
+  constructor(scene, camera, { pbrSuite = null, waterNormalTex = null, procNoiseTex = null } = {}) {
     super('SSRPass');
     this.scene = scene;
     this.camera = camera;
@@ -741,8 +880,16 @@ export class SSRPass extends Pass {
     this.fullHeight = Math.max(1, window.innerHeight);
     this.scale = 0.5;
     this.blurPasses = 1;
+    this.temporalBlend = 0.0;
+    this.r57WaterEnabled = 1.0;
+    this.cinematicOptics = 0.35;
     this.isIndoor = false;
     this.frameIndex = 0;
+    this._historyIndex = 0;
+    this._hasHistory = false;
+    this._prevViewProj = new THREE.Matrix4();
+    this._curViewProj = new THREE.Matrix4();
+    this._prevCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
 
     // 反射体引用表（室外与室内严格隔离）
     this.outdoorReflectors = [];
@@ -758,7 +905,7 @@ export class SSRPass extends Pass {
     const w = Math.max(1, Math.floor(this.fullWidth * this.scale));
     const h = Math.max(1, Math.floor(this.fullHeight * this.scale));
 
-    // 4 个常驻复用 RT：全程 setSize 调整尺寸，绝不重新分配造成显存泄漏
+    // 常驻复用 RT：全程 setSize 调整尺寸，绝不重新分配造成显存泄漏（含 Round 57 双乒乓时域历史 RT）
     this.reflectorRT = new THREE.WebGLRenderTarget(w, h, {
       ...rtOpts,
       depthBuffer: true, // 保证多个反射体前后正确遮挡
@@ -766,6 +913,8 @@ export class SSRPass extends Pass {
     this.traceRT = new THREE.WebGLRenderTarget(w, h, rtOpts);
     this.blurRTA = new THREE.WebGLRenderTarget(w, h, rtOpts);
     this.blurRTB = new THREE.WebGLRenderTarget(w, h, rtOpts);
+    this.historyRTA = new THREE.WebGLRenderTarget(w, h, rtOpts);
+    this.historyRTB = new THREE.WebGLRenderTarget(w, h, rtOpts);
 
     // 1x1 占位白/平法线贴图用于缺省安全保护
     const flatN = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
@@ -784,6 +933,7 @@ export class SSRPass extends Pass {
         uPbrIceNormal: { value: pbrSuite?.ice?.normal_gl || flatN },
         uPbrIceOrm: { value: pbrSuite?.ice?.orm || flatOrm },
         uWaterNormal: { value: waterNormalTex || pbrSuite?.ice?.normal_gl || flatN },
+        uProcNoise: { value: procNoiseTex || flatOrm },
         uSceneDepth: { value: null },
         uReflectorSize: { value: new THREE.Vector2(w, h) },
         uFullDepthInvSize: { value: new THREE.Vector2(1 / this.fullWidth, 1 / this.fullHeight) },
@@ -791,6 +941,8 @@ export class SSRPass extends Pass {
         uNear: { value: camera.near || 0.1 },
         uFar: { value: camera.far || 5000 },
         uR54: { value: 1.0 },
+        uR57Water: { value: 1.0 },
+        uCinematicOptics: { value: 0.35 },
       },
       depthTest: true,
       depthWrite: true,
@@ -837,6 +989,8 @@ export class SSRPass extends Pass {
         uIndoor: { value: 0.0 },
         uMaxRough: { value: 0.62 },
         uR54: { value: 1.0 },
+        uR57Water: { value: 1.0 },
+        uCinematicOptics: { value: 0.35 },
         uNightEmissive: { value: 1.0 },
         uFallbackSky: { value: new THREE.Color(0x09162d) },
         uFallbackHorizon: { value: new THREE.Color(0x162b4c) },
@@ -860,6 +1014,25 @@ export class SSRPass extends Pass {
       depthWrite: false,
     });
 
+    this.temporalMat = new THREE.ShaderMaterial({
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: SSR_TEMPORAL_FRAG,
+      uniforms: {
+        tCurr: { value: null },
+        tHistory: { value: this.historyRTA.texture },
+        tReflector: { value: this.reflectorRT.texture },
+        tDepth: { value: null },
+        uInvProjection: { value: new THREE.Matrix4() },
+        uCamWorldMat: { value: new THREE.Matrix4() },
+        uPrevViewProj: { value: new THREE.Matrix4() },
+        uInvSize: { value: new THREE.Vector2(1 / w, 1 / h) },
+        uTemporalBlend: { value: 0.0 },
+        uHistoryValid: { value: 0.0 },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+
     this.compositeMat = new THREE.ShaderMaterial({
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: SSR_COMPOSITE_FRAG,
@@ -875,6 +1048,8 @@ export class SSRPass extends Pass {
         uIntensity: { value: 1.0 },
         uIndirectBounce: { value: 0.0 },
         uR54: { value: 1.0 },
+        uR57Water: { value: 1.0 },
+        uCinematicOptics: { value: 0.35 },
       },
       depthTest: false,
       depthWrite: false,
@@ -908,7 +1083,9 @@ export class SSRPass extends Pass {
   }
 
   setIndoor(indoor) {
-    this.isIndoor = !!indoor;
+    const next = !!indoor;
+    if (next !== this.isIndoor) this._hasHistory = false;
+    this.isIndoor = next;
   }
 
   setR54Enabled(on) {
@@ -920,6 +1097,25 @@ export class SSRPass extends Pass {
     this.traceMat.uniforms.uR54.value = v;
     this.blurMat.uniforms.uR54.value = v;
     this.compositeMat.uniforms.uR54.value = v;
+    this._hasHistory = false;
+  }
+
+  setR57WaterEnabled(on) {
+    const v = on ? 1.0 : 0.0;
+    this.r57WaterEnabled = v;
+    this.iceReflectorMat.uniforms.uR57Water.value = v;
+    this.traceMat.uniforms.uR57Water.value = v;
+    this.compositeMat.uniforms.uR57Water.value = v;
+    this._hasHistory = false;
+  }
+
+  setCinematicOptics(val) {
+    const v = Number.isFinite(val) ? val : 0.0;
+    if (Math.abs(v - this.cinematicOptics) > 0.05) this._hasHistory = false;
+    this.cinematicOptics = v;
+    this.iceReflectorMat.uniforms.uCinematicOptics.value = v;
+    this.traceMat.uniforms.uCinematicOptics.value = v;
+    this.compositeMat.uniforms.uCinematicOptics.value = v;
   }
 
   setNightEmissive(weight) {
@@ -965,7 +1161,9 @@ export class SSRPass extends Pass {
     this.traceMat.uniforms.uBinarySteps.value = cfg.binarySteps || 4;
     this.traceMat.uniforms.uMaxRough.value = typeof cfg.maxRough === 'number' ? cfg.maxRough : 0.62;
     this.blurPasses = cfg.blurPasses ?? 1;
+    this.temporalBlend = typeof cfg.temporalBlend === 'number' ? cfg.temporalBlend : 0.0;
     this.compositeMat.uniforms.uIndirectBounce.value = cfg.indirectBounce || 0.0;
+    this._hasHistory = false;
     if (scaleChanged) this._resizeTargets();
   }
 
@@ -979,6 +1177,7 @@ export class SSRPass extends Pass {
     this.floorReflectorMat.uniforms.uSceneDepth.value = depthTexture;
     this.traceMat.uniforms.tDepth.value = depthTexture;
     this.blurMat.uniforms.tDepth.value = depthTexture;
+    this.temporalMat.uniforms.tDepth.value = depthTexture;
     this.compositeMat.uniforms.tDepth.value = depthTexture;
   }
 
@@ -989,10 +1188,14 @@ export class SSRPass extends Pass {
     this.traceRT.setSize(w, h);
     this.blurRTA.setSize(w, h);
     this.blurRTB.setSize(w, h);
+    this.historyRTA.setSize(w, h);
+    this.historyRTB.setSize(w, h);
+    this._hasHistory = false;
     this.iceReflectorMat.uniforms.uReflectorSize.value.set(w, h);
     this.iceReflectorMat.uniforms.uFullDepthInvSize.value.set(1 / Math.max(1, this.fullWidth), 1 / Math.max(1, this.fullHeight));
     this.floorReflectorMat.uniforms.uReflectorSize.value.set(w, h);
     this.traceMat.uniforms.uTraceSize.value.set(w, h);
+    this.temporalMat.uniforms.uInvSize.value.set(1 / w, 1 / h);
   }
 
   setSize(width, height) {
@@ -1009,6 +1212,9 @@ export class SSRPass extends Pass {
       maxSteps: this.traceMat.uniforms.uMaxSteps.value,
       binarySteps: this.traceMat.uniforms.uBinarySteps.value,
       blurPasses: this.blurPasses,
+      temporalBlend: this.temporalBlend,
+      r57WaterEnabled: this.r57WaterEnabled > 0.5,
+      historyActive: this._hasHistory,
       indoorMode: this.isIndoor,
       activeReflectors: (this.isIndoor ? this.indoorReflectors : this.outdoorReflectors).length,
       hasDepthTexture: !!this.depthTexture,
@@ -1084,7 +1290,8 @@ export class SSRPass extends Pass {
     this.traceMat.uniforms.uInvProjection.value.copy(invProj);
     this.traceMat.uniforms.uIndoor.value = this.isIndoor ? 1.0 : 0.0;
     this.traceMat.uniforms.uMaxDist.value = this.isIndoor ? 7.8 : 560.0;
-    this.traceMat.uniforms.uThickness.value = this.isIndoor ? 0.24 : 1.15;
+    const isCinWater = !this.isIndoor && this.r57WaterEnabled > 0.5 && this.cinematicOptics > 0.55;
+    this.traceMat.uniforms.uThickness.value = this.isIndoor ? 0.24 : (isCinWater ? 0.88 : 1.15);
     this.traceMat.uniforms.uFrameJitter.value = this.frameIndex;
 
     if (this.isIndoor) {
@@ -1122,6 +1329,32 @@ export class SSRPass extends Pass {
       ssrFinalTex = srcTex;
     }
 
+    // 3.5 Round 57: 电影级室外水面时域重投影 + 3x3 AABB 稳噪（相机瞬移 >6m 自动清空历史防拖影）
+    if (isCinWater && this.temporalBlend > 0.005) {
+      const camJump = this.camera.position.distanceToSquared(this._prevCamPos) > 36.0;
+      const validHist = this._hasHistory && !camJump;
+      const readHistRT = this._historyIndex === 0 ? this.historyRTA : this.historyRTB;
+      const writeHistRT = this._historyIndex === 0 ? this.historyRTB : this.historyRTA;
+      this.temporalMat.uniforms.tCurr.value = ssrFinalTex;
+      this.temporalMat.uniforms.tHistory.value = readHistRT.texture;
+      this.temporalMat.uniforms.uInvProjection.value.copy(invProj);
+      this.temporalMat.uniforms.uCamWorldMat.value.copy(this.camera.matrixWorld);
+      this.temporalMat.uniforms.uPrevViewProj.value.copy(this._prevViewProj);
+      this.temporalMat.uniforms.uTemporalBlend.value = this.temporalBlend;
+      this.temporalMat.uniforms.uHistoryValid.value = validHist ? 1.0 : 0.0;
+      this._fsMesh.material = this.temporalMat;
+      renderer.setRenderTarget(writeHistRT);
+      renderer.render(this._fsScene, this._fsCam);
+      ssrFinalTex = writeHistRT.texture;
+      this._historyIndex = 1 - this._historyIndex;
+      this._curViewProj.multiplyMatrices(proj, this.camera.matrixWorldInverse);
+      this._prevViewProj.copy(this._curViewProj);
+      this._prevCamPos.copy(this.camera.position);
+      this._hasHistory = true;
+    } else {
+      this._hasHistory = false;
+    }
+
     // 4. Linear HDR 物理菲涅尔合成（保留 HDR 能量给后续 Volumetric -> Bloom -> AgX）
     this.compositeMat.uniforms.tScene.value = inputBuffer.texture;
     this.compositeMat.uniforms.tSSR.value = ssrFinalTex;
@@ -1143,10 +1376,13 @@ export class SSRPass extends Pass {
     this.traceRT.dispose();
     this.blurRTA.dispose();
     this.blurRTB.dispose();
+    this.historyRTA.dispose();
+    this.historyRTB.dispose();
     this.iceReflectorMat.dispose();
     this.floorReflectorMat.dispose();
     this.traceMat.dispose();
     this.blurMat.dispose();
+    this.temporalMat.dispose();
     this.compositeMat.dispose();
     this._fsGeo.dispose();
     this._fallbackNormal.dispose();
