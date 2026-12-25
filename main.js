@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import * as SH from './shaders.js?v=20261225r52b1';
+import * as SH from './shaders.js?v=20261225r52b2';
 import { makeTreeGeometry, makeTreeLODGeometries, ARCHETYPES } from './trees.js?v=8';
 import { loadEnvRealisticKit } from './env-realistic-kit.js?v=20261223r34';
-import { setupSnowValley } from './snowvalley.js?v=20261224r51b3';
+import { setupSnowValley } from './snowvalley.js?v=20261225r52b2';
 import { buildCabin } from './cabin.js?v=20261224r51b3';
 import { createIslandTree } from './island-tree.js?v=20261223r36';
 import { createIslandFireworks } from './island-fireworks.js';
@@ -29,7 +29,7 @@ import { createSeamlessTransitions } from './seamless-transitions.js?v=20261225r
 import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
-import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261217i';
+import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261225r52b2';
 import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261224r51b4';
 import {
   createQualityManager,
@@ -970,10 +970,27 @@ async function init(){
   }
   const { procNoiseTex, waterNormalTex } = buildSeamlessShaderMaps(256);
 
+  // 1×1 占位纹理：室外核心区光图 & 5 处局部反射探针图集异步就绪前安全兜底
+  const r52DummyValleyCoreTex = new THREE.DataTexture(new Uint8Array([255, 0, 255, 255]), 1, 1, THREE.RGBAFormat);
+  r52DummyValleyCoreTex.colorSpace = THREE.NoColorSpace;
+  r52DummyValleyCoreTex.needsUpdate = true;
+  const r52DummyProbeAtlasTex = new THREE.DataTexture(new Uint8Array([12, 22, 42, 255]), 1, 1, THREE.RGBAFormat);
+  r52DummyProbeAtlasTex.colorSpace = THREE.NoColorSpace;
+  r52DummyProbeAtlasTex.needsUpdate = true;
+  const r52ProbePosArr = Array.from({ length: 5 }, () => new THREE.Vector4(0, -999, 0, 1));
+
   // shared uniforms (same value objects across all materials)
   const U = {
     uTime:        { value: 0 },
     uR52:         { value: r52Enabled ? 1.0 : 0.0 },
+    uValleyCoreMap:      { value: r52DummyValleyCoreTex },
+    uValleyCoreBounds:   { value: new THREE.Vector4(-86.0, 60.0, 1.0 / 160.0, 1.0 / 128.0) },
+    uHasValleyCoreMap:   { value: 0.0 },
+    uValleyCoreWarmPeak: { value: 0.77 },
+    uProbeAtlas:         { value: r52DummyProbeAtlasTex },
+    uProbePos:           { value: r52ProbePosArr },
+    uHasProbeAtlas:      { value: 0.0 },
+    uProbeAtlasScale:    { value: 1.0 },
     uSunDir:      { value: SUN_DIR },
     uSunColor:    { value: new THREE.Vector3(1.0, 0.52, 0.27).multiplyScalar(10.5) },
     uSkyZenith:   { value: new THREE.Vector3(0.21, 0.36, 0.65) },
@@ -1031,6 +1048,58 @@ async function init(){
   };
   const withU = (extra) => Object.assign({}, U, extra);
   const COMMON = SH.COMMON;
+
+  // Round 52 Batch 2: 异步绑定室外核心区 Cycles 光照图（仅 ~22 KB，支持在线 fetch 与离线 window.__LIGHTMAP_ASSETS 双路径）
+  let valleyCoreLightmapReady = false;
+  function loadValleyCoreLightmap() {
+    const injectedLm = window.__LIGHTMAP_ASSETS || null;
+    const bindTex = (tex, vcMeta) => {
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.flipY = false;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      U.uValleyCoreMap.value = tex;
+      if (vcMeta) {
+        const minX = Number(vcMeta.minX ?? -86.0);
+        const maxX = Number(vcMeta.maxX ?? 74.0);
+        const minZ = Number(vcMeta.minZ ?? 60.0);
+        const maxZ = Number(vcMeta.maxZ ?? 188.0);
+        U.uValleyCoreBounds.value.set(minX, minZ, 1.0 / Math.max(maxX - minX, 1.0), 1.0 / Math.max(maxZ - minZ, 1.0));
+        if (typeof vcMeta.warmPeak === 'number') U.uValleyCoreWarmPeak.value = vcMeta.warmPeak;
+      }
+      U.uHasValleyCoreMap.value = 1.0;
+      valleyCoreLightmapReady = true;
+    };
+    const texLoader = new THREE.TextureLoader();
+    if (injectedLm?.files?.valley_core_ao_gi) {
+      texLoader.load(injectedLm.files.valley_core_ao_gi, (t) => bindTex(t, injectedLm.meta?.valleyCore));
+      return;
+    }
+    fetch('./assets/lightmaps/manifest.json?v=20261225r52b2')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((mf) => {
+        const fn = mf?.files?.valley_core_ao_gi;
+        if (!fn) return;
+        texLoader.load(`./assets/lightmaps/${fn}?v=20261225r52b2`, (t) => bindTex(t, mf.valleyCore));
+      })
+      .catch(() => {});
+  }
+  loadValleyCoreLightmap();
+
+  // Round 52 Batch 2: 绑定 5 处局部 Cycles HDR 反射探针图集到 Shader
+  iblSystem.onLocalProbesReady?.((atlas) => {
+    if (!atlas?.ready || !atlas.texture) return;
+    U.uProbeAtlas.value = atlas.texture;
+    for (let i = 0; i < 5; i++) {
+      if (atlas.positions?.[i]) U.uProbePos.value[i].copy(atlas.positions[i]);
+    }
+    U.uProbeAtlasScale.value = atlas.isFloat ? 1.0 : 2.0;
+    U.uHasProbeAtlas.value = 1.0;
+  });
 
   // ── sky ───────────────────────────────────────────────────────────────────
   const sky = new THREE.Mesh(
@@ -8504,6 +8573,9 @@ float deckNoise(vec2 p){
         }
         syncCsmUniforms(false, { skipMatrixUpdate: skipShadowThisFrame });
       }
+      if (!useIndoorRender) {
+        iblSystem.updateLocalProbe?.(camera.position, r52Enabled);
+      }
       updateDofAutoFocus(dt, { indoor: useIndoorRender, scopeActive, shredActive: shredInspectActive, snap: shotOnce });
       renderComposerWithStats();
       if (restoreShadowAuto !== null) renderer.shadowMap.autoUpdate = restoreShadowAuto;
@@ -8745,6 +8817,7 @@ float deckNoise(vec2 p){
       }
       syncCsmUniforms(false);
     }
+    if (!useIn) iblSystem.updateLocalProbe?.(camera.position, r52Enabled);
     syncPhase5Passes(useIn, (performance.now() - t0) / 1000);
     updateDofAutoFocus(1 / 60, { indoor: useIn, scopeActive: scOn, shredActive: shredOn, snap: true });
     renderComposerWithStats();
@@ -8769,6 +8842,7 @@ float deckNoise(vec2 p){
       r52Enabled = on;
       BASE_ROAM_FOV = on ? 45 : 55;
       if (U.uR52) U.uR52.value = on ? 1.0 : 0.0;
+      iblSystem.updateLocalProbe?.(camera.position, on);
       const preset = qualityManager?.getPreset?.();
       const harmonyUni = gradeEffect.uniforms.get('uFilmHarmony');
       if (harmonyUni) harmonyUni.value = on ? (preset?.grade?.filmHarmony ?? 0.78) : 0.0;
@@ -8814,6 +8888,10 @@ float deckNoise(vec2 p){
         fov: +camera.fov.toFixed(2),
         uR52: U.uR52?.value,
         filmHarmony: gradeEffect.uniforms.get('uFilmHarmony')?.value,
+        valleyCoreLightmapReady,
+        hasProbeAtlas: U.uHasProbeAtlas?.value === 1.0,
+        activeLocalProbeId: iblSystem.getState?.()?.activeLocalProbeId || null,
+        localProbeCount: iblSystem.getState?.()?.localProbeCount || 0,
         dof: dofPass.getTelemetry(),
       };
     },

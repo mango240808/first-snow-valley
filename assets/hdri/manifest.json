@@ -6,7 +6,12 @@
     "dawn": "dawn.hdr",
     "noon": "noon.hdr",
     "dusk": "dusk.hdr",
-    "indoor": "indoor.hdr"
+    "indoor": "indoor.hdr",
+    "probe_bridge": "probe_bridge.hdr",
+    "probe_island": "probe_island.hdr",
+    "probe_shore": "probe_shore.hdr",
+    "probe_path": "probe_path.hdr",
+    "probe_cabin": "probe_cabin.hdr"
   },
   "meta": {
     "night": {
@@ -68,8 +73,190 @@
       "meanLuminance": 1.672,
       "peakLuminance": 11.65,
       "source": "physical_cabin_probe_32f"
+    },
+    "probe_bridge": {
+      "id": "probe_bridge",
+      "file": "probe_bridge.hdr",
+      "pos": [
+        20.27,
+        3.6,
+        128.17
+      ],
+      "radius": 30.0,
+      "envIntensity": 0.88,
+      "width": 256,
+      "height": 128,
+      "bytes": 52437,
+      "sizeKB": 51.2,
+      "meanLuminance": 0.0251,
+      "peakLuminance": 5.76,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    "probe_island": {
+      "id": "probe_island",
+      "file": "probe_island.hdr",
+      "pos": [
+        37.2,
+        4.1,
+        123.6
+      ],
+      "radius": 28.0,
+      "envIntensity": 0.92,
+      "width": 256,
+      "height": 128,
+      "bytes": 66279,
+      "sizeKB": 64.7,
+      "meanLuminance": 0.2179,
+      "peakLuminance": 10.48,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    "probe_shore": {
+      "id": "probe_shore",
+      "file": "probe_shore.hdr",
+      "pos": [
+        1.5,
+        2.6,
+        133.5
+      ],
+      "radius": 30.0,
+      "envIntensity": 0.84,
+      "width": 256,
+      "height": 128,
+      "bytes": 56501,
+      "sizeKB": 55.2,
+      "meanLuminance": 0.1053,
+      "peakLuminance": 8.71,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    "probe_path": {
+      "id": "probe_path",
+      "file": "probe_path.hdr",
+      "pos": [
+        -26.0,
+        2.5,
+        124.5
+      ],
+      "radius": 32.0,
+      "envIntensity": 0.84,
+      "width": 256,
+      "height": 128,
+      "bytes": 61289,
+      "sizeKB": 59.9,
+      "meanLuminance": 0.14,
+      "peakLuminance": 10.53,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    "probe_cabin": {
+      "id": "probe_cabin",
+      "file": "probe_cabin.hdr",
+      "pos": [
+        -50.5,
+        2.8,
+        116.8
+      ],
+      "radius": 30.0,
+      "envIntensity": 0.9,
+      "width": 256,
+      "height": 128,
+      "bytes": 75449,
+      "sizeKB": 73.7,
+      "meanLuminance": 0.5342,
+      "peakLuminance": 17.83,
+      "source": "blender53_cycles_optix_local_probe_32f"
     }
   },
-  "totalBytes": 783444,
-  "totalMB": 0.747
+  "totalBytes": 1095399,
+  "totalMB": 1.045,
+  "localProbes": [
+    {
+      "id": "probe_bridge",
+      "file": "probe_bridge.hdr",
+      "pos": [
+        20.27,
+        3.6,
+        128.17
+      ],
+      "radius": 30.0,
+      "envIntensity": 0.88,
+      "width": 256,
+      "height": 128,
+      "bytes": 52437,
+      "sizeKB": 51.2,
+      "meanLuminance": 0.0251,
+      "peakLuminance": 5.76,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    {
+      "id": "probe_island",
+      "file": "probe_island.hdr",
+      "pos": [
+        37.2,
+        4.1,
+        123.6
+      ],
+      "radius": 28.0,
+      "envIntensity": 0.92,
+      "width": 256,
+      "height": 128,
+      "bytes": 66279,
+      "sizeKB": 64.7,
+      "meanLuminance": 0.2179,
+      "peakLuminance": 10.48,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    {
+      "id": "probe_shore",
+      "file": "probe_shore.hdr",
+      "pos": [
+        1.5,
+        2.6,
+        133.5
+      ],
+      "radius": 30.0,
+      "envIntensity": 0.84,
+      "width": 256,
+      "height": 128,
+      "bytes": 56501,
+      "sizeKB": 55.2,
+      "meanLuminance": 0.1053,
+      "peakLuminance": 8.71,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    {
+      "id": "probe_path",
+      "file": "probe_path.hdr",
+      "pos": [
+        -26.0,
+        2.5,
+        124.5
+      ],
+      "radius": 32.0,
+      "envIntensity": 0.84,
+      "width": 256,
+      "height": 128,
+      "bytes": 61289,
+      "sizeKB": 59.9,
+      "meanLuminance": 0.14,
+      "peakLuminance": 10.53,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    },
+    {
+      "id": "probe_cabin",
+      "file": "probe_cabin.hdr",
+      "pos": [
+        -50.5,
+        2.8,
+        116.8
+      ],
+      "radius": 30.0,
+      "envIntensity": 0.9,
+      "width": 256,
+      "height": 128,
+      "bytes": 75449,
+      "sizeKB": 73.7,
+      "meanLuminance": 0.5342,
+      "peakLuminance": 17.83,
+      "source": "blender53_cycles_optix_local_probe_32f"
+    }
+  ]
 }

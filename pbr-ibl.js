@@ -161,17 +161,22 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
   const injectedHdri = window.__HDRI_ASSETS || null;
   let manifestFiles = {};
   let manifestMeta = {};
+  let manifestLocalProbes = [];
 
   if (injectedHdri && injectedHdri.files) {
     manifestFiles = injectedHdri.files;
     manifestMeta = injectedHdri.meta || {};
+    manifestLocalProbes = Array.isArray(injectedHdri.localProbes)
+      ? injectedHdri.localProbes
+      : Object.values(manifestMeta).filter((m) => m && Array.isArray(m.pos) && m.id && m.id.startsWith('probe_'));
   } else {
     try {
-      const resp = await fetch(`${hdriBasePath}/manifest.json`);
+      const resp = await fetch(`${hdriBasePath}/manifest.json?v=20261225r52b2`);
       if (resp.ok) {
         const json = await resp.json();
         manifestFiles = json?.files || {};
         manifestMeta = json?.meta || {};
+        manifestLocalProbes = Array.isArray(json?.localProbes) ? json.localProbes : [];
       }
     } catch (_) {}
   }
@@ -353,9 +358,178 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
   let activePhase = 'night';
   let activeIndoor = false;
   let activeEnvKey = 'night';
+  let activeLocalProbeId = null;
+
+  // ── Round 52 Batch 2: 5 处局部 Cycles HDR 反射探针（PMREM + 单张 256×640 Probe Atlas 供水/冰/薄冰 Shader 实时双探针插值）──
+  const localProbePMREMs = {};
+  const localProbeEntries = manifestLocalProbes.slice(0, 5);
+  const probeAtlasState = {
+    ready: false,
+    loading: false,
+    texture: null,
+    positions: Array.from({ length: 5 }, () => new THREE.Vector4(0, -999, 0, 1)),
+    count: 0,
+    onReadyCallbacks: [],
+  };
+
+  function unpackHalfFloat(h) {
+    const s = (h & 0x8000) >> 15;
+    const e = (h & 0x7c00) >> 10;
+    const f = h & 0x03ff;
+    if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
+    if (e === 31) return f ? 0 : (s ? -65504 : 65504);
+    return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
+  }
+
+  async function loadLocalProbes() {
+    if (probeAtlasState.ready || probeAtlasState.loading || localProbeEntries.length === 0) {
+      return probeAtlasState;
+    }
+    probeAtlasState.loading = true;
+    try {
+      const parsedRows = [];
+      let rowW = 256;
+      let rowH = 128;
+
+      for (let i = 0; i < localProbeEntries.length; i++) {
+        const cfg = localProbeEntries[i];
+        const entry = manifestFiles[cfg.id] || cfg.file;
+        if (!entry) continue;
+        try {
+          let buf = null;
+          if (typeof entry === 'string' && entry.startsWith('data:')) {
+            buf = base64ToArrayBuffer(entry);
+          } else {
+            const resp = await fetch(`${hdriBasePath}/${entry}?v=20261225r52b2`);
+            if (!resp.ok) throw new Error(`Probe HTTP ${resp.status}`);
+            buf = await resp.arrayBuffer();
+          }
+          const texData = hdrLoader.parse(buf);
+          const rawTex = new THREE.DataTexture(
+            texData.data,
+            texData.width,
+            texData.height,
+            THREE.RGBAFormat,
+            texData.type,
+          );
+          rawTex.mapping = THREE.EquirectangularReflectionMapping;
+          rawTex.colorSpace = texData.colorSpace || THREE.LinearSRGBColorSpace;
+          rawTex.minFilter = THREE.LinearFilter;
+          rawTex.magFilter = THREE.LinearFilter;
+          rawTex.generateMipmaps = false;
+          rawTex.flipY = texData.flipY !== undefined ? texData.flipY : true;
+          rawTex.needsUpdate = true;
+          localProbePMREMs[cfg.id] = pmrem.fromEquirectangular(rawTex);
+          rawTex.dispose();
+
+          rowW = texData.width;
+          rowH = texData.height;
+          parsedRows.push({ idx: i, cfg, texData });
+        } catch (err) {
+          console.warn(`[pbr-ibl] Local probe ${cfg.id} failed:`, err);
+        }
+      }
+
+      if (parsedRows.length > 0) {
+        const atlasH = rowH * 5;
+        // 使用 FloatType + LinearFilter（若 WebGL2 缺少 float 线性过滤自动安全回退 UnsignedByteType 软压缩 HDR）
+        const isGL2 = !!renderer.capabilities?.isWebGL2;
+        const canFloatLin = isGL2 && (!!renderer.extensions?.get?.('OES_texture_float_linear') || !!renderer.extensions?.has?.('OES_texture_float_linear'));
+        const canHalfLin = isGL2;
+        const atlasArr = canFloatLin
+          ? new Float32Array(rowW * atlasH * 4)
+          : new Uint8Array(rowW * atlasH * 4);
+
+        for (const row of parsedRows) {
+          const { idx, cfg, texData } = row;
+          const pos = cfg.pos || [0, 0, 0];
+          probeAtlasState.positions[idx].set(pos[0], pos[1], pos[2], cfg.radius || 30.0);
+          const src = texData.data;
+          const isHalf = texData.type === THREE.HalfFloatType;
+          const isFloat = texData.type === THREE.FloatType;
+          // HDRLoader.parse 默认输出底行在前(flipY=true)；我们的 shader 采样 atlas flipY=false（row 0 = 天顶 +Y），因此翻转行序
+          const flipSrc = texData.flipY !== false;
+          for (let y = 0; y < rowH; y++) {
+            const sy = flipSrc ? (rowH - 1 - y) : y;
+            const dstRowOff = ((idx * rowH) + y) * rowW * 4;
+            const srcRowOff = sy * rowW * 4;
+            for (let x = 0; x < rowW; x++) {
+              const so = srcRowOff + x * 4;
+              const doff = dstRowOff + x * 4;
+              let r, g, b;
+              if (isFloat) {
+                r = src[so]; g = src[so + 1]; b = src[so + 2];
+              } else if (isHalf) {
+                r = unpackHalfFloat(src[so]);
+                g = unpackHalfFloat(src[so + 1]);
+                b = unpackHalfFloat(src[so + 2]);
+              } else {
+                r = src[so] / 255.0; g = src[so + 1] / 255.0; b = src[so + 2] / 255.0;
+              }
+              r = Number.isFinite(r) ? Math.max(0, Math.min(8.0, r)) : 0;
+              g = Number.isFinite(g) ? Math.max(0, Math.min(8.0, g)) : 0;
+              b = Number.isFinite(b) ? Math.max(0, Math.min(8.0, b)) : 0;
+              if (canFloatLin) {
+                atlasArr[doff] = r;
+                atlasArr[doff + 1] = g;
+                atlasArr[doff + 2] = b;
+                atlasArr[doff + 3] = 1.0;
+              } else {
+                // 线性安全上限 2.0 映射到 [0..255]
+                atlasArr[doff] = Math.min(255, Math.round((r / 2.0) * 255));
+                atlasArr[doff + 1] = Math.min(255, Math.round((g / 2.0) * 255));
+                atlasArr[doff + 2] = Math.min(255, Math.round((b / 2.0) * 255));
+                atlasArr[doff + 3] = 255;
+              }
+            }
+          }
+        }
+
+        const atlasTex = new THREE.DataTexture(
+          atlasArr,
+          rowW,
+          atlasH,
+          THREE.RGBAFormat,
+          canFloatLin ? THREE.FloatType : THREE.UnsignedByteType,
+        );
+        atlasTex.colorSpace = THREE.NoColorSpace;
+        atlasTex.wrapS = THREE.RepeatWrapping;
+        atlasTex.wrapT = THREE.ClampToEdgeWrapping;
+        atlasTex.minFilter = THREE.LinearFilter;
+        atlasTex.magFilter = THREE.LinearFilter;
+        atlasTex.generateMipmaps = false;
+        atlasTex.flipY = false;
+        atlasTex.needsUpdate = true;
+
+        probeAtlasState.texture = atlasTex;
+        probeAtlasState.count = parsedRows.length;
+        probeAtlasState.isFloat = canFloatLin;
+        probeAtlasState.ready = true;
+        for (const cb of probeAtlasState.onReadyCallbacks) {
+          try { cb(probeAtlasState); } catch (_) {}
+        }
+        probeAtlasState.onReadyCallbacks.length = 0;
+      }
+    } finally {
+      probeAtlasState.loading = false;
+    }
+    return probeAtlasState;
+  }
 
   function applyCurrentEnv() {
     const wantKey = activeIndoor ? 'indoor' : activePhase;
+    // 雪夜室外且在局部探针范围内，优先使用最近的 Cycles 局部 PMREM 探针让所有 PBR 英雄资产吃准局部暖灯与冷杉环境
+    if (!activeIndoor && activePhase === 'night' && hdriMode === 'hdr' && activeLocalProbeId && localProbePMREMs[activeLocalProbeId]) {
+      const lrt = localProbePMREMs[activeLocalProbeId];
+      activeEnvKey = activeLocalProbeId;
+      if (lrt && lrt.texture) scene.environment = lrt.texture;
+      if (scene.environmentRotation && typeof scene.environmentRotation.y === 'number') {
+        scene.environmentRotation.y = 0;
+      }
+      const pMeta = manifestMeta[activeLocalProbeId] || {};
+      scene.environmentIntensity = pMeta.envIntensity ?? 0.86;
+      return;
+    }
     const targetKey = (hdriMode === 'procedural' || hdrEnvMaps[wantKey] || procEnvMaps[wantKey]) ? wantKey : 'night';
     const rt = hdriMode === 'procedural'
       ? ensureProcedural(targetKey)
@@ -375,6 +549,33 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
     }
   }
 
+  function updateLocalProbe(camPos, enabled = true) {
+    if (!enabled || !probeAtlasState.ready || activeIndoor || activePhase !== 'night' || hdriMode !== 'hdr' || !camPos) {
+      if (activeLocalProbeId !== null) {
+        activeLocalProbeId = null;
+        applyCurrentEnv();
+      }
+      return null;
+    }
+    let bestId = null;
+    let bestD = Infinity;
+    for (const cfg of localProbeEntries) {
+      if (!localProbePMREMs[cfg.id]) continue;
+      const p = cfg.pos || [0, 0, 0];
+      const d = Math.hypot(camPos.x - p[0], camPos.z - p[2]);
+      const maxR = (cfg.radius || 30.0) * 1.45;
+      if (d < maxR && d < bestD) {
+        bestD = d;
+        bestId = cfg.id;
+      }
+    }
+    if (bestId !== activeLocalProbeId) {
+      activeLocalProbeId = bestId;
+      applyCurrentEnv();
+    }
+    return activeLocalProbeId;
+  }
+
   // 首屏固定处于雪夜：仅同步加载并烘焙 night.hdr（105.5 KB），其余 4 档按需或首屏后后台预热
   await ensureSlot('night');
   if (!deferSecondary) {
@@ -386,6 +587,7 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
   function warmSecondaryIBLs() {
     if (secondaryWarmStarted) return;
     secondaryWarmStarted = true;
+    loadLocalProbes();
     const rest = IBL_SLOTS.filter((k) => k !== 'night');
     (async () => {
       for (const key of rest) {
@@ -442,6 +644,9 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
       mode: hdriMode,
       activePhase,
       activeEnvKey,
+      activeLocalProbeId,
+      localProbesReady: probeAtlasState.ready,
+      localProbeCount: probeAtlasState.count,
       indoor: activeIndoor,
       hasEnvironment: !!scene.environment,
       environmentIntensity: +(scene.environmentIntensity || 0).toFixed(3),
@@ -451,11 +656,26 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
     };
   }
 
+  function onLocalProbesReady(cb) {
+    if (probeAtlasState.ready) {
+      try { cb(probeAtlasState); } catch (_) {}
+    } else if (typeof cb === 'function') {
+      probeAtlasState.onReadyCallbacks.push(cb);
+    }
+  }
+
+  // 离线首屏或开启 R52 时立即并行拉起局部 5 探针（仅 ~320 KB，不阻塞首帧）
+  loadLocalProbes();
+
   return {
     setPhase,
     setHdriMode,
     ensureSlot,
     warmSecondaryIBLs,
+    loadLocalProbes,
+    updateLocalProbe,
+    getProbeAtlas: () => probeAtlasState,
+    onLocalProbesReady,
     getIndoorEnvTexture,
     getState,
     getIblTelemetry: getState,
@@ -464,6 +684,10 @@ export async function createOfflineIBLSystem(renderer, scene, hdriBasePath = './
         if (hdrEnvMaps[k] && hdrEnvMaps[k] !== procEnvMaps[k]) hdrEnvMaps[k].dispose?.();
         procEnvMaps[k]?.dispose?.();
       }
+      for (const rt of Object.values(localProbePMREMs)) {
+        rt?.dispose?.();
+      }
+      probeAtlasState.texture?.dispose?.();
       pmrem.dispose();
     },
   };

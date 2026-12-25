@@ -292,6 +292,136 @@ vec3 starField(vec3 d){
   col += vec3(0.50, 0.60, 0.85) * band * (0.04 + 0.18*safePow(cl, 1.6)) * (0.35 + 0.65*lanes);
   return col;
 }
+
+// ── Round 52 Batch 2: 实拍长焦级天文星野 + 双频暗尘裂隙银河 + 丝缕极光 + 写实冬月 ──
+vec3 starLayerR52(vec2 uv, float cells, float thresh, float gain, float sharp, float addSpike){
+  vec2 p = uv * cells;
+  vec2 i = floor(p);
+  float h = hash12(i);
+  if (h <= thresh) return vec3(0.0);
+  vec2 sp = 0.14 + 0.72 * hash22(i + 17.3);
+  vec2 delta = fract(p) - sp;
+  float d2 = dot(delta, delta);
+  float b = (h - thresh) / (1.0 - thresh);
+  // 真实星等幂律分布：绝大多数暗、极少数亮
+  float mag = safePow(b, 1.80);
+  float tw = 0.84 + 0.16 * sin(uTime * (1.2 + h * 4.2) + h * 91.0);
+  // 物理黑体星色：O/B 蓝白 · A 纯白 · G 淡金 · K 暖橙
+  float temp = hash12(i + 5.7);
+  vec3 tint = temp < 0.34
+    ? mix(vec3(0.66, 0.80, 1.00), vec3(0.92, 0.96, 1.00), temp / 0.34)
+    : (temp < 0.72
+      ? mix(vec3(0.95, 0.97, 1.00), vec3(1.00, 0.92, 0.78), (temp - 0.34) / 0.38)
+      : mix(vec3(1.00, 0.90, 0.72), vec3(1.00, 0.72, 0.50), (temp - 0.72) / 0.28));
+  float core = exp(-d2 * sharp);
+  float halo = addSpike > 0.5 ? exp(-d2 * 64.0) * 0.14 : 0.0;
+  // 仅主亮星附加极纤细 4 芒微衍射星芒，一眼区分针尖星与前景雪花
+  float spike = 0.0;
+  if (addSpike > 0.5 && b > 0.55) {
+    float sx = exp(-abs(delta.y) * 58.0) * exp(-abs(delta.x) * 14.0);
+    float sy = exp(-abs(delta.x) * 58.0) * exp(-abs(delta.y) * 14.0);
+    spike = (sx + sy) * 0.24 * (b - 0.55) * 2.2;
+  }
+  return tint * gain * mag * (core + halo + spike) * tw;
+}
+
+vec3 starFieldR52(vec3 d){
+  // 改进球面投影避免赤道与天顶拉伸
+  vec2 suv = d.xz / (abs(d.y) + 0.58);
+  vec3 col = vec3(0.0);
+  // 3 级星等：310 格极细针尖暗星 + 155 格中星 + 62 格稀少主亮星（带极淡星芒）
+  col += starLayerR52(suv,          310.0, 0.880, 0.52, 2200.0, 0.0);
+  col += starLayerR52(suv + 11.7,   155.0, 0.908, 1.05, 1350.0, 0.0);
+  col += starLayerR52(suv + 3.1,     62.0, 0.960, 3.15, 1650.0, 1.0);
+  // 斜跨北欧冬夜的双频扭曲银河 + 暗黑星际尘埃裂隙 (Dark Dust Rift)
+  float gCoord = dot(d, normalize(vec3(0.46, 0.34, 0.82)));
+  float band = exp(-gCoord * gCoord * 11.5);
+  float broadBand = exp(-gCoord * gCoord * 3.8);
+  vec2 gUv = vec2(atan(d.z, d.x) * 0.45, d.y * 1.45);
+  float nCloud1 = texture2D(uProcNoise, gUv * 1.15 + vec2(0.21, 0.43)).r;
+  float nCloud2 = texture2D(uProcNoise, gUv * 2.45 - vec2(0.37, 0.19) + nCloud1 * 0.16).g;
+  float riftNoise = texture2D(uProcNoise, gUv * 1.85 + vec2(0.62, 0.11)).r;
+  float darkRift = 1.0 - smoothstep(0.0, 0.16, abs(gCoord + (riftNoise - 0.5) * 0.14)) * 0.72;
+  float mwCloud = clamp(nCloud1 * 0.60 + nCloud2 * 0.40, 0.0, 1.0);
+  vec3 mwCol = mix(vec3(0.26, 0.36, 0.58), vec3(0.52, 0.58, 0.76), smoothstep(0.35, 0.80, mwCloud));
+  col += mwCol * (broadBand * 0.032 + band * 0.105 * safePow(mwCloud, 1.45)) * darkRift;
+  // 银河带内部额外细密星尘
+  col += starLayerR52(suv + 5.9, 260.0, 0.84, 0.56, 2100.0, 0.0) * band * darkRift;
+  return col;
+}
+
+// 天穹 3 层竖向丝缕极光幕（被 3D 雪山自然遮挡，桥头/雪径/河心岛平视即见细腻纵向磁力线光束）
+vec3 auroraSkyR52(vec3 d){
+  if (uAurora <= 0.01 || d.y < 0.04) return vec3(0.0);
+  float azMask = smoothstep(-0.35, 0.25, -d.z) * (0.62 + 0.38 * smoothstep(-0.2, 0.65, d.x));
+  if (azMask <= 0.005) return vec3(0.0);
+  vec2 p = d.xz / (d.y + 0.20);
+  float t = uTime * 0.045;
+  vec3 acc = vec3(0.0);
+
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float bandCenter = 0.145 + fi * 0.072;
+    float curve = sin(p.x * (0.58 + fi * 0.20) + t * (1.1 + fi * 0.35) + fi * 2.1) * 0.052
+                + cos(p.x * 1.25 - t * 0.85 + fi * 1.4) * 0.022;
+    float h = (d.y - (bandCenter + curve)) / (0.145 + fi * 0.038);
+    if (h > -0.12 && h < 1.25) {
+      // 下沿锋利高亮、向上拉长渐隐融入星海
+      float vEnv = smoothstep(-0.04, 0.11, h) * safePow(1.0 - smoothstep(0.11, 1.18, h), 1.65);
+      // 高纵横比竖向丝绸光束：沿水平方位高频丝缕 + 极低垂直衰减，形成真实垂落光柱
+      float warp = texture2D(uProcNoise, vec2(p.x * 0.18 + t * 0.22 + fi * 0.31, p.y * 0.08 - t * 0.10)).r;
+      float rayA = texture2D(uProcNoise, vec2(p.x * 1.35 + warp * 0.62 + t * 0.12, d.y * 0.26 + fi * 0.27)).g;
+      float rayB = texture2D(uProcNoise, vec2(p.x * 2.85 - warp * 0.44 - t * 0.18, d.y * 0.18 + fi * 0.61)).r;
+      float rays = smoothstep(0.24, 0.88, rayA * 0.58 + rayB * 0.42);
+      float pillars1 = safePow(0.5 + 0.5 * sin(p.x * (16.5 + fi * 5.0) + warp * 11.5 + t * 1.6), 2.3);
+      float pillars2 = safePow(0.5 + 0.5 * sin(p.x * (31.0 - fi * 4.5) - warp * 7.5 - t * 1.1 + fi * 3.0), 3.0);
+      float curtain = vEnv * (0.20 + 0.80 * rays) * (0.42 + 0.48 * pillars1 + 0.26 * pillars2);
+      // 物理大气发射光谱：557.7nm 翡翠绿(锐利下沿) -> 冰青(中段) -> 630nm 淡紫罗兰(上沿)
+      vec3 cLow  = vec3(0.14, 0.88, 0.54);
+      vec3 cMid  = vec3(0.08, 0.52, 0.78);
+      vec3 cHigh = vec3(0.46, 0.18, 0.62);
+      vec3 specCol = mix(cLow, cMid, smoothstep(0.10, 0.48, h));
+      specCol = mix(specCol, cHigh, smoothstep(0.46, 0.92, h));
+      float layerW = (i == 0) ? 0.31 : ((i == 1) ? 0.22 : 0.14);
+      acc += specCol * curtain * layerW;
+    }
+  }
+  float elevFade = smoothstep(0.05, 0.14, d.y) * (1.0 - smoothstep(0.46, 0.68, d.y));
+  return acc * azMask * elevFade * uAurora * 0.88;
+}
+
+// 写实长焦冬月（清晰月海阴暗纹理 + 微弦边缘暗化 + 柔和冷银冠晕 + 极淡 22° 冰晶寒夜晕圈）
+vec3 moonSkyR52(vec3 d){
+  vec3 mDir = normalize(vec3(0.74, 0.265, -0.62));
+  float md = clamp(dot(d, mDir), -1.0, 1.0);
+  if (md < 0.70) return vec3(0.0);
+  float ang = acos(md);
+  vec3 res = vec3(0.0);
+
+  // 月盘半径 ~0.0195 rad，克制峰值亮度防止 Bloom 冲白月海细节
+  float moonRad = 0.0195;
+  if (ang < moonRad * 1.25) {
+    vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
+    vec3 mUp = cross(mDir, mRight);
+    vec2 mLocal = vec2(dot(d, mRight), dot(d, mUp)) / moonRad;
+    float r2 = dot(mLocal, mLocal);
+    float disc = 1.0 - smoothstep(0.92, 1.02, sqrt(r2));
+    float maria1 = texture2D(uProcNoise, mLocal * 0.46 + vec2(0.36, 0.61)).r;
+    float maria2 = texture2D(uProcNoise, mLocal * 1.05 - vec2(0.18, 0.29)).g;
+    float maria = smoothstep(0.30, 0.74, maria1 * 0.62 + maria2 * 0.38);
+    float limb = sqrt(max(1.0 - min(r2, 1.0), 0.0));
+    float phaseShade = smoothstep(-0.78, 0.42, mLocal.x * 0.75 + mLocal.y * 0.35 + 0.48);
+    vec3 moonSurf = mix(vec3(0.44, 0.48, 0.56), vec3(0.96, 0.94, 0.88), maria);
+    moonSurf *= (0.42 + 0.58 * safePow(limb, 0.45)) * (0.24 + 0.76 * phaseShade);
+    res += moonSurf * disc * 2.15;
+  }
+  float innerCorona = exp(-ang * 26.0) * 0.34;
+  float outerGlow   = exp(-ang * 6.5)  * 0.082;
+  float iceHalo22   = exp(-pow((ang - 0.23) * 18.0, 2.0)) * 0.020;
+  res += vec3(0.68, 0.80, 1.00) * innerCorona + vec3(0.36, 0.52, 0.82) * outerGlow + vec3(0.48, 0.66, 0.92) * iceHalo22;
+  return res * smoothstep(0.02, 0.10, d.y);
+}
+
 vec3 skyRadiance(vec3 d){
   float sd = max(dot(d, uSunDir), 0.0);
   float y = d.y;
@@ -305,18 +435,52 @@ vec3 skyRadiance(vec3 d){
   col += vec3(1.0, 0.55, 0.30) * safePow(sd, 900.0) * 3.5 * smoothstep(-0.05, 0.02, uSunDir.y);
   float nightF = clamp((0.02 - uSunDir.y)*9.0, 0.0, 1.0);
   if (nightF > 0.002 && y > 0.0){
-    col += starField(d) * nightF * smoothstep(0.0, 0.12, y) * 0.85;
-    // 北欧极光山口天穹背光辉光（仅作用于远方地平线天穹，绝不染绿前景雪山材质，彻底告别纯黑死幕）
-    float passGlow = exp(-max(y, 0.0) * 5.2) * (0.45 + 0.55 * smoothstep(-0.35, 0.75, -d.z));
-    vec3 skyNightGlow = mix(vec3(0.022, 0.044, 0.095), vec3(0.036, 0.088, 0.145), uAurora * 0.72);
-    col += skyNightGlow * passGlow * nightF * 1.15;
+    if (uR52 > 0.5) {
+      // R52 Batch 2: 深邃午夜蓝黑天顶 -> 清冷地平线微辉，彻底告别发灰死幕
+      vec3 deepZenith = vec3(0.0045, 0.010, 0.026);
+      vec3 crispHoriz = vec3(0.016, 0.034, 0.068);
+      vec3 r52NightBase = mix(deepZenith, crispHoriz, exp(-max(y, 0.0) * 5.6));
+      col = mix(col, r52NightBase, nightF * 0.88);
+      // 针尖分级星野 + 暗尘银河 + 天穹 3 层丝缕极光 + 写实冬月
+      float starFade = smoothstep(0.02, 0.14, y);
+      col += starFieldR52(d) * nightF * starFade;
+      col += auroraSkyR52(d) * nightF;
+      col += moonSkyR52(d) * nightF;
+      // 极克制远山口冰青大气背光（不脏灰、衬出雪山凌厉剪影）
+      float passGlow = exp(-max(y, 0.0) * 7.2) * (0.40 + 0.60 * smoothstep(-0.35, 0.75, -d.z));
+      col += vec3(0.014, 0.036, 0.064) * (0.45 + 0.55 * uAurora) * passGlow * nightF;
+    } else {
+      col += starField(d) * nightF * smoothstep(0.0, 0.12, y) * 0.85;
+      // 北欧极光山口天穹背光辉光（仅作用于远方地平线天穹，绝不染绿前景雪山材质，彻底告别纯黑死幕）
+      float passGlow = exp(-max(y, 0.0) * 5.2) * (0.45 + 0.55 * smoothstep(-0.35, 0.75, -d.z));
+      vec3 skyNightGlow = mix(vec3(0.022, 0.044, 0.095), vec3(0.036, 0.088, 0.145), uAurora * 0.72);
+      col += skyNightGlow * passGlow * nightF * 1.15;
+    }
   }
   col = mix(col, uHorizonCold*0.65, smoothstep(0.0, -0.10, y));
   if (y > 0.012){
     vec2 cp = d.xz / (y + 0.09);
-    float cir = texture2D(uProcNoise, cp * 0.18 + vec2(uTime * 0.00035, 0.0)).r;
-    cir = safePow(smoothstep(0.44, 0.84, cir), 1.5) * smoothstep(0.012, 0.10, y) * exp(-y*2.4);
-    col = mix(col, mix(uHorizonCold*1.15, uHorizonWarm*1.35, warmside), cir*0.5);
+    if (uR52 > 0.5 && nightF > 0.25) {
+      // R52 Batch 2: 夜晚彻底去除低频脏灰圆斑云，改用极纤细 4:1 横向拉丝月光薄卷云丝
+      vec2 wispUv = vec2(cp.x * 0.065 + cp.y * 0.025, cp.y * 0.26 - cp.x * 0.04) + vec2(uTime * 0.00045, 0.0);
+      float w1 = texture2D(uProcNoise, wispUv).r;
+      float w2 = texture2D(uProcNoise, wispUv * 2.1 + vec2(0.37, 0.19)).g;
+      float wisp = safePow(smoothstep(0.56, 0.88, w1 * 0.62 + w2 * 0.38), 1.8) * smoothstep(0.02, 0.14, y) * exp(-y * 3.0);
+      vec3 mDirC = normalize(vec3(0.74, 0.265, -0.62));
+      float moonLit = 0.25 + 0.75 * safePow(max(dot(d, mDirC), 0.0), 4.0);
+      vec3 wispCol = mix(vec3(0.022, 0.042, 0.075), vec3(0.14, 0.21, 0.34), moonLit);
+      col = mix(col, col + wispCol * 0.45, wisp * 0.24 * nightF);
+      // 保留昼夜过渡时的日间卷云平滑淡出
+      if (nightF < 0.99) {
+        float cir = texture2D(uProcNoise, cp * 0.18 + vec2(uTime * 0.00035, 0.0)).r;
+        cir = safePow(smoothstep(0.44, 0.84, cir), 1.5) * smoothstep(0.012, 0.10, y) * exp(-y*2.4);
+        col = mix(col, mix(uHorizonCold*1.15, uHorizonWarm*1.35, warmside), cir * 0.5 * (1.0 - nightF));
+      }
+    } else {
+      float cir = texture2D(uProcNoise, cp * 0.18 + vec2(uTime * 0.00035, 0.0)).r;
+      cir = safePow(smoothstep(0.44, 0.84, cir), 1.5) * smoothstep(0.012, 0.10, y) * exp(-y*2.4);
+      col = mix(col, mix(uHorizonCold*1.15, uHorizonWarm*1.35, warmside), cir*0.5);
+    }
   }
   return sanitizeColor(col, 24.0);
 }
@@ -580,6 +744,21 @@ uniform float uTrackTexel;
 uniform float uTrackDispEnable;
 uniform float uPaperIndent;
 uniform float uGlintMaxDist;
+// Round 52 Batch 2: 室外核心区 Cycles 光照图仅绑定在 terrainFrag（严守 WebGL2 16/16 纹理槽上限）
+uniform sampler2D uValleyCoreMap;
+uniform vec4      uValleyCoreBounds;
+uniform float     uHasValleyCoreMap;
+uniform float     uValleyCoreWarmPeak;
+
+vec4 sampleValleyCore(vec2 xz){
+  if (uHasValleyCoreMap < 0.5 || uValleyCoreBounds.z <= 0.0) return vec4(1.0, 0.0, 1.0, 0.0);
+  vec2 uv = (xz - uValleyCoreBounds.xy) * uValleyCoreBounds.zw;
+  if (uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0) return vec4(1.0, 0.0, 1.0, 0.0);
+  float ex = smoothstep(0.0, 0.075, uv.x) * smoothstep(1.0, 0.925, uv.x);
+  float ez = smoothstep(0.0, 0.085, uv.y) * smoothstep(1.0, 0.915, uv.y);
+  vec3 s = texture2D(uValleyCoreMap, uv).rgb;
+  return vec4(s, ex * ez);
+}
 
 // 3A 贴图化宏观风吹雪浪高度场（1 次硬件纹理采样取代 3 层 FBM 循环，零 ALU 瓶颈）
 float snowDriftTex(vec2 p, vec2 wDir){
@@ -886,7 +1065,25 @@ void main(){
     rough = mix(rough, 0.055 + 0.055 * (1.0 - microN0.r), glazeM);
     specAmt = max(specAmt, mix(specAmt, 0.72, glazeM));
   }
+  // Round 52 Batch 2: 室外核心区 Cycles 离线烘焙地面接触 AO 与树冠遮蔽（手机 0 N8AO 开销即享物理接地暗影）
+  vec4 valleyCore = vec4(1.0, 0.0, 1.0, 0.0);
+  if (uR52 > 0.5 && uHasValleyCoreMap > 0.5) {
+    valleyCore = sampleValleyCore(vWp.xz);
+    if (valleyCore.a > 0.002) {
+      float bakedContact = mix(0.42, 1.03, valleyCore.r);
+      float bakedCanopy  = mix(0.68, 1.02, valleyCore.b);
+      ao *= mix(1.0, bakedContact * bakedCanopy, valleyCore.a * 0.88);
+    }
+  }
   vec3 col = litSurface(alb, N, vWp, vd, specAmt, rough, ao);
+
+  // Round 52 Batch 2: Cycles 暖灯 / 木屋窗光 / 圣诞树路径追踪地面间接暖光池
+  if (uR52 > 0.5 && valleyCore.a > 0.002 && valleyCore.g > 0.005) {
+    float nightOrDusk = clamp((0.22 - uSunDir.y) * 4.2, 0.0, 1.0);
+    float warmEnergy = valleyCore.g * valleyCore.g * max(uValleyCoreWarmPeak, 0.35);
+    vec3 warmPool = alb * vec3(1.0, 0.64, 0.28) * warmEnergy * (0.46 + 0.28 * glazeM) * nightOrDusk * valleyCore.a;
+    col += sanitizeColor(warmPool, 1.4);
+  }
 
   if (glazeM > 0.01) {
     float ndvGlaze = clamp(dot(N, -vd), 0.0, 1.0);
@@ -895,7 +1092,9 @@ void main(){
     rGlaze.y = max(rGlaze.y, 0.02);
     vec3 glazeSky = sanitizeColor(skyRadiance(rGlaze), 6.0);
     float treeWarm = exp(-length(vWp.xz - uTreePos.xz) * 0.085) * uTreeGlow * clamp((0.30 - uSunDir.y) * 3.4, 0.0, 1.0);
+    float coreWarmGlaze = valleyCore.a * valleyCore.g * valleyCore.g * max(uValleyCoreWarmPeak, 0.35);
     vec3 glazeBounce = mix(uHorizonWarm * 0.22 + vec3(0.05, 0.06, 0.075), uTreeGlowColor * 0.42, clamp(treeWarm * 0.85, 0.0, 0.72));
+    glazeBounce += vec3(1.0, 0.66, 0.30) * coreWarmGlaze * 0.55;
     vec3 glazeRefl = fresGlaze * glazeM * glazeSky * 0.24 + glazeM * (0.18 + 0.82 * fresGlaze) * glazeBounce;
     col += sanitizeColor(glazeRefl, 2.2);
     if (uR52 > 0.5) {
@@ -988,6 +1187,45 @@ uniform vec2 uResolution;
 uniform vec2 uInvResolution;
 uniform float uIceOn;
 uniform float uUseRefraction;
+// Round 52 Batch 2: 5 处局部 Cycles HDR 反射探针图集仅绑定在 waterFrag（总 12/16 纹理槽，零超限）
+uniform sampler2D uProbeAtlas;
+uniform vec4      uProbePos[5];
+uniform float     uHasProbeAtlas;
+uniform float     uProbeAtlasScale;
+
+vec3 sampleProbeRow(int idx, vec3 reflDir){
+  vec3 rd = safeNorm(reflDir);
+  float u = fract(atan(rd.z, rd.x) * 0.15915494 + 0.5);
+  float v = clamp(0.5 - asin(clamp(rd.y, -1.0, 1.0)) * 0.31830989, 0.015, 0.985);
+  float atlasV = (float(idx) + v) * 0.2;
+  return sanitizeColor(texture2D(uProbeAtlas, vec2(u, atlasV)).rgb * max(uProbeAtlasScale, 1.0), 8.0);
+}
+vec4 sampleLocalProbeAtlas(vec3 wp, vec3 reflDir){
+  if (uHasProbeAtlas < 0.5) return vec4(0.0);
+  float w0 = 0.0, w1 = 0.0;
+  int i0 = 0, i1 = 1;
+  float maxCov = 0.0;
+  for (int i = 0; i < 5; i++) {
+    vec4 pr = uProbePos[i];
+    float rad = max(pr.w, 8.0);
+    float d = length(wp.xz - pr.xz);
+    float normD = d / rad;
+    float w = exp(-normD * normD * 1.45);
+    float cov = smoothstep(rad * 1.65, rad * 0.55, d);
+    maxCov = max(maxCov, cov);
+    if (w > w0) {
+      w1 = w0; i1 = i0;
+      w0 = w;  i0 = i;
+    } else if (w > w1) {
+      w1 = w;  i1 = i;
+    }
+  }
+  if (maxCov <= 0.005 || (w0 + w1) <= 1e-5) return vec4(0.0);
+  vec3 c0 = sampleProbeRow(i0, reflDir);
+  vec3 c1 = (w1 > w0 * 0.04) ? sampleProbeRow(i1, reflDir) : c0;
+  float blend = w1 / max(w0 + w1, 1e-5);
+  return vec4(mix(c0, c1, blend), maxCov);
+}
 
 // Round 52: localized dark shore conifer silhouette band (R51 rollback returns 0)
 float r52BankConiferMask(vec3 rdir, float distW){
@@ -1155,6 +1393,12 @@ void main(){
     vec3 r52BankCol = vec3(0.016, 0.025, 0.024) * (0.30 + uSkyZenith * 0.75 + uSunColor * 0.05 * sv) + vec3(0.012, 0.018, 0.026) * nightW;
     refl = mix(refl, r52BankCol, r52BankW);
     float r52WaterGloss = clamp(1.0 - rapid * 0.45, 0.35, 1.0);
+    if (uHasProbeAtlas > 0.5 && nightW > 0.01) {
+      vec4 locW = sampleLocalProbeAtlas(vWp, rd);
+      if (locW.a > 0.01) {
+        refl = mix(refl, locW.rgb * 1.15, locW.a * nightW * 0.68);
+      }
+    }
     refl += r52TreeColumnRefl(rd, dist, r52WaterGloss) * 1.28;
     refl += r52BridgeLanternRefl(rd, dist, r52WaterGloss, 0.0);
   }
@@ -1275,6 +1519,13 @@ void main(){
       iceRefl *= 1.0 - 0.52 * r52BankDark;
       vec3 r52BankCol = vec3(0.016, 0.025, 0.024) * (0.28 + uSkyZenith * 0.72 + uSunColor * 0.05 * sv) + vec3(0.012, 0.018, 0.026) * nightW;
       iceRefl = mix(iceRefl, r52BankCol, clamp(r52BankW, 0.0, 0.85));
+      if (uHasProbeAtlas > 0.5 && nightW > 0.01) {
+        vec4 locIce = sampleLocalProbeAtlas(vWp, rdIce);
+        if (locIce.a > 0.01) {
+          float pBlend = locIce.a * nightW * (0.45 + 0.55 * iceGloss) * (1.0 - frostPatch * 0.68) * 0.74;
+          iceRefl = mix(iceRefl, locIce.rgb * 1.15 * mix(0.32, 1.0, csmRiver), clamp(pBlend, 0.0, 0.82));
+        }
+      }
       vec3 r52TreeIce = r52TreeColumnRefl(rdIce, dist, iceGloss * (1.0 - frostPatch * 0.72));
       iceRefl += r52TreeIce * mix(0.35, 1.0, iceGloss) * (1.0 - frostPatch * 0.55) * 1.32;
       iceRefl += r52BridgeLanternRefl(rdIce, dist, iceGloss, frostPatch);

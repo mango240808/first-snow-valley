@@ -10,14 +10,16 @@
   "files": {
     "fire": "cabin_gi_fire.webp",
     "window": "cabin_gi_window.webp",
-    "ao": "cabin_gi_ao.webp"
+    "ao": "cabin_gi_ao.webp",
+    "valley_core_ao_gi": "valley_core_ao_gi.webp"
   },
   "sizesBytes": {
     "fire": 98348,
     "window": 134432,
     "ao": 109172,
     "total": 341952,
-    "totalKB": 333.9
+    "totalKB": 333.9,
+    "valley_core_ao_gi": 22288
   },
   "stats": {
     "fire": {
@@ -36,5 +38,19 @@
       "meanNZ": 0.4027,
       "p05NZ": 0.0172
     }
+  },
+  "valleyCore": {
+    "file": "valley_core_ao_gi.webp",
+    "resolution": 1024,
+    "encoding": "R=contactAO_4.5m, G=gamma2_warmGI, B=canopyOcc_16m",
+    "minX": -86.0,
+    "maxX": 74.0,
+    "minZ": 60.0,
+    "maxZ": 188.0,
+    "warmPeak": 0.7489,
+    "bytes": 22288,
+    "sizeKB": 21.8,
+    "treeCount": 145,
+    "backend": "OPTIX"
   }
 }

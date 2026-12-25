@@ -182,8 +182,8 @@ function buildAurora(THREE, scene) {
       float breathe = 0.84 + 0.16 * sin(uTime * 0.35 + vLayer * 1.7 + u * 4.0);
       float layerWeight = 1.0 - vLayer * 0.14;
       float alpha = verticalEnv * striations * horizEdge * facingMask * skyGapMask * breathe * layerWeight * uIntensity;
-      // 限制单层峰值，避免触发过度死白 Bloom
-      vec3 finalCol = col * alpha * 0.96;
+      // 限制单层峰值，与 R52 Batch 2 天穹丝缕极光平滑衔接、避免抬头叠加死白
+      vec3 finalCol = col * alpha * 0.70;
       if (alpha < 0.004) discard;
       gl_FragColor = vec4(finalCol, clamp(alpha, 0.0, 0.92));
     }
