@@ -5,9 +5,9 @@
   "compression": "EXT_meshopt_compression+WEBP",
   "slotCount": 58,
   "totalRawMB": 227.51,
-  "totalBytes": 27578860,
-  "totalKB": 26932.5,
-  "totalMB": 26.3,
+  "totalBytes": 24167906,
+  "totalKB": 23601.5,
+  "totalMB": 23.05,
   "slots": {
     "teddy_npc": {
       "slot": "teddy_npc",
@@ -1104,10 +1104,10 @@
       "lod0File": "snow_campfire_lod0.glb",
       "enabled": true,
       "preset": "timber_stone_iron",
-      "source": "aaa_polyhaven_scan_foliage_cards",
+      "source": "r58_blender455_cycles_ao_12mat_campfire_rebuild",
       "compression": "webp",
-      "texMaxRes": 1024,
-      "lod0TexMaxRes": 1024,
+      "texMaxRes": 384,
+      "lod0TexMaxRes": 512,
       "keepParts": true,
       "partNames": [
         "Campfire_Base",
@@ -1116,32 +1116,32 @@
         "Campfire_Marshmallows"
       ],
       "partTriangles": {
-        "Campfire_Base": 5209,
-        "Campfire_EmbersGlow": 2148,
-        "Campfire_Skewer": 272,
-        "Campfire_Marshmallows": 810
+        "Campfire_Base": 8774,
+        "Campfire_EmbersGlow": 572,
+        "Campfire_Skewer": 576,
+        "Campfire_Marshmallows": 598
       },
       "lod0PartTriangles": {
-        "Campfire_Base": 20836,
-        "Campfire_EmbersGlow": 2148,
-        "Campfire_Skewer": 1088,
-        "Campfire_Marshmallows": 3240
+        "Campfire_Base": 15670,
+        "Campfire_EmbersGlow": 880,
+        "Campfire_Skewer": 800,
+        "Campfire_Marshmallows": 880
       },
-      "triangles": 1962,
-      "lod0Triangles": 3516,
-      "rawKB": 3569.1,
-      "bytes": 589816,
-      "sizeKB": 576,
-      "lod0Bytes": 2483888,
-      "lod0SizeKB": 2425.7,
-      "compressionRatio": 0.85,
+      "triangles": 10520,
+      "lod0Triangles": 18230,
+      "rawKB": 1555.1,
+      "bytes": 972896,
+      "sizeKB": 950.1,
+      "lod0Bytes": 1514816,
+      "lod0SizeKB": 1479.3,
+      "compressionRatio": 0.3577,
       "dimensionsXYZ": [
-        2.677,
-        1.441,
-        2.811
+        2.719,
+        1.536,
+        2.755
       ],
       "groundOffsetY": 0,
-      "buildSec": 19.92
+      "buildSec": 5.5
     },
     "platform_railing_kit": {
       "slot": "platform_railing_kit",

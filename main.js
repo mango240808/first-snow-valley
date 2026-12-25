@@ -15,7 +15,7 @@ import { createSnowballGame } from './snowball-game.js?v=20261224r42';
 import { createWishingLanternSystem } from './wishing-lanterns.js?v=20261223r40';
 import { createChristmasPostbox } from './christmas-postbox.js?v=20261223r40';
 import { createFireworkStation } from './firework-station.js?v=20261223r40';
-import { createSnowCampfire } from './campfire-marshmallow.js?v=20261223r40';
+import { createSnowCampfire } from './campfire-marshmallow.js?v=20261225r58';
 import { createPolaroidCamera } from './polaroid-camera.js?v=20261223r40';
 import { createMobileControls } from './mobile-controls.js?v=20261224r46';
 import { createStoryEngine } from './story-engine.js?v=20261224r50b5';
@@ -30,7 +30,7 @@ import { createSnowPotFx } from './bouquet-snowpot-fx.js?v=20261224r51b2';
 import { createAmbientBgmAudio } from './ambient-bgm-audio.js?v=20261220r22p1';
 import { loadGlacierTerrain } from './terrain-loader.js?v=20261224r51b4';
 import { loadScannedPBRSuite, createOfflineIBLSystem } from './pbr-ibl.js?v=20261225r52b2';
-import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r56b1';
+import { createHeroAssetSystem } from './hero-asset-loader.js?v=20261225r58';
 import {
   createQualityManager,
   QUALITY_PRESETS,
@@ -6193,12 +6193,12 @@ float deckNoise(vec2 p){
   outdoorNodes.push(fireworkStation.root);
   window.__fireworkStation = fireworkStation;
 
-  // ── 室外雪地露营篝火与烤棉花糖（位于林间雪径中段空地，自动贴地）──
+  // ── 室外雪地露营篝火与烤棉花糖（Round 58: 位于林间雪径中段开阔雪地，避让雪径路灯与麻绳护桩，自动贴地）──
   const cfPt = cabinTrail.curve.getPointAt(0.42);
   const cfTan = cabinTrail.curve.getTangentAt(0.42).setY(0).normalize();
   const cfRight = new THREE.Vector3(-cfTan.z, 0, cfTan.x);
-  const cfX = cfPt.x + cfRight.x * 2.45;
-  const cfZ = cfPt.z + cfRight.z * 2.45;
+  const cfX = cfPt.x + cfRight.x * 3.85;
+  const cfZ = cfPt.z + cfRight.z * 3.85;
   const cfY = fine.sample(cfX, cfZ);
   const snowCampfire = createSnowCampfire({
     scene,

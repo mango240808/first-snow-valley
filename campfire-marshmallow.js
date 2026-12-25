@@ -151,17 +151,44 @@ export function createSnowCampfire({
   const slotRec = heroAssets?.getSlot?.('snow_campfire') || null;
   let hasGlb = !!(slotRec && slotRec.loaded && slotRec.root);
 
+  // 为烤棉花糖生成柔和焦斑/细糖粒微纹贴图，让烘烤变色带有真实焦糖烤痕层次
+  const marshTexCanvas = document.createElement('canvas');
+  marshTexCanvas.width = 128;
+  marshTexCanvas.height = 128;
+  const mctx = marshTexCanvas.getContext('2d');
+  if (mctx) {
+    mctx.fillStyle = '#fff9f0';
+    mctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 220; i++) {
+      const rx = (i * 53 + 17) % 128;
+      const ry = (i * 89 + 31) % 128;
+      const rr = 3 + (i % 7) * 1.4;
+      const g = mctx.createRadialGradient(rx, ry, 0, rx, ry, rr);
+      g.addColorStop(0, i % 3 === 0 ? 'rgba(210,168,120,0.13)' : 'rgba(255,255,255,0.12)');
+      g.addColorStop(1, 'rgba(255,250,242,0.0)');
+      mctx.fillStyle = g;
+      mctx.beginPath();
+      mctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      mctx.fill();
+    }
+  }
+  const marshTex = new THREE.CanvasTexture(marshTexCanvas);
+  marshTex.colorSpace = THREE.SRGBColorSpace;
+  marshTex.wrapS = THREE.RepeatWrapping;
+  marshTex.wrapT = THREE.RepeatWrapping;
+
   const marshMat = new THREE.MeshStandardMaterial({
+    map: marshTex,
     color: 0xfff8ef,
-    roughness: 0.72,
+    roughness: 0.74,
     metalness: 0.02,
-    emissive: 0x3a1404,
+    emissive: 0x421604,
     emissiveIntensity: 0.0,
   });
 
-  // 3D 烤棉花糖长签容器（优先挂载 Blender 精雕双叉烤签 + 3 颗饱满枕形棉花糖）
+  // 3D 烤棉花糖长签容器（Round 58: 精准悬于火焰侧上方黄金暖区，与偏置铸铁吊锅保持安全净空且在视野正中清晰可见！）
   const skewerPivot = new THREE.Group();
-  skewerPivot.position.set(0.28, 0.56, -0.96);
+  skewerPivot.position.set(0.68, 0.62, -0.58);
   skewerPivot.visible = false;
   root.add(skewerPivot);
 
@@ -170,6 +197,58 @@ export function createSnowCampfire({
   skewerPivot.add(skewerGlbWrap, skewerProcWrap);
 
   let glbMounted = false;
+  let emberMats = [];
+  function tuneCampfireMaterials(obj) {
+    obj.traverse((o) => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        const mn = (m.name || '').toLowerCase();
+        if (mn.includes('enamel')) {
+          // 纠偏复古红/墨绿搪瓷漆：低金属度油亮釉面（不被通用金属预设染成镀铬镜面）
+          m.metalness = 0.14;
+          m.roughness = 0.22;
+          m.envMapIntensity = 0.85;
+          m.needsUpdate = true;
+        } else if (mn.includes('wroughtiron')) {
+          // 手锻黑铸铁吊锅/三脚架/铁链：深墨沉稳锻铁 + 锐利冷钢/暖火高光
+          m.color?.setHex?.(0x181b20);
+          m.metalness = 0.86;
+          m.roughness = 0.35;
+          m.envMapIntensity = 0.96;
+          m.needsUpdate = true;
+        } else if (mn.includes('brass')) {
+          m.metalness = 0.90;
+          m.roughness = 0.27;
+          m.envMapIntensity = 1.28;
+          m.needsUpdate = true;
+        } else if (mn.includes('skewersteel')) {
+          m.metalness = 0.92;
+          m.roughness = 0.25;
+          m.envMapIntensity = 1.18;
+          m.needsUpdate = true;
+        } else if (mn.includes('snowcap')) {
+          m.metalness = 0.0;
+          m.roughness = 0.88;
+          m.envMapIntensity = 0.55;
+          m.needsUpdate = true;
+        } else if (mn.includes('blanket')) {
+          m.metalness = 0.0;
+          m.roughness = 0.94;
+          m.envMapIntensity = 0.32;
+          m.needsUpdate = true;
+        } else if (mn.includes('ashground') || mn.includes('charred')) {
+          m.metalness = 0.0;
+          m.roughness = 0.95;
+          m.envMapIntensity = 0.28;
+          m.needsUpdate = true;
+        }
+      }
+    });
+  }
+
   function mountCampfireGlbParts(force = false) {
     if ((glbMounted && !force) || !heroAssets?.clonePart) return false;
     const basePart = heroAssets.clonePart('snow_campfire', 'Campfire_Base');
@@ -179,12 +258,34 @@ export function createSnowCampfire({
     hasGlb = true;
     glbBaseGroup.clear();
     skewerGlbWrap.clear();
+    emberMats = [];
+    tuneCampfireMaterials(basePart);
     glbBaseGroup.add(basePart);
-    if (emberPart) glbBaseGroup.add(emberPart);
+    if (emberPart) {
+      emberPart.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (let i = 0; i < mats.length; i++) {
+          if (!mats[i]) continue;
+          const clonedMat = mats[i].clone();
+          clonedMat.emissiveIntensity = 4.8;
+          clonedMat.toneMapped = true;
+          if (Array.isArray(o.material)) o.material[i] = clonedMat;
+          else o.material = clonedMat;
+          emberMats.push(clonedMat);
+        }
+      });
+      glbBaseGroup.add(emberPart);
+    }
 
     const skPart = heroAssets.clonePart('snow_campfire', 'Campfire_Skewer');
     const msPart = heroAssets.clonePart('snow_campfire', 'Campfire_Marshmallows');
-    if (skPart) skewerGlbWrap.add(skPart);
+    if (skPart) {
+      tuneCampfireMaterials(skPart);
+      skewerGlbWrap.add(skPart);
+    }
     if (msPart) {
       msPart.traverse((o) => {
         if (o.isMesh) {
@@ -237,7 +338,7 @@ export function createSnowCampfire({
     skewerProcWrap.visible = !hasGlb;
   }
 
-  // ── 2. 柔美 GLSL 有机扰动火焰（告别硬边几何圆锥）+ 暖红摇曳火光 + 体积光锥 ──
+  // ── 2. Round 58: 层次分明的黑体色温 GLSL 有机立体篝火（4 瓣外焰 + 2 瓣炽亮内芯）+ 暖橘摇曳火光 ──
   const flameUniforms = {
     uTime: { value: 0 },
     uLevel: { value: 1.0 },
@@ -255,8 +356,10 @@ export function createSnowCampfire({
       void main() {
         vUv = uv;
         vec3 p = position;
-        float sway = sin(uTime * 6.2 + p.y * 5.2 + position.x * 4.0) * 0.065 * uv.y * uv.y;
-        float swayZ = cos(uTime * 5.1 + p.y * 4.6) * 0.055 * uv.y * uv.y;
+        float bend = uv.y * uv.y;
+        float sway = sin(uTime * 6.8 + p.y * 5.6 + position.x * 4.5) * 0.068 * bend
+                   + sin(uTime * 11.4 + p.y * 9.0) * 0.018 * bend;
+        float swayZ = cos(uTime * 5.6 + p.y * 4.9) * 0.056 * bend;
         p.x += sway * uLevel;
         p.z += swayZ * uLevel;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -274,43 +377,54 @@ export function createSnowCampfire({
                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
       }
       float fbm(vec2 p){
-        float v = 0.0, a = 0.5;
-        for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.04; a *= 0.5; }
+        float v = 0.0, a = 0.52;
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.05; a *= 0.49; }
         return v;
       }
       void main() {
         vec2 uv = vUv;
         float x = (uv.x - 0.5) * 2.0;
         float y = uv.y;
-        float n = fbm(vec2(x * 2.4, y * 3.6 - uTime * 3.1));
-        float shape = (1.0 - y * 0.92) * (1.0 - smoothstep(0.18, 0.95, abs(x) / max(0.08, 1.0 - y * 0.72)));
-        float tongue = shape + (n - 0.42) * (0.45 + 0.35 * y);
-        float alpha = smoothstep(0.16, 0.62, tongue) * smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.74, 1.0, y));
+        float n1 = fbm(vec2(x * 2.6, y * 3.8 - uTime * 3.6));
+        float n2 = fbm(vec2(x * 5.2 + 1.7, y * 6.4 - uTime * 5.4));
+        float taper = max(0.09, 1.0 - pow(y, 0.85) * 0.82);
+        float shape = (1.0 - y * 0.90) * (1.0 - smoothstep(0.14, 0.94, abs(x) / taper));
+        float tongue = shape + (n1 - 0.44) * (0.48 + 0.36 * y) + (n2 - 0.50) * 0.16 * y;
+        float alpha = smoothstep(0.18, 0.60, tongue) * smoothstep(0.0, 0.12, y) * (1.0 - smoothstep(0.76, 1.0, y));
         if (alpha < 0.01) discard;
-        vec3 outerC = vec3(1.0, 0.24, 0.03);
-        vec3 midC   = vec3(1.0, 0.56, 0.10);
-        vec3 coreC  = vec3(1.0, 0.92, 0.55);
-        float core = smoothstep(0.36, 0.85, tongue) * (1.0 - y * 0.68);
-        vec3 col = mix(outerC, midC, smoothstep(0.15, 0.55, tongue));
-        col = mix(col, coreC, core);
-        gl_FragColor = vec4(col * (1.15 + 0.25 * uLevel), alpha * 0.88);
+        // 真实松木篝火黑体渐变：外沿深赤橘 -> 中段饱满炽橘 -> 核心亮暖金（告别发白惨淡雾片）
+        vec3 deepRed = vec3(0.95, 0.14, 0.01);
+        vec3 midOrg  = vec3(1.00, 0.44, 0.05);
+        vec3 hotGold = vec3(1.00, 0.84, 0.34);
+        float core = smoothstep(0.42, 0.88, tongue) * (1.0 - y * 0.72);
+        vec3 col = mix(deepRed, midOrg, smoothstep(0.16, 0.56, tongue));
+        col = mix(col, hotGold, core);
+        gl_FragColor = vec4(col * (1.28 + 0.28 * uLevel), alpha * 0.84);
       }
     `,
   });
   const flameGroup = new THREE.Group();
-  flameGroup.position.y = 0.12;
-  const flamePlaneGeo = new THREE.PlaneGeometry(0.68, 0.88, 6, 12);
-  flamePlaneGeo.translate(0, 0.44, 0);
-  for (let i = 0; i < 3; i++) {
+  flameGroup.position.set(0.0, 0.11, 0.0);
+  const flamePlaneGeo = new THREE.PlaneGeometry(0.56, 0.72, 6, 12);
+  flamePlaneGeo.translate(0, 0.36, 0);
+  for (let i = 0; i < 4; i++) {
     const fp = new THREE.Mesh(flamePlaneGeo, flameShaderMat);
-    fp.rotation.y = (i / 3) * Math.PI;
-    fp.scale.set(i === 0 ? 1.0 : 0.88, i === 0 ? 1.04 : 0.92, 1.0);
+    fp.rotation.y = (i / 4) * Math.PI + (i % 2) * 0.14;
+    const scX = i === 0 ? 1.04 : (0.86 + (i % 2) * 0.10);
+    const scY = i === 0 ? 1.06 : (0.88 + ((i + 1) % 2) * 0.12);
+    fp.scale.set(scX, scY, 1.0);
     flameGroup.add(fp);
+  }
+  for (let j = 0; j < 2; j++) {
+    const inner = new THREE.Mesh(flamePlaneGeo, flameShaderMat);
+    inner.rotation.y = (j * 0.5 + 0.25) * Math.PI;
+    inner.scale.set(0.62, 0.72, 0.62);
+    flameGroup.add(inner);
   }
   root.add(flameGroup);
 
-  const fireLight = new THREE.PointLight(0xff8428, 6.2, 16.0, 1.5);
-  fireLight.position.set(0, 0.85, 0);
+  const fireLight = new THREE.PointLight(0xff7e22, 6.8, 17.0, 1.5);
+  fireLight.position.set(0, 0.78, 0);
   root.add(fireLight);
 
   if (volumetricPass && typeof volumetricPass.addOutdoorLightCone === 'function') {
@@ -319,43 +433,77 @@ export function createSnowCampfire({
       height: 1.55,
       topRadius: 0.22,
       bottomRadius: 1.25,
-      color: 0xff9238,
+      color: 0xff8a2c,
       intensity: 0.24,
       softRadius: 0.82,
     });
   }
 
-  // ── 3. 上升火星粒子池 + 烤焦小烟粒子 ──
-  const SPARK_N = 28;
-  const spGeo = new THREE.OctahedronGeometry(0.022, 0);
-  const spMat = new THREE.MeshBasicMaterial({
-    color: 0xffb848,
+  // ── 3. Round 58: 柔和发光圆点上升火星粒子池（彻底告别大块硬菱形八面体！）+ 柔雾烤焦轻烟 ──
+  const sparkTexCanvas = document.createElement('canvas');
+  sparkTexCanvas.width = 64;
+  sparkTexCanvas.height = 64;
+  const sctx = sparkTexCanvas.getContext('2d');
+  if (sctx) {
+    const sg = sctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+    sg.addColorStop(0.0, 'rgba(255, 250, 215, 1.0)');
+    sg.addColorStop(0.28, 'rgba(255, 175, 58, 0.92)');
+    sg.addColorStop(0.62, 'rgba(255, 86, 16, 0.35)');
+    sg.addColorStop(1.0, 'rgba(255, 45, 0, 0.0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 64, 64);
+  }
+  const sparkTex = new THREE.CanvasTexture(sparkTexCanvas);
+  sparkTex.colorSpace = THREE.SRGBColorSpace;
+
+  const SPARK_N = 36;
+  const spPos = new Float32Array(SPARK_N * 3);
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+  const spMat = new THREE.PointsMaterial({
+    map: sparkTex,
+    color: 0xffbe60,
+    size: 0.068,
+    sizeAttenuation: true,
     transparent: true,
     opacity: 0.92,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  const spInst = new THREE.InstancedMesh(spGeo, spMat, SPARK_N);
-  spInst.frustumCulled = false;
-  root.add(spInst);
+  const spPoints = new THREE.Points(spGeo, spMat);
+  spPoints.frustumCulled = false;
+  root.add(spPoints);
   const sparks = Array.from({ length: SPARK_N }, (_, i) => ({
-    x: 0, y: 0.2 + (i % 7) * 0.22, z: 0,
-    vx: (Math.random() - 0.5) * 0.25, vy: 0.65 + Math.random() * 0.75, vz: (Math.random() - 0.5) * 0.25,
-    life: (i / SPARK_N) * 1.5, maxLife: 1.2 + Math.random() * 0.9, scale: 0.7 + Math.random() * 0.6,
+    x: 0, y: 0.16 + (i % 9) * 0.22, z: 0,
+    vx: (Math.random() - 0.5) * 0.24, vy: 0.62 + Math.random() * 0.78, vz: (Math.random() - 0.5) * 0.24,
+    life: (i / SPARK_N) * 1.6, maxLife: 1.1 + Math.random() * 1.1,
   }));
-  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
-  // 棉花糖烤焦时飘出的小灰烟雾团
-  const smokeMat = new THREE.MeshBasicMaterial({
-    color: 0xb8bcc4,
+  // 棉花糖烤焦时飘出的柔和羽化轻烟 Sprite
+  const smokeCanvas = document.createElement('canvas');
+  smokeCanvas.width = 64;
+  smokeCanvas.height = 64;
+  const smctx = smokeCanvas.getContext('2d');
+  if (smctx) {
+    const g = smctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    g.addColorStop(0.0, 'rgba(210, 214, 222, 0.75)');
+    g.addColorStop(0.55, 'rgba(182, 188, 198, 0.30)');
+    g.addColorStop(1.0, 'rgba(160, 168, 180, 0.0)');
+    smctx.fillStyle = g;
+    smctx.fillRect(0, 0, 64, 64);
+  }
+  const smokeTex = new THREE.CanvasTexture(smokeCanvas);
+  const smokeMat = new THREE.SpriteMaterial({
+    map: smokeTex,
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
   });
   const smokePuffs = Array.from({ length: 4 }, (_, i) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), smokeMat);
+    const m = new THREE.Sprite(smokeMat);
     m.visible = false;
-    m.position.set(0.24, 0.58 + i * 0.14, -0.08);
+    m.scale.setScalar(0.16);
+    m.position.set(0.28, 0.48 + i * 0.12, 0.12);
     root.add(m);
     return m;
   });
@@ -535,7 +683,11 @@ export function createSnowCampfire({
       (0.88 + fireLevel * 0.34) * flicker,
       0.92 + fireLevel * 0.16,
     );
-    fireLight.intensity = 5.6 * fireLevel * flicker;
+    fireLight.intensity = 6.2 * fireLevel * flicker;
+    if (emberMats.length > 0) {
+      const emPulse = (3.8 + fireLevel * 2.4) * (0.88 + Math.sin(elapsed * 4.2) * 0.12 + Math.cos(elapsed * 8.7) * 0.06);
+      for (let i = 0; i < emberMats.length; i++) emberMats[i].emissiveIntensity = emPulse;
+    }
 
     if (indoor) {
       nearCampfire = false;
@@ -550,29 +702,30 @@ export function createSnowCampfire({
 
     if (roasting) {
       roastProgress = Math.min(1.0, roastProgress + dtC * (0.14 * fireLevel));
-      skewerPivot.rotation.y = -0.26 + Math.sin(elapsed * 1.7) * 0.06;
-      skewerPivot.rotation.z = Math.sin(elapsed * 2.2) * 0.12;
-      skewerPivot.rotation.x = 0.12 + Math.sin(elapsed * 1.6) * 0.04;
+      // 精准对准火焰侧上方炙烤暖区，轻缓旋转烤叉让两颗棉花糖均匀受热，避开铸铁吊锅零穿模
+      skewerPivot.rotation.y = -0.54 + Math.sin(elapsed * 1.4) * 0.045;
+      skewerPivot.rotation.z = Math.sin(elapsed * 1.9) * 0.16;
+      skewerPivot.rotation.x = 0.04 + Math.sin(elapsed * 1.6) * 0.030;
       if (roastProgress <= 0.72) {
         const k = roastProgress / 0.72;
         marshMat.color.lerpColors(_cWhite, _cGold, k);
-        marshMat.roughness = 0.72 - k * 0.24; // 焦糖表皮微脆光泽
-        marshMat.emissiveIntensity = k * 0.28;
-        skewerPivot.scale.setScalar(1.0 + k * 0.10); // 烘烤受热微微蓬松膨大
+        marshMat.roughness = 0.74 - k * 0.28; // 焦糖表皮微脆光泽
+        marshMat.emissiveIntensity = k * 0.30;
+        skewerPivot.scale.setScalar(1.0 + k * 0.09); // 烘烤受热微微蓬松膨大
       } else {
         const k = (roastProgress - 0.72) / 0.28;
         marshMat.color.lerpColors(_cGold, _cChar, k);
-        marshMat.roughness = 0.48 + k * 0.42;
-        marshMat.emissiveIntensity = 0.28 * (1.0 - k * 0.65);
-        skewerPivot.scale.setScalar(1.10 - k * 0.04);
+        marshMat.roughness = 0.46 + k * 0.44;
+        marshMat.emissiveIntensity = 0.30 * (1.0 - k * 0.65);
+        skewerPivot.scale.setScalar(1.09 - k * 0.03);
       }
       if (roastProgress >= 0.86) {
-        smokeMat.opacity = Math.min(0.45, (roastProgress - 0.86) * 3.2);
+        smokeMat.opacity = Math.min(0.48, (roastProgress - 0.86) * 3.4);
         smokePuffs.forEach((m, i) => {
           m.visible = true;
-          const cyc = (elapsed * 0.9 + i * 0.25) % 1.0;
-          m.position.set(0.06 + Math.sin(elapsed * 3 + i) * 0.05, 0.56 + cyc * 0.55, -0.10 + Math.cos(elapsed * 2.5 + i) * 0.04);
-          m.scale.setScalar(0.6 + cyc * 1.4);
+          const cyc = (elapsed * 0.85 + i * 0.25) % 1.0;
+          m.position.set(0.28 + Math.sin(elapsed * 2.8 + i) * 0.05, 0.48 + cyc * 0.58, 0.11 + Math.cos(elapsed * 2.4 + i) * 0.04);
+          m.scale.setScalar(0.11 + cyc * 0.22);
         });
       }
       if (roastProgress >= 0.56 && toastStageNotified < 1) {
@@ -586,27 +739,28 @@ export function createSnowCampfire({
       syncPanelUI();
     }
 
+    const posArr = spGeo.attributes.position.array;
     for (let i = 0; i < SPARK_N; i++) {
       const sp = sparks[i];
       sp.life += dtC;
       if (sp.life >= sp.maxLife) {
         sp.life = 0;
-        sp.x = (Math.random() - 0.5) * 0.28;
-        sp.y = 0.22;
-        sp.z = (Math.random() - 0.5) * 0.28;
-        sp.vx = (Math.random() - 0.5) * 0.32;
-        sp.vy = (0.75 + Math.random() * 0.85) * fireLevel;
-        sp.vz = (Math.random() - 0.5) * 0.32;
-        sp.maxLife = 1.0 + Math.random() * 0.9;
+        sp.x = (Math.random() - 0.5) * 0.26;
+        sp.y = 0.16;
+        sp.z = (Math.random() - 0.5) * 0.26;
+        sp.vx = (Math.random() - 0.5) * 0.28;
+        sp.vy = (0.72 + Math.random() * 0.88) * fireLevel;
+        sp.vz = (Math.random() - 0.5) * 0.28;
+        sp.maxLife = 1.0 + Math.random() * 1.1;
       }
-      sp.x += (sp.vx + Math.sin(elapsed * 4.5 + i) * 0.14) * dtC;
+      sp.x += (sp.vx + Math.sin(elapsed * 4.2 + i * 1.3) * 0.14) * dtC;
       sp.y += sp.vy * dtC;
-      sp.z += sp.vz * dtC;
-      const sc = sp.scale * Math.sin((sp.life / sp.maxLife) * Math.PI);
-      _m4.compose(_p.set(sp.x, sp.y, sp.z), _q.identity(), _s.set(sc, sc, sc));
-      spInst.setMatrixAt(i, _m4);
+      sp.z += (sp.vz + Math.cos(elapsed * 3.7 + i * 1.7) * 0.12) * dtC;
+      posArr[i * 3] = sp.x;
+      posArr[i * 3 + 1] = sp.y;
+      posArr[i * 3 + 2] = sp.z;
     }
-    spInst.instanceMatrix.needsUpdate = true;
+    spGeo.attributes.position.needsUpdate = true;
   }
 
   return {
